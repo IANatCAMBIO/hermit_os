@@ -233,7 +233,7 @@ settings and lock.
 ## Backups
 
 Backups, and the integrity check, are Hermit OS Database Manager's: its window
-(click its coin in the menu bar) shows the database's health, path, size
+(click its lantern in the menu bar) shows the database's health, path, size
 and SHA-256, and holds the backup switch, schedule and folder — one policy
 for Notes and Tasks, kept in the database itself. Notes has no backup or
 database settings of its own.

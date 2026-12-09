@@ -23,10 +23,10 @@
 #define CDB_BUNDLE_ID "io.camb.hermit.db"
 
 /* The app's icon, the one image file in the bundle's Resources (from
- * icons/): the coin.  Finder gets it as an .icns through CFBundleIconFile
+ * icons/): the lantern.  Finder gets it as an .icns through CFBundleIconFile
  * (the Makefile builds that from the PNG); the menu bar item and the About
  * panel load the PNG by this name (shared_ui_app_icon).                     */
-#define CDB_APP_ICON "coin.png"
+#define CDB_APP_ICON "lantern.png"
 
 /* The lock that keeps the daemon to one copy per database: a file beside
  * the database, held with flock() for the life of the process.             */

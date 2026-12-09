@@ -17,7 +17,7 @@
 /* The About panel's credits. */
 static NSString * const about_motto = @"The one database Notes and Tasks share, looked after.";
 
-/* The menu bar item's artwork: the coin, at the menu bar's icon size. */
+/* The menu bar item's artwork: the lantern, at the menu bar's icon size. */
 static const CGFloat item_icon_size = 18.0;
 
 /* The About panel's artwork. */
@@ -125,7 +125,7 @@ applicationDidFinishLaunching:(NSNotification *)n
 }
 
 /*
- * build_status_item — the coin in the menu bar.  A left click toggles the
+ * build_status_item — the lantern in the menu bar.  A left click toggles the
  * window; a right or ⌃ click opens the menu.
  */
 - (void)
@@ -282,7 +282,7 @@ backup_now:(id)sender
 
 /*
  * show_about: — the standard About panel, as the other apps show it: the
- * coin, the motto, "Hermit OS · BSD License", and "built <date>".
+ * lantern, the motto, "Hermit OS · BSD License", and "built <date>".
  *
  * Inputs:
  *   sender — the item (unused)

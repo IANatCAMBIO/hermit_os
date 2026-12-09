@@ -3,7 +3,7 @@
 Everything after [README.md](README.md) has you installed. Building it is
 in [BUILD.md](BUILD.md).
 
-- [The coin and its menu](#the-coin-and-its-menu)
+- [The lantern and its menu](#the-lantern-and-its-menu)
 - [The window](#the-window)
 - [Connections](#connections)
 - [The integrity check](#the-integrity-check)
@@ -12,21 +12,21 @@ in [BUILD.md](BUILD.md).
 - [Starting at login](#starting-at-login)
 - [Running from the source tree](#running-from-the-source-tree)
 
-## The coin and its menu
+## The lantern and its menu
 
-The coin in the menu bar is the whole of the app's presence. A **left
+The lantern in the menu bar is the whole of the app's presence. A **left
 click** opens the window under it, or closes it when it is up. A
 **right click** (or ⌃-click) opens the menu:
 
 | Item | Does |
 |---|---|
-| Show Database Window | the window, under the coin |
+| Show Database Window | the window, under the lantern |
 | Check Database Now | the integrity check, now (as **Update** in the window) |
 | Back Up Now | one backup pass, whatever the schedule |
 | About Hermit OS Database Manager | the About panel: version and build date |
 | Quit Hermit OS Database Manager | stops the daemon: no backups or checks until it runs again |
 
-Hovering the coin shows the latest event: the last backup made, the last
+Hovering the lantern shows the latest event: the last backup made, the last
 check's verdict, or why the last pass failed.
 
 ## The window
@@ -108,7 +108,7 @@ launch check lands.
 
 A check that finds problems, or cannot run, is shown in a panel at once,
 whoever asked for it. One that passes is a line in the status bar and
-the coin's tooltip.
+the lantern's tooltip.
 
 ## Backups
 
@@ -190,4 +190,4 @@ unregisters it.
 `dev/data/shared_data.db` (created on the first run, as the app would
 create the real one), never the per-user file: the Makefile sets
 `HERMIT_SHARED_DB` for every run and test. Backups of the sandbox go to
-`dev/data/backups/`. Quit it from the coin's menu or with Ctrl-C.
+`dev/data/backups/`. Quit it from the lantern's menu or with Ctrl-C.

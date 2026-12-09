@@ -50,7 +50,7 @@ See [BUILD.md](BUILD.md) for the toolchain, dependencies and test targets.
 
 ## First run
 
-Launch `hermit_db.app` from `~/Applications`. The coin appears in the
+Launch `hermit_db.app` from `~/Applications`. The lantern appears in the
 menu bar; there is no Dock icon and no window until you click it.
 
 **The database.** On its first run the app looks for the shared database
@@ -83,9 +83,9 @@ with a notice: a lock file beside the database says who has it.
 
 Everything is reversible.
 
-1. Open the window from the coin and turn off **Start at login**, or
+1. Open the window from the lantern and turn off **Start at login**, or
    remove Hermit OS Database Manager under System Settings ▸ General ▸ Login Items.
-2. Quit it from the coin's menu (right-click or ⌃-click ▸ Quit).
+2. Quit it from the lantern's menu (right-click or ⌃-click ▸ Quit).
 3. Delete `~/Applications/hermit_db.app`.
 
 The database, its backups and the lock file stay in
@@ -111,7 +111,7 @@ database. Delete that folder only if you mean to lose every note and task.
   (nothing that is a connection: log content, a backup claim, an
   unfinished backup folder).
 - **A window, not a Settings tab** — everything the Database section of
-  the two apps' Settings used to show, under the coin.
+  the two apps' Settings used to show, under the lantern.
 - **An agent skill for the same file** — `skill/` is the `hermit_data`
   skill: the schema, the note format, tested SQL recipes, first aid, and
   Python scripts that change notes and action items exactly as the apps

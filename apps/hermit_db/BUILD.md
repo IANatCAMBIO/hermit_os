@@ -33,7 +33,7 @@ app.
 
 | Target | Does |
 |---|---|
-| `make` | builds `hermit_db.app` in this app's folder; incremental, header dependencies via `-MMD -MP`; the icon set from `icons/coin.png` with `sips` + `iconutil` |
+| `make` | builds `hermit_db.app` in this app's folder; incremental, header dependencies via `-MMD -MP`; the icon set from `icons/lantern.png` with `sips` + `iconutil` |
 | `make run` | builds, then runs the daemon in the foreground on `dev/data/shared_data.db` (`HERMIT_SHARED_DB`), log on the terminal |
 | `make install` | builds; stops a running installed copy (SIGTERM, an ordinary Quit; SIGKILL after 5 s), copies the bundle to `~/Applications`, reopens it if it was running; then `make -C skill install`, the symlink `~/.claude/skills/hermit_data` |
 | `make clean` | removes `build/` and the bundle |
@@ -90,10 +90,10 @@ src/
                    the file open, what a crash leaves, words
   service.[ch]     the daemon: the main connection, the verdict, the passes on
                    workers (libdispatch), the backup poll and the daily check
-  db_window.[hm]   the window under the coin
+  db_window.[hm]   the window under the lantern
   app_delegate.[hm] the menu bar item, its menu, the signals, the lifetime
   main.m
-icons/coin.png     the artwork (the .icns is built from it)
+icons/lantern.png  the artwork (the .icns is built from it)
 resources/Info.plist
 tests/             check.h, unit/, features/, ui/
 skill/             the hermit_data agent skill: SKILL.md, reference/,
