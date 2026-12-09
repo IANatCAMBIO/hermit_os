@@ -542,8 +542,9 @@ reference for the protocol; the handlers in `src/control.m` are the source.
 
 ## Downloads, saving and printing
 
-A link WebKit cannot display, or a page served as an attachment, is
-downloaded to `~/Downloads` under a name that does not collide, and the
+A link WebKit cannot display, a page served as an attachment, or an image
+or link saved with the right-click menu's **Download Image** or
+**Download Linked File** is downloaded to `~/Downloads` under a name that does not collide, and the
 status bar reports its progress and completion. ⋯ ▸ **Show Downloads**
 (⌥⌘J, or Tools ▸ Show Downloads) drops down the last 20
 downloads, newest first, each with its name, when it finished and its

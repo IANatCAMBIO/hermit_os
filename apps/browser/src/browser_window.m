@@ -2295,6 +2295,23 @@ webView:(WKWebView *)view navigationAction:(WKNavigationAction *)action didBecom
 }
 
 /*
+ * _webView:contextMenuDidCreateDownload: — the context menu's Download
+ * Image or Download Linked File started a download.  WebKit reports these
+ * only through its private delegate protocol (WKNavigationDelegatePrivate.h);
+ * the public didBecomeDownload: callbacks never see them, and a download
+ * no delegate takes is dropped without a destination.
+ *
+ * Inputs:
+ *   view     — the web view (unused)
+ *   download — the download
+ */
+- (void)
+_webView:(WKWebView *)view contextMenuDidCreateDownload:(WKDownload *)download
+{
+    [self track_download:download];
+}
+
+/*
  * track_download: — follow a download to the end.
  *
  * Inputs:
