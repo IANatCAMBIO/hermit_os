@@ -1,0 +1,292 @@
+/*
+ * ui_util.m — see ui_util.h.
+ */
+
+#import "ui_util.h"
+#import "look.h"
+
+#include "browser_paths.h"
+
+NSNotificationName const browser_store_changed_note = @"browser_store_changed";
+
+/*
+ * browser_store_touched — see ui_util.h.
+ */
+void
+browser_store_touched(void)
+{
+    [NSNotificationCenter.defaultCenter postNotificationName:browser_store_changed_note object:nil];
+}
+
+/* The artwork the bundle ships (the Makefile renders and copies it).       */
+static NSString *const app_icon_name = @"app_icon.png";
+
+@implementation browser_context
+
+/*
+ * init_with_store: — see ui_util.h.
+ */
+- (instancetype)
+init_with_store:(browser_store *)store
+{
+    if ((self = [super init]) == nil) {
+        return nil;
+    }
+    _store   = store;
+    _adblock = [[browser_adblock alloc] init_with_store:store];
+    _plugins = [[browser_plugins alloc] init_with_store:store];
+    _autofill = [[browser_autofill alloc] init_with_store:store];
+    char *dir = browser_data_subdir("favicons");
+    _favicons = [[browser_favicons alloc] init_with_directory:browser_string(dir)];
+    free(dir);
+    _control = [[browser_control alloc] init_with_context:self];
+    return self;
+}
+
+/*
+ * bookmarks_bar_shown — see ui_util.h.
+ */
+- (BOOL)
+bookmarks_bar_shown
+{
+    char *value = browser_store_setting(self.store, BROWSER_SETTING_BOOKMARKS_BAR, "1");
+    BOOL shown = strcmp(value, "0") != 0;
+    free(value);
+    return shown;
+}
+
+/*
+ * setBookmarks_bar_shown: — see ui_util.h.
+ */
+- (void)
+setBookmarks_bar_shown:(BOOL)shown
+{
+    browser_store_set_setting(self.store, BROWSER_SETTING_BOOKMARKS_BAR, shown ? "1" : "0", NULL);
+    browser_store_touched();
+}
+
+/*
+ * url_in_title — see ui_util.h.
+ */
+- (BOOL)
+url_in_title
+{
+    char *value = browser_store_setting(self.store, BROWSER_SETTING_URL_IN_TITLE, "0");
+    BOOL on = strcmp(value, "1") == 0;
+    free(value);
+    return on;
+}
+
+/*
+ * setUrl_in_title: — see ui_util.h.
+ */
+- (void)
+setUrl_in_title:(BOOL)on
+{
+    browser_store_set_setting(self.store, BROWSER_SETTING_URL_IN_TITLE, on ? "1" : "0", NULL);
+    browser_store_touched();
+}
+
+/*
+ * back_cache — see ui_util.h.
+ */
+- (BOOL)
+back_cache
+{
+    char *value = browser_store_setting(self.store, BROWSER_SETTING_BACK_CACHE, "1");
+    BOOL on = strcmp(value, "1") == 0;
+    free(value);
+    return on;
+}
+
+/*
+ * setBack_cache: — see ui_util.h.
+ */
+- (void)
+setBack_cache:(BOOL)on
+{
+    browser_store_set_setting(self.store, BROWSER_SETTING_BACK_CACHE, on ? "1" : "0", NULL);
+    browser_store_touched();
+}
+
+@end
+
+/* browser_string — see ui_util.h.                                           */
+NSString *
+browser_string(const char *text)
+{
+    if (text == NULL) {
+        return @"";
+    }
+    return [NSString stringWithUTF8String:text]
+        ?: [NSString stringWithCString:text encoding:NSISOLatin1StringEncoding]
+        ?: @"";
+}
+
+/* browser_html_escape — see ui_util.h.                                      */
+NSString *
+browser_html_escape(NSString *text)
+{
+    return [[[text stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"]
+             stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"]
+            stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"];
+}
+
+/* browser_form — see ui_util.h.                                             */
+NSGridView *
+browser_form(NSArray<NSString *> *labels, NSArray<NSView *> *controls)
+{
+    NSMutableArray<NSArray<NSView *> *> *rows = [NSMutableArray array];
+    for (NSUInteger i = 0; i < labels.count && i < controls.count; i++) {
+        NSTextField *label = [NSTextField labelWithString:labels[i]];
+        label.font = [NSFont systemFontOfSize:shared_look_ui_font];
+        [rows addObject:@[label, controls[i]]];
+    }
+    NSGridView *grid = [NSGridView gridViewWithViews:rows];
+    grid.translatesAutoresizingMaskIntoConstraints = NO;
+    grid.rowSpacing    = shared_look_settings_row_gap;
+    grid.columnSpacing = shared_look_settings_row_gap;
+    grid.rowAlignment  = NSGridRowAlignmentFirstBaseline;
+    [grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
+    return grid;
+}
+
+/* browser_in_new_tab — see ui_util.h.                                       */
+BOOL
+browser_in_new_tab(void)
+{
+    return (NSEvent.modifierFlags & NSEventModifierFlagCommand) != 0;
+}
+
+/* browser_http_status — see ui_util.h.                                      */
+NSInteger
+browser_http_status(NSURLResponse *response)
+{
+    return [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 200;
+}
+
+/* browser_table — see ui_util.h.                                            */
+SharedTable *
+browser_table(id<NSTableViewDataSource, NSTableViewDelegate> owner)
+{
+    SharedTable *table = [[SharedTable alloc] initWithFrame:NSZeroRect];
+    table.dataSource   = owner;
+    table.delegate     = owner;
+    table.rowSizeStyle = NSTableViewRowSizeStyleDefault;
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+    scroll.documentView        = table;
+    scroll.hasVerticalScroller = YES;
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    return table;
+}
+
+NSString *const browser_settings_col_on = @"on";
+
+/* browser_settings_table — see ui_util.h.                                   */
+SharedTable *
+browser_settings_table(id<NSTableViewDataSource, NSTableViewDelegate> owner, BOOL checkboxes, NSArray<NSString *> *columns)
+{
+    SharedTable *table = browser_table(owner);
+    table.usesAlternatingRowBackgroundColors = YES;
+    table.allowsColumnReordering = NO;
+    table.target = owner;
+    if ([owner respondsToSelector:@selector(row_activated:)]) {
+        table.doubleAction = @selector(row_activated:);
+    }
+    if (checkboxes) {
+        NSTableColumn *on = [[NSTableColumn alloc] initWithIdentifier:browser_settings_col_on];
+        on.title        = @"";
+        on.width        = shared_look_check_col_w;
+        on.resizingMask = NSTableColumnNoResizing;
+        [table addTableColumn:on];
+    }
+    for (NSUInteger i = 0; i + 1 < columns.count; i += 2) {
+        NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:columns[i]];
+        column.title        = columns[i + 1];
+        column.width        = 120;
+        column.minWidth     = 50;
+        column.resizingMask = i == 0 ? NSTableColumnAutoresizingMask : NSTableColumnUserResizingMask;
+        [table addTableColumn:column];
+    }
+    NSScrollView *scroll = table.enclosingScrollView;
+    scroll.borderType = NSBezelBorder;
+    [scroll.heightAnchor constraintEqualToConstant:browser_look_settings_table_h].active = YES;
+    [scroll.widthAnchor constraintEqualToConstant:browser_look_settings_w - 2 * browser_look_settings_margin].active = YES;
+    return table;
+}
+
+/* browser_settings_text_cell — see ui_util.h.                               */
+NSTableCellView *
+browser_settings_text_cell(NSTableView *table, id owner)
+{
+    NSTableCellView *cell = [table makeViewWithIdentifier:@"text" owner:owner];
+    if (cell != nil) {
+        return cell;
+    }
+    cell = [[NSTableCellView alloc] initWithFrame:NSZeroRect];
+    cell.identifier = @"text";
+    NSTextField *label = [NSTextField labelWithString:@""];
+    label.font = [NSFont systemFontOfSize:shared_look_ui_font];
+    label.lineBreakMode = NSLineBreakByTruncatingTail;
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+    [cell addSubview:label];
+    cell.textField = label;
+    [NSLayoutConstraint activateConstraints:@[
+        [label.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:shared_look_cell_pad_h],
+        [label.trailingAnchor constraintEqualToAnchor:cell.trailingAnchor constant:-shared_look_cell_pad_h],
+        [label.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
+    ]];
+    return cell;
+}
+
+/* browser_small_button — see ui_util.h.                                     */
+NSButton *
+browser_small_button(NSString *title, id target, SEL action)
+{
+    NSButton *button = [NSButton buttonWithTitle:title target:target action:action];
+    button.controlSize = NSControlSizeSmall;
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    return button;
+}
+
+/* browser_app_icon — see ui_util.h.                                         */
+NSImage *
+browser_app_icon(CGFloat size)
+{
+    return shared_ui_app_icon(app_icon_name, size);
+}
+
+/* browser_popup_button — see ui_util.h.                                     */
+NSPopUpButton *
+browser_popup_button(NSArray<NSString *> *titles, id target, SEL action)
+{
+    NSPopUpButton *popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    [popup addItemsWithTitles:titles];
+    popup.target      = target;
+    popup.action      = action;
+    popup.font        = [NSFont systemFontOfSize:shared_look_ui_font];
+    popup.controlSize = NSControlSizeSmall;
+    popup.translatesAutoresizingMaskIntoConstraints = NO;
+    return popup;
+}
+
+/* browser_text_field — see ui_util.h.                                       */
+NSTextField *
+browser_text_field(NSString *value, NSString *placeholder, CGFloat width)
+{
+    NSTextField *field = [NSTextField textFieldWithString:value ?: @""];
+    field.placeholderString = placeholder;
+    field.font              = [NSFont systemFontOfSize:shared_look_ui_font];
+    field.controlSize       = NSControlSizeSmall;
+    field.translatesAutoresizingMaskIntoConstraints = NO;
+    [field.widthAnchor constraintEqualToConstant:width].active = YES;
+    return field;
+}
+
+/* browser_show_error — see ui_util.h.                                       */
+void
+browser_show_error(NSWindow *window, NSString *title, char *err)
+{
+    shared_ui_notice(window, title, err != NULL ? browser_string(err) : nil, nil);
+    free(err);
+}

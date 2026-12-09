@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- CFBundleName, CFBundleDisplayName, CFBundleIdentifier and
+         CFBundleExecutable (the app's identity, defined once in
+         src/identity.h), CFBundleShortVersionString and CFBundleVersion
+         (from VERSION), LSMinimumSystemVersion (the Makefile's LINK_MACOS),
+         CFBundleIconFile and BrowserBuildDate (UTC, ISO 8601) are added by
+         the Makefile. -->
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleSignature</key>
+    <string>????</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 Ian Campbell. BSD 3-Clause License.</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticTermination</key>
+    <false/>
+    <key>NSSupportsSuddenTermination</key>
+    <false/>
+    <key>NSRequiresAquaSystemAppearance</key>
+    <false/>
+    <!-- Opt out of Liquid Glass on macOS 26: lay out and draw as on macOS 15.
+         Apple's supported per-app switch, so no Ammonia tweak is needed. -->
+    <key>UIDesignRequiresCompatibility</key>
+    <true/>
+    <!-- Web pages (video calls) ask for the camera and microphone through
+         getUserMedia; without these strings WebKit refuses every request. -->
+    <key>NSCameraUsageDescription</key>
+    <string>Web pages you allow, such as video calls, use the camera.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Web pages you allow, such as video calls, use the microphone.</string>
+    <!-- A browser loads plain-HTTP pages and the filter lists' servers: App
+         Transport Security would refuse them. -->
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+    </dict>
+    <!-- Web addresses and HTML files open here when the user makes Browser
+         the default browser in System Settings > Desktop & Dock. -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>Web address</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>http</string>
+                <string>https</string>
+            </array>
+            <key>LSHandlerRank</key>
+            <string>Default</string>
+        </dict>
+    </array>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Web page</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.html</string>
+                <string>public.xhtml</string>
+                <string>com.apple.webarchive</string>
+                <string>public.svg-image</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>

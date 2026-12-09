@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Browser Help</title>
+<style>
+  body { font-family: -apple-system, sans-serif; max-width: 40em; margin: 3em auto; padding: 0 2em;
+         line-height: 1.5; color-scheme: light dark; background: Canvas; color: CanvasText; }
+  h1 { font-size: 1.6em; } h2 { font-size: 1.2em; margin-top: 2em; }
+  kbd { font-family: -apple-system, sans-serif; border: 1px solid GrayText; border-radius: 4px; padding: 0 .35em; }
+  table { border-collapse: collapse; } td { padding: .15em 1em .15em 0; vertical-align: top; }
+</style>
+</head>
+<body>
+<h1>Browser</h1>
+<p>Browser is the Hermit OS web browser: WebKit, a toolbar, tabs, bookmarks and history in the shared Hermit OS
+database, a built-in content blocker, and plugins. The full guide is <code>USER_GUIDE.md</code> in the source
+repository.</p>
+
+<h2>Getting around</h2>
+<table>
+<tr><td><kbd>⌘L</kbd></td><td>Type an address or search words in the address field. The field completes addresses from your history; press <kbd>Return</kbd> to go.</td></tr>
+<tr><td><kbd>⌘T</kbd> / <kbd>⌘W</kbd></td><td>New tab / close tab. Tabs are macOS window tabs: drag them to reorder, <kbd>⌃Tab</kbd> cycles.</td></tr>
+<tr><td><kbd>⌘N</kbd> / <kbd>⇧⌘N</kbd></td><td>New window / new private window (no history, cookies forgotten when its last tab closes).</td></tr>
+<tr><td><kbd>⌘[</kbd> / <kbd>⌘]</kbd></td><td>Back / forward. <kbd>⌘R</kbd> reloads, <kbd>⌘.</kbd> stops.</td></tr>
+<tr><td>Certificate button</td><td>Inside the address field, at its left end: a closed lock on a secure HTTPS page, an open lock otherwise. Click it for Connection Info: the TLS version, whether the certificate is publicly signed, self-signed or untrusted, the chain as a tree, each certificate's details as key: value sections, and Export… to a PEM file. Enabled on HTTPS pages; its tooltip describes the connection.</td></tr>
+<tr><td>Shield</td><td>The content blocker's dashboard for the page: the site's switch, items blocked, a checkbox per blocked item grouped by domain, and the Eraser with Restore Hidden. Struck through while the blocker is off or the site is allowed; on macOS 26 a red badge counts the items blocked.</td></tr>
+<tr><td>⋯ menu</td><td>At the toolbar's right: Show Reader, Show Downloads, Show Library and Sort Tabs by Domain (greyed out with a single tab).</td></tr>
+<tr><td><kbd>⇧⌘R</kbd> or ⋯ ▸ Show Reader</td><td>Reader mode: the page's main text alone, in a clean column; again to show the page as it is.</td></tr>
+<tr><td>⋯ ▸ Sort Tabs by Domain</td><td>Puts the window's tabs in A to Z order of their sites (a leading www. is ignored); the tab you are on stays selected. Also in the Window menu.</td></tr>
+<tr><td><kbd>⌥⌘J</kbd> or ⋯ ▸ Show Downloads</td><td>The recent downloads, newest first, each with a <em>Show in Files</em> link that opens the Files app with the file selected; <em>Open Downloads Folder</em> shows the whole folder there.</td></tr>
+<tr><td>Bookmarks bar</td><td>Under the toolbar, showing the Bookmarks Toolbar folder: a button per bookmark in it (with the site's icon) and per folder inside it. Folders nest ("Work / Clients"); the rest are in the Bookmarks menu. A click opens the bookmark in the current tab, <kbd>⌘</kbd>-click in a new tab. More than fit run off the right edge: a › arrow says so, and the mouse wheel or trackpad scrolls the bar sideways. View ▸ Hide Bookmarks Bar (<kbd>⌃⌘B</kbd>) hides it.</td></tr>
+<tr><td><kbd>⌘D</kbd> or the star</td><td>Bookmark the page (or remove its bookmark). The star at the end of the address field is filled in when the page is bookmarked.</td></tr>
+<tr><td>File ▸ Import from Firefox…</td><td>Bring a Firefox profile's bookmarks (folders kept), history, cookies and saved addresses over; Firefox can stay open.</td></tr>
+<tr><td><kbd>⌥⌘A</kbd> / <kbd>⌥⌘C</kbd></td><td>Fill the form around the focused field with a saved address / payment card. With "Offer to fill forms" on in Settings, the menu appears by itself when a field of such a form takes focus.</td></tr>
+<tr><td><kbd>⌥⌘L</kbd> / <kbd>⌘Y</kbd></td><td>The Library: bookmarks / history. The sidebar's folders fold with the triangle before them. Double-click a row to open it, a folder to step in; drag rows onto a folder to file them, or up and down to reorder; <kbd>⌥⌘N</kbd> makes a folder; <kbd>⌘⌫</kbd> deletes. The toolbar's Fetch Missing Icons downloads the site icons the listed pages lack.</td></tr>
+<tr><td><kbd>⌘F</kbd></td><td>Find in the page; <kbd>⌘G</kbd> next, <kbd>⇧⌘G</kbd> previous.</td></tr>
+<tr><td><kbd>⌘+</kbd> / <kbd>⌘−</kbd> / <kbd>⌘0</kbd></td><td>Zoom, remembered per site.</td></tr>
+</table>
+<p>A link to another app (<code>mailto:</code>, a Zoom or Teams meeting) opens that app when you click it. A page
+that asks to open one on its own, as meeting join pages do as they load, asks you first.</p>
+
+<h2>Content blocking</h2>
+<p>The toolbar's shield opens a dashboard for the current page. At the top, <em>Block ads on &lt;host&gt;</em>
+allows or blocks ads on the site (also Tools ▸ Allow Ads on This Site). Below it: how many items the blocker
+stopped and from how many domains, then every blocked item (its address without the query),
+grouped under its domain and shown by its whole path, each ticked. Unticking one lets it load on this site from then on; ticking it again hands it back to the filter
+lists. Either recompiles the filter lists, up to about a minute, and the page reloads when it is done; ticking the
+item again before then cancels the recompile at once.</p>
+<p>The <em>Eraser</em> outlines the element under the mouse; a click hides it on every page of the site, Esc
+stops. It is hidden by its id, else its class names, else its name. <em>Restore Hidden</em> shows the site's hidden
+elements again.</p>
+<p>Settings (<kbd>⌘,</kbd>) switches the blocker as a whole, chooses the filter lists and adds your own. Lists
+refresh every few days; Tools ▸ Update Filter Lists refreshes them now.</p>
+
+<h2>Appearing as another browser</h2>
+<p>Settings ▸ General ▸ Appear as shows sites Chrome’s, Firefox’s or Edge’s User-Agent string, or a custom one, for
+sites that turn away a browser they do not know; it applies to the next page load. The same section can put the
+page’s address after its title in the title bar.</p>
+
+<h2>Memory and Back</h2>
+<p>By default each tab keeps the page it left in memory, with its own web content process, so Back is instant.
+Untick Settings ▸ General ▸ <em>Keep the previous page in memory so Back is instant</em> to have each tab hold only
+its current page; Back then loads the previous address again. It applies to open tabs at once.</p>
+
+<h2>Autofill</h2>
+<p>Settings ▸ Autofill keeps your addresses and payment cards. Addresses live in the shared Hermit OS database; a card's
+number is kept in your macOS Keychain and read only when you choose the card, with just its last four digits and expiry
+in the database. The security code is never stored, and passwords are left to your password manager.</p>
+
+<h2>Camera, microphone and pop-ups</h2>
+<p>A page that wants your camera, microphone or screen (a video call) asks first, naming the site; tick <em>Remember</em>
+and the answer sticks. Settings ▸ Websites lists every site's choices — camera, microphone, screen sharing, pop-up
+windows, page zoom and ads — to change or remove, and sets what other sites get. Windows a page opens without a click
+are blocked unless the site is allowed pop-ups.</p>
+
+<h2>Cookies</h2>
+<p>Settings ▸ Cookies lists every stored cookie with its site, name, value and expiry. Search narrows the list;
+double-click a cookie to see it in full or copy its value; Remove deletes it.</p>
+
+<h2>Automation</h2>
+<p>Settings ▸ General ▸ Allow automation over the control socket lets programs running as you, Claude Code among them,
+drive Browser over HTTP on a socket only your account can open: tabs, each page's outline and text, clicks and typing,
+screenshots, cookies, history and bookmarks. Off by default; a tab's status bar shows each request made of it. The
+routes are in <code>USER_GUIDE.md</code>.</p>
+
+<h2>Plugins</h2>
+<p>A plugin is a folder in the plugins folder (Tools ▸ Open Plugins Folder) holding a <code>plugin.ini</code> that
+names a script, a style sheet or a native library and the pages they apply to. Settings lists them and switches each
+on or off.</p>
+</body>
+</html>

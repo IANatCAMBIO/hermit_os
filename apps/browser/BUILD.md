@@ -1,0 +1,182 @@
+# Building Browser
+
+## Toolchain
+
+- macOS 14.0 (Sonoma) or later; built and tested on macOS 26.
+- Apple clang from the Xcode Command Line Tools (`xcode-select --install`);
+  Xcode itself is not needed and there is no Xcode project.
+- GNU make (the one in the Command Line Tools).
+- `sips` and `iconutil` (in macOS) build the app icon.
+
+The build uses `-Wall -Wextra -Werror=unguarded-availability
+-mmacosx-version-min=14.0` and is expected to produce no warnings;
+`make test-build` enforces that.
+
+## Dependencies
+
+| Dependency | Why | How to get it |
+|---|---|---|
+| `lib/shared_ui` in this repository | tables, tool panels, commands, the split view, the look constants (compiled in from `../../lib/shared_ui/src`) | part of the `hermit_os` checkout |
+| `lib/shared_data` in this repository | the shared Hermit OS database module (`../../lib/shared_data/src/shared_db.c`) | part of the `hermit_os` checkout |
+| MacPorts `sqlite3` | the database (the system's library lacks what shared_data needs) | `sudo port install sqlite3` |
+| MacPorts `pkgconf` | finds sqlite3 | `sudo port install pkgconf` |
+| WebKit, Cocoa, UniformTypeIdentifiers, Security, Network frameworks | in macOS (Security holds the Keychain, for card numbers, and the certificate parsing; Network makes the TLS handshake Connection Info reports the version of) | — |
+| `openssl` (system LibreSSL or MacPorts) | only `make test-features`, to mint a self-signed certificate for the certificate test | in macOS |
+| `python3` | only `make test-features`, as a local HTTP server for the favicon test | in macOS (Command Line Tools) |
+| `curl` | only `make test-features`, as the client of the control socket test (the same client the skill uses) | in macOS |
+
+The Makefile looks for `pkg-config` on `PATH` and falls back to
+`/opt/local/bin/pkg-config`. Change shared code in in lib/ of this repository,
+never in a local copy: both modules are compiled from source every build.
+
+## Layout
+
+```
+src/            the app: C core (store, url_input, filter_list, firefox_import,
+                browser_paths, downloads, user_agent, http)
+                and Objective-C UI (browser_window, library_window,
+                settings_window, bookmarks_bar, favicons, reader_mode,
+                downloads_popover, adblock, plugins, autofill, control,
+                cookie_import, certificate_panel, commands, app_delegate)
+src/plugin_api.h  the native plugin ABI (ships with the app's sources)
+resources/      Info.plist, help.html
+tools/          make_icon.m (the icon), seed.c (sandbox data), acid3.m
+plugins/example a script plugin to copy
+skill/          SKILL.md, the Claude Code skill for the control socket
+                (make install copies it to ~/.claude/skills/hermit-browser)
+tests/          check.h, unit/, features/, ui/
+dev/            sandbox data for make run and the tests (not in git)
+```
+
+`VERSION` feeds `CFBundleShortVersionString`; `src/identity.h` names the
+app and its bundle id; every metric lives in `src/look.h`.
+
+## Targets
+
+| Target | What it does |
+|---|---|
+| `make` | build `Browser.app` in this app's folder, incrementally (header dependencies via `-MMD -MP`; every object also depends on the Makefile) |
+| `make run` | build, seed the sandbox if it is empty, and launch on it: `HERMIT_SHARED_DB=dev/data/shared_data.db`, `BROWSER_DATA_DIR=dev/data/browser` |
+| `make seed` | (re)create the sandbox database with a few bookmarks and visits (`tools/seed.c`) |
+| `make install` | build; install the skill (`install-skill`); if `~/Applications/Browser.app` is running, SIGTERM it (SIGKILL after 5 s); replace it; reopen if it was running. No `sudo` |
+| `make install-skill` | copy `skill/SKILL.md` to `~/.claude/skills/hermit-browser/SKILL.md`, so Claude Code knows the control socket |
+| `make clean` | remove `build/` and the bundle |
+| `make clean-dev` | remove the sandbox and test data under `dev/` |
+| `make test` | `test-build`, `test-unit`, `test-features`, `test-ui` |
+| `make test-build` | a from-scratch build with zero warnings; `plutil -lint` on Info.plist; the executable present; `codesign --verify` |
+| `make test-unit` | `tests/unit/*_test.c` linked against the C core alone: the URL parser, the store on a scratch database, the filter-list converter, the Firefox importer on a made-up profile, the download record, the user-agent table, the core's shared helpers (trimming, list growth, paths), the control socket's HTTP subset |
+| `make test-features` | `tests/features/*_test.m` against every app object but `main.o`: the content blocker converting, compiling and retrying lists offline, per-site allowance and custom lists, and the user's choices on a site (a domain allowed, one blocked, a hidden element) proved in a web view holding the blocker's rule lists and kept across a restart; the plugin loader with script plugins and a native plugin built from `tests/features/test_plugin.c`; autofill, the certificate panel on a minted certificate, the favicon store against a local `python3 -m http.server`, and the control socket driven with `curl --unix-socket`: tabs, the outline and its refs, actions, text, eval, screenshots, the console, a dialog answered while a click waits on it, cookies, history, bookmarks, refused routes and the switch |
+| `make test-ui` | `tests/ui/ui_check.m`: builds the real windows in-process on a scratch database, checks the chrome (titled window, expanded icon-only toolbar, every toolbar item visible, the lock in the address item, the shield, the ⋯ menu's contents), the bookmarks bar (its buttons, the overflow arrow and wheel scrolling, where a folder's menu drops), tab sorting against the tab bar on screen, the downloads popover, the shield's popover over a page whose image a test rule list blocks (WebKit's report of the block, the badge on macOS 26, the site switch at the top, a ticked checkbox per blocked item and an allow from one, the Eraser hiding by id, classes and an ancestor's place, Esc, and Restore Hidden), the Settings sections and their controls, the title-bar and user-agent settings reaching a window, the Library's rows, that closed windows are released, that every command is in the menu bar with no shortcut used twice, and writes light and dark PNG snapshots to `dev/snapshots` |
+| `make test-acid3` | loads http://acid3.acidtests.org/ in a WKWebView configured as the app's and prints the score and the page's own report (needs the network; not part of `make test`) |
+
+The test targets are never dependencies of `make`, `make run` or
+`make install`; run them at release time. Every test works on a scratch
+folder of its own under `dev/test`, with both environment variables
+pointing inside it, and refuses to run otherwise, so the real database is
+never touched.
+
+## Code signing
+
+The bundle is signed ad hoc. Browser asks for no privacy grant, so a
+signature that changes with every build costs nothing.
+
+## Platform notes
+
+- **No Liquid Glass.** `Info.plist` sets `UIDesignRequiresCompatibility`,
+  so on macOS 26 the windows keep the pre-26 appearance that the Hermit OS
+  apps are drawn for.
+- **Camera, microphone and screen.** `Info.plist` carries
+  `NSCameraUsageDescription` and `NSMicrophoneUsageDescription`: without
+  them WebKit refuses every `getUserMedia`. A `WKWebView` also hides
+  `navigator.mediaDevices` until the private preferences
+  `mediaDevicesEnabled`, `mediaStreamEnabled`, `peerConnectionEnabled` and
+  `screenCaptureEnabled` are set (by key, as `developerExtrasEnabled` is),
+  and screen sharing reaches the app only through WebKit's private
+  `_webView:requestDisplayCapturePermissionForOrigin:…` delegate method.
+  The app is not sandboxed and not signed with the hardened runtime, so
+  no camera or audio-input entitlement is needed.
+
+- **WebKit has no C API on macOS.** The engine is reached through the
+  Objective-C `WKWebView` and its delegates; everything that needs no
+  object is C.
+- **The control socket** (`src/control.m`) is a Unix socket in the data
+  directory speaking a strict HTTP/1.1 subset (`src/http.c`: one request
+  per connection, Content-Length bodies, `Connection: close`), so
+  `curl --unix-socket` is the whole client. A Unix socket path is at most
+  103 bytes; a data directory too deep for that (a test sandbox) puts the
+  socket in `$TMPDIR` instead, and `browser_control.socket_path` says
+  where. Page-side work runs in WebKit's client content world, where a
+  page can neither see nor replace it; the console hook has to live in the
+  page's world, since that is where the console is.
+- **What the blocker stopped** reaches the app through one method of
+  WebKit's private navigation delegate protocol,
+  `_webView:contentRuleListWithIdentifier:performedAction:forURL:`
+  (`WKNavigationDelegatePrivate.h`), which WebKit calls on any delegate
+  that implements it, once per rule list that acted on a load; the
+  action object's `blockedLoad` is read by key, since the header is not
+  public. Nothing else tells the app of a block: a blocked load leaves no
+  Resource Timing entry and no console message the page can see (measured,
+  macOS 26).
+- **An item allowed on a site** is an `ignore-previous-rules` rule
+  matching its address with or without a query (WebKit's pattern dialect
+  has no alternation, so `([?].*)?$`; every character the dialect gives a
+  meaning is escaped, since one rule WebKit refuses fails its whole list)
+  appended to every filter list's network rules, because such a rule
+  cancels only the blocks of its own rule list (measured, macOS 26: an
+  exception in one list leaves a block from another in force). So an
+  allow, and taking one back, recompiles every enabled list, one at a
+  time; on macOS 26 the default set took 50 s, 24 s of it EasyList and
+  22 s EasyPrivacy. A list's stamp records a fingerprint of the allows it
+  was compiled with, so a launch knows whether its compiled rules are
+  current. Hidden elements need no such thing and live in a small rule
+  list of their own (`browser-user.cos`).
+- **A page opening another app** (`zoommtg:`, `mailto:`) without a link
+  click is told apart from one run by the user's click through
+  `WKNavigationAction`'s private `_isUserInitiated`, asked only where it
+  answers; without it every such request asks first.
+- **The shield's red badge** is AppKit's `NSItemBadge`, macOS 26 only;
+  it draws correctly with `UIDesignRequiresCompatibility` set. Earlier
+  systems show the count in the tooltip alone.
+- **Content rule lists** are compiled by `WKContentRuleListStore` into
+  `BROWSER_DATA_DIR/rules`, one `<list>.net` and `<list>.cos` per filter
+  list, and found again on the next launch through a stamp
+  (`<list>.stamp` beside the list text) recording the text's size and
+  date. WebKit's regular-expression dialect refuses alternation, lookahead
+  and counted quantifiers, so the converter screens regex rules and, if
+  WebKit still refuses a list, converts it once more without them.
+- **Reordering window tabs** (Sort Tabs) goes through
+  `NSWindowTabGroup removeWindow:` and `addTabbedWindow:ordered:`, never
+  touching the shown tab. Measured on macOS 26: `insertWindow:atIndex:`
+  and a bare `addTabbedWindow:` on a window already in the group change
+  `tabGroup.windows` but leave the tab bar on screen as it was and hide the
+  moved windows; a removal followed by `addTabbedWindow:` redraws the bar,
+  but re-adding the shown window lays its content out twice (a visible
+  flicker), and with two tabs the bar hides and returns while one is out,
+  so a blank third window holds the bar open meanwhile. A re-added tab is
+  ordered in again when picked. `make test-ui` reads the bar's own buttons
+  and counts the shown content view's relayouts to prove it.
+- **A menu dropped from a button** with `popUpMenuPositioningItem:atLocation:inView:`
+  takes its point in the button's coordinates, and `NSButton` is flipped,
+  so `(0, height)` is the lower-left corner; the menu's first item lands
+  at the point and its rounded window runs 5 pt above that (measured on
+  macOS 26, `browser_look_bookmarks_bar_menu_pad`). `make test-ui` reads
+  the menu's window from the window list while the menu tracks, through
+  a timer in the tracking run-loop mode, then cancels it.
+- **Native plugins** are `dlopen`ed into the app; `tests/features` builds
+  one with `clang -dynamiclib` exactly as a plugin author would.
+- The seed tool and the tests create their scratch database with
+  `shared_db_open`; the app itself opens an existing one only
+  (`shared_db_open_existing`), as Tasks does, because Hermit OS Database
+  Manager owns the file. Browser needs schema 211 (`browser_bookmark` as a
+  tree: a folder is a row with no URL, every row names its parent; and
+  `browser_site`'s camera, microphone, screen and popups permission
+  columns); opening an older database migrates it in place (a 209 file's
+  folder paths become folder rows, a 210 file's sites gain the permission
+  columns at the default), after which the other Hermit OS apps must be
+  rebuilt against the same `shared_data` to open it.
+- **Card numbers never touch the database.** `autofill.m` keeps them as
+  generic-password items in the login Keychain (service
+  `io.camb.hermit.browser.card`, account = the card's row id,
+  `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`). The feature test writes
+  and removes an item under a negative id so it never collides with a real
+  card; the first run may ask for Keychain access on an unsigned build.

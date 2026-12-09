@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<!-- The page Help > Tasks Help opens (src/app_delegate.m, show_help).
+     It covers the main window only: its shortcuts are the command table's
+     (src/commands.m) and its search rules are src/search.h's.  When either
+     changes, change this page in the same commit. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Tasks Help</title>
+<style>
+  body  { font: 14px/1.5 -apple-system, sans-serif; max-width: 42em;
+          margin: 2em auto; padding: 0 1.5em; }
+  h1    { font-size: 1.6em; }
+  h2    { font-size: 1.15em; margin-top: 1.8em; }
+  table { border-collapse: collapse; }
+  td    { padding: 0.15em 1.2em 0.15em 0; vertical-align: top; }
+  code  { font: 0.95em ui-monospace, monospace; }
+</style>
+</head>
+<body>
+
+<h1>Tasks Help</h1>
+
+<h2>The window</h2>
+<p>The sidebar on the left lists three views — <b>Favorites</b> (every task
+with a favorite tag), <b>All Tasks</b> and the <b>3-Day Forecast</b> — then
+every tag, each with how many open tasks carry it (Settings &gt; Appearance
+can hide the counts).  The button at the far left of the toolbar (⌃⌘S)
+hides and shows it.  Above the tasks, the <b>Favorites bar</b> has a button for each favorite
+tag (View &gt; Hide Favorites Bar).  The pane shows the tasks of whatever is
+selected, as a list or as a Kanban board; each task says what it is
+tagged.  The bar along the bottom says how many tasks are showing and, for a
+few seconds, what the last action did.</p>
+
+<h2>Searching</h2>
+<p>The search field narrows the selected view; it does not search the whole
+database.  It looks in each task's title, its notes and the titles of its
+subtasks, ignoring case.  It searches titles as they are shown, so with the
+note's context shown before action items' titles (below), searching for a
+Notes folder's name finds the items written in it.</p>
+<table>
+<tr><td><code>bank letter</code></td><td>tasks containing both words</td></tr>
+<tr><td><code>"bank letter"</code></td><td>tasks containing that phrase</td></tr>
+<tr><td><code>bank -letter</code></td><td>tasks containing “bank” but not “letter”</td></tr>
+</table>
+<p>Press Escape in the field to clear the search.  While a search is active
+tasks cannot be dragged into a manual order, because the hidden tasks
+would lose their places.</p>
+
+<h2>Action items from Notes</h2>
+<p>A line marked as an action item in a note is a task here too.  Its
+editor says which note it came from, and its title, completion and due date
+stay in step with the line in the note.</p>
+<p>Every task that came from a note carries the tag <b>❗ Action
+Items</b>, beside any others you give it.</p>
+<p>Settings &gt; Appearance &gt; <b>Show the note’s context before Notes
+action items’ titles</b> shows the name of the folder the note is in before
+the item's title, wherever the task is listed: the list, the Kanban board,
+the 3-Day Forecast, any tag, the day planner and reminders.  An item written in a
+note in the folder “Captain’s Log” then reads “Captain’s Log - lock down my
+diet RE keto”.  This only changes what is shown: the title you edit, the
+line in the note and what goes to the calendar stay as they are.  A
+title that already starts with the folder's name and a “-” or “:” is shown
+as it is, and an item from a note at the top level (not in a folder) has no
+context to show.  The option is on until you turn it off.</p>
+
+<h2>Tags</h2>
+<p>Tasks are organised by tags alone.  Every task has at least one, and can
+have any number.  The <b>Tags</b> field in a task's editor gives it its
+tags.  As you type, the tags that already exist are offered: choose one with
+the arrow keys or a click.  Press Return to make what you typed a tag; if no
+tag has that name, a new one is created.  Names ignore case, so “work” is
+the same tag as “Work”.  To take a tag off, delete its token — a task keeps
+its last one.  A subtask starts with its parent's tags.</p>
+<p>To tag several tasks at once, select them, right-click and choose a tag
+under <b>Add Tag</b>.</p>
+<p>Right-click a tag in the sidebar and choose <b>Edit Tag…</b> to give it
+an emoji, or to put it in the Favorites bar (or take it out).  A tag's name
+does not change.  A tag lasts only while a task carries it: when the last
+one loses it, or is deleted, the tag goes.</p>
+
+<h2>New tasks and Quick Task</h2>
+<p>New Task (⌘N) gives its task the selected tag.  With a view such as All
+Tasks selected, it gives the <b>default tag</b>, which you choose in
+Settings under New Tasks; with no default tag, select a tag first.</p>
+<p><b>Quick Task</b> (⌃⌥⌘T) always gives its task the default tag,
+whatever is selected, and opens the task's editor in the lower-right corner
+of the screen.  The shortcut works from any app while Tasks is running;
+turn that off in Settings if another app needs the keys.  Cancel (or
+Escape) throws the new task away.</p>
+
+<h2>Compact Controls</h2>
+<p>View &gt; Compact Controls shrinks the window to a small size it
+remembers, hides the sidebar, the Favorites bar and the toolbar, and floats
+the New Task and
+Delete Task buttons at the bottom-right of the tasks.  It also clears any
+search, since the search field is hidden.  View &gt; Full Controls puts
+the window back as it was, with the sidebar and the Favorites bar showing.</p>
+
+<h2>Opening another database</h2>
+<p>Notes and Tasks keep their data in one shared database file, so a task
+changed in one app appears in the other within a second.  File &gt; Open
+Database File… switches to another shared database file.  The file is
+checked before anything changes: a file that is damaged, empty, or is not a
+shared Notes and Tasks database (an old <code>tasks.db</code> included) is
+refused and left as it is, and so is one inside iCloud Drive, Dropbox or
+another synced folder.  You are then asked whether to <b>Make Default</b>:
+both Notes and Tasks open the default database at every launch.  Cancel
+keeps it open in Tasks for this session only.</p>
+
+<h2>Backups</h2>
+<p>Backups are on by default: every hour a checked copy of the database is
+written, keeping the newest 48.  Settings sets how often, how many are kept
+and the folder they go to; by default it is a <code>backups</code> folder
+beside the database file.  Notes and Tasks share these settings, and
+whichever app is running makes the backup.  Each backup is named for the
+moment it was made, in UTC (<code>shared_data-20261012-140500Z.db</code>).
+<b>Back Up Now</b> makes one at once; if the last backup failed, Settings
+says why.</p>
+<p>If another app holds the database for too long and a change cannot be
+saved, Tasks says so in the status bar.  A task editor keeps your changes
+and saves them again with the next change or when it closes; it will not
+close while they cannot be saved.</p>
+
+<h2>Scheduling</h2>
+<p>A task can be given a session in the day planner: drag it onto the planner,
+or open its editor, press <b>Advanced</b> and fill in <b>Scheduling</b> with a
+date, a time and how long it will take (<code>1.5</code>, <code>1.5 hr</code>
+or <code>45 min</code>).  Clearing the date takes the task off the planner.
+Either way, the editor, the planner and the list agree: moving or stretching
+the block in the planner changes the fields at once.</p>
+<p>The task list has a <b>Scheduled</b> column, such as <b>1.5 hr @ 10/23/26
+9:30AM</b>, which can be sorted and hidden like the others (Columns menu).  On
+the Kanban board a scheduled task's card carries a ⏰.</p>
+
+<h2>Calendar</h2>
+<p>The day planner can be kept in step with the macOS Calendar, and so with
+every account set up in the Calendar app — Google, iCloud, Exchange.  Turn
+it on in Settings → Calendar: tick <b>Sync the day planner with
+Calendar</b>, and allow access when macOS asks.  Notes shows the same
+setting; the two apps share it.</p>
+<p>Your meetings then appear in the planner, in their calendar's colour, so
+you can schedule around them; all-day events are listed under the date.
+They cannot be moved from here.  A task you drag onto the planner becomes an
+event in the calendar chosen under <b>Add scheduled tasks to</b>.  Moving or
+stretching it moves the event, and <b>Remove from Schedule</b> or deleting
+the task deletes it.  It works the other way too: move the event in
+Calendar and the session moves here; delete it there and the task leaves
+the planner.  If you change a session here and in Calendar at once, the
+change made here wins.</p>
+<p>Changes you make are sent a couple of seconds after you make them, and
+changes made in Calendar arrive as soon as Calendar has them.  Declined
+invitations are left out.  Choose the calendars whose events show under
+<b>Show events from</b>.</p>
+
+<h2>Keyboard shortcuts</h2>
+<table>
+<tr><td>⌘N</td><td>New Task</td></tr>
+<tr><td>⌃⌥⌘T</td><td>Quick Task — from any app</td></tr>
+<tr><td>⌘I</td><td>Info… — open the selected task</td></tr>
+<tr><td>⌘⌫</td><td>Delete the selected tasks</td></tr>
+<tr><td>⌘F</td><td>Find — search the selected view</td></tr>
+<tr><td>⌘O</td><td>Open Database File…</td></tr>
+<tr><td>⌃⌘S</td><td>Hide or show the sidebar</td></tr>
+<tr><td>⇧⌘K</td><td>Kanban View or List View</td></tr>
+<tr><td>⌃⌘F</td><td>Enter or leave full screen</td></tr>
+<tr><td>⌘,</td><td>Settings…</td></tr>
+<tr><td>⌘W</td><td>Close the window; closing the main window quits</td></tr>
+</table>
+
+<h2>Where the data is kept</h2>
+<p>The shared database (<code>shared_data.db</code>) and its backups are in
+<code>~/Library/Application Support/Hermit OS/</code>, unless a different
+default database was chosen with Open Database File… (its backups then go
+beside it).  Tasks' own settings (<code>tasks.ini</code>) are in
+<code>~/Library/Application Support/Tasks/</code>.</p>
+
+</body>
+</html>

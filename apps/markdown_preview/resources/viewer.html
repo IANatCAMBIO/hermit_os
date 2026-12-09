@@ -1,0 +1,158 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<base id="base" href="">
+<style>
+:root {
+    color-scheme: light dark;
+    --fg: #1f2328;
+    --bg: #ffffff;
+    --muted: #59636e;
+    --border: #d1d9e0;
+    --code_bg: #f6f8fa;
+    --link: #0969da;
+    /* The body font. set_font() overrides these on the element itself when a
+     * font has been chosen; this rule is the default. */
+    --body_font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    --body_size: 16px;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --fg: #e6edf3;
+        --bg: #0d1117;
+        --muted: #9198a1;
+        --border: #3d444d;
+        --code_bg: #151b23;
+        --link: #4493f8;
+    }
+}
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: var(--body_size)/1.6 var(--body_font);
+}
+#content {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 32px 32px 64px;
+    overflow-wrap: break-word;
+}
+h1, h2, h3, h4, h5, h6 { margin: 1.5em 0 0.6em; line-height: 1.25; }
+h1, h2 { padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+h1 { font-size: 2em; }
+h2 { font-size: 1.5em; }
+h3 { font-size: 1.25em; }
+#content > :first-child { margin-top: 0; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, pre { font: 0.875em ui-monospace, SFMono-Regular, Menlo, monospace; }
+code { background: var(--code_bg); padding: 0.2em 0.4em; border-radius: 6px; }
+pre { background: var(--code_bg); padding: 16px; border-radius: 6px; overflow-x: auto; line-height: 1.45; }
+pre code { background: none; padding: 0; font-size: 1em; }
+blockquote { margin: 0; padding: 0 1em; color: var(--muted); border-left: 0.25em solid var(--border); }
+table { border-collapse: collapse; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--border); padding: 6px 13px; }
+tr:nth-child(2n) { background: var(--code_bg); }
+img { max-width: 100%; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 24px 0; }
+.mermaid { text-align: center; margin: 16px 0; }
+</style>
+</head>
+<body>
+<div id="content"></div>
+<script src="vendor/marked.js"></script>
+<script src="vendor/mermaid.js"></script>
+<script>
+var last_args = null;
+
+/*
+ * set_font — override the body font, or fall back to the stylesheet's
+ * default when no font has been chosen. Code blocks keep their monospace
+ * stack, sized in em, so they follow the chosen size.
+ *
+ * Inputs:
+ *   family — font family name, or null for the default
+ *   size   — body size in px; ignored when family is null
+ */
+function set_font(family, size) {
+    var style = document.documentElement.style;
+    if (family === null) {
+        style.removeProperty("--body_font");
+        style.removeProperty("--body_size");
+        return;
+    }
+    style.setProperty("--body_font", JSON.stringify(family));
+    style.setProperty("--body_size", size + "px");
+}
+
+/*
+ * slugify — GitHub-style heading anchor for a heading's text.
+ */
+function slugify(text) {
+    return text.toLowerCase().trim().replace(/[^\w\- ]+/g, "").replace(/ /g, "-");
+}
+
+/*
+ * render — draw markdown into the page, then turn ```mermaid blocks into
+ * diagrams. Keeps the scroll position so a reload does not jump to the top.
+ *
+ * Inputs:
+ *   md   — markdown source
+ *   base — directory URL (trailing slash) that relative links and images
+ *          resolve against
+ */
+async function render(md, base) {
+    last_args = [md, base];
+    document.getElementById("base").href = base;
+    var y = window.scrollY;
+    var root = document.getElementById("content");
+    root.innerHTML = marked.parse(md);
+
+    root.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach(function (h) {
+        h.id = slugify(h.textContent);
+    });
+
+    var nodes = [];
+    root.querySelectorAll("pre > code.language-mermaid").forEach(function (code) {
+        var div = document.createElement("div");
+        div.className = "mermaid";
+        div.textContent = code.textContent;
+        code.parentElement.replaceWith(div);
+        nodes.push(div);
+    });
+    if (nodes.length > 0) {
+        var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        mermaid.initialize({
+            startOnLoad: false,
+            securityLevel: "strict",
+            theme: dark ? "dark" : "default"
+        });
+        await mermaid.run({ nodes: nodes, suppressErrors: true });
+    }
+    window.scrollTo(0, y);
+}
+
+/* In-page anchors: <base> would otherwise turn "#x" into a navigation. */
+document.addEventListener("click", function (event) {
+    var link = event.target.closest("a[href^='#']");
+    if (link === null) {
+        return;
+    }
+    event.preventDefault();
+    var target = document.getElementById(decodeURIComponent(link.getAttribute("href").slice(1)));
+    if (target !== null) {
+        target.scrollIntoView();
+    }
+});
+
+/* Mermaid's theme is fixed at render time, so redraw when the appearance flips. */
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () {
+    if (last_args !== null) {
+        render(last_args[0], last_args[1]);
+    }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Build products: objects, dependency files, the icon, the bundle.
+build/
+Browser.app/
+
+# The development sandbox: every database, filter list cache and test
+# folder a run or a test makes lives under dev/.
+dev/
+
+.DS_Store

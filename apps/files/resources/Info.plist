@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Files</string>
+    <key>CFBundleDisplayName</key>
+    <string>Files</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.camb.hermit.files</string>
+    <!-- CFBundleExecutable (the Makefile's APP), CFBundleShortVersionString
+         and CFBundleVersion (from VERSION) and FilesBuildDate (UTC,
+         ISO 8601) are added by the Makefile. -->
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleSignature</key>
+    <string>????</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 Ian Campbell. BSD 3-Clause License.</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSSupportsAutomaticTermination</key>
+    <false/>
+    <!-- Shown when Files first asks Finder to empty the Trash
+         (FilesFileOps empty_trash_with_finder:). -->
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Files asks Finder to empty the Trash when it holds apps or other items that only Finder may delete.</string>
+    <key>NSRequiresAquaSystemAppearance</key>
+    <false/>
+    <!-- build/app_icon.icns, which the Makefile renders from
+         resources/app_icon.png. -->
+    <key>CFBundleIconFile</key>
+    <string>app_icon</string>
+    <!-- Folders, so Files is offered in Open With for folders and accepts
+         them from `open -b io.camb.hermit.files <folder>` (the ~/.zshrc
+         function default_viewer.m installs). -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Folder</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.folder</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>

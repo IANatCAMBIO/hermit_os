@@ -1,0 +1,12 @@
+# Rules for the whole repository.  Each app, library and mod keeps its own
+# .gitignore for what it builds (bundles, build/, dev/, secrets).
+
+# macOS and editor leftovers
+.DS_Store
+*~
+
+# Per-user Claude Code settings
+**/.claude/settings.local.json
+
+# The migration helper's build output
+tools/migrate/build/

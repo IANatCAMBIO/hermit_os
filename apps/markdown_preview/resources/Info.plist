@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Markdown Preview</string>
+    <key>CFBundleDisplayName</key>
+    <string>Markdown Preview</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.camb.hermit.markdown_preview</string>
+    <!-- CFBundleExecutable (the Makefile's APP), CFBundleShortVersionString
+         and CFBundleVersion (from VERSION) are added by the Makefile. -->
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSRequiresAquaSystemAppearance</key>
+    <false/>
+    <!-- build/app_icon.icns, which the Makefile renders from
+         resources/app_icon.png. -->
+    <key>CFBundleIconFile</key>
+    <string>app_icon</string>
+    <!-- Offered in Open With for markdown and accepts them from `open -a`
+         and drops on the Dock icon. -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Markdown</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>net.daringfireball.markdown</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>

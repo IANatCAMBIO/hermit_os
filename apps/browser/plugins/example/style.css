@@ -1,0 +1,6 @@
+/* Link Marker: a small arrow after links that leave the site. */
+a.browser-link-marker::after {
+    content: " \2197";
+    font-size: 0.8em;
+    opacity: 0.6;
+}

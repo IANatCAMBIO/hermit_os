@@ -1,0 +1,27 @@
+# #tags: a space (or Return, a click, a move) ends the "#word" and styles
+# it as a tag; Escape leaves it plain; a '#' inside a word or in code is
+# just a character.
+text Title
+key Return
+text see #work here
+flag 1 -1 4 tag 1
+flag 1 -1 8 tag 1
+flag 1 -1 9 tag 0
+flag 1 -1 0 tag 0
+key Return
+text plain #home
+key Escape
+text  and more
+flag 2 -1 6 tag 0
+key Return
+text a#b c
+flag 3 -1 1 tag 0
+key Return
+para code
+text #code x
+flag 4 -1 0 tag 0
+key Return
+para body
+text #end
+key Return
+flag 5 -1 0 tag 1

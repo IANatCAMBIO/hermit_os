@@ -1,0 +1,142 @@
+# shared_data — the database Notes, Tasks and Browser share
+
+One SQLite file holds the apps' data.  A Notes action item is an ordinary
+row in `tasks`; a `note_task` row links it to the note it was written in.
+This directory holds the module the apps compile in, `src/shared_db.[ch]`,
+which is the only place that:
+
+- defines the schema (version 211: ONE set of tags both apps organise
+  everything by — no folders, no lists — Tasks' tables with `cal_task`,
+  its scheduled sessions' calendar events, and `task_completion`, a
+  recurring task's completed iterations, Notes' tables, the view and the
+  triggers that keep the tag rules for every writer (the `Action Items`
+  tag of a Notes item, the `Recurring` tag of a recurring task),
+  `note_task`, `shared_settings` (the backup policy, and the calendar
+  settings both apps' Settings show, `shared_ui/src/shared_calendar.h`),
+  `note_file`, `cal_note`, the note Notes took for a calendar event, and
+  Browser's `browser_bookmark` (a tree: a folder is a row with no URL),
+  `browser_history`, `browser_site` (each site's zoom, ad blocking and
+  camera, microphone, screen-sharing and pop-up permissions), `browser_address` and `browser_card`);
+- stamps a new file (`PRAGMA application_id = 0x43414D42` "CAMB",
+  `PRAGMA user_version = 211`) and refuses, untouched, every other file —
+
+  an old `tasks.db` or `notes.db` is never opened by mistake;
+- migrates a shared file at version 100 in place when an app opens it
+  read-write: a verified backup first, then ONE transaction that turns
+  every list, list group, folder and `#word` tag into a shared tag,
+  rebuilds `tasks` and `notes` without their old columns, and commits
+  only when the foreign-key and integrity checks pass (the rules:
+  `../../apps/hermit_db/skill/reference/SCHEMA.md`, "The migration from 100"; the plan:
+  `PLAN_TAGS.md`); a read-only open (the scripts, checkers) refuses it
+  until then;
+- opens connections: WAL, 5 s busy timeout, `synchronous = NORMAL`,
+  foreign keys on, local disk only, never inside iCloud Drive /
+  CloudStorage / Dropbox / Google Drive;
+- creates a missing file atomically (built complete under a hidden
+  temporary name `.<name>.new-XXXXXX`, then linked into place — renamed
+  exclusively on volumes without hard links), so a 0-byte or schema-less
+  file is never legitimate and is refused; a crashed creation's temporary
+  file older than an hour is swept by the next creation;
+- resolves the file's location, detects other writers' commits
+  (`PRAGMA data_version`) and says WHICH app's data changed (the
+  `change_rev` table, kept by triggers), wraps write transactions
+  (`BEGIN IMMEDIATE`), takes verified, crash-safe backups (`VACUUM INTO`)
+  and checks integrity and the cross-table invariants;
+- defines the values and SQL both apps must agree on: the task status
+  codes, the one "this action item needs a pull" predicate, the one
+  "tombstone a task with its live subtasks" fragment, the default note
+  title, the polling and backup-policy constants.
+
+It never deletes, renames or truncates the database or its `-wal` / `-shm`
+files and never `VACUUM`s in place.  `PLAN.md` is the design contract.
+
+## Where the file lives
+
+1. `$HERMIT_SHARED_DB` (an absolute path), if set and non-empty;
+2. else the path in `~/Library/Application Support/Hermit OS/location` (one
+   line), which "Open Database File… / Set as Default" in either app writes;
+3. else `~/Library/Application Support/Hermit OS/shared_data.db`.
+
+A missing file is created there, complete, on first open — but only by an
+app's **main** connection at launch or by "Create New" (`shared_db_open`).
+Every other connection (backup, sync, search, health, media and other
+worker threads) opens with `shared_db_open_existing`, which refuses a
+missing file instead of creating one: a file moved aside during a restore
+or rollback is never silently replaced by an empty database.
+
+**Backups** go to the `backup_dir` setting when it is set; otherwise to a
+`backups` folder **in the directory of the open database file** — one rule
+everywhere: the default `Hermit OS/shared_data.db` backs up to
+`Hermit OS/backups`, a sandbox (`$HERMIT_SHARED_DB`) or a file opened from
+another folder to a `backups` folder beside itself.  The backup policy
+(`backup_enabled`, `backup_dir`, `backup_interval_min`, `backup_keep`)
+lives in the file's `shared_settings` table, so both apps follow one policy
+and a due backup runs once, in whichever app is running (a ten-minute
+lease, `backup_claim_at`).  Backups are ON by default: hourly, keeping the
+newest 48 (two days).
+
+Backup files are named `shared_data-YYYYMMDD-HHMMSSZ.db` — the time in
+**UTC**, so names sort chronologically across daylight-saving changes —
+with `_01` … `_99` before `.db` when that second is taken; retention sorts
+by name and only ever deletes names of exactly this shape.  Each copy is
+written inside a private `.in-progress-XXXXXX` directory in the backup
+folder, verified, and only then linked to its final name, so a crash can
+leave only such a directory (never a half-written backup or an empty
+placeholder); one older than an hour is removed by the next backup.
+`backup_last_at` is written whenever a verified copy was made (even when
+removing old backups then failed) and releases the claim;
+`backup_last_error` records the last failure, including a pruning failure
+after a good copy.
+
+## Installation
+
+Nothing is installed.  Notes, Tasks and Browser compile `src/shared_db.c` into their
+core from `SHARED_DATA_DIR` (default `../../lib/shared_data` from an app's
+folder in the Hermit OS repository).  `make install` only says so.
+
+Prerequisites, to build and test it on its own: Xcode command-line tools
+(clang) and MacPorts `sqlite3` + `pkgconf` (see BUILD.md).
+
+```sh
+make        # build/libshared_db.a and the test binary
+make test   # run the tests (all files under dev/test/)
+```
+
+There is no configuration beyond the location above, and nothing to run
+(`make run` says so).
+
+## Using it from an app
+
+```c
+char *err = NULL;
+char *path = shared_db_path(&err);
+shared_db *db = path ? shared_db_open(path, &err) : NULL;
+if (db == NULL) { /* show err; free(err) */ }
+/* A worker thread's own connection: never creates the file.            */
+shared_db *worker = shared_db_open_existing(path, &err);
+
+if (shared_db_begin(db, &err) == 0) {
+    /* writes on shared_db_handle(db) */
+    shared_db_commit(db, &err);          /* rolls back on failure */
+}
+/* Every SHARED_DB_POLL_SECONDS, and right after each of my own commits:
+ * did anyone else commit, and to my data?  One snapshot answers both.    */
+int changed = 0;
+int64_t rev_tasks = 0, rev_notes = 0;
+if (shared_db_poll(db, &changed, &rev_tasks, &rev_notes, &err) == 0) {
+    if (changed && rev_tasks != last_loaded_rev) { /* refresh */ }
+    last_loaded_rev = rev_tasks;  /* changed == 0: the move was my own */
+}
+shared_db_close(worker);
+shared_db_close(db);
+```
+
+Every function's contract is documented in `src/shared_db.h`.
+
+## The agent skill
+
+The `hermit_data` skill an AI agent uses to read and change the file
+directly and safely lives in the `hermit_db` repository (`hermit_db/skill`),
+beside the app that keeps the database.  Its reference pages describe
+this module's schema (`reference/SCHEMA.md`) and the note-blob format, and
+its tests compile this module (`make -C ../../apps/hermit_db/skill test`).

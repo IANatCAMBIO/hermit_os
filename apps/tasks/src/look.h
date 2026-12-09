@@ -1,0 +1,137 @@
+#import <Cocoa/Cocoa.h>
+#include "shared_look.h"
+#include "task_dates.h"
+
+/*
+ * look — the app's own look in one place: sizes, spacing, timings, and the
+ * colours that are not plain system colours.  What both apps share — the
+ * type size, the status bars, the tool panels, the sidebar and Favorites
+ * bar, the due tints, a window placed in the screen's corner — is in
+ * shared_look.h (shared_ui), under its names.
+ *
+ * Numbers come from the GTK build's inline CSS (porting/gtk_reference) and
+ * from the Files look-and-feel spec (porting/FILES_PLAYBOOK.md §6).  Every
+ * UI module takes its metrics and colours from here, so a value exists
+ * once and the panes cannot drift apart.
+ *
+ * COLOUR RULES
+ *  - Use semantic system colours wherever one fits: labelColor,
+ *    secondaryLabelColor, separatorColor, windowBackgroundColor,
+ *    textBackgroundColor, controlAccentColor.  They follow light/dark and
+ *    the user's accent on their own.
+ *  - Everything else is a TasksColor below, each with a light and a dark
+ *    value (the GTK build had light values only; the dark ones were chosen
+ *    for this port).  tasks_color returns a dynamic NSColor, so no view
+ *    needs appearance-change code.
+ *  - Dim text with ALPHA (see row_text.h), never a fixed grey.
+ */
+
+/* ── Library window ─────────────────────────────────────────────────── */
+
+static const CGFloat tasks_look_window_min_h     = 320.0;  /* content, full mode;
+                                                             * the least width is
+                                                             * the task pane plus
+                                                             * the day planner when
+                                                             * shown (below)      */
+static const CGFloat tasks_look_pane_min_w       = 320.0;  /* the task pane; so
+                                                             * also the content's
+                                                             * least width in
+                                                             * Compact mode, which
+                                                             * shows nothing else */
+static const CGFloat tasks_look_compact_min_h    = 240.0;  /* content, Compact    */
+static const CGFloat tasks_look_float_margin     = 20.0;   /* Compact mode's
+                                                             * floating controls,
+                                                             * from right/bottom  */
+static const CGFloat tasks_look_float_radius     = 8.0;    /* their plate's corner */
+static const CGFloat tasks_look_float_pad        = 2.0;    /* plate edge to button,
+                                                             * and between buttons */
+
+/* ── Sidebar and Favorites bar ──────────────────────────────────────── */
+
+
+/* ── Task rows (the list and the cards share row_text.h) ────────────── */
+
+static const CGFloat tasks_look_row_title_font   = 13.0;   /* the title line: the
+                                                             * system size        */
+static const CGFloat tasks_look_row_small_font   = 11.0;   /* every other line    */
+static const CGFloat tasks_look_row_line_gap     = 1.0;    /* between lines       */
+static const CGFloat tasks_look_row_pad_v        = 8.0;    /* above and below the
+                                                             * text in a list row */
+static const CGFloat tasks_look_drag_rule        = 2.0;    /* row drop marker     */
+
+/* ── Kanban board ───────────────────────────────────────────────────── */
+
+static const CGFloat tasks_look_lane_pad         = 6.0;    /* lane border to card */
+static const CGFloat tasks_look_lane_gap         = 6.0;    /* between lanes/cards */
+static const CGFloat tasks_look_card_pad         = 8.0;    /* card border to text */
+static const CGFloat tasks_look_card_radius      = 5.0;    /* card corner         */
+static const CGFloat tasks_look_card_grip_pad    = 5.0;    /* round the grip      */
+static const CGFloat tasks_look_card_mark_h      = 3.0;    /* insertion bar       */
+static const CGFloat tasks_look_card_ghost_alpha = 0.65;   /* the dragged copy    */
+static const CGFloat tasks_look_card_src_alpha   = 0.40;   /* the card left behind */
+static const CGFloat tasks_look_card_shadow_blur = 4.0;    /* offset (2, -2),
+                                                             * TasksColorCardShadow */
+static const CGFloat tasks_look_badge_radius     = 8.0;    /* multi-drag count    */
+static const NSInteger tasks_look_done_cap       = 10;     /* Done lane shows this
+                                                             * many until expanded */
+
+/* ── Editor, Settings and Reminders windows ─────────────────────────── */
+
+
+static const CGFloat tasks_look_editor_w         = 490.0;  /* height fits content */
+static const NSInteger tasks_look_editor_notes_lines = 8;
+static const CGFloat tasks_look_settings_w       = 470.0;
+static const CGFloat tasks_look_settings_max_h   = 600.0;  /* then it scrolls     */
+static const CGFloat tasks_look_form_margin      = 16.0;   /* window edge to form */
+static const CGFloat tasks_look_form_spacing     = 6.0;    /* between form rows   */
+static const CGFloat tasks_look_section_gap      = 18.0;   /* between sections    */
+static const CGFloat tasks_look_reminders_w      = 352.0;  /* the reminders window */
+static const CGFloat tasks_look_reminders_h      = 159.0;  /* shows 2.5 reminders */
+static const CGFloat tasks_look_reminders_min_w  = 243.0;
+static const CGFloat tasks_look_reminders_min_h  = 154.0;
+static const CGFloat tasks_look_reminders_row_h  = 27.0;   /* one reminder        */
+static const CGFloat tasks_look_reminders_icon   = 14.0;   /* its symbol          */
+static const CGFloat tasks_look_reminders_fit_buffer = 22.0; /* spare height when expanded */
+
+/* The day planner's metrics are shared_look.h's shared_look_day_planner_*. */
+
+/* ── Colours ────────────────────────────────────────────────────────── */
+
+typedef NS_ENUM(NSInteger, TasksColor) {
+    TasksColorDragRow = 0,          /* the row held during a manual drag   */
+    TasksColorLaneFill,             /* a Kanban lane's tint                */
+    TasksColorLaneBorder,
+    TasksColorLaneTarget,           /* the lane a drag would land in       */
+    TasksColorCardBorder,
+    TasksColorCardBorderHover,
+    TasksColorCardSelected,         /* a selected card's fill; its border
+                                     * is controlAccentColor               */
+    TasksColorCardShadow,
+    TasksColorBadge,                /* count on a multi-card drag ghost    */
+    TasksColorCount
+};
+
+/*
+ * tasks_color — one of the app's own colours, adapting to light and dark.
+ * A card's fill is textBackgroundColor and the insertion marker is
+ * controlAccentColor: those are system colours and are not listed here.
+ *
+ * Inputs:
+ *   which — the colour
+ *
+ * Output:
+ *   shared dynamic NSColor (never nil).  Main thread.
+ */
+NSColor *tasks_color(TasksColor which);
+
+/*
+ * tasks_due_color — the Due cell's text colour for a due date
+ * (shared_look_due_overdue / today / ahead, the tints Notes uses too).
+ *
+ * Inputs:
+ *   urgency — task_due_urgency() of the due moment
+ *
+ * Output:
+ *   the tint, or labelColor for task_due_none.
+ */
+NSColor *tasks_due_color(task_due_urgency_t urgency);

@@ -1,0 +1,75 @@
+# Building Hermit OS
+
+Every component is plain C or Objective-C built by a plain Makefile with
+`clang`: no Xcode project, no SwiftUI, no package manager beyond MacPorts.
+The top-level `Makefile` runs the components' own Makefiles in order; each
+component's BUILD.md has its details (every target, test layout, platform
+notes).
+
+## Toolchain and dependencies
+
+| Need | Version | Used by | How to get it |
+|---|---|---|---|
+| macOS | 14 (Sonoma) or later | everything | — |
+| Xcode Command Line Tools | `clang`, the macOS SDK, `sips`, `iconutil`, `plutil` | everything | `xcode-select --install` |
+| MacPorts `sqlite3` | 3.53 (≥ 3.27 for `VACUUM INTO`) | lib/shared_data, and every app that compiles it in (Notes, Tasks, Browser, Database Manager) | `sudo port install sqlite3` |
+| MacPorts `pkgconf` | — | finding sqlite3 and glib2 | `sudo port install pkgconf` |
+| MacPorts `glib2` | 2.88 | Notes and Tasks (their cores), the Database Manager's skill tests | `sudo port install glib2` |
+| Python | 3.9 or later | the Database Manager's agent skill and its tests | MacPorts or the system's |
+
+Put MacPorts first on the path so its `pkg-config` is found:
+`export PATH=/opt/local/bin:$PATH`.
+
+Every process that opens the shared database must link the **same**
+SQLite (MacPorts), never the system's: the apps and the Database Manager
+share one file in WAL mode.
+
+## Layout
+
+```
+lib/shared_data/   the shared SQLite database module (schema, location, backups, checks)
+lib/shared_ui/     the shared AppKit interface pieces (tool panel, tables, About panel, ...)
+apps/<app>/        one app each: Makefile, README.md, BUILD.md, USER_GUIDE.md, src/, tests/
+mods/              system tweaks (need SIP off and Ammonia); not built into the apps
+tools/migrate/     the one-time camb.io → Hermit OS migration (make migrate)
+tools/git-hooks/   the pre-push hook (make hooks)
+```
+
+The apps compile the libraries in from source. Each app's Makefile sets
+`HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)`, and from it
+`SHARED_DATA_DIR ?= $(HERMIT_ROOT)/lib/shared_data` and
+`SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui`. Override either on the
+`make` command line to build against another copy.
+
+## Targets
+
+Run from the repository root:
+
+| Target | What it does |
+|---|---|
+| `make` | build the libraries, every app and the mods, stopping at the first failure |
+| `make run APP=<app>` | build and run one app (`APP` is a folder under `apps/`); apps that use the database run against sandbox data under their own `dev/`, never your real data |
+| `make install` | install every app in `~/Applications` (no `sudo`) |
+| `make install-mods` | install the mods (each asks for `sudo`; needs Ammonia) |
+| `make test` | run every component's release checks; all run, and the failures are listed at the end |
+| `make clean` | remove every component's build products |
+| `make migrate` | build `tools/migrate/build/hermit_migrate`, then move this Mac from the camb.io apps to Hermit OS (README.md, "Migrating from camb.io") |
+| `make hooks` | point git at `tools/git-hooks` (the IANatCAMBIO-only pre-push hook) |
+
+Each component's own Makefile has `make`, `make run`, `make install`,
+`make test` (where it has tests) and `make clean`, and usually narrower
+test targets (`test-unit`, `test-features`, `test-ui`).
+
+## Platform notes
+
+- **macOS 26.** Notes, Tasks, Browser and the Database Manager set
+  `UIDesignRequiresCompatibility` in their `Info.plist`, so they keep the
+  pre-26 appearance without a tweak.
+- **GLib and the deployment target.** Notes and Tasks compile against
+  macOS 14, but MacPorts' GLib is built for the macOS it was installed on,
+  so the linked binary runs on that version or later.
+- **Interface tests** (`test-ui`) open real windows; run them in a logged-in
+  session, not over SSH.
+- **The mods** are injected into other processes by Ammonia, which needs
+  System Integrity Protection off and the arm64e ABI enabled; see
+  `mods/ammonia/README.md`.

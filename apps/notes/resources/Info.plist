@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- CFBundleName, CFBundleDisplayName, CFBundleIdentifier and
+         CFBundleExecutable (from src/identity.h), CFBundleShortVersionString
+         and CFBundleVersion (from VERSION), LSMinimumSystemVersion (the
+         macOS the linked GLib needs) and NotesBuildDate (UTC, ISO 8601) are
+         added by the Makefile. -->
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleSignature</key>
+    <string>????</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Notes shows the events of the calendars you choose in its day planner, and makes a note of a meeting you double-click.</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 Ian Campbell. BSD 3-Clause License.</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticTermination</key>
+    <false/>
+    <key>NSSupportsSuddenTermination</key>
+    <false/>
+    <key>NSRequiresAquaSystemAppearance</key>
+    <false/>
+    <!-- Opt out of Liquid Glass on macOS 26: lay out and draw as on macOS 15.
+         Apple's supported per-app switch, so no Ammonia tweak is needed. -->
+    <key>UIDesignRequiresCompatibility</key>
+    <true/>
+    <key>CFBundleIconFile</key>
+    <string>Notes</string>
+</dict>
+</plist>

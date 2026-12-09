@@ -1,0 +1,10 @@
+# Build products: objects, the static library, the test binary.
+build/
+
+# The development sandbox: every test database lives under dev/test/.
+dev/
+
+.DS_Store
+
+# Python bytecode caches.
+__pycache__/
