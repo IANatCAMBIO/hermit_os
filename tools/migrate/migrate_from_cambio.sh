@@ -74,6 +74,9 @@ $running"
 
 echo "2. Moving the data folder"
 if [ -d "$OLD_DIR" ]; then
+    # A new app run before the migration leaves an empty folder behind;
+    # rmdir only succeeds when it holds nothing.
+    [ ! -d "$NEW_DIR" ] || rmdir "$NEW_DIR" 2>/dev/null || true
     [ ! -e "$NEW_DIR" ] || die "both '$OLD_DIR' and '$NEW_DIR' exist; merge them by hand"
     mv "$OLD_DIR" "$NEW_DIR"
     rm -f "$NEW_DIR/camb.io_db.lock" "$NEW_DIR/camb.io_db_mgr.lock"
