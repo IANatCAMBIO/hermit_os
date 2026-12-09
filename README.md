@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/the_hermit.jpg" alt="The Hermit tarot card" width="150">
+</p>
+
 # Hermit OS
 
 Hermit OS is a pseudo-OS for macOS: a suite of small, native, open-source
