@@ -218,8 +218,6 @@ init_with_tab:(browser_window *)tab
     self.busy_note = shared_ui_note(@"", browser_look_blocker_w);
     self.busy_bar  = [[NSProgressIndicator alloc] initWithFrame:NSZeroRect];
     self.busy_bar.style         = NSProgressIndicatorStyleBar;
-    self.busy_bar.minValue      = 0.0;
-    self.busy_bar.maxValue      = 1.0;
     self.busy_bar.controlSize   = NSControlSizeSmall;
     self.busy_bar.translatesAutoresizingMaskIntoConstraints = NO;
     [self.busy_bar.widthAnchor constraintEqualToConstant:browser_look_blocker_w].active = YES;
@@ -493,9 +491,9 @@ refresh:(NSNotification *)note
 }
 
 /*
- * show_busy: — the busy note and bar while the blocker compiles: the
- * lists left and a bar weighted by their sizes, or a moving bar while only
- * the user list (quick) compiles; both hidden when it is idle.
+ * show_busy: — the busy note and a moving bar while the blocker compiles,
+ * the note saying whether it is the merged filter lists (about a minute)
+ * or only the user list (quick); both hidden when it is idle.
  *
  * Inputs:
  *   adblock — the blocker
@@ -510,19 +508,11 @@ show_busy:(browser_adblock *)adblock
         [self.busy_bar stopAnimation:nil];
         return;
     }
-    double     progress = adblock.compile_progress;
-    NSUInteger left     = adblock.compile_lists_left;
-    self.busy_note.stringValue = left == 0 ? @"Applying your choice; the page reloads when it is done."
-        : [NSString stringWithFormat:@"Recompiling the filter lists for your choice: %lu %@ to go. "
-                                     @"The page reloads when they are done.",
-                                     (unsigned long)left, left == 1 ? @"list" : @"lists"];
-    self.busy_bar.indeterminate = progress < 0.0;
-    if (progress < 0.0) {
-        [self.busy_bar startAnimation:nil];
-    } else {
-        [self.busy_bar stopAnimation:nil];
-        self.busy_bar.doubleValue = progress;
-    }
+    self.busy_note.stringValue = adblock.recompiling
+        ? @"Recompiling the filter lists for your choice, about a minute. The page reloads when it is done."
+        : @"Applying your choice; the page reloads when it is done.";
+    self.busy_bar.indeterminate = YES;
+    [self.busy_bar startAnimation:nil];
 }
 
 /*

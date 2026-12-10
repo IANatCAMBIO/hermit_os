@@ -2213,7 +2213,7 @@ webView:(WKWebView *)view didCommitNavigation:(WKNavigation *)navigation
  *
  * Inputs:
  *   view   — the web view (unused)
- *   ident  — the rule list ("<list>.net" or ".cos"; unused)
+ *   ident  — the rule list ("merged.net", "merged.cos" or the user's; unused)
  *   action — what was done: blockedLoad, blockedCookies, madeHTTPS, ...
  *   url    — the load's address
  */

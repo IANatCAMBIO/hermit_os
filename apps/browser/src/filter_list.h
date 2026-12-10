@@ -33,13 +33,23 @@
  * patterns with non-ASCII characters, and whatever this converter does not
  * know.
  *
- * Two rule lists come out of one filter list, so a site exception can
- * switch one off without the other: the NETWORK list (block and
- * ignore-previous-rules) and the COSMETIC list (css-display-none and its
- * exceptions).  Either may be empty ("[]").  WebKit allows 150,000 rules
- * per list; blocking rules past FILTER_MAX_RULES are skipped.
+ * Several filter lists convert into ONE pair of rule lists, so an
+ * exception in one list (uBlock's "unbreak" list, its fixes for EasyList)
+ * reaches the blocks of every other: WebKit's ignore-previous-rules acts
+ * only on the rules before it in its own rule list.  The pair is the
+ * NETWORK list (block, then every ignore-previous-rules) and the COSMETIC
+ * list (css-display-none, then its exceptions); either may be empty
+ * ("[]").  A rule already written, by this list or an earlier one, is not
+ * written again and is counted in `duplicates`; so is a generic selector
+ * already pending.  Order within each part does not change how fast
+ * WebKit matches (it compiles every pattern into one automaton); only
+ * blocks-before-exceptions matters, and that is kept.
  *
- * Plain C, no allocation beyond the output; safe from any thread.
+ * WebKit allows 150,000 rules per list: blocking rules past
+ * FILTER_MAX_BLOCKS and exceptions past FILTER_MAX_EXCEPTIONS are skipped,
+ * which leaves room for the caller's own exceptions (the user's allows).
+ *
+ * Plain C; a converter is used by one thread at a time.
  */
 
 #ifndef BROWSER_FILTER_LIST_H
@@ -47,10 +57,11 @@
 
 #include <stddef.h>
 
-/* WebKit's cap on rules in one list, less room for the exceptions.        */
-#define FILTER_MAX_RULES 149000
+/* WebKit's cap on rules in one list, split between the parts.             */
+#define FILTER_MAX_BLOCKS     140000
+#define FILTER_MAX_EXCEPTIONS 9000
 
-/* filter_list_convert's flags.                                              */
+/* filter_converter_new's flags.                                             */
 enum {
     FILTER_NO_REGEX_RULES = 1 << 0,   /* leave "/regex/" rules out: the retry
                                          when WebKit refused a list, since its
@@ -58,36 +69,75 @@ enum {
                                          list of what it accepts            */
 };
 
-/* What a conversion did.                                                    */
+/* What a conversion did, for one filter list or all of them.               */
 typedef struct {
     size_t lines;         /* filter lines seen (comments and headers aside) */
     size_t network;       /* blocking rules written                          */
     size_t exceptions;    /* ignore-previous-rules written, both lists       */
-    size_t cosmetic;      /* css-display-none rules written (generic
-                             selectors are grouped, so fewer than lines)    */
+    size_t cosmetic;      /* hiding selectors written (generic ones share a
+                             rule a hundred at a time)                      */
+    size_t duplicates;    /* lines whose rule was already written            */
     size_t skipped;       /* lines not expressed                             */
 } filter_stats;
 
-/* The result: two JSON arrays and the counts.  Free with filter_output_free. */
+/* The result: two JSON arrays and the counts of every list added.  Free
+ * with filter_output_free.                                                 */
 typedef struct {
     char        *network_json;
     char        *cosmetic_json;
     filter_stats stats;
 } filter_output;
 
+/* A conversion under way: filter lists added one by one into one pair.     */
+typedef struct filter_converter filter_converter;
+
 /*
- * filter_list_convert — convert one filter list.
+ * filter_converter_new — start a conversion.
  *
  * Inputs:
+ *   flags — FILTER_NO_REGEX_RULES, or 0
+ *
+ * Output:
+ *   the converter (filter_converter_free), or NULL when memory ran out.
+ */
+filter_converter *filter_converter_new(unsigned flags);
+
+/*
+ * filter_converter_add — convert one filter list into the pair, after the
+ * lists added before it.
+ *
+ * Inputs:
+ *   c     — the converter
  *   text  — the list's text (need not be NUL-terminated)
  *   len   — its length in bytes
- *   flags — FILTER_NO_REGEX_RULES, or 0
- *   out   — out: the two JSON arrays and the counts; always initialised
+ *   stats — out: what this list contributed; may be NULL
+ *
+ * Output:
+ *   0 on success, -1 when memory ran out (the converter is then spent:
+ *   filter_converter_finish fails).
+ */
+int filter_converter_add(filter_converter *c, const char *text, size_t len, filter_stats *stats);
+
+/*
+ * filter_converter_finish — the two JSON arrays of everything added.  The
+ * converter is still to be freed.
+ *
+ * Inputs:
+ *   c   — the converter
+ *   out — out: the arrays and the summed counts; always initialised
  *
  * Output:
  *   0 on success, -1 when memory ran out (out is then empty).
  */
-int filter_list_convert(const char *text, size_t len, unsigned flags, filter_output *out);
+int filter_converter_finish(filter_converter *c, filter_output *out);
+
+/*
+ * filter_converter_free — release a converter.
+ *
+ * Inputs:
+ *   c — the converter, or NULL (ignored)
+ */
+void filter_converter_free(filter_converter *c);
 
 /*
  * filter_output_free — free a result and reset it to empty.

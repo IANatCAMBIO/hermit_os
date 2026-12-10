@@ -67,13 +67,17 @@ static const default_list_t default_lists[] = {
 #define SETTING_SITE_ALLOWED "browser_site_allowed"
 #define SETTING_SITE_HIDDEN  "browser_site_hidden"
 
-/* The two rule lists a filter list compiles to.                            */
+/* The two rule lists the filter lists compile to, as a pair.              */
 static NSString *const net_suffix = @".net";
 static NSString *const cos_suffix = @".cos";
 
 /* The user list's name: its hidden elements, cos_suffix after it.  No
  * filter list's ident can be it (custom ones start "custom-").             */
 static NSString *const user_ident = @"browser-user";
+
+/* The merged rule lists' name: every enabled filter list in one pair,
+ * net_suffix and cos_suffix after it.                                      */
+static NSString *const merged_ident = @"merged";
 
 @implementation browser_filter_list
 @end
@@ -97,65 +101,37 @@ browser_adblock_item(NSURL *url)
     return parts.string ?: url.absoluteString ?: @"";
 }
 
-/* What is compiled and in force for one list.                               */
-@interface compiled_list : NSObject
-@property (nonatomic, strong) WKContentRuleList *network;
-@property (nonatomic, strong) WKContentRuleList *cosmetic;    /* may be nil */
-@end
-@implementation compiled_list
-@end
-
-/* A conversion waiting its turn in compile_queue.                           */
-@interface compile_job : NSObject
-@property (nonatomic, copy)   NSString *ident;            /* its list's               */
-@property (nonatomic, assign) unsigned long long weight;  /* its text's bytes          */
-@property (nonatomic, assign) BOOL for_allows;            /* queued by an allow change */
-@property (nonatomic, copy)   dispatch_block_t run;
-@end
-@implementation compile_job
-@end
-
-/* What a list had in force before an allow change recompiled it, for
- * abort_allow_recompile to put back.                                        */
-@interface list_before : NSObject
-@property (nonatomic, strong) compiled_list *in_force;    /* nil for none */
-@property (nonatomic, assign) NSUInteger rules;
-@property (nonatomic, assign) NSUInteger skipped;
-@property (nonatomic, copy)   NSString *status;
-@end
-@implementation list_before
-@end
-
 @interface browser_adblock ()
 @property (nonatomic, assign) browser_store *store;
 @property (nonatomic, strong) NSMutableArray<browser_filter_list *> *all_lists;
-@property (nonatomic, strong) NSMutableDictionary<NSString *, compiled_list *> *compiled;
 @property (nonatomic, strong) WKContentRuleListStore *rule_store;
 @property (nonatomic, copy)   NSString *filters_dir;
 @property (nonatomic, strong) NSURLSession *session;
-@property (nonatomic, strong) NSMutableArray<compile_job *> *compile_queue;   /* conversions waiting their turn */
-@property (nonatomic, assign) BOOL compiling;
-@property (nonatomic, copy)   NSString *running_ident;          /* the running conversion's list, or nil            */
-@property (nonatomic, copy)   NSString *running_allows;         /* the allows it carries into its rules              */
-@property (nonatomic, assign) BOOL running_for_allows;          /* it was queued by an allow change                  */
-@property (nonatomic, assign) NSUInteger compile_generation;    /* a conversion started under an older one is dropped */
-@property (nonatomic, assign) NSUInteger jobs_total;            /* conversions queued since the queue was last idle */
-@property (nonatomic, assign) NSUInteger jobs_done;             /* of those, finished                               */
-@property (nonatomic, assign) unsigned long long weight_total;  /* their texts' bytes, for compile_progress         */
-@property (nonatomic, assign) unsigned long long weight_done;
-@property (nonatomic, assign) unsigned long long running_weight; /* the running conversion's bytes                  */
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *host_blocks;   /* host → blocks_host:, until the store changes */
-@property (nonatomic, strong) NSMutableSet<NSString *> *waiting;   /* idents in compile_queue */
-/* An allow change's recompile, while it runs: the allows the lists' rules
- * carried before it (nil when none runs), what its lists had in force,
- * and the lists whose compile for it started (and so may have written
- * WebKit's store).  A change back to those allows aborts it.               */
-@property (nonatomic, copy)   NSString *batch_allows;
-@property (nonatomic, strong) NSMutableDictionary<NSString *, list_before *> *batch_before;
-@property (nonatomic, strong) NSMutableSet<NSString *> *batch_started;
+/* The merge in force: its two halves (either may be nil), what it was
+ * made of (merge_key; nil before the first is loaded), the lists in it and
+ * their status when not plain "ready".                                     */
+@property (nonatomic, strong) WKContentRuleList *merged_network;
+@property (nonatomic, strong) WKContentRuleList *merged_cosmetic;
+@property (nonatomic, copy)   NSString *in_force_key;
+@property (nonatomic, copy)   NSSet<NSString *> *in_force_idents;
+@property (nonatomic, copy)   NSString *in_force_note;
+/* The merge under way (or the store being read at start): its key, nil
+ * when none; its lists; whether it has handed WebKit a compile (and so
+ * may have written the store).  A merge started under an older
+ * generation is dropped when its callbacks come.                           */
+@property (nonatomic, copy)   NSString *running_key;
+@property (nonatomic, copy)   NSSet<NSString *> *running_idents;
+@property (nonatomic, assign) BOOL running_reached_webkit;
+@property (nonatomic, assign) NSUInteger merge_generation;
+@property (nonatomic, assign) BOOL merge_pending;               /* another merge once this one is done           */
+@property (nonatomic, assign) BOOL merge_deferred;              /* a merge waits for the downloads in flight     */
+@property (nonatomic, copy)   NSString *merge_error;            /* the last merge's failure, until the next starts */
+@property (nonatomic, assign) NSUInteger downloads;             /* in flight                                     */
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *download_status;   /* ident → downloading or its failure */
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *allowed;   /* site → items allowed */
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *hidden;   /* site → selectors */
-@property (nonatomic, copy)   NSString *allow_rules;            /* the allows as JSON rules, no brackets: appended to every network list */
+@property (nonatomic, copy)   NSString *allow_rules;            /* the allows as JSON rules, no brackets: appended to the merged network list */
 @property (nonatomic, strong) WKContentRuleList *user_cosmetic; /* the user's hidden elements, or nil  */
 @property (nonatomic, assign) NSUInteger user_compiles;         /* user-list compiles in flight        */
 @property (nonatomic, assign) NSUInteger user_generation;       /* the latest compile_user_lists       */
@@ -176,13 +152,9 @@ init_with_store:(browser_store *)store
     }
     _store     = store;
     _all_lists = [NSMutableArray array];
-    _compiled  = [NSMutableDictionary dictionary];
-    _compile_queue = [NSMutableArray array];
-    _host_blocks   = [NSMutableDictionary dictionary];
-    _waiting       = [NSMutableSet set];
-    _batch_started = [NSMutableSet set];
-    _batch_before  = [NSMutableDictionary dictionary];
-    _allowed       = [NSMutableDictionary dictionary];
+    _host_blocks     = [NSMutableDictionary dictionary];
+    _download_status = [NSMutableDictionary dictionary];
+    _allowed         = [NSMutableDictionary dictionary];
     _hidden        = [NSMutableDictionary dictionary];
 
     char *flag = browser_store_setting(store, BROWSER_SETTING_ADBLOCK, "1");
@@ -269,7 +241,7 @@ load_lists
     free(custom);
     for (browser_filter_list *list in self.all_lists) {
         list.updated = [self text_date:list];
-        list.status  = list.updated == nil ? @"not downloaded" : list.enabled ? @"compiling…" : @"off";
+        list.status  = [self status_for:list];
     }
 }
 
@@ -363,8 +335,7 @@ site_rule(NSString *filter, NSString *site, NSDictionary *action)
  * item_filter — the url-filter for every load of one item: its address
  * exactly, with or without a query.  WebKit's patterns are a small regex
  * dialect; every character it gives a meaning is escaped, nothing else
- * (an escape it does not know would fail the whole list's compile, and
- * an allow is compiled into every filter list).
+ * (an escape it does not know would fail the whole merge's compile).
  *
  * Inputs:
  *   item — the item (browser_adblock_item)
@@ -583,113 +554,6 @@ compile_user_list
     }];
 }
 
-/*
- * recompile_filter_lists — the allows changed: every enabled list with
- * text converts and compiles again, carrying them (convert_now:flags:).
- * A list newly queued joins the allow change's batch, what it has in
- * force kept the first time; one already waiting stays as it was queued
- * (for another reason, it compiles whatever happens).
- */
-- (void)
-recompile_filter_lists
-{
-    for (browser_filter_list *list in self.all_lists) {
-        if (!list.enabled || list.updated == nil) {
-            continue;
-        }
-        BOOL queued_before = [self.waiting containsObject:list.ident];
-        if (!queued_before && self.batch_before[list.ident] == nil) {
-            list_before *before = [[list_before alloc] init];
-            before.in_force = self.compiled[list.ident];
-            before.rules    = list.rules;
-            before.skipped  = list.skipped;
-            before.status   = list.status;
-            self.batch_before[list.ident] = before;
-        }
-        [self convert_and_compile:list for_allows:YES];
-    }
-    [self publish_status];
-}
-
-/*
- * abort_allow_recompile — the allows are back to what the lists' rules
- * carried before the change being compiled: the conversions it queued
- * leave the queue, its running one's result is dropped when WebKit hands
- * it back (WebKit cannot stop a compile), and each list keeps or gets back
- * the rules it had in force.  A list whose compile for the change started
- * loses its stamp, since WebKit's store may now hold the dropped rules:
- * the next start compiles it afresh.  Conversions queued for other
- * reasons stay; one running is queued again only if it carries the
- * dropped allows.
- */
-- (void)
-abort_allow_recompile
-{
-    /* Copies: compile_done below ends the batch when nothing is left. */
-    NSDictionary<NSString *, list_before *> *befores = [self.batch_before copy];
-    NSSet<NSString *> *started = [self.batch_started copy];
-    [self end_allow_batch];
-
-    NSMutableArray<compile_job *> *kept = [NSMutableArray array];
-    for (compile_job *job in self.compile_queue) {
-        if (job.for_allows) {
-            [self.waiting removeObject:job.ident];
-            self.jobs_total--;
-            self.weight_total -= job.weight;
-        } else {
-            [kept addObject:job];
-        }
-    }
-    [self.compile_queue setArray:kept];
-
-    NSString *running = self.compiling ? self.running_ident : nil;
-    if (running != nil && self.running_for_allows) {
-        self.compile_generation++;   /* its callbacks find themselves superseded and return */
-        running = nil;
-        /* Counted now: the next kept conversion may start while WebKit
-         * finishes the dropped one, two at once only in that rare case. */
-        [self compile_done];
-    }
-    for (NSString *ident in befores) {
-        browser_filter_list *list = [self list_with_ident:ident];
-        if (list == nil || [ident isEqualToString:running]) {
-            continue;   /* gone, or compiling for another reason and reporting for itself */
-        }
-        list_before *before = befores[ident];
-        if (before.in_force != nil) {
-            self.compiled[ident] = before.in_force;
-        } else {
-            [self.compiled removeObjectForKey:ident];
-        }
-        list.rules   = before.rules;
-        list.skipped = before.skipped;
-        list.status  = before.status;
-        if ([started containsObject:ident]) {
-            [NSFileManager.defaultManager removeItemAtPath:[self stamp_path:list] error:NULL];
-        }
-    }
-    if (running != nil && ![self.running_allows isEqualToString:self.allow_rules]) {
-        /* Started for another reason after the change, so with the dropped allows in its rules: again, with these. */
-        [self convert_and_compile:[self list_with_ident:running] for_allows:NO];
-    }
-    if (!self.compiling && self.compile_queue.count == 0) {
-        self.jobs_total = self.jobs_done = 0;
-        self.weight_total = self.weight_done = 0;
-    }
-    [self publish];
-}
-
-/*
- * end_allow_batch — no allow change is being compiled any more.
- */
-- (void)
-end_allow_batch
-{
-    self.batch_allows = nil;
-    [self.batch_before removeAllObjects];
-    [self.batch_started removeAllObjects];
-}
-
 /* ── Files ──────────────────────────────────────────────────────────────── */
 
 /*
@@ -705,23 +569,6 @@ end_allow_batch
 text_path:(browser_filter_list *)list
 {
     return [self.filters_dir stringByAppendingPathComponent:[list.ident stringByAppendingPathExtension:@"txt"]];
-}
-
-/*
- * stamp_path: — the file recording what was compiled from the text: its
- * size and mtime, the rule and skipped counts, and the fingerprint of the
- * allows appended to it (rules_fingerprint).
- *
- * Inputs:
- *   list — the list
- *
- * Output:
- *   the path.
- */
-- (NSString *)
-stamp_path:(browser_filter_list *)list
-{
-    return [self.filters_dir stringByAppendingPathComponent:[list.ident stringByAppendingPathExtension:@"stamp"]];
 }
 
 /*
@@ -814,20 +661,296 @@ notify:(BOOL)rules
 }
 
 /*
- * compile:json:suffix:then: — hand one JSON rule list to WebKit.
+ * merge_inputs — the filter lists a merge is made of now: the enabled ones
+ * with text on disk, in the table's order (the order decides only which
+ * list a duplicate is counted against).
+ *
+ * Output:
+ *   the lists; empty for none.
+ */
+- (NSArray<browser_filter_list *> *)
+merge_inputs
+{
+    NSMutableArray<browser_filter_list *> *inputs = [NSMutableArray array];
+    for (browser_filter_list *list in self.all_lists) {
+        if (list.enabled && [self text_stamp:list] != nil) {
+            [inputs addObject:list];
+        }
+    }
+    return inputs;
+}
+
+/*
+ * key_part:stamp: — one list's part of a merge key.
  *
  * Inputs:
- *   list   — the filter list
- *   json   — the rules
+ *   list  — the list
+ *   stamp — its text's stamp (text_stamp:)
+ *
+ * Output:
+ *   "ident size mtime".
+ */
+static NSString *
+key_part(browser_filter_list *list, NSString *stamp)
+{
+    return [NSString stringWithFormat:@"%@ %@", list.ident, stamp];
+}
+
+/*
+ * merge_key — what a merge made now would be made of, as one line: each
+ * input's ident and text stamp, then the fingerprint of the allows,
+ * '|'-separated.  Equal keys, equal rules.
+ *
+ * Output:
+ *   the key; "" when there is no input (nothing to compile).
+ */
+- (NSString *)
+merge_key
+{
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    for (browser_filter_list *list in [self merge_inputs]) {
+        [parts addObject:key_part(list, [self text_stamp:list])];
+    }
+    if (parts.count == 0) {
+        return @"";
+    }
+    [parts addObject:[@"allows " stringByAppendingString:rules_fingerprint(self.allow_rules)]];
+    return [parts componentsJoinedByString:@"|"];
+}
+
+/*
+ * status_for: — the status line a list shows: off; compiling while a
+ * merge it is in runs; a download's own news; the merge's error; ready
+ * (with the merge's note) once its rules are in force; else waiting or
+ * not downloaded.
+ *
+ * Inputs:
+ *   list — the list
+ *
+ * Output:
+ *   the status.
+ */
+- (NSString *)
+status_for:(browser_filter_list *)list
+{
+    BOOL has_text = list.updated != nil;
+    if (!list.enabled) {
+        return @"off";
+    }
+    if (self.running_key != nil && [self.running_idents containsObject:list.ident]) {
+        return @"compiling…";
+    }
+    if (self.download_status[list.ident] != nil) {
+        return self.download_status[list.ident];
+    }
+    if (self.merge_error != nil && has_text) {
+        return self.merge_error;
+    }
+    if ([self.in_force_idents containsObject:list.ident]) {
+        return self.in_force_note ?: @"ready";
+    }
+    return has_text ? @"waiting to compile…" : @"not downloaded";
+}
+
+/*
+ * refresh_statuses — every list's status line from the state (status_for:).
+ */
+- (void)
+refresh_statuses
+{
+    for (browser_filter_list *list in self.all_lists) {
+        list.status = [self status_for:list];
+    }
+}
+
+/*
+ * merge_stamp_path — the file recording what the compiled merge in
+ * WebKit's store was made of: its key, whether it has a cosmetic half, and
+ * each input's counts.
+ *
+ * Output:
+ *   the path, or nil without a data directory.
+ */
+- (NSString *)
+merge_stamp_path
+{
+    return [self.filters_dir stringByAppendingPathComponent:@"merged.stamp"];
+}
+
+/*
+ * forget_merge_stamp — WebKit's store no longer holds what the stamp
+ * says (a dropped merge wrote it, or nothing is compiled): the next start
+ * compiles afresh.
+ */
+- (void)
+forget_merge_stamp
+{
+    [NSFileManager.defaultManager removeItemAtPath:[self merge_stamp_path] error:NULL];
+}
+
+/*
+ * put_in_force:cosmetic:key:counts:note: — a merge's rule lists become the
+ * ones tabs hold, and each list shows its share of them.
+ *
+ * Inputs:
+ *   network  — the network half, or nil for none
+ *   cosmetic — the cosmetic half, or nil for none
+ *   key      — what they were made of (merge_key)
+ *   counts   — ident → @[rules, skipped, duplicates] for each input
+ *   note     — the inputs' status when not plain "ready", or nil
+ */
+- (void)
+put_in_force:(WKContentRuleList *)network cosmetic:(WKContentRuleList *)cosmetic key:(NSString *)key
+      counts:(NSDictionary<NSString *, NSArray<NSNumber *> *> *)counts note:(NSString *)note
+{
+    self.merged_network  = network;
+    self.merged_cosmetic = cosmetic;
+    self.in_force_key    = key;
+    self.in_force_idents = [NSSet setWithArray:counts.allKeys];
+    self.in_force_note   = note;
+    for (browser_filter_list *list in self.all_lists) {
+        NSArray<NSNumber *> *c = counts[list.ident];
+        list.rules      = c != nil ? c[0].unsignedIntegerValue : 0;
+        list.skipped    = c != nil ? c[1].unsignedIntegerValue : 0;
+        list.duplicates = c != nil ? c[2].unsignedIntegerValue : 0;
+    }
+}
+
+/*
+ * write_merge_stamp:has_cosmetic:counts: — record what the store now holds.
+ *
+ * Inputs:
+ *   key          — the merge's key
+ *   has_cosmetic — whether it has a cosmetic half
+ *   counts       — ident → @[rules, skipped, duplicates]
+ */
+- (void)
+write_merge_stamp:(NSString *)key has_cosmetic:(BOOL)has_cosmetic
+           counts:(NSDictionary<NSString *, NSArray<NSNumber *> *> *)counts
+{
+    NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithObjects:key, has_cosmetic ? @"1" : @"0", nil];
+    for (NSString *ident in counts) {
+        NSArray<NSNumber *> *c = counts[ident];
+        [lines addObject:[NSString stringWithFormat:@"%@ %@ %@ %@", ident, c[0], c[1], c[2]]];
+    }
+    NSString *record = [lines componentsJoinedByString:@"\n"];
+    browser_write_file([self merge_stamp_path].fileSystemRepresentation, record.UTF8String, strlen(record.UTF8String));
+}
+
+/*
+ * remove_obsolete_rules — take out of WebKit's store and the filters
+ * folder what earlier versions kept per filter list (a "<id>.net" and
+ * "<id>.cos" rule list and an "<id>.stamp" each), and the merge's
+ * cosmetic half when the merge in force has none.
+ */
+- (void)
+remove_obsolete_rules
+{
+    NSMutableSet<NSString *> *keep = [NSMutableSet setWithObjects:[merged_ident stringByAppendingString:net_suffix],
+                                      [user_ident stringByAppendingString:cos_suffix], nil];
+    if (self.merged_cosmetic != nil || self.running_key != nil) {
+        [keep addObject:[merged_ident stringByAppendingString:cos_suffix]];
+    }
+    WKContentRuleListStore *store = self.rule_store;
+    [store getAvailableContentRuleListIdentifiers:^(NSArray<NSString *> *idents) {
+        for (NSString *ident in idents) {
+            if (![keep containsObject:ident]) {
+                [store removeContentRuleListForIdentifier:ident completionHandler:^(NSError *error) {}];
+            }
+        }
+    }];
+    for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:self.filters_dir error:NULL]) {
+        if ([name.pathExtension isEqualToString:@"stamp"] && ![name isEqualToString:@"merged.stamp"]) {
+            [NSFileManager.defaultManager removeItemAtPath:[self.filters_dir stringByAppendingPathComponent:name] error:NULL];
+        }
+    }
+}
+
+/*
+ * request_merge: — the inputs may have changed: make the merged rule lists
+ * match them.  Nothing happens when what is in force already does.  With a
+ * merge running, a different key waits for it (merge_pending), and the
+ * key in force again (a choice taken back before it was compiled) drops
+ * it: WebKit cannot stop a compile, so its result is ignored when it
+ * comes, and the stamp goes if it may have written WebKit's store.  A
+ * request after a download waits while other downloads are in flight, so
+ * a refresh of every list compiles once.
+ *
+ * Inputs:
+ *   after_downloads — YES to wait for the downloads in flight
+ */
+- (void)
+request_merge:(BOOL)after_downloads
+{
+    if (!self.started) {
+        return;   /* start puts the first merge in force */
+    }
+    if (after_downloads && self.downloads > 0) {
+        self.merge_deferred = YES;
+        [self refresh_statuses];
+        [self publish_status];
+        return;
+    }
+    self.merge_deferred = NO;
+    NSString *key = [self merge_key];
+    if (self.running_key != nil) {
+        if ([key isEqualToString:self.running_key]) {
+            self.merge_pending = NO;
+        } else if (![key isEqualToString:self.in_force_key]) {
+            self.merge_pending = YES;
+        } else {
+            self.merge_generation++;   /* its callbacks find themselves superseded and return */
+            if (self.running_reached_webkit) {
+                [self forget_merge_stamp];
+            }
+            self.running_key   = nil;
+            self.merge_pending = NO;
+            [self refresh_statuses];
+            [self publish];
+            return;
+        }
+        [self refresh_statuses];
+        [self publish_status];
+        return;
+    }
+    if ([key isEqualToString:self.in_force_key]) {
+        [self refresh_statuses];
+        [self publish_status];
+        return;
+    }
+    if (key.length == 0) {
+        [self put_in_force:nil cosmetic:nil key:key counts:@{} note:nil];
+        [self forget_merge_stamp];
+        for (NSString *suffix in @[net_suffix, cos_suffix]) {
+            [self.rule_store removeContentRuleListForIdentifier:[merged_ident stringByAppendingString:suffix]
+                                              completionHandler:^(NSError *error) {}];
+        }
+        [self refresh_statuses];
+        [self publish];
+        return;
+    }
+    [self start_merge:key flags:0];
+}
+
+/*
+ * compile_json:suffix:then: — hand one half of the merge to WebKit.
+ *
+ * Inputs:
+ *   json   — the rules; "[]" is not compiled (WebKit refuses an empty
+ *            list) and comes back as no list and no error
  *   suffix — net_suffix or cos_suffix
  *   then   — called on the main thread with the result (nil and the error
  *            when WebKit refused the list)
  */
 - (void)
-compile:(browser_filter_list *)list json:(NSString *)json suffix:(NSString *)suffix
-   then:(void (^)(WKContentRuleList *rules, NSError *error))then
+compile_json:(NSString *)json suffix:(NSString *)suffix then:(void (^)(WKContentRuleList *rules, NSError *error))then
 {
-    [self.rule_store compileContentRuleListForIdentifier:[list.ident stringByAppendingString:suffix]
+    if ([json isEqualToString:@"[]"]) {
+        then(nil, nil);
+        return;
+    }
+    self.running_reached_webkit = YES;
+    [self.rule_store compileContentRuleListForIdentifier:[merged_ident stringByAppendingString:suffix]
                                   encodedContentRuleList:json
                                        completionHandler:^(WKContentRuleList *rules, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{ then(rules, error); });
@@ -835,64 +958,18 @@ compile:(browser_filter_list *)list json:(NSString *)json suffix:(NSString *)suf
 }
 
 /*
- * next_compile — start the next waiting conversion, if none is running.
- * Lists compile ONE AT A TIME: WebKit compiles a list in this process, and
- * a big one takes hundreds of megabytes while it does; nine at once took
- * the app close to a gigabyte.
+ * merge_finished — the running merge is over (however); a merge waiting
+ * on it starts.
  */
 - (void)
-next_compile
+merge_finished
 {
-    if (self.compiling || self.compile_queue.count == 0) {
-        return;
+    self.running_key = nil;
+    if (self.merge_pending) {
+        self.merge_pending = NO;
+        [self request_merge:NO];
     }
-    self.compiling = YES;
-    compile_job *job = self.compile_queue.firstObject;
-    [self.compile_queue removeObjectAtIndex:0];
-    self.running_ident      = job.ident;
-    self.running_for_allows = job.for_allows;
-    if (job.for_allows) {
-        [self.batch_started addObject:job.ident];
-    }
-    job.run();
-}
-
-/*
- * compile_done — a conversion finished (however): it counts as done for
- * compile_progress, and the next may start; with none left, an allow
- * change's batch is over.
- */
-- (void)
-compile_done
-{
-    self.compiling = NO;
-    self.running_ident      = nil;
-    self.running_allows     = nil;
-    self.running_for_allows = NO;
-    self.jobs_done++;
-    self.weight_done += self.running_weight;
-    self.running_weight = 0;
-    [self next_compile];
-    if (!self.compiling && self.compile_queue.count == 0) {
-        [self end_allow_batch];
-    }
-}
-
-/*
- * wanted: — whether a list's compile result is still wanted: the list is
- * still one of ours and still on.  A list removed or switched off while it
- * compiled must not come back as "ready" with rules on disk.
- *
- * Inputs:
- *   list — the list
- *
- * Output:
- *   YES to keep the result.
- */
-- (BOOL)
-wanted:(browser_filter_list *)list
-{
-    return list.enabled && [self list_with_ident:list.ident] == list;
+    [self refresh_statuses];
 }
 
 /*
@@ -919,132 +996,101 @@ adopt_text(char *text)
 }
 
 /*
- * convert_and_compile:for_allows: — queue a list for conversion (next_compile).
- * When its turn comes: read its text, convert it on a background queue,
- * compile both rule lists, record the stamp and put the result in force.  A network list WebKit refuses is converted once more
- * without its regex rules (WebKit's regex dialect is narrower than any
- * list of what it accepts) before the list is given up; a cosmetic list
- * WebKit refuses (one selector it will not parse) is dropped and the
- * network list kept, the status saying so.
+ * start_merge:flags: — convert every input into one pair of rule lists on
+ * a background queue (filter_converter: duplicates dropped, every list's
+ * exceptions after every list's blocks, the allows last), compile both,
+ * record the stamp and put them in force.  WebKit compiles ONE merge at a
+ * time here: the default set takes about 700 MB of this process for the
+ * minute it compiles.  A network half WebKit refuses is converted once more
+ * without regex rules (WebKit's regex dialect is narrower than any list of
+ * what it accepts) before the merge is given up and what is in force kept;
+ * a cosmetic half WebKit refuses is dropped and the network half kept, the
+ * status saying so.
  *
  * Inputs:
- *   list       — the list, with text on disk
- *   for_allows — an allow change queued it (abort_allow_recompile drops it)
+ *   key   — the inputs' key (merge_key), which must be the inputs' now
+ *   flags — filter_converter_new's
  */
 - (void)
-convert_and_compile:(browser_filter_list *)list for_allows:(BOOL)for_allows
+start_merge:(NSString *)key flags:(unsigned)flags
 {
-    if ([self.waiting containsObject:list.ident]) {
-        return;   /* already waiting: it converts what stands when its turn comes */
+    NSArray<browser_filter_list *> *inputs = [self merge_inputs];
+    NSMutableArray<NSString *> *paths  = [NSMutableArray array];
+    NSMutableArray<NSString *> *idents = [NSMutableArray array];
+    for (browser_filter_list *list in inputs) {
+        [paths addObject:[self text_path:list]];
+        [idents addObject:list.ident];
     }
-    if (!self.compiling && self.compile_queue.count == 0) {
-        self.jobs_total = self.jobs_done = 0;
-        self.weight_total = self.weight_done = 0;
-    }
-    struct stat st;
-    unsigned long long weight = [self text_stat:list into:&st] && st.st_size > 0 ? (unsigned long long)st.st_size : 1;
-    self.jobs_total++;
-    self.weight_total += weight;
-    list.status = @"waiting to compile…";
-    [self.waiting addObject:list.ident];
-    __weak browser_adblock *weak_self = self;
-    compile_job *job = [[compile_job alloc] init];
-    job.ident  = list.ident;
-    job.weight     = weight;
-    job.for_allows = for_allows;
-    job.run        = ^{
-        weak_self.running_weight = weight;
-        [weak_self.waiting removeObject:list.ident];
-        [weak_self convert_now:list flags:0];
-    };
-    [self.compile_queue addObject:job];
-    [self next_compile];
-}
-
-/*
- * convert_now:flags: — the conversion itself (see convert_and_compile:for_allows:).
- *
- * Inputs:
- *   list  — the list
- *   flags — filter_list_convert's
- */
-- (void)
-convert_now:(browser_filter_list *)list flags:(unsigned)flags
-{
-    NSString *path   = [self text_path:list];
-    NSString *stamp  = [self text_stamp:list];
-    NSString *allows = self.allow_rules;
-    NSUInteger generation = self.compile_generation;
-    self.running_allows = allows;
-    list.status = @"compiling…";
+    NSString  *allows     = self.allow_rules;
+    NSUInteger generation = ++self.merge_generation;
+    self.running_key            = key;
+    self.running_idents         = [NSSet setWithArray:idents];
+    self.running_reached_webkit = NO;
+    self.merge_error            = nil;
+    [self refresh_statuses];
+    [self publish_status];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        size_t len  = 0;
-        char  *text = browser_read_file(path.fileSystemRepresentation, &len);
-        filter_output out;
-        int rc = text != NULL ? filter_list_convert(text, len, flags, &out) : -1;
-        free(text);
+        NSMutableDictionary<NSString *, NSArray<NSNumber *> *> *counts = [NSMutableDictionary dictionary];
+        filter_converter *converter = filter_converter_new(flags);
+        int rc = converter != NULL ? 0 : -1;
+        for (NSUInteger i = 0; i < paths.count && rc == 0; i++) {
+            size_t len  = 0;
+            char  *text = browser_read_file(paths[i].fileSystemRepresentation, &len);
+            filter_stats stats;
+            rc = text != NULL ? filter_converter_add(converter, text, len, &stats) : -1;
+            free(text);
+            if (rc == 0) {
+                counts[idents[i]] = @[@(stats.network + stats.exceptions + stats.cosmetic), @(stats.skipped), @(stats.duplicates)];
+            }
+        }
+        filter_output out = { 0 };
+        if (rc == 0) {
+            rc = filter_converter_finish(converter, &out);
+        }
+        filter_converter_free(converter);
         /* The JSON is megabytes: the strings take the converter's buffers
          * over rather than copy them. */
         NSString *net = rc == 0 ? with_rules(adopt_text(out.network_json), allows) : nil;
         NSString *cos = rc == 0 ? adopt_text(out.cosmetic_json) : nil;
-        filter_stats stats = rc == 0 ? out.stats : (filter_stats){ 0 };
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (generation != self.compile_generation) {
-                return;   /* aborted (abort_allow_recompile): already counted done */
-            }
-            if (![self wanted:list]) {
-                [self compile_done];
-                return;
+            if (generation != self.merge_generation) {
+                return;   /* dropped (request_merge:) */
             }
             if (net == nil || cos == nil) {
-                list.status = @"could not read the list";
+                self.merge_error = @"could not read the lists";
+                [self merge_finished];
                 [self publish_status];
-                [self compile_done];
                 return;
             }
-            [self compile:list json:net suffix:net_suffix then:^(WKContentRuleList *network, NSError *error) {
-                if (generation != self.compile_generation) {
-                    return;   /* aborted (abort_allow_recompile): already counted done */
-                }
-                if (![self wanted:list]) {
-                    [self compile_done];
+            [self compile_json:net suffix:net_suffix then:^(WKContentRuleList *network, NSError *error) {
+                if (generation != self.merge_generation) {
                     return;
                 }
-                if (network == nil && !(flags & FILTER_NO_REGEX_RULES)) {
-                    NSLog(@"[adblock] %@: WebKit refused the list (%@); retrying without its regex rules",
-                          list.ident, error.localizedDescription);
-                    [self convert_now:list flags:flags | FILTER_NO_REGEX_RULES];
+                if (error != nil && !(flags & FILTER_NO_REGEX_RULES)) {
+                    NSLog(@"[adblock] WebKit refused the merged lists (%@); retrying without their regex rules",
+                          error.localizedDescription);
+                    [self start_merge:self.running_key flags:flags | FILTER_NO_REGEX_RULES];
                     return;
                 }
-                if (network == nil) {
-                    list.status = [NSString stringWithFormat:@"rejected by WebKit: %@", error.localizedDescription];
-                    [self.compiled removeObjectForKey:list.ident];
-                    [self compile_done];
-                    [self publish];
+                if (error != nil) {
+                    self.merge_error = [NSString stringWithFormat:@"rejected by WebKit: %@", error.localizedDescription];
+                    [self merge_finished];
+                    [self publish_status];
                     return;
                 }
-                [self compile:list json:cos suffix:cos_suffix then:^(WKContentRuleList *cosmetic, NSError *cos_error) {
-                    if (generation != self.compile_generation) {
-                        return;   /* aborted (abort_allow_recompile): already counted done */
-                    }
-                    if (![self wanted:list]) {
-                        [self compile_done];
+                [self compile_json:cos suffix:cos_suffix then:^(WKContentRuleList *cosmetic, NSError *cos_error) {
+                    if (generation != self.merge_generation) {
                         return;
                     }
-                    compiled_list *done = [[compiled_list alloc] init];
-                    done.network  = network;
-                    done.cosmetic = cosmetic;
-                    self.compiled[list.ident] = done;
-                    list.rules   = stats.network + stats.exceptions + (cosmetic != nil ? stats.cosmetic : 0);
-                    list.skipped = stats.skipped;
-                    list.status  = cosmetic != nil ? @"ready"
-                                 : [NSString stringWithFormat:@"ready (hiding rules rejected: %@)", cos_error.localizedDescription];
-                    NSString *record = [NSString stringWithFormat:@"%@\n%lu %lu %d\n%@", stamp,
-                                        (unsigned long)list.rules, (unsigned long)list.skipped, cosmetic != nil,
-                                        rules_fingerprint(allows)];
-                    browser_write_file([self stamp_path:list].fileSystemRepresentation, record.UTF8String,
-                                       strlen(record.UTF8String));
-                    [self compile_done];   /* first, so busy is right when tabs hear of it */
+                    NSString *note = cos_error != nil ? [NSString stringWithFormat:@"ready (hiding rules rejected: %@)",
+                                                                                   cos_error.localizedDescription]
+                                   : (flags & FILTER_NO_REGEX_RULES) ? @"ready (regex rules left out: WebKit refused them)"
+                                                                      : nil;
+                    NSString *done_key = self.running_key;   /* key, or as restamp:from: moved it */
+                    [self put_in_force:network cosmetic:cosmetic key:done_key counts:counts note:note];
+                    [self write_merge_stamp:done_key has_cosmetic:cosmetic != nil counts:counts];
+                    [self merge_finished];   /* first, so busy is right when tabs hear of it */
+                    [self remove_obsolete_rules];
                     [self publish];
                 }];
             }];
@@ -1053,70 +1099,64 @@ convert_now:(browser_filter_list *)list flags:(unsigned)flags
 }
 
 /*
- * load_compiled: — put a list in force from WebKit's store when its stamp
- * says the compiled rules are the text's with the allows as they stand;
- * otherwise convert and compile.
- *
- * Inputs:
- *   list — an enabled list with text on disk
+ * load_merged — at start: put the merge in force from WebKit's store when
+ * its stamp says it was made of the inputs as they stand; otherwise merge.
  */
 - (void)
-load_compiled:(browser_filter_list *)list
+load_merged
 {
-    NSString *stamp  = [self text_stamp:list];
-    NSString *record = [NSString stringWithContentsOfFile:[self stamp_path:list] encoding:NSUTF8StringEncoding error:NULL];
+    NSString *key    = [self merge_key];
+    NSString *record = [NSString stringWithContentsOfFile:[self merge_stamp_path] encoding:NSUTF8StringEncoding error:NULL];
     NSArray<NSString *> *lines = [record componentsSeparatedByString:@"\n"];
-    NSString *allows = lines.count >= 3 ? lines[2] : @"0";   /* a stamp from before the allows has none */
-    if (stamp == nil || lines.count < 2 || ![lines[0] isEqualToString:stamp]
-        || ![allows isEqualToString:rules_fingerprint(self.allow_rules)]) {
-        [self convert_and_compile:list for_allows:NO];
+    if (key.length == 0 || lines.count < 2 || ![lines[0] isEqualToString:key]) {
+        [self request_merge:NO];
         return;
     }
-    NSArray<NSString *> *counts = [lines[1] componentsSeparatedByString:@" "];
-    BOOL had_cosmetic = counts.count >= 3 && [counts[2] isEqualToString:@"1"];
-    [self.rule_store lookUpContentRuleListForIdentifier:[list.ident stringByAppendingString:net_suffix]
+    BOOL has_cosmetic = [lines[1] isEqualToString:@"1"];
+    NSMutableDictionary<NSString *, NSArray<NSNumber *> *> *counts = [NSMutableDictionary dictionary];
+    for (NSUInteger i = 2; i < lines.count; i++) {
+        NSArray<NSString *> *f = [lines[i] componentsSeparatedByString:@" "];
+        if (f.count == 4) {
+            counts[f[0]] = @[@(f[1].longLongValue), @(f[2].longLongValue), @(f[3].longLongValue)];
+        }
+    }
+    self.running_key    = key;   /* busy while the store is read */
+    self.running_idents = [NSSet setWithArray:[[self merge_inputs] valueForKey:@"ident"]];
+    NSUInteger generation = ++self.merge_generation;
+    [self.rule_store lookUpContentRuleListForIdentifier:[merged_ident stringByAppendingString:net_suffix]
                                       completionHandler:^(WKContentRuleList *network, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (![self wanted:list]) {
-                return;
-            }
-            if (network == nil) {
-                [self convert_and_compile:list for_allows:NO];
-                return;
-            }
             void (^finish)(WKContentRuleList *) = ^(WKContentRuleList *cosmetic) {
-                if (![self wanted:list]) {
+                if (generation != self.merge_generation) {
                     return;
                 }
-                compiled_list *done = [[compiled_list alloc] init];
-                done.network  = network;
-                done.cosmetic = cosmetic;
-                self.compiled[list.ident] = done;
-                list.rules   = (NSUInteger)[counts[0] integerValue];
-                list.skipped = counts.count >= 2 ? (NSUInteger)[counts[1] integerValue] : 0;
-                list.status  = @"ready";
+                NSString *done_key = self.running_key;   /* key, or as restamp:from: moved it */
+                self.running_key = nil;
+                if (network == nil || (has_cosmetic && cosmetic == nil)) {
+                    self.merge_pending = NO;
+                    [self request_merge:NO];
+                    return;
+                }
+                [self put_in_force:network cosmetic:cosmetic key:done_key counts:counts note:nil];
+                [self merge_finished];
+                [self remove_obsolete_rules];
                 [self publish];
             };
-            if (!had_cosmetic) {
+            if (!has_cosmetic || network == nil) {
                 finish(nil);
                 return;
             }
-            [self.rule_store lookUpContentRuleListForIdentifier:[list.ident stringByAppendingString:cos_suffix]
+            [self.rule_store lookUpContentRuleListForIdentifier:[merged_ident stringByAppendingString:cos_suffix]
                                               completionHandler:^(WKContentRuleList *cosmetic, NSError *cos_error) {
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    if (cosmetic == nil) {
-                        [self convert_and_compile:list for_allows:NO];
-                    } else {
-                        finish(cosmetic);
-                    }
-                });
+                dispatch_async(dispatch_get_main_queue(), ^{ finish(cosmetic); });
             }];
         });
     }];
 }
 
 /*
- * download: — fetch a list's text; when it arrives, store it and compile.
+ * download: — fetch a list's text; when it arrives, store it and ask for
+ * a merge (request_merge:, which waits for the other downloads).
  *
  * Inputs:
  *   list — the list
@@ -1126,10 +1166,13 @@ download:(browser_filter_list *)list
 {
     NSURL *url = [NSURL URLWithString:list.url];
     if (url == nil || self.filters_dir == nil) {
-        list.status = @"no URL";
+        self.download_status[list.ident] = @"no URL";
+        list.status = [self status_for:list];
         return;
     }
-    list.status = @"downloading…";
+    self.download_status[list.ident] = @"downloading…";
+    list.status = [self status_for:list];
+    self.downloads++;
     NSString *path   = [self text_path:list];
     NSString *before = [self text_stamp:list];
     NSURLSessionDataTask *task = [self.session dataTaskWithURL:url
@@ -1137,33 +1180,30 @@ download:(browser_filter_list *)list
         NSInteger code = browser_http_status(response);
         BOOL got  = error == nil && data.length > 0 && code >= 200 && code < 300;
         /* The same bytes as last time (lists change a few lines a day, and
-         * not every day): only the text's date moves, and the stamp with
-         * it (restamp:from:), so the compiled rules stay good as they are. */
+         * not every day): only the text's date moves, and the keys with it
+         * (restamp:from:), so the compiled merge stays good as it is. */
         BOOL same = got && [data isEqualToData:[NSData dataWithContentsOfFile:path]];
         BOOL ok   = got && (same ? [NSFileManager.defaultManager setAttributes:@{ NSFileModificationDate: NSDate.date }
                                                                    ofItemAtPath:path error:NULL]
                                  : browser_write_file(path.fileSystemRepresentation, data.bytes, data.length) == 0);
         dispatch_async(dispatch_get_main_queue(), ^{
+            self.downloads--;
             if (!ok) {
-                list.status = error != nil ? [NSString stringWithFormat:@"download failed: %@", error.localizedDescription]
-                            : [NSString stringWithFormat:@"download failed (HTTP %ld)", (long)code];
-                [self publish_status];
-                return;
-            }
-            list.updated = [self text_date:list];
-            if (same) {
-                [self restamp:list from:before];
-            }
-            if (!list.enabled) {
-                list.status = @"off";
-                [self publish_status];
-            } else if (same && self.compiled[list.ident] != nil) {
-                list.status = @"ready";
-                [self publish_status];
-            } else if (same && ![list.status isEqualToString:@"downloading…"]) {
-                [self publish_status];               /* a compile or lookup of it is under way */
+                self.download_status[list.ident] = error != nil
+                    ? [NSString stringWithFormat:@"download failed: %@", error.localizedDescription]
+                    : [NSString stringWithFormat:@"download failed (HTTP %ld)", (long)code];
             } else {
-                [self convert_and_compile:list for_allows:NO];
+                [self.download_status removeObjectForKey:list.ident];
+                list.updated = [self text_date:list];
+                if (same) {
+                    [self restamp:list from:before];
+                }
+            }
+            if (ok || (self.downloads == 0 && self.merge_deferred)) {
+                [self request_merge:YES];
+            } else {
+                list.status = [self status_for:list];
+                [self publish_status];
             }
         });
     }];
@@ -1171,9 +1211,33 @@ download:(browser_filter_list *)list
 }
 
 /*
- * restamp:from: — the text was touched, not changed: a stamp that recorded
- * the old text records the new, so load_compiled still finds the rules
- * current.
+ * rekeyed — a merge key with one list's part replaced.
+ *
+ * Inputs:
+ *   key  — the key, or nil
+ *   from — the part as it was
+ *   to   — the part as it is
+ *
+ * Output:
+ *   the key with the part replaced; the key itself when it has no such
+ *   part.
+ */
+static NSString *
+rekeyed(NSString *key, NSString *from, NSString *to)
+{
+    NSMutableArray<NSString *> *parts = [[key componentsSeparatedByString:@"|"] mutableCopy];
+    NSUInteger at = [parts indexOfObject:from];
+    if (key == nil || at == NSNotFound) {
+        return key;
+    }
+    parts[at] = to;
+    return [parts componentsJoinedByString:@"|"];
+}
+
+/*
+ * restamp:from: — a list's text was touched, not changed: the keys of the
+ * merge in force, the running one and the stamp's, which recorded the old
+ * text, record the new, so the compiled merge is still found current.
  *
  * Inputs:
  *   list   — the list
@@ -1182,15 +1246,20 @@ download:(browser_filter_list *)list
 - (void)
 restamp:(browser_filter_list *)list from:(NSString *)before
 {
-    NSString *record = [NSString stringWithContentsOfFile:[self stamp_path:list] encoding:NSUTF8StringEncoding error:NULL];
-    NSMutableArray<NSString *> *lines = [[record componentsSeparatedByString:@"\n"] mutableCopy];
     NSString *now = [self text_stamp:list];
-    if (before == nil || now == nil || lines.count < 2 || ![lines[0] isEqualToString:before]) {
+    if (before == nil || now == nil) {
         return;
     }
-    lines[0] = now;
-    NSString *updated = [lines componentsJoinedByString:@"\n"];
-    browser_write_file([self stamp_path:list].fileSystemRepresentation, updated.UTF8String, strlen(updated.UTF8String));
+    NSString *from = key_part(list, before), *to = key_part(list, now);
+    self.in_force_key = rekeyed(self.in_force_key, from, to);
+    self.running_key  = rekeyed(self.running_key, from, to);
+    NSString *record = [NSString stringWithContentsOfFile:[self merge_stamp_path] encoding:NSUTF8StringEncoding error:NULL];
+    NSMutableArray<NSString *> *lines = [[record componentsSeparatedByString:@"\n"] mutableCopy];
+    if (lines.count >= 2) {
+        lines[0] = rekeyed(lines[0], from, to);
+        NSString *updated = [lines componentsJoinedByString:@"\n"];
+        browser_write_file([self merge_stamp_path].fileSystemRepresentation, updated.UTF8String, strlen(updated.UTF8String));
+    }
 }
 
 /* ── The public interface ───────────────────────────────────────────────── */
@@ -1217,18 +1286,11 @@ start
     [self compile_user_list];
     NSDate *stale = [NSDate dateWithTimeIntervalSinceNow:-browser_look_filter_max_age];
     for (browser_filter_list *list in self.all_lists) {
-        if (!list.enabled) {
-            continue;
-        }
-        if (list.updated == nil) {
+        if (list.enabled && (list.updated == nil || [list.updated compare:stale] == NSOrderedAscending)) {
             [self download:list];
-        } else {
-            [self load_compiled:list];
-            if ([list.updated compare:stale] == NSOrderedAscending) {
-                [self download:list];
-            }
         }
     }
+    [self load_merged];
 }
 
 /*
@@ -1274,15 +1336,10 @@ set_list:(NSString *)ident enabled:(BOOL)on
     }
     list.enabled = on;
     [self save_lists];
-    if (!on) {
-        [self.compiled removeObjectForKey:ident];
-        list.status = @"off";
-        [self publish];
-    } else if (list.updated == nil) {
+    if (on && list.updated == nil) {
         [self download:list];
-    } else {
-        [self load_compiled:list];
     }
+    [self request_merge:NO];
 }
 
 /*
@@ -1335,14 +1392,10 @@ remove_list:(NSString *)ident
         return;
     }
     [self.all_lists removeObject:list];
-    [self.compiled removeObjectForKey:ident];
+    [self.download_status removeObjectForKey:ident];
     [self save_lists];
     [NSFileManager.defaultManager removeItemAtPath:[self text_path:list] error:NULL];
-    [NSFileManager.defaultManager removeItemAtPath:[self stamp_path:list] error:NULL];
-    for (NSString *suffix in @[net_suffix, cos_suffix]) {
-        [self.rule_store removeContentRuleListForIdentifier:[ident stringByAppendingString:suffix]
-                                          completionHandler:^(NSError *error) {}];
-    }
+    [self request_merge:NO];
     [self publish];
 }
 
@@ -1370,15 +1423,11 @@ rule_lists_for_host:(NSString *)host
         return lists;
     }
     if ([self blocks_host:host]) {
-        for (browser_filter_list *list in self.all_lists) {
-            compiled_list *done = list.enabled ? self.compiled[list.ident] : nil;
-            if (done == nil) {
-                continue;
-            }
-            [lists addObject:done.network];
-            if (done.cosmetic != nil) {
-                [lists addObject:done.cosmetic];
-            }
+        if (self.merged_network != nil) {
+            [lists addObject:self.merged_network];
+        }
+        if (self.merged_cosmetic != nil) {
+            [lists addObject:self.merged_cosmetic];
         }
     }
     if (self.user_cosmetic != nil) {
@@ -1429,30 +1478,16 @@ set_host:(NSString *)host blocks:(BOOL)blocks
 - (BOOL)
 busy
 {
-    return self.compiling || self.compile_queue.count > 0 || self.user_compiles > 0;
+    return self.recompiling || self.user_compiles > 0;
 }
 
 /*
- * compile_progress — see adblock.h.  Weighted by the lists' text sizes:
- * WebKit's compile time follows a list's size, and EasyList is many times
- * Quick fixes.
+ * recompiling — see adblock.h.
  */
-- (double)
-compile_progress
+- (BOOL)
+recompiling
 {
-    if (self.jobs_total == 0 || self.jobs_done >= self.jobs_total || self.weight_total == 0) {
-        return -1.0;
-    }
-    return (double)self.weight_done / (double)self.weight_total;
-}
-
-/*
- * compile_lists_left — see adblock.h.
- */
-- (NSUInteger)
-compile_lists_left
-{
-    return self.jobs_total > self.jobs_done ? self.jobs_total - self.jobs_done : 0;
+    return self.running_key != nil || self.merge_pending;
 }
 
 /*
@@ -1498,16 +1533,8 @@ set_item:(NSString *)item allowed:(BOOL)allowed on_site:(NSString *)site
         }
     }
     [self save_site_choices];
-    NSString *before = self.allow_rules;
     self.allow_rules = [self allows_as_rules];
-    if (self.batch_allows != nil && [self.allow_rules isEqualToString:self.batch_allows]) {
-        [self abort_allow_recompile];   /* changed back before the lists had compiled the change */
-        return;
-    }
-    if (self.batch_allows == nil) {
-        self.batch_allows = before;
-    }
-    [self recompile_filter_lists];
+    [self request_merge:NO];   /* changed back before it was compiled: the merge in force stays */
     [self publish];
 }
 

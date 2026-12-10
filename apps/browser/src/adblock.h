@@ -6,14 +6,22 @@
  * given to.  Nothing runs per request in the app; blocking is WebKit's,
  * exactly as Safari's content blockers are.
  *
- * Every filter list becomes two rule lists, "<id>.net" (blocking) and
- * "<id>.cos" (hiding elements), so a site exception for one leaves the
- * other.  The downloaded text lives in the data directory's filters/
- * folder with a stamp of what was compiled from it; the compiled rules in
- * rules/ (WebKit's own files).  At launch the cached text is compiled (or
- * the compiled rules found) before any download, so blocking is in force
- * from the first page; text older than browser_look_filter_max_age is then
- * refreshed in the background.
+ * Every enabled filter list is converted into ONE pair of rule lists,
+ * "merged.net" (blocking) and "merged.cos" (hiding elements), so an
+ * exception in one list (uBlock's Unbreak list, its fixes for EasyList)
+ * reaches the blocks of every other: WebKit's ignore-previous-rules reaches
+ * only the rules of its own list (measured).  A rule in more than one list
+ * is written once.  WebKit then checks each load against two lists rather
+ * than two per filter list (a page of 3,000 loads: 90 ms of blocking work
+ * with the default set kept apart, 15 ms merged; macOS 26).  The lists
+ * stay apart in Settings, each downloaded, dated and counted on its own.
+ * The downloaded text lives in the data directory's filters/ folder, with
+ * merged.stamp recording what the compiled merge was made of; the compiled
+ * rules in rules/ (WebKit's own files).  At launch the merge is found
+ * compiled (or compiled from the cached text) before any download, so
+ * blocking is in force from the first page; text older than
+ * browser_look_filter_max_age is then refreshed in the background, and the
+ * merge compiled once more when every download is in.
  *
  * The global switch and the enabled list set are shared settings
  * (BROWSER_SETTING_ADBLOCK, BROWSER_SETTING_LISTS); a site allowed to show
@@ -26,11 +34,13 @@
  * not make it a new item each time), and elements hidden on a site by the
  * Eraser (by id, class names or name).  Hidden elements are a small rule
  * list of their own ("browser-user.cos"), compiled in milliseconds.  An
- * allow cannot be: WebKit's ignore-previous-rules reaches only the rules
- * of its own list (measured), so every allow is appended to every filter
- * list's network rules, and changing one recompiles them all, one at a
- * time as ever (about a minute for the default set, nearly all of it
- * EasyList and EasyPrivacy).  The lists in force stay in force meanwhile.
+ * allow cannot be, since it must follow the blocks it cancels: the allows
+ * are appended to the merged network list, and changing one recompiles the
+ * merge (about 50 s for the default set, and some 700 MB of this process
+ * while WebKit compiles).  The merge in force stays in force meanwhile.
+ * Any change to the inputs (a list on or off, new text, an allow) is a
+ * merge; one asked for while another runs waits for it, and one that puts
+ * the inputs back as they are in force drops the one running.
  */
 
 #import <Cocoa/Cocoa.h>
@@ -66,8 +76,10 @@ NSString *browser_adblock_item(NSURL *url);
 @property (nonatomic, assign) BOOL       default_on;  /* on until the user says   */
 @property (nonatomic, assign) BOOL       custom;      /* added by the user        */
 @property (nonatomic, assign) BOOL       enabled;
-@property (nonatomic, assign) NSUInteger rules;       /* compiled rules, both lists */
+@property (nonatomic, assign) NSUInteger rules;       /* its rules in the merge in force */
 @property (nonatomic, assign) NSUInteger skipped;     /* lines not expressed      */
+@property (nonatomic, assign) NSUInteger duplicates;  /* lines whose rule an earlier
+                                                         list (or line) already had */
 @property (nonatomic, strong) NSDate    *updated;     /* the text's date; nil = never */
 @property (nonatomic, copy)   NSString  *status;      /* one line: ready, compiling, an error */
 @end
@@ -142,9 +154,9 @@ NSString *browser_adblock_item(NSURL *url);
 
 /*
  * rule_lists_for_host: — the rule lists a tab should hold for a page on
- * `host`: every compiled, enabled list (the allowed items in their
- * network rules), then the user's hidden elements; only those when the site is
- * allowed; none when the switch is off.  The same objects each time while
+ * `host`: the merge's network list (the allowed items at its end) and its
+ * cosmetic list, then the user's hidden elements; only those when the site
+ * is allowed; none when the switch is off.  The same objects each time while
  * nothing has changed, so a tab compares and skips a re-apply.
  *
  * Inputs:
@@ -176,20 +188,14 @@ NSString *browser_adblock_item(NSURL *url);
  */
 - (void)set_host:(NSString *)host blocks:(BOOL)blocks;
 
-/* A compile is under way or waiting: a filter list's or the user list's.
- * A change that waits on one is in force once the blocker posts
+/* A compile is under way or waiting: the merge's or the user list's.  A
+ * change that waits on one is in force once the blocker posts
  * browser_adblock_changed (rules) with this NO.                             */
 @property (nonatomic, readonly) BOOL busy;
 
-/* How far the filter-list compiles queued since the blocker was last idle
- * have got, 0 to 1, weighted by the lists' sizes; -1 when none is waiting
- * or running (busy may still be YES for the user list).  It moves when a
- * list finishes, as browser_adblock_changed posts.                          */
-@property (nonatomic, readonly) double compile_progress;
-
-/* The filter lists still waiting or compiling, of those compile_progress
- * counts; 0 when none.                                                      */
-@property (nonatomic, readonly) NSUInteger compile_lists_left;
+/* The merge is compiling or waiting to (about a minute), not just the
+ * user list (milliseconds).                                                 */
+@property (nonatomic, readonly) BOOL recompiling;
 
 /*
  * allows_item:on_site: — did the user allow an item on pages of a site?
@@ -216,12 +222,11 @@ NSString *browser_adblock_item(NSURL *url);
 
 /*
  * set_item:allowed:on_site: — let an item load on a site's pages whatever
- * the lists say, or hand it back to them.  Either way every filter list
- * recompiles (busy), and the change is in force once they have.  A change
- * that puts the allows back as they were before a recompile still under
- * way aborts it instead: the lists keep the rules they had, and busy goes
- * NO at once unless something else is compiling.  Posts
- * browser_adblock_changed.
+ * the lists say, or hand it back to them.  Either way the merge recompiles
+ * (busy), and the change is in force once it has.  A change that puts the
+ * allows back as they were before a recompile still under way drops it
+ * instead: the merge in force stays, and busy goes NO at once unless
+ * something else is compiling.  Posts browser_adblock_changed.
  *
  * Inputs:
  *   item    — the item (browser_adblock_item)

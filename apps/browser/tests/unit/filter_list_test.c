@@ -1,6 +1,7 @@
 /*
  * filter_list_test — the ABP/uBlock → WebKit content-rule converter: the
- * pattern-to-regex rules, the option handling, the two lists, the skips.
+ * pattern-to-regex rules, the option handling, the two lists, the skips,
+ * and several lists merged into one pair with their duplicates dropped.
  */
 
 #include "check.h"
@@ -23,14 +24,46 @@ expect_regex(const char *pattern, const char *want)
 }
 
 /*
- * convert — run the converter on a list and return the result.
+ * convert_flags — run a converter over one list and return the result.
+ *
+ * Inputs:
+ *   list  — the list's text
+ *   flags — filter_converter_new's
+ *
+ * Output:
+ *   the result (filter_output_free).
+ */
+static filter_output
+convert_flags(const char *list, unsigned flags)
+{
+    filter_output     out = { 0 };
+    filter_converter *c = filter_converter_new(flags);
+    check(c != NULL && filter_converter_add(c, list, strlen(list), NULL) == 0 && filter_converter_finish(c, &out) == 0,
+          "convert: succeeds");
+    filter_converter_free(c);
+    return out;
+}
+
+/*
+ * convert — convert_flags with no flags.
  */
 static filter_output
 convert(const char *list)
 {
-    filter_output out;
-    check(filter_list_convert(list, strlen(list), 0, &out) == 0, "convert: succeeds");
-    return out;
+    return convert_flags(list, 0);
+}
+
+/*
+ * count — how many times a text occurs in a JSON array.
+ */
+static size_t
+count(const char *json, const char *text)
+{
+    size_t n = 0;
+    for (const char *p = json; p != NULL && (p = strstr(p, text)) != NULL; p++) {
+        n++;
+    }
+    return n;
 }
 
 /*
@@ -90,7 +123,7 @@ main(void)
     if (out.stats.network != 8) printf("     network=%zu\n", out.stats.network);
     check(out.stats.exceptions == 4, "convert: 4 exceptions (script, document in both lists, generichide)");
     if (out.stats.exceptions != 4) printf("     exceptions=%zu\n", out.stats.exceptions);
-    check(out.stats.cosmetic == 3, "convert: 3 cosmetic rules (one domain, one generic group, one negated domain)");
+    check(out.stats.cosmetic == 3, "convert: 3 hiding selectors (one domain, one generic, one negated domain)");
     if (out.stats.cosmetic != 3) printf("     cosmetic=%zu\n", out.stats.cosmetic);
     check(out.stats.skipped == 7, "convert: 7 skipped (removeparam, csp, scriptlet, exception, procedural, lookahead, localhost)");
     if (out.stats.skipped != 7) printf("     skipped=%zu\n", out.stats.skipped);
@@ -143,8 +176,8 @@ main(void)
     check(out.stats.network == 2 && out.stats.skipped == 4, "regex: only WebKit's dialect passes");
     if (out.stats.network != 2) printf("     network=%zu skipped=%zu\n", out.stats.network, out.stats.skipped);
     filter_output_free(&out);
-    check(filter_list_convert("/[a-z]+/\n||x.com^\n", 18, FILTER_NO_REGEX_RULES, &out) == 0
-          && out.stats.network == 1 && out.stats.skipped == 1, "regex: FILTER_NO_REGEX_RULES drops them");
+    out = convert_flags("/[a-z]+/\n||x.com^\n", FILTER_NO_REGEX_RULES);
+    check(out.stats.network == 1 && out.stats.skipped == 1, "regex: FILTER_NO_REGEX_RULES drops them");
     filter_output_free(&out);
 
     /* Generic selectors are grouped. */
@@ -155,7 +188,38 @@ main(void)
         strcat(many, line);
     }
     out = convert(many);
-    check(out.stats.cosmetic == 3, "grouping: 250 generic selectors → 3 rules");
+    check(out.stats.cosmetic == 250 && count(out.cosmetic_json, "css-display-none") == 3,
+          "grouping: 250 generic selectors → 3 rules");
     filter_output_free(&out);
+
+    /* Duplicates within one list. */
+    out = convert("||dup.com^\n||dup.com^\n##.dup\n##.dup\na.com##.x\na.com##.x\n@@||ok.com^\n@@||ok.com^\n");
+    check(out.stats.network == 1 && out.stats.cosmetic == 2 && out.stats.exceptions == 1 && out.stats.duplicates == 4,
+          "dedupe: a repeated rule, selector, domain rule and exception are written once");
+    if (out.stats.duplicates != 4) printf("     duplicates=%zu\n", out.stats.duplicates);
+    check(count(out.network_json, "dup\\\\.com") == 1 && count(out.cosmetic_json, ".dup") == 1, "dedupe: once in the JSON");
+    filter_output_free(&out);
+
+    /* Several lists into one pair: each list's own counts, duplicates
+     * across lists dropped, and the second list's exception after the
+     * first list's blocks, where WebKit lets it cancel them. */
+    {
+        const char *first  = "||ads.com^\n||shared.com^\n##.shared\n##.first-only\n";
+        const char *second = "||shared.com^\n||second.com^\n##.shared\n@@||ads.com/ok.js\n";
+        filter_converter *c = filter_converter_new(0);
+        filter_stats a, b;
+        check(filter_converter_add(c, first, strlen(first), &a) == 0 && filter_converter_add(c, second, strlen(second), &b) == 0
+              && filter_converter_finish(c, &out) == 0, "merge: converts");
+        filter_converter_free(c);
+        check(a.network == 2 && a.cosmetic == 2 && a.duplicates == 0, "merge: the first list's counts");
+        check(b.network == 1 && b.cosmetic == 0 && b.exceptions == 1 && b.duplicates == 2, "merge: the second list's, its two repeats dropped");
+        check(out.stats.network == 3 && out.stats.duplicates == 2 && out.stats.lines == 8, "merge: the sums");
+        check(count(out.network_json, "shared\\\\.com") == 1, "merge: a rule in both lists is written once");
+        const char *last_block = NULL, *q = out.network_json;
+        while ((q = strstr(q, "\"type\":\"block\"")) != NULL) { last_block = q; q++; }
+        check(last_block != NULL && strstr(out.network_json, "ignore-previous-rules") > last_block,
+              "merge: the second list's exception follows the first list's blocks");
+        filter_output_free(&out);
+    }
     return check_result();
 }

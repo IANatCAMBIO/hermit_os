@@ -59,9 +59,10 @@ and reinstalled.
 
 **Filter lists.** On first launch the content blocker downloads its
 default filter lists (a few megabytes) into
-`~/Library/Application Support/Hermit OS/browser/filters` and compiles them
-in the background; blocking starts as each list is ready, within a minute
-or so. Lists refresh themselves every few days.
+`~/Library/Application Support/Hermit OS/browser/filters` and, once they
+are all in, compiles them together into one set of WebKit rules in the
+background; blocking starts when that is done, in about a minute. Lists
+refresh themselves every few days.
 
 **Default browser.** Browser registers for `http` and `https` links. To
 make it the default, choose it in System Settings ▸ Desktop & Dock ▸

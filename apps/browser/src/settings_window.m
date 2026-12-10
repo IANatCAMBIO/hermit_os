@@ -1186,8 +1186,11 @@ tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(N
         text = lists ? list.title : plugin.name;
         tip  = lists ? list.url : plugin.path;
     } else if ([column.identifier isEqualToString:col_status]) {
-        text = lists ? (list.rules > 0 ? [NSString stringWithFormat:@"%@ — %lu rules", list.status, (unsigned long)list.rules]
-                                       : list.status)
+        text = lists ? (list.rules == 0       ? list.status
+                        : list.duplicates == 0 ? [NSString stringWithFormat:@"%@ — %lu rules", list.status, (unsigned long)list.rules]
+                                               : [NSString stringWithFormat:@"%@ — %lu rules, %lu already in other lists",
+                                                                            list.status, (unsigned long)list.rules,
+                                                                            (unsigned long)list.duplicates])
                      : (plugin.summary.length > 0 ? [NSString stringWithFormat:@"%@ — %@", plugin.status, plugin.summary]
                                                   : plugin.status);
     } else if ([column.identifier isEqualToString:col_updated]) {

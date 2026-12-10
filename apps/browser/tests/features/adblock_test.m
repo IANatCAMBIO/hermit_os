@@ -1,15 +1,20 @@
 /*
  * adblock_test — the content blocker driven through the app's own object,
- * offline: a cached list is converted and compiled into WebKit rules, a
- * list WebKit refuses as written is retried without its regex rules, the
- * compiled rules are found again on the next start (no recompile), the
- * global switch and a site's allowance, a custom list that cannot be
- * downloaded, and the user's own choices on a site: blocked items allowed
- * one by one (whatever their query) and hidden elements, each proved in a
- * web view holding the blocker's rule lists and kept across a restart.
+ * offline: two cached lists merged into one pair of WebKit rule lists,
+ * their shared rule counted once, the rules earlier versions kept per list
+ * cleared away, the merge found again on the next start (no recompile), a
+ * list switched off and on again at once (nothing recompiled), the global
+ * switch and a site's allowance, a custom list that cannot be downloaded,
+ * the user's own choices on a site (blocked items allowed one by one,
+ * whatever their query, and hidden elements, each proved in a web view
+ * holding the blocker's rule lists and kept across a restart), a choice
+ * taken back before it compiled, two choices in a row compiled as one more
+ * merge, and an exception in one list cancelling another list's block.
  */
 
 #import "adblock.h"
+
+#include <sys/stat.h>
 
 #include "check.h"
 
@@ -144,6 +149,43 @@ wait_for_status(browser_filter_list *list, NSString *status, double limit)
 }
 
 /*
+ * stamp_mtime — when a file was last written, to the nanosecond.
+ *
+ * Inputs:
+ *   path — the file
+ *
+ * Output:
+ *   the time in nanoseconds, or -1 when it does not exist.
+ */
+static long long
+stamp_mtime(NSString *path)
+{
+    struct stat st;
+    if (stat(path.fileSystemRepresentation, &st) != 0) {
+        return -1;
+    }
+    return (long long)st.st_mtimespec.tv_sec * 1000000000LL + st.st_mtimespec.tv_nsec;
+}
+
+/*
+ * store_idents — the rule lists in a WebKit store.
+ *
+ * Inputs:
+ *   store — the store
+ *
+ * Output:
+ *   their identifiers; empty when the store did not answer in time.
+ */
+static NSArray<NSString *> *
+store_idents(WKContentRuleListStore *store)
+{
+    __block NSArray<NSString *> *found = nil;
+    [store getAvailableContentRuleListIdentifiers:^(NSArray<NSString *> *idents) { found = idents ?: @[]; }];
+    check_wait(^int { return found != nil; }, 10);
+    return found ?: @[];
+}
+
+/*
  * list_named — a list of the blocker by ident.
  */
 static browser_filter_list *
@@ -170,15 +212,29 @@ main(void)
             return 2;
         }
         /* Only two default lists on, so nothing is downloaded: both have
-         * text in the cache before the blocker looks. */
+         * text in the cache before the blocker looks.  They share one rule. */
         browser_store_set_setting(store, BROWSER_SETTING_LISTS, "easylist,ublock-filters", NULL);
         char *dir = browser_data_subdir(BROWSER_FILTERS_DIR);
         NSString *filters = @(dir);
         free(dir);
+        NSString *easylist_path = [filters stringByAppendingPathComponent:@"easylist.txt"];
+        NSString *ublock_path   = [filters stringByAppendingPathComponent:@"ublock-filters.txt"];
         [@"! test list\n||ads.example^\n||tracker.example^$third-party\nexample.com##.ad\n##.banner\n@@||ok.example^$document\n"
-            writeToFile:[filters stringByAppendingPathComponent:@"easylist.txt"] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
-        [@"||plain.example^\n/a|b/\n"
-            writeToFile:[filters stringByAppendingPathComponent:@"ublock-filters.txt"] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+            writeToFile:easylist_path atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        [@"||plain.example^\n||ads.example^\n/a|b/\n"
+            writeToFile:ublock_path atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+
+        /* What an earlier version kept per list: a stamp and a rule list. */
+        NSString *old_stamp = [filters stringByAppendingPathComponent:@"easylist.stamp"];
+        [@"0 0\n6 0 1\n0" writeToFile:old_stamp atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        char *rules_dir = browser_data_subdir(BROWSER_RULES_DIR);
+        WKContentRuleListStore *rule_store = [WKContentRuleListStore storeWithURL:[NSURL fileURLWithPath:@(rules_dir)]];
+        free(rules_dir);
+        __block BOOL old_compiled = NO;
+        [rule_store compileContentRuleListForIdentifier:@"easylist.net"
+                                 encodedContentRuleList:@"[{\"trigger\":{\"url-filter\":\"x\"},\"action\":{\"type\":\"block\"}}]"
+                                      completionHandler:^(WKContentRuleList *list, NSError *error) { old_compiled = list != nil; }];
+        check(check_wait(^int { return old_compiled; }, 10), "setup: an old per-list rule list in the store");
 
         browser_adblock *adblock = [[browser_adblock alloc] init_with_store:store];
         check(adblock.enabled, "switch: on by default");
@@ -189,14 +245,25 @@ main(void)
         check(easylist.enabled && ublock.enabled && !privacy.enabled, "lists: the setting chose which are on");
         check(easylist.updated != nil && privacy.updated == nil, "lists: cached text has a date");
         [adblock start];
-        check(wait_for_status(easylist, @"ready", 30), "compile: easylist ready");
-        check(easylist.rules == 6 && easylist.skipped == 0, "compile: 3 network + 2 exceptions ($document in both lists) + 2 cosmetic... counted as 6 rules");
-        if (easylist.rules != 6) printf("     rules=%lu skipped=%lu status=%s\n", (unsigned long)easylist.rules, (unsigned long)easylist.skipped, easylist.status.UTF8String);
-        check(wait_for_status(ublock, @"ready", 30), "compile: a list WebKit refused is retried without its regex rules");
-        check(ublock.rules == 1, "compile: the retry kept the plain rule");
-        check(privacy.updated == nil && ![privacy.status hasPrefix:@"compiling"], "compile: an off list is left alone");
-        NSString *stamp = [filters stringByAppendingPathComponent:@"easylist.stamp"];
-        check([NSFileManager.defaultManager fileExistsAtPath:stamp], "stamp: written");
+        check(wait_idle(adblock) && [easylist.status isEqualToString:@"ready"] && [ublock.status isEqualToString:@"ready"],
+              "merge: both lists ready");
+        /* uBlock's lists come first in the table, so the shared rule is
+         * ublock's and easylist's copy the duplicate. */
+        check(ublock.rules == 2 && ublock.duplicates == 0 && ublock.skipped == 1, "merge: ublock's 2 network rules, its regex skipped");
+        check(easylist.rules == 5 && easylist.skipped == 0 && easylist.duplicates == 1,
+              "merge: easylist's 1 new network + 2 exceptions ($document in both lists) + 2 hiding = 5 rules, the shared one a duplicate");
+        if (easylist.rules != 5) printf("     rules=%lu dup=%lu status=%s\n", (unsigned long)easylist.rules, (unsigned long)easylist.duplicates, easylist.status.UTF8String);
+        check(privacy.updated == nil && [privacy.status isEqualToString:@"off"], "merge: an off list is left alone");
+        NSString *stamp = [filters stringByAppendingPathComponent:@"merged.stamp"];
+        NSString *stamp_text = [NSString stringWithContentsOfFile:stamp encoding:NSUTF8StringEncoding error:NULL];
+        NSString *stamp_key  = [stamp_text componentsSeparatedByString:@"\n"].firstObject;
+        check([stamp_key hasPrefix:@"ublock-filters "] && [stamp_key containsString:@"|easylist "] && [stamp_key hasSuffix:@"|allows 0"],
+              "stamp: records both lists' texts and no allows");
+        check([adblock rule_lists_for_host:@"site.example"].count == 2, "merge: tabs hold one network and one hiding list");
+        check(check_wait(^int { return ![NSFileManager.defaultManager fileExistsAtPath:old_stamp]
+                                       && ![store_idents(rule_store) containsObject:@"easylist.net"]; }, 10),
+              "merge: the old per-list stamp and rule list are gone");
+        check([store_idents(rule_store) containsObject:@"merged.net"], "merge: the merged list is in WebKit's store");
 
         /* Sites. */
         check([adblock blocks_host:@"anything.example"], "site: blocked by default");
@@ -225,11 +292,32 @@ main(void)
         check(strstr(lists, custom.ident.UTF8String) != NULL, "custom: in the enabled set");
         free(lists);
         [adblock remove_list:custom.ident];
-        check(list_named(adblock, custom.ident) == nil, "custom: removed");
+        check(list_named(adblock, custom.ident) == nil && !adblock.busy, "custom: removed, nothing to recompile");
+
+        /* A list switched off and straight back on: the merge it started
+         * is dropped and the one in force stays, stamp and all. */
+        NSArray *in_force = [adblock rule_lists_for_host:@"other.example"];
+        long long stamped = stamp_mtime(stamp);
         [adblock set_list:@"easylist" enabled:NO];
-        check(!easylist.enabled && [easylist.status isEqualToString:@"off"], "list: switched off");
+        check(!easylist.enabled && [easylist.status isEqualToString:@"off"] && adblock.busy && adblock.recompiling,
+              "list: switched off, the merge recompiles");
         [adblock set_list:@"easylist" enabled:YES];
-        check(wait_for_status(easylist, @"ready", 30), "list: switched on, found compiled");
+        check(!adblock.busy && [easylist.status isEqualToString:@"ready"] && [ublock.status isEqualToString:@"ready"]
+              && [[adblock rule_lists_for_host:@"other.example"] isEqualToArray:in_force],
+              "list: back on at once, the recompile is dropped and the merge in force stays");
+        check_spin(2.0);   /* the dropped merge's work comes back and is ignored */
+        check(!adblock.busy && [[adblock rule_lists_for_host:@"other.example"] isEqualToArray:in_force]
+              && stamp_mtime(stamp) == stamped, "list: the dropped merge left the stamp and the lists alone");
+
+        /* Off for good: the other list carries the shared rule now. */
+        [adblock set_list:@"easylist" enabled:NO];
+        check(wait_idle(adblock) && [ublock.status isEqualToString:@"ready"] && ublock.rules == 2 && easylist.rules == 0
+              && [blocked_on_site(adblock) isEqualToString:[@[@"https://ads.example/a.png", @"https://ads.example/b.png"] componentsJoinedByString:@","]],
+              "list: off, the merge is ublock's alone and still blocks the shared rule's loads");
+        check([adblock rule_lists_for_host:@"other.example"].count == 1, "list: ublock hides nothing, so no hiding list");
+        [adblock set_list:@"easylist" enabled:YES];
+        check(wait_idle(adblock) && [easylist.status isEqualToString:@"ready"] && easylist.rules == 5 && easylist.duplicates == 1,
+              "list: on again, merged as before");
 
         /* The user's choices on a site.  EasyList blocks ads.example;
          * nothing blocks other.example. */
@@ -240,11 +328,11 @@ main(void)
         NSString *both = [@[a, b] componentsJoinedByString:@","];
         check([blocked_on_site(adblock) isEqualToString:both], "choices: the lists block both ads.example items and let other.example through");
         [adblock set_item:a allowed:YES on_site:@"site.example"];
-        check(adblock.busy, "choices: an allow recompiles the filter lists");
-        check(wait_idle(adblock) && [easylist.status isEqualToString:@"ready"], "choices: the lists recompiled");
-        NSString *stamp_text = [NSString stringWithContentsOfFile:stamp encoding:NSUTF8StringEncoding error:NULL];
-        NSArray<NSString *> *stamp_lines = [stamp_text componentsSeparatedByString:@"\n"];
-        check(stamp_lines.count == 3 && ![stamp_lines[2] isEqualToString:@"0"], "choices: the stamp records the allows compiled in");
+        check(adblock.busy && adblock.recompiling, "choices: an allow recompiles the merge");
+        check(wait_idle(adblock) && [easylist.status isEqualToString:@"ready"], "choices: the merge recompiled");
+        stamp_text = [NSString stringWithContentsOfFile:stamp encoding:NSUTF8StringEncoding error:NULL];
+        check(![[stamp_text componentsSeparatedByString:@"\n"].firstObject hasSuffix:@"|allows 0"],
+              "choices: the stamp records the allows compiled in");
         check([blocked_on_site(adblock) isEqualToString:b], "choices: the allowed item loads, with its query; the other stays blocked");
         [adblock set_item:odd allowed:YES on_site:@"site.example"];
         check(wait_idle(adblock) && [easylist.status isEqualToString:@"ready"], "choices: an item full of pattern characters compiles");
@@ -257,6 +345,7 @@ main(void)
         check(wait_idle(adblock) && [[adblock hidden_on_site:@"site.example"] isEqualToArray:@[@"#banner"]]
               && [adblock rule_lists_for_host:@"site.example"].count == with_user + 1,
               "choices: a hidden element, cleaned, adds the user's hiding list");
+        check(!adblock.recompiling, "choices: a hidden element does not recompile the merge");
         [adblock set_host:@"site.example" blocks:NO];
         check([adblock rule_lists_for_host:@"site.example"].count == 1, "choices: hidden elements stay while the site's ads are allowed");
         [adblock set_host:@"site.example" blocks:YES];
@@ -273,76 +362,50 @@ main(void)
               && [adblock allowed_items_on_site:@"site.example"].count == 0, "choices: all handed back");
         check([blocked_on_site(adblock) isEqualToString:both], "choices: the lists decide again");
         stamp_text = [NSString stringWithContentsOfFile:stamp encoding:NSUTF8StringEncoding error:NULL];
-        check([[stamp_text componentsSeparatedByString:@"\n"].lastObject isEqualToString:@"0"], "choices: the stamp records no allows");
+        check([[stamp_text componentsSeparatedByString:@"\n"].firstObject hasSuffix:@"|allows 0"], "choices: the stamp records no allows");
 
-        /* A second blocker finds the compiled rules through the stamp. */
+        /* A second blocker finds the merge through the stamp, compiling nothing. */
+        stamped = stamp_mtime(stamp);
         browser_adblock *again = [[browser_adblock alloc] init_with_store:store];
         [again start];
         browser_filter_list *easylist2 = list_named(again, @"easylist");
-        check(wait_for_status(easylist2, @"ready", 30) && easylist2.rules == 6, "restart: compiled rules reused, counts kept");
+        check(wait_idle(again) && [easylist2.status isEqualToString:@"ready"] && easylist2.rules == 5 && easylist2.duplicates == 1
+              && list_named(again, @"ublock-filters").rules == 2 && [again rule_lists_for_host:@"x.example"].count == 2,
+              "restart: the merge found compiled, counts kept");
+        check(stamp_mtime(stamp) == stamped, "restart: nothing recompiled");
 
-        /* Changed back while the lists recompile: the recompile stops and
-         * the lists keep the rules they had, whether none had finished or
-         * one had and was put in force. */
-        NSArray *in_force = [adblock rule_lists_for_host:@"other.example"];
-        NSString *easylist_status = easylist.status, *ublock_status = ublock.status;
+        /* An allow taken back before the merge compiled it: dropped. */
+        in_force = [adblock rule_lists_for_host:@"other.example"];
         [adblock set_item:a allowed:YES on_site:@"site.example"];
-        check(adblock.busy && adblock.compile_lists_left == 2, "abort: an allow starts both lists recompiling");
+        check(adblock.busy, "abort: an allow starts a recompile");
         [adblock set_item:a allowed:NO on_site:@"site.example"];
-        check(!adblock.busy && adblock.compile_lists_left == 0 && [adblock allowed_items_on_site:@"site.example"].count == 0
+        check(!adblock.busy && [adblock allowed_items_on_site:@"site.example"].count == 0
               && [[adblock rule_lists_for_host:@"other.example"] isEqualToArray:in_force]
-              && [easylist.status isEqualToString:easylist_status] && [ublock.status isEqualToString:ublock_status],
+              && [easylist.status isEqualToString:@"ready"] && [ublock.status isEqualToString:@"ready"],
               "abort: ticking it again at once stops the recompile; the same rules stay in force");
-        check_spin(2.0);   /* WebKit hands back the compile it could not stop */
-        check(!adblock.busy && [[adblock rule_lists_for_host:@"other.example"] isEqualToArray:in_force]
-              && [easylist.status isEqualToString:@"ready"] && [blocked_on_site(adblock) isEqualToString:both],
-              "abort: the dropped compile's result is ignored when it arrives");
-        /* Changed back the moment the first list's new rules go into
-         * force, from the blocker's own notice of them. */
-        __block BOOL first_in_force = NO, reverted = NO;
-        id observer = [NSNotificationCenter.defaultCenter addObserverForName:browser_adblock_changed object:adblock queue:nil
-                                                                  usingBlock:^(NSNotification *note) {
-            if (reverted || ![note.userInfo[browser_adblock_rules_key] boolValue] || adblock.compile_lists_left != 1) {
-                return;
-            }
-            reverted = YES;
-            first_in_force = ![[adblock rule_lists_for_host:@"other.example"] isEqualToArray:in_force];
-            [adblock set_item:a allowed:NO on_site:@"site.example"];
-        }];
-        [adblock set_item:a allowed:YES on_site:@"site.example"];
-        check(check_wait(^int { return reverted; }, 30) && first_in_force, "abort: one list of two recompiled and in force");
-        [NSNotificationCenter.defaultCenter removeObserver:observer];
-        check(!adblock.busy && [[adblock rule_lists_for_host:@"other.example"] isEqualToArray:in_force]
-              && [easylist.status isEqualToString:easylist_status] && [ublock.status isEqualToString:ublock_status]
-              && [blocked_on_site(adblock) isEqualToString:both],
-              "abort: changed back then, the finished list's old rules are put back");
         check_spin(2.0);
-        check(!adblock.busy && [[adblock rule_lists_for_host:@"other.example"] isEqualToArray:in_force],
-              "abort: and stay when the dropped compile's result arrives");
-        check(![NSFileManager.defaultManager fileExistsAtPath:stamp], "abort: easylist's stamp is gone, its stored rules being the dropped ones");
-        browser_adblock *after_abort = [[browser_adblock alloc] init_with_store:store];
-        [after_abort start];
-        browser_filter_list *easylist3 = list_named(after_abort, @"easylist");
-        check(wait_for_status(easylist3, @"ready", 30) && easylist3.rules == 6 && [NSFileManager.defaultManager fileExistsAtPath:stamp],
-              "abort: the next start compiles that list afresh");
-        check_wait(^int { return !after_abort.busy; }, 30);
-        stamp_text = [NSString stringWithContentsOfFile:stamp encoding:NSUTF8StringEncoding error:NULL];
-        check([[stamp_text componentsSeparatedByString:@"\n"].lastObject isEqualToString:@"0"], "abort: compiled with no allows");
+        check(!adblock.busy && [[adblock rule_lists_for_host:@"other.example"] isEqualToArray:in_force]
+              && [blocked_on_site(adblock) isEqualToString:both], "abort: the dropped merge's result is ignored when it arrives");
 
-        /* A list compiling for another reason (here its stamp is gone, so
-         * switching it on compiles it) when an item is allowed and then
-         * handed back: it started with the allows that stand again, so the
-         * abort leaves it to finish and queues nothing more. */
-        [NSFileManager.defaultManager removeItemAtPath:stamp error:NULL];
-        [adblock set_list:@"easylist" enabled:NO];
-        [adblock set_list:@"easylist" enabled:YES];
-        check(adblock.busy && adblock.compile_lists_left == 1, "abort: a list compiling for its own reason");
+        /* Two allows in a row: the second waits for the first's merge and
+         * compiles once more, with both. */
         [adblock set_item:a allowed:YES on_site:@"site.example"];
+        [adblock set_item:b allowed:YES on_site:@"site.example"];
+        check(adblock.busy, "pending: two allows, a recompile");
+        check(wait_idle(adblock) && [blocked_on_site(adblock) isEqualToString:@""], "pending: both allows in force at the end");
         [adblock set_item:a allowed:NO on_site:@"site.example"];
-        check(adblock.busy && adblock.compile_lists_left == 1,
-              "abort: changed back at once, that list still compiles and nothing more is queued");
-        check(wait_idle(adblock) && [easylist.status isEqualToString:@"ready"] && [blocked_on_site(adblock) isEqualToString:both],
-              "abort: it finishes with the rules as they stand");
+        [adblock set_item:b allowed:NO on_site:@"site.example"];
+        check(wait_idle(adblock) && [blocked_on_site(adblock) isEqualToString:both], "pending: both handed back");
+
+        /* The reason for merging: an exception in one list cancels a block
+         * from another (WebKit's exceptions reach only their own rule list). */
+        [@"||plain.example^\n||ads.example^\n/a|b/\n@@||ads.example/b.png\n"
+            writeToFile:ublock_path atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        [adblock set_list:@"ublock-filters" enabled:NO];
+        [adblock set_list:@"ublock-filters" enabled:YES];
+        check(wait_idle(adblock) && [ublock.status isEqualToString:@"ready"]
+              && [blocked_on_site(adblock) isEqualToString:a],
+              "merge: ublock's exception lets through an item easylist blocks");
         browser_store_close(store);
     }
     return check_result();

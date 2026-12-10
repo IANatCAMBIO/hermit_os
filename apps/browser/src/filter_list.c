@@ -1,17 +1,20 @@
 /*
  * filter_list.c — see filter_list.h.
  *
- * The converter walks the list once.  Every line becomes at most one rule
+ * The converter walks each list once.  Every line becomes at most one rule
  * in one of four buffers — network blocks, network exceptions, cosmetic
- * rules, cosmetic exceptions — and the two JSON arrays are assembled at
- * the end, blocks before exceptions, so an exception always follows what
- * it excepts whatever the list's own order.
+ * rules, cosmetic exceptions — shared by every list added, and the two
+ * JSON arrays are assembled at the end, blocks before exceptions, so an
+ * exception always follows what it excepts whatever list it came from.
+ * Each buffer has a set of the rules in it (seen_set), so a rule written
+ * once is not written again; generic selectors have a set of their own.
  */
 
 #include "filter_list.h"
 #include "browser_paths.h"
 
 #include <ctype.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -126,6 +129,127 @@ sbuf_reset(sbuf *b)
     if (b->data != NULL) {
         b->data[0] = '\0';
     }
+}
+
+/* ── A set of the spans written to a buffer ─────────────────────────────── */
+
+/* One span: where it is in its buffer and its hash.  len 0 is an empty
+ * slot (a rule or selector is never empty).                                */
+typedef struct {
+    uint64_t hash;
+    size_t   off;
+    size_t   len;
+} seen_slot;
+
+/* Open addressing, linear probing, at most half full.  The spans stay in
+ * the buffer they were written to, so the set holds no copies.             */
+typedef struct {
+    seen_slot *slots;
+    size_t     cap;       /* a power of two, or 0                           */
+    size_t     count;
+    int        failed;    /* an allocation failed: the set is void          */
+} seen_set;
+
+/*
+ * span_hash — FNV-1a over a span.
+ *
+ * Inputs:
+ *   s — the bytes
+ *   n — how many
+ *
+ * Output:
+ *   the hash.
+ */
+static uint64_t
+span_hash(const char *s, size_t n)
+{
+    uint64_t h = 1469598103934665603ULL;
+    for (size_t i = 0; i < n; i++) {
+        h ^= (unsigned char)s[i];
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+/*
+ * seen_grow — double a set's room (or make its first), rehashing.
+ *
+ * Inputs:
+ *   set — the set
+ *
+ * Output:
+ *   0 on success, -1 when memory ran out (the set is then void).
+ */
+static int
+seen_grow(seen_set *set)
+{
+    size_t     cap   = set->cap ? set->cap * 2 : 4096;
+    seen_slot *slots = calloc(cap, sizeof *slots);
+    if (slots == NULL) {
+        set->failed = 1;
+        return -1;
+    }
+    for (size_t i = 0; i < set->cap; i++) {
+        if (set->slots[i].len == 0) {
+            continue;
+        }
+        size_t k = (size_t)set->slots[i].hash & (cap - 1);
+        while (slots[k].len != 0) {
+            k = (k + 1) & (cap - 1);
+        }
+        slots[k] = set->slots[i];
+    }
+    free(set->slots);
+    set->slots = slots;
+    set->cap   = cap;
+    return 0;
+}
+
+/*
+ * seen_insert — add a span of a buffer to its set unless an equal span is
+ * already there.
+ *
+ * Inputs:
+ *   set   — the set
+ *   store — the buffer the set's spans are in
+ *   off   — the span's offset in it
+ *   len   — its length, not 0
+ *
+ * Output:
+ *   1 when added (it is new), 0 when an equal span was there, -1 when
+ *   memory ran out.
+ */
+static int
+seen_insert(seen_set *set, const sbuf *store, size_t off, size_t len)
+{
+    if (set->failed || ((set->count + 1) * 2 > set->cap && seen_grow(set) != 0)) {
+        return -1;
+    }
+    uint64_t    hash = span_hash(store->data + off, len);
+    size_t      k    = (size_t)hash & (set->cap - 1);
+    while (set->slots[k].len != 0) {
+        const seen_slot *e = &set->slots[k];
+        if (e->hash == hash && e->len == len && memcmp(store->data + e->off, store->data + off, len) == 0) {
+            return 0;
+        }
+        k = (k + 1) & (set->cap - 1);
+    }
+    set->slots[k] = (seen_slot){ .hash = hash, .off = off, .len = len };
+    set->count++;
+    return 1;
+}
+
+/*
+ * seen_free — release a set.
+ *
+ * Inputs:
+ *   set — the set
+ */
+static void
+seen_free(seen_set *set)
+{
+    free(set->slots);
+    memset(set, 0, sizeof *set);
 }
 
 /* ── Resource types ─────────────────────────────────────────────────────── */
@@ -492,18 +616,29 @@ add_types(sbuf *b, unsigned mask)
 }
 
 /*
- * emit_rule — append one rule to a list buffer, comma-separated.
+ * emit_rule — append one rule to a list buffer, comma-separated, unless the
+ * same rule is in it already.
  *
  * Inputs:
  *   list    — the buffer
+ *   seen    — the set of the rules in it; NULL to append without looking
  *   trigger — the trigger's members, after "url-filter" (may be empty)
  *   regex   — the url-filter
  *   action  — the action object's members, e.g. "\"type\":\"block\""
+ *
+ * Output:
+ *   1 when written, 0 when it was a duplicate (the buffer is as it was).
+ *   Memory running out is the buffer's or the set's failed flag.
  */
-static void
-emit_rule(sbuf *list, const sbuf *trigger, const char *regex, const char *action)
+static int
+emit_rule(sbuf *list, seen_set *seen, const sbuf *trigger, const char *regex, const char *action)
 {
-    sbuf_add(list, list->len > 0 ? ",\n{\"trigger\":{\"url-filter\":" : "{\"trigger\":{\"url-filter\":");
+    size_t before = list->len;
+    if (before > 0) {
+        sbuf_add(list, ",\n");
+    }
+    size_t start = list->len;
+    sbuf_add(list, "{\"trigger\":{\"url-filter\":");
     sbuf_json(list, regex, strlen(regex));
     if (trigger->len > 0) {
         sbuf_addn(list, trigger->data, trigger->len);
@@ -511,24 +646,36 @@ emit_rule(sbuf *list, const sbuf *trigger, const char *regex, const char *action
     sbuf_add(list, "},\"action\":{");
     sbuf_add(list, action);
     sbuf_add(list, "}}");
+    if (seen == NULL || list->failed || seen_insert(seen, list, start, list->len - start) != 0) {
+        return 1;
+    }
+    list->len = before;
+    list->data[before] = '\0';
+    return 0;
 }
 
-/* The converter's state across lines.  The three scratch buffers are one
- * rule's trigger, action and domain array, emptied for each rule rather
- * than allocated: a list has hundreds of thousands.                        */
-typedef struct {
+/* The converter's state across lines and lists.  The three scratch
+ * buffers are one rule's trigger, action and domain array, emptied for each
+ * rule rather than allocated: a list has hundreds of thousands.            */
+struct filter_converter {
     sbuf          net_block;
     sbuf          net_except;
     sbuf          cos_rules;
     sbuf          cos_except;
+    seen_set      seen_block;     /* the rules in each of the four            */
+    seen_set      seen_except;
+    seen_set      seen_cos;
+    seen_set      seen_cos_except;
+    sbuf          selectors;      /* every generic selector taken, '\n' after each */
+    seen_set      seen_selectors;
     sbuf          generic;        /* generic selectors awaiting a group rule  */
     sbuf          trigger;
     sbuf          action;
     sbuf          domains;
     size_t        generic_count;
     unsigned      flags;
-    filter_stats  stats;
-} converter;
+    filter_stats  stats;          /* every list's, summed                     */
+};
 
 /* How many generic selectors share one css-display-none rule.             */
 #define GENERIC_GROUP 100
@@ -540,7 +687,7 @@ typedef struct {
  *   c — the converter
  */
 static void
-flush_generic(converter *c)
+flush_generic(filter_converter *c)
 {
     if (c->generic_count == 0) {
         return;
@@ -549,10 +696,9 @@ flush_generic(converter *c)
     sbuf_reset(&c->action);
     sbuf_add(&c->action, "\"type\":\"css-display-none\",\"selector\":");
     sbuf_json(&c->action, c->generic.data, c->generic.len);
-    emit_rule(&c->cos_rules, &c->trigger, ".*", c->action.data != NULL ? c->action.data : "");
+    emit_rule(&c->cos_rules, NULL, &c->trigger, ".*", c->action.data != NULL ? c->action.data : "");
     sbuf_reset(&c->generic);
     c->generic_count = 0;
-    c->stats.cosmetic++;
 }
 
 /*
@@ -607,7 +753,7 @@ selector_supported(const char *sel, size_t len)
  *   slen    — its length
  */
 static void
-convert_cosmetic(converter *c, const char *domains, size_t dlen, const char *sel, size_t slen)
+convert_cosmetic(filter_converter *c, const char *domains, size_t dlen, const char *sel, size_t slen)
 {
     sel = browser_trim(sel, &slen);
     if (!selector_supported(sel, slen)) {
@@ -615,6 +761,17 @@ convert_cosmetic(converter *c, const char *domains, size_t dlen, const char *sel
         return;
     }
     if (dlen == 0) {
+        size_t start = c->selectors.len;
+        sbuf_addn(&c->selectors, sel, slen);
+        int fresh = c->selectors.failed ? -1 : seen_insert(&c->seen_selectors, &c->selectors, start, slen);
+        if (fresh == 0) {
+            c->selectors.len = start;
+            c->selectors.data[start] = '\0';
+            c->stats.duplicates++;
+            return;
+        }
+        sbuf_addn(&c->selectors, "\n", 1);
+        c->stats.cosmetic++;
         sbuf_add(&c->generic, c->generic_count > 0 ? ", " : "");
         sbuf_addn(&c->generic, sel, slen);
         if (++c->generic_count >= GENERIC_GROUP) {
@@ -643,8 +800,11 @@ convert_cosmetic(converter *c, const char *domains, size_t dlen, const char *sel
     sbuf_reset(&c->action);
     sbuf_add(&c->action, "\"type\":\"css-display-none\",\"selector\":");
     sbuf_json(&c->action, sel, slen);
-    emit_rule(&c->cos_rules, &c->trigger, ".*", c->action.data != NULL ? c->action.data : "");
-    c->stats.cosmetic++;
+    if (emit_rule(&c->cos_rules, &c->seen_cos, &c->trigger, ".*", c->action.data != NULL ? c->action.data : "")) {
+        c->stats.cosmetic++;
+    } else {
+        c->stats.duplicates++;
+    }
 }
 
 /*
@@ -655,7 +815,7 @@ convert_cosmetic(converter *c, const char *domains, size_t dlen, const char *sel
  *   r — the parsed rule
  */
 static void
-convert_network(converter *c, const net_rule *r)
+convert_network(filter_converter *c, const net_rule *r)
 {
     char regex[2048];
     if (r->is_regex) {
@@ -719,22 +879,28 @@ convert_network(converter *c, const net_rule *r)
         c->stats.skipped++;                      /* would block every request */
         return;
     }
-    if (!r->exception && c->stats.network >= FILTER_MAX_RULES) {
+    if (r->exception ? c->stats.exceptions >= FILTER_MAX_EXCEPTIONS : c->stats.network >= FILTER_MAX_BLOCKS) {
         c->stats.skipped++;
         return;
     }
+    int wrote = 0;
     if (to_network) {
-        emit_rule(r->exception ? &c->net_except : &c->net_block, trigger, regex,
-                  r->exception ? "\"type\":\"ignore-previous-rules\"" : "\"type\":\"block\"");
         if (r->exception) {
-            c->stats.exceptions++;
-        } else {
+            if (emit_rule(&c->net_except, &c->seen_except, trigger, regex, "\"type\":\"ignore-previous-rules\"")) {
+                c->stats.exceptions++;
+                wrote = 1;
+            }
+        } else if (emit_rule(&c->net_block, &c->seen_block, trigger, regex, "\"type\":\"block\"")) {
             c->stats.network++;
+            wrote = 1;
         }
     }
-    if (site_wide) {
-        emit_rule(&c->cos_except, trigger, regex, "\"type\":\"ignore-previous-rules\"");
+    if (site_wide && emit_rule(&c->cos_except, &c->seen_cos_except, trigger, regex, "\"type\":\"ignore-previous-rules\"")) {
         c->stats.exceptions++;
+        wrote = 1;
+    }
+    if (!wrote) {
+        c->stats.duplicates++;
     }
 }
 
@@ -771,7 +937,7 @@ span_to(const char *line, size_t len, size_t from, const char *stops)
  *   len  — its length
  */
 static void
-convert_line(converter *c, const char *line, size_t len)
+convert_line(filter_converter *c, const char *line, size_t len)
 {
     if (len == 0 || line[0] == '!' || line[0] == '[') {
         return;
@@ -919,14 +1085,41 @@ assemble(const sbuf *first, const sbuf *second)
     return out.data;
 }
 
-/* filter_list_convert — see filter_list.h.                                  */
-int
-filter_list_convert(const char *text, size_t len, unsigned flags, filter_output *out)
+/*
+ * converter_failed — has any of a converter's buffers or sets run out of
+ * memory?
+ *
+ * Inputs:
+ *   c — the converter
+ *
+ * Output:
+ *   1 when one has, else 0.
+ */
+static int
+converter_failed(const filter_converter *c)
 {
-    converter c = { 0 };
-    c.flags = flags;
-    memset(out, 0, sizeof *out);
+    return c->net_block.failed || c->net_except.failed || c->cos_rules.failed || c->cos_except.failed
+        || c->selectors.failed || c->generic.failed || c->trigger.failed || c->action.failed || c->domains.failed
+        || c->seen_block.failed || c->seen_except.failed || c->seen_cos.failed || c->seen_cos_except.failed
+        || c->seen_selectors.failed;
+}
 
+/* filter_converter_new — see filter_list.h.                                 */
+filter_converter *
+filter_converter_new(unsigned flags)
+{
+    filter_converter *c = calloc(1, sizeof *c);
+    if (c != NULL) {
+        c->flags = flags;
+    }
+    return c;
+}
+
+/* filter_converter_add — see filter_list.h.                                 */
+int
+filter_converter_add(filter_converter *c, const char *text, size_t len, filter_stats *stats)
+{
+    filter_stats before = c->stats;
     size_t i = 0;
     while (i < len) {
         size_t end = i;
@@ -937,28 +1130,57 @@ filter_list_convert(const char *text, size_t len, unsigned flags, filter_output 
         size_t      n    = end - i;
         i = end + 1;
         line = browser_trim(line, &n);
-        convert_line(&c, line, n);
+        convert_line(c, line, n);
     }
-    flush_generic(&c);
+    if (stats != NULL) {
+        *stats = (filter_stats){
+            .lines      = c->stats.lines - before.lines,
+            .network    = c->stats.network - before.network,
+            .exceptions = c->stats.exceptions - before.exceptions,
+            .cosmetic   = c->stats.cosmetic - before.cosmetic,
+            .duplicates = c->stats.duplicates - before.duplicates,
+            .skipped    = c->stats.skipped - before.skipped,
+        };
+    }
+    return converter_failed(c) ? -1 : 0;
+}
 
-    int failed = c.net_block.failed || c.net_except.failed || c.cos_rules.failed || c.cos_except.failed || c.generic.failed
-              || c.trigger.failed || c.action.failed || c.domains.failed;
-    out->network_json  = failed ? NULL : assemble(&c.net_block, &c.net_except);
-    out->cosmetic_json = failed ? NULL : assemble(&c.cos_rules, &c.cos_except);
-    out->stats         = c.stats;
-    sbuf_free(&c.net_block);
-    sbuf_free(&c.net_except);
-    sbuf_free(&c.cos_rules);
-    sbuf_free(&c.cos_except);
-    sbuf_free(&c.generic);
-    sbuf_free(&c.trigger);
-    sbuf_free(&c.action);
-    sbuf_free(&c.domains);
+/* filter_converter_finish — see filter_list.h.                              */
+int
+filter_converter_finish(filter_converter *c, filter_output *out)
+{
+    memset(out, 0, sizeof *out);
+    flush_generic(c);
+    if (converter_failed(c)) {
+        return -1;
+    }
+    out->network_json  = assemble(&c->net_block, &c->net_except);
+    out->cosmetic_json = assemble(&c->cos_rules, &c->cos_except);
+    out->stats         = c->stats;
     if (out->network_json == NULL || out->cosmetic_json == NULL) {
         filter_output_free(out);
         return -1;
     }
     return 0;
+}
+
+/* filter_converter_free — see filter_list.h.                                */
+void
+filter_converter_free(filter_converter *c)
+{
+    if (c == NULL) {
+        return;
+    }
+    sbuf *bufs[] = { &c->net_block, &c->net_except, &c->cos_rules, &c->cos_except, &c->selectors,
+                     &c->generic, &c->trigger, &c->action, &c->domains };
+    for (size_t i = 0; i < sizeof bufs / sizeof bufs[0]; i++) {
+        sbuf_free(bufs[i]);
+    }
+    seen_set *sets[] = { &c->seen_block, &c->seen_except, &c->seen_cos, &c->seen_cos_except, &c->seen_selectors };
+    for (size_t i = 0; i < sizeof sets / sizeof sets[0]; i++) {
+        seen_free(sets[i]);
+    }
+    free(c);
 }
 
 /* filter_output_free — see filter_list.h.                                   */

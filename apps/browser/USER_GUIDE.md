@@ -322,8 +322,7 @@ An item is a blocked load's address without its query string. It is
 listed under its domain by its whole path, wrapped over more lines when
 long (the full address is in the row's tooltip). Two
 loads of one script or image with different queries, as ads add to
-dodge caches, are one item, and WebKit's report of one load per filter
-list that matched it is counted once.
+dodge caches, are one item.
 
 **Allowing an item.** Unticking an item lets it load on this site from
 then on, with any query; the filter lists still decide everything else,
@@ -332,13 +331,11 @@ by you" and stays in the list on every page of the site, loaded or not,
 so the choice can always be taken back: ticking it again hands the item
 back to the lists. The page reloads once the change is in force, which
 takes up to about a minute with the default lists, and the popover says
-so while it waits: WebKit lets an exception cancel only the blocks of
-its own filter list, so every allow is compiled into every list, and
-changing one recompiles them all. The lists already in force keep
-blocking meanwhile. Ticking the item again before the recompile is done
-cancels it at once: the lists keep (or get back) the rules they had, and
-nothing more is compiled. A list that had already finished is compiled
-afresh, quietly, the next time Browser starts.
+so while it waits: the enabled lists are compiled together into one set
+of rules with your allows at the end, and changing an allow recompiles
+that set. The rules already in force keep blocking meanwhile. Ticking the
+item again before the recompile is done cancels it at once: the rules in
+force stay, and nothing more is compiled.
 
 **Hiding elements.** The Eraser closes the popover and outlines the
 element under the mouse, as the Web Inspector does, with the selector
@@ -375,10 +372,21 @@ with uBlock's default set on:
 
 Add List… takes any URL serving a list in Adblock Plus / uBlock syntax or
 a hosts file. Each list's status column says whether it is downloaded,
-compiling, ready (with its rule count and how many lines were skipped) or
-refused. Lists are downloaded again after four days (Tools ▸ Update Filter
-Lists does it now), and the compiled rules are kept on disk so a restart
-needs no recompilation.
+compiling, ready (with its rule count, and how many of its rules were
+already in a list above it) or refused. Lists are downloaded again after
+four days (Tools ▸ Update Filter Lists does it now), and the compiled
+rules are kept on disk so a restart needs no recompilation.
+
+The lists are downloaded and shown one by one, but compiled together into
+a single set of rules, a rule found in more than one list written once.
+That way an exception in one list (uBlock's Unbreak list exists to undo
+EasyList rules that break sites) reaches the rules of every other, which
+WebKit allows only within one set, and WebKit checks each request against
+one set rather than one per list, which makes pages load faster. The
+cost: any change (a list switched on or off, a list's new text, an
+allowed item) recompiles the whole set, about a minute in the
+background, while the rules in force keep blocking. When several lists
+are refreshed at once, the set is compiled once they are all in.
 
 URLhaus is on in uBlock but off here: its hundreds of thousands of
 full-URL rules compile to about 150 MB of WebKit rule bytecode that the
@@ -637,7 +645,7 @@ they are in the File, History, Tools and Window menus.
 | Settings (home page, engine, blocker switch, enabled lists, custom lists, disabled plugins, autofill switch, bookmarks bar, address in title, user agent, toolbar buttons, automation switch, the permissions' defaults for every site, window size, plugin settings) | `shared_settings` in the same database, keys `browser_*` |
 | The control socket (while automation is on) | `~/Library/Application Support/Hermit OS/browser/control.sock`, mode 0600 |
 | The Claude Code skill | `~/.claude/skills/hermit-browser/SKILL.md` (from `make install`) |
-| Downloaded filter lists and their stamps | `~/Library/Application Support/Hermit OS/browser/filters` |
+| Downloaded filter lists and the compiled set's stamp (`merged.stamp`) | `~/Library/Application Support/Hermit OS/browser/filters` |
 | Compiled WebKit rules | `~/Library/Application Support/Hermit OS/browser/rules` |
 | Plugins | `~/Library/Application Support/Hermit OS/browser/plugins` |
 | The recent downloads list | `~/Library/Application Support/Hermit OS/browser/downloads.txt` (a line per download: time, path) |
@@ -676,9 +684,10 @@ specifications have since gone the other way.
   per-request hook in the app process; content rule lists are the way its
   network process blocks, and they are compiled once rather than evaluated
   by script. The cost is the narrower rule language described under
-  Content blocking. Lists compile one at a time because WebKit compiles a
-  list in the app's own process and a big one takes hundreds of megabytes
-  while it does.
+  Content blocking. The lists compile together as one set, so exceptions
+  reach every list and each request is checked once; one set compiles at
+  a time because WebKit compiles in the app's own process and the default
+  set takes about 700 MB while it does.
 - **No database creation.** Hermit OS Database Manager owns the shared
   file, its backups and its migrations, so Browser (like Tasks) refuses to
   run without it rather than make a second copy.

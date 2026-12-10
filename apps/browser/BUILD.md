@@ -66,7 +66,7 @@ app and its bundle id; every metric lives in `src/look.h`.
 | `make test` | `test-build`, `test-unit`, `test-features`, `test-ui` |
 | `make test-build` | a from-scratch build with zero warnings; `plutil -lint` on Info.plist; the executable present; `codesign --verify` |
 | `make test-unit` | `tests/unit/*_test.c` linked against the C core alone: the URL parser, the store on a scratch database, the filter-list converter, the Firefox importer on a made-up profile, the download record, the user-agent table, the core's shared helpers (trimming, list growth, paths), the control socket's HTTP subset |
-| `make test-features` | `tests/features/*_test.m` against every app object but `main.o`: the content blocker converting, compiling and retrying lists offline, per-site allowance and custom lists, and the user's choices on a site (a domain allowed, one blocked, a hidden element) proved in a web view holding the blocker's rule lists and kept across a restart; the plugin loader with script plugins and a native plugin built from `tests/features/test_plugin.c`; autofill, the certificate panel on a minted certificate, the favicon store against a local `python3 -m http.server`, and the control socket driven with `curl --unix-socket`: tabs, the outline and its refs, actions, text, eval, screenshots, the console, a dialog answered while a click waits on it, cookies, history, bookmarks, refused routes and the switch |
+| `make test-features` | `tests/features/*_test.m` against every app object but `main.o`: the content blocker merging lists offline (a rule two lists share written once, an exception in one cancelling another's block, the rules of earlier versions cleared away, a change taken back dropping the recompile, two changes in a row compiled once more), per-site allowance and custom lists, and the user's choices on a site (a domain allowed, one blocked, a hidden element) proved in a web view holding the blocker's rule lists and kept across a restart; the plugin loader with script plugins and a native plugin built from `tests/features/test_plugin.c`; autofill, the certificate panel on a minted certificate, the favicon store against a local `python3 -m http.server`, and the control socket driven with `curl --unix-socket`: tabs, the outline and its refs, actions, text, eval, screenshots, the console, a dialog answered while a click waits on it, cookies, history, bookmarks, refused routes and the switch |
 | `make test-ui` | `tests/ui/ui_check.m`: builds the real windows in-process on a scratch database, checks the chrome (titled window, expanded icon-only toolbar, every toolbar item visible, the lock in the address item, the shield, the ⋯ menu's contents, the Settings ▸ Toolbar choice reaching the toolbar with the address field kept), the bookmarks bar (its buttons, the overflow arrow and wheel scrolling, where a folder's menu drops), tab sorting against the tab bar on screen, the downloads popover, the shield's popover over a page whose image a test rule list blocks (WebKit's report of the block, the badge on macOS 26, the site switch at the top, a ticked checkbox per blocked item and an allow from one, the Eraser hiding by id, classes and an ancestor's place, Esc, and Restore Hidden), the Settings sections and their controls, the window resizing (General only wider, the Autofill tables sharing a taller window and keeping its height), the title-bar and user-agent settings reaching a window, the Library's rows, that closed windows are released, that every command is in the menu bar with no shortcut used twice, and writes light and dark PNG snapshots to `dev/snapshots` |
 | `make test-acid3` | loads http://acid3.acidtests.org/ in a WKWebView configured as the app's and prints the score and the page's own report (needs the network; not part of `make test`) |
 
@@ -122,15 +122,16 @@ signature that changes with every build costs nothing.
   matching its address with or without a query (WebKit's pattern dialect
   has no alternation, so `([?].*)?$`; every character the dialect gives a
   meaning is escaped, since one rule WebKit refuses fails its whole list)
-  appended to every filter list's network rules, because such a rule
-  cancels only the blocks of its own rule list (measured, macOS 26: an
-  exception in one list leaves a block from another in force). So an
-  allow, and taking one back, recompiles every enabled list, one at a
-  time; on macOS 26 the default set took 50 s, 24 s of it EasyList and
-  22 s EasyPrivacy. A list's stamp records a fingerprint of the allows it
-  was compiled with, so a launch knows whether its compiled rules are
-  current. Hidden elements need no such thing and live in a small rule
-  list of their own (`browser-user.cos`).
+  appended to the merged network list, after every filter list's blocks,
+  because such a rule cancels only the blocks before it in its own rule
+  list (measured, macOS 26: an exception in one list leaves a block from
+  another in force). So an allow, and taking one back, recompiles the
+  merge: on macOS 26 the default set takes about 50 s and peaks near
+  700 MB in the app's process while WebKit compiles. The merge's stamp
+  records a fingerprint of the allows it was compiled with, so a launch
+  knows whether the compiled rules are current. Hidden elements need no
+  such thing and live in a small rule list of their own
+  (`browser-user.cos`).
 - **A page opening another app** (`zoommtg:`, `mailto:`) without a link
   click is told apart from one run by the user's click through
   `WKNavigationAction`'s private `_isUserInitiated`, asked only where it
@@ -139,12 +140,22 @@ signature that changes with every build costs nothing.
   it draws correctly with `UIDesignRequiresCompatibility` set. Earlier
   systems show the count in the tooltip alone.
 - **Content rule lists** are compiled by `WKContentRuleListStore` into
-  `BROWSER_DATA_DIR/rules`, one `<list>.net` and `<list>.cos` per filter
-  list, and found again on the next launch through a stamp
-  (`<list>.stamp` beside the list text) recording the text's size and
-  date. WebKit's regular-expression dialect refuses alternation, lookahead
-  and counted quantifiers, so the converter screens regex rules and, if
-  WebKit still refuses a list, converts it once more without them.
+  `BROWSER_DATA_DIR/rules`: every enabled filter list merged into one
+  `merged.net` and one `merged.cos`, a rule in more than one list written
+  once (`filter_converter`), found again on the next launch through
+  `merged.stamp` beside the list texts, which records each text's size
+  and date and the allows' fingerprint. Merged, an exception in one list
+  (uBlock's Unbreak list) cancels a block from another, and WebKit checks
+  each load against two lists instead of two per filter list: a page of
+  3,000 loads took about 90 ms of blocking work with the default set kept
+  apart and 15 ms merged (macOS 26). Rule order does not change matching
+  speed, since WebKit compiles every pattern into one automaton; only
+  blocks before exceptions matters. The per-list rule lists and stamps of
+  earlier versions are removed at launch. WebKit refuses an empty list,
+  so an empty half is not compiled. WebKit's regular-expression dialect
+  refuses alternation, lookahead and counted quantifiers, so the converter
+  screens regex rules and, if WebKit still refuses the merge, converts it
+  once more without them.
 - **Reordering window tabs** (Sort Tabs) goes through
   `NSWindowTabGroup removeWindow:` and `addTabbedWindow:ordered:`, never
   touching the shown tab. Measured on macOS 26: `insertWindow:atIndex:`
