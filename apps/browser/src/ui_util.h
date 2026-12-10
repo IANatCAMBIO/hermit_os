@@ -68,6 +68,15 @@ void browser_store_touched(void);
 @property (nonatomic, assign) BOOL back_cache;
 
 /*
+ * toolbar_buttons — the Settings ▸ Toolbar choice: the identifiers of the
+ * buttons every window's toolbar shows, in browser_toolbar_buttons' order;
+ * unset, the buttons that table shows by default.  Writing it posts
+ * browser_store_changed_note, on which every toolbar follows; writing nil
+ * goes back to the defaults.
+ */
+@property (nonatomic, copy) NSArray<NSString *> *toolbar_buttons;
+
+/*
  * init_with_store: — the context over an open store: the blocker, the
  * plugins and the automation controller are made here (plugins load at
  * once; the blocker and the controller wait for their start).
@@ -80,6 +89,39 @@ void browser_store_touched(void);
  */
 - (instancetype)init_with_store:(browser_store *)store;
 @end
+
+/*
+ * browser_toolbar_button — one button the toolbar can show: a command
+ * (the command table's identifier: its symbol, tooltip and action), the
+ * name Settings ▸ Toolbar gives it, and whether it is shown before the user
+ * chooses.  The address field and the ⋯ menu are always there and are not
+ * in the table.
+ */
+typedef struct {
+    NSString * __unsafe_unretained ident;
+    NSString * __unsafe_unretained label;
+    BOOL                           shown_by_default;
+} browser_toolbar_button;
+
+/*
+ * browser_toolbar_buttons — the toolbar's optional buttons, in the order
+ * they stand in it: the navigation buttons (before the address field),
+ * then the content blocker's shield and the ⋯ menu's commands (after it,
+ * before the menu).
+ *
+ * Inputs:
+ *   count — out: how many
+ *
+ * Output:
+ *   the table (static storage).
+ */
+const browser_toolbar_button *browser_toolbar_buttons(size_t *count);
+
+/*
+ * browser_toolbar_leading_count — how many of browser_toolbar_buttons
+ * stand before the address field.
+ */
+extern const size_t browser_toolbar_leading_count;
 
 /*
  * browser_string — an NSString from text the C core returned.  THE way to
@@ -162,8 +204,10 @@ extern NSString *const browser_settings_col_on;
  * browser_settings_table — a Settings table: alternating rows, text
  * columns user-resizable after the first (which takes the slack), and a
  * checkbox column (browser_settings_col_on) first when asked for, in a
- * bezelled scroll view of the settings' table height and content width.
- * A double-click sends the owner row_activated: when it has one.
+ * bezelled scroll view at least the settings' table height tall and
+ * hugging its height loosely, so a taller Settings window goes to the
+ * table; Settings pins its width to the pane's.  A double-click sends the
+ * owner row_activated: when it has one.
  *
  * Inputs:
  *   owner      — the data source, delegate and target

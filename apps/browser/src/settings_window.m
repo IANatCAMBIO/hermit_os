@@ -5,6 +5,7 @@
 #import "settings_window.h"
 #import "cookies_pane.h"
 #import "look.h"
+#import "shared_commands.h"
 #import "shared_tool_panel.h"
 #import "ui_util.h"
 #import "websites_pane.h"
@@ -34,9 +35,11 @@ static NSColor *orange(void) { return NSColor.systemOrangeColor; }
 static NSColor *green(void)  { return NSColor.systemGreenColor; }
 static NSColor *purple(void) { return NSColor.systemPurpleColor; }
 static NSColor *brown(void)  { return NSColor.systemBrownColor; }
+static NSColor *gray(void)   { return NSColor.systemGrayColor; }
 
 static const settings_section sections[] = {
     { @"general",  @"General",          @"gearshape",              blue,   "general_rows"  },
+    { @"toolbar",  @"Toolbar",          @"menubar.rectangle",      gray,   "toolbar_rows"  },
     { @"blocking", @"Content Blocking", @"shield.lefthalf.filled", red,    "blocking_rows" },
     { @"plugins",  @"Plugins",          @"puzzlepiece.extension",  orange, "plugins_rows"  },
     { @"autofill", @"Autofill",         @"person.text.rectangle",  green,  "autofill_rows" },
@@ -177,6 +180,8 @@ drawRect:(NSRect)dirty
 @property (nonatomic, strong) NSView *header;                /* the row and the line under it, at the top of the content */
 @property (nonatomic, strong) NSArray<NSView *> *panes;      /* one per section, built once, shown one at a time */
 @property (nonatomic, strong) NSView *pane;                  /* the one in the window */
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *pane_heights;   /* a section's content height, as the user last sized it */
+@property (nonatomic, strong) SharedTable *toolbar_table;    /* Settings ▸ Toolbar's buttons */
 @property (nonatomic, strong) NSTextField *home_field;
 @property (nonatomic, strong) NSPopUpButton *engine_popup;
 @property (nonatomic, strong) NSButton *url_title_switch;   /* the page's address after its title */
@@ -212,13 +217,14 @@ init_with_context:(browser_context *)context
 {
     NSWindow *window = [[NSWindow alloc]
         initWithContentRect:NSMakeRect(0, 0, browser_look_settings_w, 100)
-                  styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+                  styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
                     backing:NSBackingStoreBuffered
                       defer:NO];
     if ((self = [super initWithWindow:window]) == nil) {
         return nil;
     }
     _context = context;
+    _pane_heights = [NSMutableDictionary dictionary];
     window.delegate           = self;
     window.tabbingMode        = NSWindowTabbingModeDisallowed;
     window.releasedWhenClosed = NO;
@@ -288,6 +294,10 @@ tile_icon(NSString *symbol, NSColor *colour)
 /*
  * build_form — one pane per section: its rows in a vertical stack with
  * the settings margin around them.  show_section: puts one in the window.
+ * The pane is as wide as the window, never narrower than the settings'
+ * width; its tables (scroll views) span it, and in a pane with tables they
+ * share whatever height the window has beyond the pane's own (the stack
+ * fills, and the tables hug loosest: browser_settings_table), equally.
  */
 - (void)
 build_form
@@ -300,11 +310,40 @@ build_form
         stack.edgeInsets  = NSEdgeInsetsMake(browser_look_settings_margin, browser_look_settings_margin,
                                              browser_look_settings_margin, browser_look_settings_margin);
         stack.translatesAutoresizingMaskIntoConstraints = NO;
-        [stack.widthAnchor constraintEqualToConstant:browser_look_settings_w].active = YES;
+        [stack.widthAnchor constraintGreaterThanOrEqualToConstant:browser_look_settings_w].active = YES;
+        NSView *first_table = nil;
+        for (NSView *row in stack.arrangedSubviews) {
+            if (![row isKindOfClass:NSScrollView.class]) {
+                continue;
+            }
+            [row.widthAnchor constraintEqualToAnchor:stack.widthAnchor constant:-2 * browser_look_settings_margin].active = YES;
+            if (first_table != nil) {
+                [row.heightAnchor constraintEqualToAnchor:first_table.heightAnchor].active = YES;
+            }
+            first_table = first_table ?: row;
+        }
+        if (first_table != nil) {
+            stack.distribution = NSStackViewDistributionFill;
+        }
         shared_ui_use_ui_font(stack);
         [panes addObject:stack];
     }
     self.panes = panes;
+}
+
+/*
+ * pane_stretches — does a pane have tables to give a taller window to?
+ *
+ * Inputs:
+ *   pane — one of the panes
+ *
+ * Output:
+ *   YES when it does; a pane without keeps its own height.
+ */
+static BOOL
+pane_stretches(NSView *pane)
+{
+    return ((NSStackView *)pane).distribution == NSStackViewDistributionFill;
 }
 
 /*
@@ -362,6 +401,41 @@ general_rows
         shared_ui_note([NSString stringWithFormat:@"Claude Code and other programs on this Mac can then drive the browser over HTTP on %@, "
                         @"a socket only your user account can open: every tab, page, cookie and history row is reachable while this is on. "
                         @"A tab’s status bar shows what was asked of it.", self.context.control.socket_path], content_w),
+    ];
+}
+
+/*
+ * toolbar_rows — the buttons the toolbar can show, each with a checkbox,
+ * and Restore Default.
+ *
+ * Output:
+ *   the rows.
+ */
+- (NSArray<NSView *> *)
+toolbar_rows
+{
+    CGFloat content_w = browser_look_settings_w - 2 * browser_look_settings_margin;
+    self.toolbar_table = browser_settings_table(self, YES, @[col_name, @"Button", col_status, @"What it does"]);
+    /* The names are short and the descriptions long: the last column takes
+     * the slack.  The table is never too short to show every button. */
+    NSTableColumn *name_col = [self.toolbar_table tableColumnWithIdentifier:col_name];
+    name_col.width        = browser_look_settings_button_col_w;
+    name_col.resizingMask = NSTableColumnUserResizingMask;
+    [self.toolbar_table tableColumnWithIdentifier:col_status].resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
+    size_t count = 0;
+    browser_toolbar_buttons(&count);
+    CGFloat rows_h = (self.toolbar_table.rowHeight + self.toolbar_table.intercellSpacing.height) * (CGFloat)count
+                     + NSHeight(self.toolbar_table.headerView.frame) + 2;   /* the bezel's two 1 pt edges */
+    [self.toolbar_table.enclosingScrollView.heightAnchor constraintGreaterThanOrEqualToConstant:rows_h].active = YES;
+    NSStackView *buttons = [NSStackView stackViewWithViews:@[
+        browser_small_button(@"Restore Default", self, @selector(restore_toolbar:))]];
+    buttons.translatesAutoresizingMaskIntoConstraints = NO;
+    return @[
+        shared_ui_note(@"The buttons every window’s toolbar shows, in this order around the address field. "
+                       @"The address field and the ⋯ menu are always there, and the ⋯ menu keeps its commands "
+                       @"whether or not they have a button of their own.", content_w),
+        self.toolbar_table.enclosingScrollView,
+        buttons,
     ];
 }
 
@@ -561,7 +635,10 @@ section_chosen:(browser_settings_tab *)sender
  * show_section:animate: — put a section's pane in the window, in place of
  * the one there, and size the window to it, its top edge staying put, as
  * Mail's settings do; the title names the section and its tab is the
- * chosen one.
+ * chosen one.  The width stays as the user left it.  A pane with tables
+ * gets the height the user last gave it (pane_heights), never less than
+ * it needs, and can be made taller; a pane without tables gets just its
+ * own height, and only the window's width can change.
  *
  * Inputs:
  *   ident   — the section
@@ -585,9 +662,13 @@ show_section:(NSString *)ident animate:(BOOL)animate
         tab.selected = [tab.ident isEqualToString:ident];
     }
 
+    CGFloat least  = self.header.fittingSize.height + pane.fittingSize.height;
+    BOOL stretches = pane_stretches(pane);
+    self.window.contentMinSize = NSMakeSize(browser_look_settings_w, least);
+    self.window.contentMaxSize = NSMakeSize(CGFLOAT_MAX, stretches ? CGFLOAT_MAX : least);
     NSRect frame   = self.window.frame;
     NSRect content = [self.window contentRectForFrameRect:frame];
-    content.size.height = self.header.fittingSize.height + pane.fittingSize.height;
+    content.size.height = stretches ? MAX(least, self.pane_heights[ident].doubleValue) : least;
     NSRect target = [self.window frameRectForContentRect:content];
     target.origin.y = NSMaxY(frame) - target.size.height;
     [self.window setFrame:target display:YES animate:animate && self.window.visible];
@@ -597,6 +678,9 @@ show_section:(NSString *)ident animate:(BOOL)animate
     [NSLayoutConstraint activateConstraints:@[
         [pane.topAnchor constraintEqualToAnchor:self.header.bottomAnchor],
         [pane.leadingAnchor constraintEqualToAnchor:root.leadingAnchor],
+        [pane.trailingAnchor constraintEqualToAnchor:root.trailingAnchor],
+        stretches ? [pane.bottomAnchor constraintEqualToAnchor:root.bottomAnchor]
+                  : [pane.bottomAnchor constraintLessThanOrEqualToAnchor:root.bottomAnchor],
     ]];
     /* The cookies are read only while their pane is in the window. */
     [self.cookies refresh];
@@ -665,6 +749,7 @@ refresh:(NSNotification *)note
         self.url_title_switch.state = self.context.url_in_title ? NSControlStateValueOn : NSControlStateValueOff;
         self.back_cache_switch.state = self.context.back_cache ? NSControlStateValueOn : NSControlStateValueOff;
         self.control_switch.state   = self.context.control.enabled ? NSControlStateValueOn : NSControlStateValueOff;
+        [self.toolbar_table reloadData];
         [self.websites refresh];
     }
     if (name == nil || [name isEqualToString:browser_adblock_changed]) {
@@ -968,13 +1053,68 @@ reload_plugins:(id)sender
     [self.context.plugins reload];
 }
 
+/* ── Toolbar ────────────────────────────────────────────────────────────── */
+
+/*
+ * toolbar_toggled: — a button's checkbox: the toolbar's buttons become
+ * the ticked ones, in the table's order, and every window follows.
+ *
+ * Inputs:
+ *   sender — the checkbox; its tag is the row
+ */
+- (void)
+toolbar_toggled:(NSButton *)sender
+{
+    size_t count = 0;
+    const browser_toolbar_button *buttons = browser_toolbar_buttons(&count);
+    NSArray<NSString *> *shown = self.context.toolbar_buttons;
+    NSMutableArray<NSString *> *chosen = [NSMutableArray array];
+    for (size_t i = 0; i < count; i++) {
+        BOOL on = (NSInteger)i == sender.tag ? sender.state == NSControlStateValueOn : [shown containsObject:buttons[i].ident];
+        if (on) {
+            [chosen addObject:buttons[i].ident];
+        }
+    }
+    self.context.toolbar_buttons = chosen;
+}
+
+/*
+ * restore_toolbar: — Restore Default: the toolbar's own buttons again.
+ *
+ * Inputs:
+ *   sender — the button
+ */
+- (void)
+restore_toolbar:(id)sender
+{
+    self.context.toolbar_buttons = nil;
+}
+
+/* ── Resizing ───────────────────────────────────────────────────────────── */
+
+/*
+ * windowDidEndLiveResize: — the user sized the window: a pane with tables
+ * keeps that height for the next time it is shown.
+ *
+ * Inputs:
+ *   note — the window's notification
+ */
+- (void)
+windowDidEndLiveResize:(NSNotification *)note
+{
+    NSUInteger i = [self.panes indexOfObject:self.pane];
+    if (i != NSNotFound && pane_stretches(self.pane)) {
+        self.pane_heights[sections[i].ident] = @([self.window contentRectForFrameRect:self.window.frame].size.height);
+    }
+}
+
 /* ── The tables ─────────────────────────────────────────────────────────── */
 
 /*
- * numberOfRowsInTableView: — rows of either table.
+ * numberOfRowsInTableView: — rows of a table.
  *
  * Inputs:
- *   table — the lists or the plugins table
+ *   table — the lists, plugins, toolbar, addresses or cards table
  *
  * Output:
  *   the count.
@@ -987,6 +1127,11 @@ numberOfRowsInTableView:(NSTableView *)table
     }
     if (table == self.plugins_table) {
         return (NSInteger)self.context.plugins.plugins.count;
+    }
+    if (table == self.toolbar_table) {
+        size_t count = 0;
+        browser_toolbar_buttons(&count);
+        return (NSInteger)count;
     }
     return table == self.addresses_table ? (NSInteger)self.addresses.count : (NSInteger)self.cards.count;
 }
@@ -1005,6 +1150,9 @@ numberOfRowsInTableView:(NSTableView *)table
 - (NSView *)
 tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(NSInteger)row
 {
+    if (table == self.toolbar_table) {
+        return [self toolbar_cell:column row:row];
+    }
     BOOL lists = table == self.lists_table;
     browser_filter_list *list   = lists ? self.context.adblock.lists[(NSUInteger)row] : nil;
     browser_plugin      *plugin = table == self.plugins_table ? self.context.plugins.plugins[(NSUInteger)row] : nil;
@@ -1048,6 +1196,41 @@ tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(N
     }
     cell.textField.stringValue = text;
     cell.toolTip = tip;
+    return cell;
+}
+
+/*
+ * toolbar_cell:row: — a Settings ▸ Toolbar cell: the button's checkbox
+ * (ticked when the toolbar shows it), its name, or what it does (the
+ * command's tooltip).
+ *
+ * Inputs:
+ *   column — the column
+ *   row    — the row: an index into browser_toolbar_buttons
+ *
+ * Output:
+ *   the cell view.
+ */
+- (NSView *)
+toolbar_cell:(NSTableColumn *)column row:(NSInteger)row
+{
+    size_t count = 0;
+    const browser_toolbar_button *button = &browser_toolbar_buttons(&count)[row];
+    if ([column.identifier isEqualToString:browser_settings_col_on]) {
+        NSButton *box = [self.toolbar_table makeViewWithIdentifier:browser_settings_col_on owner:self];
+        if (box == nil) {
+            box = [NSButton checkboxWithTitle:@"" target:self action:@selector(toolbar_toggled:)];
+            box.identifier  = browser_settings_col_on;
+            box.controlSize = NSControlSizeSmall;
+        }
+        box.tag   = row;
+        box.state = [self.context.toolbar_buttons containsObject:button->ident] ? NSControlStateValueOn : NSControlStateValueOff;
+        return box;
+    }
+    NSTableCellView *cell = browser_settings_text_cell(self.toolbar_table, self);
+    BOOL name = [column.identifier isEqualToString:col_name];
+    cell.textField.stringValue = name ? button->label : shared_command_tooltip(button->ident);
+    cell.toolTip = name ? nil : cell.textField.stringValue;   /* a description may be cut short */
     return cell;
 }
 

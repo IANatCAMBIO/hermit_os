@@ -34,6 +34,7 @@
 #define BROWSER_SETTING_BACK_CACHE  "browser_back_cache"    /* "1" / "0": keep the page left suspended so Back is instant */
 #define BROWSER_SETTING_USER_AGENT  "browser_user_agent"    /* a browser_user_agent id: whom sites see (user_agent.h) */
 #define BROWSER_SETTING_USER_AGENT_CUSTOM "browser_user_agent_custom" /* the string sent when the id is "custom" */
+#define BROWSER_SETTING_TOOLBAR     "browser_toolbar"       /* the toolbar buttons shown, command ids ','-separated; unset = the defaults (browser_toolbar_buttons) */
 #define BROWSER_SETTING_CONTROL     "browser_control"       /* "1" / "0": answer automation on the control socket (control.h) */
 
 #define BROWSER_HOME_DEFAULT   "https://duckduckgo.com/"

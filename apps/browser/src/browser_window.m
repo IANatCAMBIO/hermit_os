@@ -770,21 +770,61 @@ build_toolbar
 
 /*
  * toolbar_idents — the toolbar's items, left to right: the navigation
- * buttons together, a space, the address item (the certificate button
- * and the field), a space, then the ⋯ menu holding the rest
- * (overflow_menu).
+ * buttons shown, a space, the address item (the certificate button and
+ * the field), a space, the other buttons shown (the shield, the ⋯ menu's
+ * commands), then the ⋯ menu, which is always there.  Every list this
+ * returns keeps the same order, the spaces included, so one is always a
+ * subsequence of the full one (apply_toolbar relies on it).
+ *
+ * Inputs:
+ *   shown — the identifiers of the buttons shown (the context's
+ *           toolbar_buttons), or nil for every button
  *
  * Output:
  *   the identifiers.
  */
 static NSArray<NSToolbarItemIdentifier> *
-toolbar_idents(void)
+toolbar_idents(NSArray<NSString *> *shown)
 {
-    return @[
-        @"back", @"forward", @"reload", NSToolbarSpaceItemIdentifier,
-        address_item_ident, NSToolbarSpaceItemIdentifier,
-        blocker_item_ident, overflow_item_ident,
-    ];
+    size_t count = 0;
+    const browser_toolbar_button *buttons = browser_toolbar_buttons(&count);
+    NSMutableArray<NSToolbarItemIdentifier> *idents = [NSMutableArray array];
+    for (size_t i = 0; i < count; i++) {
+        if (i == browser_toolbar_leading_count) {
+            [idents addObjectsFromArray:@[NSToolbarSpaceItemIdentifier, address_item_ident, NSToolbarSpaceItemIdentifier]];
+        }
+        if (shown == nil || [shown containsObject:buttons[i].ident]) {
+            [idents addObject:buttons[i].ident];
+        }
+    }
+    [idents addObject:overflow_item_ident];
+    return idents;
+}
+
+/*
+ * apply_toolbar — bring the toolbar's items in line with Settings ▸
+ * Toolbar: the items no longer wanted go, the newly wanted are inserted
+ * in their places.  The items both lists hold stay as they are, the
+ * address field among them, so its text and focus survive.  Windows'
+ * toolbars share one identifier and AppKit repeats an insert or a removal
+ * in every one of them, so by the time a second window gets here its
+ * toolbar may already match: then nothing changes.
+ */
+- (void)
+apply_toolbar
+{
+    NSToolbar *toolbar = self.window.toolbar;
+    NSArray<NSToolbarItemIdentifier> *wanted = toolbar_idents(self.context.toolbar_buttons);
+    for (NSInteger i = (NSInteger)toolbar.items.count - 1; i >= 0; i--) {
+        if (![wanted containsObject:toolbar.items[(NSUInteger)i].itemIdentifier]) {
+            [toolbar removeItemAtIndex:i];
+        }
+    }
+    for (NSUInteger i = 0; i < wanted.count; i++) {
+        if (i >= toolbar.items.count || ![toolbar.items[i].itemIdentifier isEqualToString:wanted[i]]) {
+            [toolbar insertItemWithItemIdentifier:wanted[i] atIndex:(NSInteger)i];
+        }
+    }
 }
 
 /*
@@ -810,34 +850,37 @@ overflow_menu(void)
 }
 
 /*
- * toolbarDefaultItemIdentifiers: — the items shown.
+ * toolbarDefaultItemIdentifiers: — the items shown: those Settings ▸
+ * Toolbar chose.
  *
  * Inputs:
  *   toolbar — the window's toolbar (unused)
  *
  * Output:
- *   toolbar_idents().
+ *   toolbar_idents() of the context's toolbar_buttons.
  */
 - (NSArray<NSToolbarItemIdentifier> *)
 toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar
 {
-    return toolbar_idents();
+    return toolbar_idents(self.context.toolbar_buttons);
 }
 
 /*
- * toolbarAllowedItemIdentifiers: — the same set: the toolbar is not
- * customisable.
+ * toolbarAllowedItemIdentifiers: — every item the toolbar can show: the
+ * toolbar is customised in Settings ▸ Toolbar, not by AppKit's sheet
+ * (allowsUserCustomization is off), and apply_toolbar inserts from this
+ * set.
  *
  * Inputs:
  *   toolbar — the window's toolbar (unused)
  *
  * Output:
- *   toolbar_idents().
+ *   toolbar_idents() of every button.
  */
 - (NSArray<NSToolbarItemIdentifier> *)
 toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar
 {
-    return toolbar_idents();
+    return toolbar_idents(nil);
 }
 
 /*
@@ -1146,6 +1189,13 @@ load_url:(NSURL *)url
 {
     if (url == nil) {
         return;
+    }
+    /* A navigation started elsewhere (a bookmark, a menu, the control
+     * socket) while the address field still holds the keyboard ends the
+     * editing there: show_current_url leaves a field being edited alone,
+     * so it would go on showing the old address. */
+    if (self.window.firstResponder == self.address.currentEditor) {
+        [self.window makeFirstResponder:self.web_view];
     }
     self.pending_navigation = url.isFileURL
         ? [self.web_view loadFileURL:url allowingReadAccessToURL:url.URLByDeletingLastPathComponent]
@@ -1738,8 +1788,8 @@ user_agent
 /*
  * store_changed: — bookmarks or settings changed, here or elsewhere: the
  * star may be wrong (the bookmarks bar rereads on the same notice), the
- * bar's, the title's, the user agent's and the Back cache's settings may
- * have moved.
+ * bar's, the title's, the user agent's, the Back cache's and the toolbar's
+ * settings may have moved.
  *
  * Inputs:
  *   note — browser_store_changed_note
@@ -1758,6 +1808,7 @@ store_changed:(NSNotification *)note
         self.web_view.customUserAgent = agent;
     }
     apply_back_cache(self.web_view.configuration.preferences, self.context.back_cache);
+    [self apply_toolbar];
     [self.window.toolbar validateVisibleItems];
 }
 
@@ -3384,22 +3435,24 @@ run_sort_tabs(id target, id sender)
 }
 
 /*
- * show_popover — drop a popover from one of the window's toolbar items,
- * or from the toolbar's edge when the item is not there or the toolbar is
- * hidden.
+ * show_popover — drop a popover from the first of some toolbar items the
+ * toolbar holds (Settings ▸ Toolbar may have taken any of them out), or
+ * from the toolbar's edge when it holds none or is hidden.
  *
  * Inputs:
  *   window  — the tab
  *   popover — the popover, built
- *   ident   — the toolbar item's identifier
+ *   idents  — the toolbar items' identifiers, the most fitting first
  */
 static void
-show_popover(browser_window *window, NSPopover *popover, NSString *ident)
+show_popover(browser_window *window, NSPopover *popover, NSArray<NSString *> *idents)
 {
     NSToolbarItem *button = nil;
-    for (NSToolbarItem *item in window.window.toolbar.items) {
-        if ([item.itemIdentifier isEqualToString:ident]) {
-            button = item;
+    for (NSString *ident in idents) {
+        for (NSToolbarItem *item in window.window.toolbar.items) {
+            if (button == nil && [item.itemIdentifier isEqualToString:ident]) {
+                button = item;
+            }
         }
     }
     if (button != nil && window.window.toolbar.visible) {
@@ -3413,7 +3466,8 @@ show_popover(browser_window *window, NSPopover *popover, NSString *ident)
 
 /*
  * run_show_downloads — Show Downloads: the recent downloads in a popover
- * under the toolbar's ⋯ menu button, where the command lives; again while
+ * under the command's own toolbar button when Settings ▸ Toolbar shows
+ * it, else under the ⋯ menu button, where the command lives; again while
  * it is open closes it.
  */
 static void
@@ -3425,7 +3479,7 @@ run_show_downloads(id target, id sender)
         return;
     }
     window.downloads_popover = [[browser_downloads_popover alloc] init];
-    show_popover(window, window.downloads_popover, overflow_item_ident);
+    show_popover(window, window.downloads_popover, @[@"show-downloads", overflow_item_ident]);
 }
 
 /*
@@ -3442,7 +3496,7 @@ run_content_blocker(id target, id sender)
         return;
     }
     window.blocker_popover = [[browser_blocker_popover alloc] init_with_tab:window];
-    show_popover(window, window.blocker_popover, blocker_item_ident);
+    show_popover(window, window.blocker_popover, @[blocker_item_ident]);
 }
 
 /*

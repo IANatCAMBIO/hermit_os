@@ -6,6 +6,7 @@
 #import "look.h"
 
 #include "browser_paths.h"
+#include "identity.h"
 
 NSNotificationName const browser_store_changed_note = @"browser_store_changed";
 
@@ -17,9 +18,6 @@ browser_store_touched(void)
 {
     [NSNotificationCenter.defaultCenter postNotificationName:browser_store_changed_note object:nil];
 }
-
-/* The artwork the bundle ships (the Makefile renders and copies it).       */
-static NSString *const app_icon_name = @"app_icon.png";
 
 @implementation browser_context
 
@@ -109,7 +107,61 @@ setBack_cache:(BOOL)on
     browser_store_touched();
 }
 
+/*
+ * toolbar_buttons — see ui_util.h.  Identifiers the table no longer has
+ * are dropped.
+ */
+- (NSArray<NSString *> *)
+toolbar_buttons
+{
+    char *value = browser_store_setting(self.store, BROWSER_SETTING_TOOLBAR, NULL);
+    NSSet<NSString *> *chosen = value != NULL ? [NSSet setWithArray:[browser_string(value) componentsSeparatedByString:@","]] : nil;
+    free(value);
+    size_t count = 0;
+    const browser_toolbar_button *buttons = browser_toolbar_buttons(&count);
+    NSMutableArray<NSString *> *shown = [NSMutableArray array];
+    for (size_t i = 0; i < count; i++) {
+        if (chosen != nil ? [chosen containsObject:buttons[i].ident] : buttons[i].shown_by_default) {
+            [shown addObject:buttons[i].ident];
+        }
+    }
+    return shown;
+}
+
+/*
+ * setToolbar_buttons: — see ui_util.h.
+ */
+- (void)
+setToolbar_buttons:(NSArray<NSString *> *)idents
+{
+    browser_store_set_setting(self.store, BROWSER_SETTING_TOOLBAR,
+                              idents != nil ? [idents componentsJoinedByString:@","].UTF8String : NULL, NULL);
+    browser_store_touched();
+}
+
 @end
+
+/* The toolbar's optional buttons (browser_toolbar_button).                  */
+static const browser_toolbar_button toolbar_buttons[] = {
+    { @"back",            @"Back",            YES },
+    { @"forward",         @"Forward",         YES },
+    { @"reload",          @"Reload",          YES },
+    { @"content-blocker", @"Content Blocker", YES },
+    { @"reader-mode",     @"Reader",          NO  },
+    { @"show-downloads",  @"Downloads",       YES },
+    { @"show-library",    @"Library",         YES },
+    { @"sort-tabs",       @"Sort Tabs",       NO  },
+};
+
+const size_t browser_toolbar_leading_count = 3;
+
+/* browser_toolbar_buttons — see ui_util.h.                                  */
+const browser_toolbar_button *
+browser_toolbar_buttons(size_t *count)
+{
+    *count = sizeof toolbar_buttons / sizeof *toolbar_buttons;
+    return toolbar_buttons;
+}
 
 /* browser_string — see ui_util.h.                                           */
 NSString *
@@ -210,8 +262,8 @@ browser_settings_table(id<NSTableViewDataSource, NSTableViewDelegate> owner, BOO
     }
     NSScrollView *scroll = table.enclosingScrollView;
     scroll.borderType = NSBezelBorder;
-    [scroll.heightAnchor constraintEqualToConstant:browser_look_settings_table_h].active = YES;
-    [scroll.widthAnchor constraintEqualToConstant:browser_look_settings_w - 2 * browser_look_settings_margin].active = YES;
+    [scroll.heightAnchor constraintGreaterThanOrEqualToConstant:browser_look_settings_table_h].active = YES;
+    [scroll setContentHuggingPriority:NSLayoutPriorityFittingSizeCompression + 1 forOrientation:NSLayoutConstraintOrientationVertical];
     return table;
 }
 
@@ -253,7 +305,7 @@ browser_small_button(NSString *title, id target, SEL action)
 NSImage *
 browser_app_icon(CGFloat size)
 {
-    return shared_ui_app_icon(app_icon_name, size);
+    return shared_ui_app_icon(@BROWSER_APP_ICON, size);
 }
 
 /* browser_popup_button — see ui_util.h.                                     */

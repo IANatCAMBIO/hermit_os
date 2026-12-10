@@ -100,6 +100,8 @@ Everything is reversible:
 - **Appear as another browser.** Sites that turn away an unknown browser
   can be shown Chrome's, Firefox's or Edge's User-Agent string, or one of
   your own, from Settings ▸ General.
+- **A toolbar you choose.** Settings ▸ Toolbar takes buttons out or gives
+  Reader and Sort Tabs buttons of their own; the ⋯ menu always stays.
 - **Plugins without a store.** A plugin is a folder with a `plugin.ini`
   naming a JavaScript file, a style sheet, or a C dynamic library built
   against a four-function ABI (block or redirect navigations, see pages

@@ -1,6 +1,7 @@
 /*
  * downloads — the record of what Browser downloaded, for the toolbar's
- * ⋯ ▸ Show Downloads popover: the files, newest first, that still exist.  Plain C
+ * ⋯ ▸ Show Downloads popover: the files, newest first, that still exist,
+ * until the popover's Clear empties it.  Plain C
  * over one text file in the data directory (browser_paths.h), a line per
  * download, "<unix time>\t<path>", oldest first, trimmed to the last
  * browser_look_downloads_keep.  Written whole and atomically
@@ -37,6 +38,19 @@ typedef struct {
  *   not writable), err set.
  */
 int browser_downloads_record(const char *path, int64_t time, char **err);
+
+/*
+ * browser_downloads_clear — forget every download: the record is emptied.
+ * The files themselves are left where they are.
+ *
+ * Inputs:
+ *   err — optional out: a malloc'd message on failure
+ *
+ * Output:
+ *   0 on success, -1 on failure (no data directory, the file not
+ *   writable), err set.
+ */
+int browser_downloads_clear(char **err);
 
 /*
  * browser_downloads_recent — the recorded downloads whose files still

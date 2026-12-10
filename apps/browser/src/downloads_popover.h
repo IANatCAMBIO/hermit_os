@@ -2,8 +2,9 @@
  * downloads_popover — ⋯ ▸ Show Downloads (⌥⌘J): a popover listing
  * the recent downloads (downloads.h), newest first, a row each with the
  * file's name over when it landed and its size, and a "Show in Files"
- * link that selects the file in the Files app; a last link opens the
- * Downloads folder there.  With nothing downloaded yet it says so.
+ * link that selects the file in the Files app; at the bottom one link
+ * opens the Downloads folder there and Clear empties the list (the files
+ * stay).  With nothing downloaded yet it says so.
  */
 
 #import <Cocoa/Cocoa.h>

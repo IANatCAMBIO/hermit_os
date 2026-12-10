@@ -130,7 +130,19 @@ init
         return nil;
     }
     self.behavior = NSPopoverBehaviorTransient;
+    [self fill];
+    return self;
+}
 
+/*
+ * fill — (re)build the content from the record as it stands: a row per
+ * download, or a note that there are none, then the footer, the Open
+ * Downloads Folder link with Clear at the trailing edge while there is
+ * anything to clear.  A shown popover takes the new size.
+ */
+- (void)
+fill
+{
     size_t count = 0;
     browser_download_record *records = browser_downloads_recent(&count);
     NSMutableArray<NSURL *> *files = [NSMutableArray array];
@@ -145,7 +157,15 @@ init
         [rows addArrangedSubview:shared_ui_note(@"Nothing downloaded yet.", browser_look_downloads_w)];
     }
     NSView *last = rows.arrangedSubviews.lastObject;
-    [rows addArrangedSubview:shared_ui_link(@"Open Downloads Folder", self, @selector(open_folder:))];
+    NSStackView *footer = [NSStackView stackViewWithViews:@[shared_ui_link(@"Open Downloads Folder", self, @selector(open_folder:)),
+                                                            shared_ui_spacer()]];
+    if (count > 0) {
+        [footer addArrangedSubview:shared_ui_link(@"Clear", self, @selector(clear:))];
+    }
+    footer.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    footer.translatesAutoresizingMaskIntoConstraints = NO;
+    [footer.widthAnchor constraintEqualToConstant:browser_look_downloads_w].active = YES;
+    [rows addArrangedSubview:footer];
     [rows setCustomSpacing:browser_look_downloads_footer_gap afterView:last];
     self.files = files;
 
@@ -162,7 +182,24 @@ init
     [content layoutSubtreeIfNeeded];
     controller.preferredContentSize = content.fittingSize;
     self.contentViewController = controller;
-    return self;
+}
+
+/*
+ * clear: — the footer's Clear: forget every download (the files stay in
+ * the folder) and show the emptied list, the popover left open.
+ *
+ * Inputs:
+ *   sender — the link (unused)
+ */
+- (void)
+clear:(id)sender
+{
+    char *err = NULL;
+    if (browser_downloads_clear(&err) != 0) {
+        NSLog(@"[downloads] %s", err);
+        free(err);
+    }
+    [self fill];
 }
 
 /*

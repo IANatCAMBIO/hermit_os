@@ -64,7 +64,7 @@ static const long   browser_look_history_menu   = 20;      /* pages in the Histo
 
 /* ── Settings ─────────────────────────────────────────────────────────────── */
 
-static const double browser_look_settings_w     = 560.0;
+static const double browser_look_settings_w     = 560.0;   /* the window's width at its narrowest   */
 static const double browser_look_settings_margin = 20.0;
 /* The row of sections under Settings' title, measured from Mail's: a tile
  * icon over a label, the chosen one and the one under the mouse on a
@@ -79,8 +79,9 @@ static const double browser_look_settings_tab_pad_bottom = 3.0;
 static const double browser_look_settings_tab_r = 8.0;     /* the highlight's corner radius         */
 static const double browser_look_settings_tabs_gap = 4.0;  /* between neighbouring sections         */
 static const double browser_look_settings_bar_pad = 6.0;   /* above and below the row               */
-static const double browser_look_settings_table_h = 160.0; /* the filter-list and plugin tables     */
+static const double browser_look_settings_table_h = 160.0; /* a table's height at its shortest; a taller window gives it more */
 static const double browser_look_settings_field_w = 360.0;
+static const double browser_look_settings_button_col_w = 150.0; /* Settings ▸ Toolbar's Button column; What it does takes the rest */
 
 /* ── Tabs ─────────────────────────────────────────────────────────────────── */
 
@@ -92,7 +93,7 @@ static const int    browser_look_downloads_keep   = 20;    /* downloads remember
 static const double browser_look_downloads_w      = 360.0; /* the Downloads popover's content width */
 static const double browser_look_downloads_row_gap = 8.0;  /* between its rows                      */
 static const double browser_look_downloads_line_gap = 1.0; /* a row's name over its date and size   */
-static const double browser_look_downloads_footer_gap = 14.0; /* above the Open Downloads Folder link */
+static const double browser_look_downloads_footer_gap = 14.0; /* above its footer links               */
 
 /* ── The content blocker's popover (blocker_popover.h) ───────────────────── */
 

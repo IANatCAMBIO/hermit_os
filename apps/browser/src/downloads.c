@@ -122,6 +122,24 @@ browser_downloads_record(const char *path, int64_t time, char **err)
 }
 
 /*
+ * browser_downloads_clear — see downloads.h.
+ */
+int
+browser_downloads_clear(char **err)
+{
+    char *file = record_path();
+    if (file == NULL) {
+        return browser_set_error(err, "downloads: no data directory");
+    }
+    int rc = browser_write_file(file, "", 0);
+    if (rc != 0) {
+        browser_set_error(err, "downloads: cannot write %s: %s", file, strerror(errno));
+    }
+    free(file);
+    return rc;
+}
+
+/*
  * browser_downloads_recent — see downloads.h.
  */
 browser_download_record *

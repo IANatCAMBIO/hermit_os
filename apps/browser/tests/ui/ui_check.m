@@ -388,11 +388,11 @@ main(int argc, const char *argv[])
             /* The address item holds the certificate button, a bare glyph
              * inside the field at its left end (the open lock on a page
              * without a certificate) with the text kept clear of it; then a
-             * space, the content blocker's shield, and the ⋯ menu, last,
-             * holding reader, downloads, the Library and Sort Tabs (disabled
-             * with one tab). */
+             * space, the content blocker's shield, the Downloads and Library
+             * buttons, and the ⋯ menu, last, holding reader, downloads, the
+             * Library and Sort Tabs (disabled with one tab). */
             NSMenuToolbarItem *more = (NSMenuToolbarItem *)toolbar.items.lastObject;
-            NSToolbarItem *shield_item = toolbar.items[toolbar.items.count - 2];
+            NSToolbarItem *shield_item = toolbar.items[toolbar.items.count - 4];
             NSButton *certificate = [tab valueForKey:@"certificate_button"];
             NSTextField *address_field = [tab valueForKey:@"address"];
             /* Measured from the field's layout edges, as laid out: its frame
@@ -407,10 +407,12 @@ main(int argc, const char *argv[])
                   && certificate.image == shared_ui_symbol(@"lock.open.fill", browser_look_glyph_font)
                   && [toolbar.items[address_index - 1].itemIdentifier isEqualToString:NSToolbarSpaceItemIdentifier]
                   && [toolbar.items[address_index + 1].itemIdentifier isEqualToString:NSToolbarSpaceItemIdentifier]
-                  && toolbar.items.count == address_index + 4 && [more isKindOfClass:NSMenuToolbarItem.class]
+                  && toolbar.items.count == address_index + 6 && [more isKindOfClass:NSMenuToolbarItem.class]
+                  && [toolbar.items[address_index + 3].itemIdentifier isEqualToString:@"show-downloads"]
+                  && [toolbar.items[address_index + 4].itemIdentifier isEqualToString:@"show-library"]
                   && [more.itemIdentifier isEqualToString:@"browser.overflow"] && more.bordered && !more.showsIndicator
                   && more.image == shared_ui_symbol(@"ellipsis", 0.0),
-                  "browser window: a space, the address item with the lock inside its field's left end, a space, the shield, the ⋯ menu");
+                  "browser window: a space, the address item with the lock inside its field's left end, a space, the shield, Downloads, Library, the ⋯ menu");
             check([shield_item.itemIdentifier isEqualToString:@"content-blocker"] && shield_item.image == shared_ui_symbol(@"shield.lefthalf.filled", 0.0)
                   && [tab validateUserInterfaceItem:shield_item] && [shield_item.toolTip isEqualToString:@"0 items blocked on this page"],
                   "browser window: the shield is the content-blocker command, whole while blocking, its tooltip the page's count");
@@ -422,6 +424,27 @@ main(int argc, const char *argv[])
             }
             check(more_ok, "browser window: the ⋯ menu holds reader, downloads, Library, Sort Tabs in that order");
             check(![tab validateUserInterfaceItem:more.menu.itemArray.lastObject], "browser window: Sort Tabs in the ⋯ menu disabled with one tab");
+            /* Settings ▸ Toolbar: the buttons chosen replace the defaults in
+             * every toolbar, in the table's order, the address field (the
+             * same one) and the ⋯ menu kept; Show Downloads still opens
+             * with its own button there; nil brings the defaults back. */
+            NSArray<NSString *> *default_idents = [toolbar.items valueForKey:@"itemIdentifier"];
+            context.toolbar_buttons = @[@"show-downloads", @"back"];
+            check_spin(0.2);
+            NSArray<NSString *> *chosen_idents = [toolbar.items valueForKey:@"itemIdentifier"];
+            check([chosen_idents isEqualToArray:@[@"back", NSToolbarSpaceItemIdentifier, @"browser.address", NSToolbarSpaceItemIdentifier,
+                                                  @"show-downloads", @"browser.overflow"]]
+                  && [tab valueForKey:@"address"] == address_field && address_field.window == tab.window,
+                  "toolbar: the chosen buttons in their order, the same address field, the ⋯ menu last");
+            [tab run_command:shared_command_menu_item(@"show-downloads", nil)];
+            NSPopover *downloads = [tab valueForKey:@"downloads_popover"];
+            check(downloads.shown, "toolbar: Show Downloads opens with its own button in the toolbar");
+            [downloads close];
+            context.toolbar_buttons = nil;
+            check_spin(0.2);
+            check([[toolbar.items valueForKey:@"itemIdentifier"] isEqualToArray:default_idents]
+                  && [tab valueForKey:@"address"] == address_field,
+                  "toolbar: Restore Default brings back the toolbar's own buttons");
             /* Reader mode: the command lays the page's text over it, in a
              * shadow root with the heading and the paragraph (the link as
              * text), and takes it away again. */
@@ -630,11 +653,21 @@ main(int argc, const char *argv[])
             links = 0;
             NSTextField *photo_label  = labels_and_links(popover_root, @"photo.jpg", &links);
             NSTextField *report_label = labels_and_links(popover_root, @"report.pdf", &links);
-            check(photo_label != nil && report_label != nil && links == 6
+            check(photo_label != nil && report_label != nil && links == 8
                   && NSMinY([photo_label convertRect:photo_label.bounds toView:popover_root])
                      > NSMinY([report_label convertRect:report_label.bounds toView:popover_root]),
-                  "downloads: a row per file, the newest first, a Show in Files link each, the folder link");
+                  "downloads: a row per file, the newest first, a Show in Files link each, the folder link and Clear");
             check(labels_and_links(popover_root, @"Nothing downloaded yet.", &links) == nil, "downloads: no empty note with rows");
+            /* Clear empties the list in place; the files stay. */
+            [NSApp sendAction:NSSelectorFromString(@"clear:") to:popover from:nil];
+            size_t left = 1;
+            browser_download_record *cleared = browser_downloads_recent(&left);
+            browser_downloads_free(cleared, left);
+            links = 0;
+            check(left == 0 && labels_and_links(popover.contentViewController.view, @"Nothing downloaded yet.", &links) != nil
+                  && links == 1 && [NSFileManager.defaultManager fileExistsAtPath:report],
+                  "downloads: Clear empties the list, leaves the files, and the popover says so");
+            check(browser_downloads_record(report.fileSystemRepresentation, 1700000000, NULL) == 0, "downloads: one recorded again");
             [tab run_command:shared_command_menu_item(@"show-downloads", nil)];
             check_spin(0.2);
             NSPopover *shown = [tab valueForKey:@"downloads_popover"];
@@ -1146,12 +1179,12 @@ main(int argc, const char *argv[])
             NSView *header = settings.window.contentView.subviews.firstObject;
             NSView *row    = header.subviews.firstObject;
             NSArray<NSView *> *tabs = row.subviews;
-            check(settings.window.toolbar == nil && tabs.count == 6 && [settings.window.title isEqualToString:@"General"]
+            check(settings.window.toolbar == nil && tabs.count == 7 && [settings.window.title isEqualToString:@"General"]
                   && NSMaxY(header.frame) == NSMaxY(settings.window.contentView.bounds)
                   && NSMinX(tabs.firstObject.frame) >= 0 && NSMaxX(tabs.lastObject.frame) <= NSWidth(row.frame)
                   && NSWidth(row.frame) <= NSWidth(settings.window.contentView.bounds),
-                  "settings: six section tabs in a row at the top, inside the window, General titled");
-            BOOL tabs_ok = tabs.count == 6;
+                  "settings: seven section tabs in a row at the top, inside the window, General titled");
+            BOOL tabs_ok = tabs.count == 7;
             for (NSView *tab in tabs) {
                 NSImageView *icon  = (NSImageView *)tab.subviews.firstObject;
                 NSTextField *label = (NSTextField *)tab.subviews.lastObject;
@@ -1161,7 +1194,7 @@ main(int argc, const char *argv[])
                           && NSMinY(icon.frame) - NSMaxY(text) == 5                  /* the label 5 pt under the tile */
                           && NSMinX(text) - NSMinX(tab.bounds) == 8 && NSMaxX(tab.bounds) - NSMaxX(text) == 8;
             }
-            if (tabs.count == 6) {
+            if (tabs.count == 7) {
                 NSView *tab = tabs.firstObject;
                 NSView *icon = tab.subviews.firstObject, *label = tab.subviews.lastObject;
                 printf("     tab %s icon %s label %s\n", NSStringFromRect(tab.frame).UTF8String,
@@ -1195,13 +1228,65 @@ main(int argc, const char *argv[])
             [NSApp sendAction:agent_popup.action to:agent_popup.target from:agent_popup];
             check(!agent_field.enabled, "settings: back to the browser's own, the field is read-only again");
             check(snapshot(settings.window, dir, @"settings"), "snapshot: settings");
-            NSView *autofill_tab = tabs[3];
+            check((settings.window.styleMask & NSWindowStyleMaskResizable) != 0
+                  && settings.window.contentMaxSize.height == settings.window.contentMinSize.height
+                  && settings.window.contentMaxSize.width > settings.window.contentMinSize.width,
+                  "settings: resizable; General, with no table, only wider");
+
+            /* Toolbar: a row per button, the defaults ticked; a change
+             * writes the choice, Restore Default clears it. */
+            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[1]];
+            check_spin(0.3);
+            NSTableView *toolbar_table = [settings valueForKey:@"toolbar_table"];
+            NSButton *back_box = [toolbar_table viewAtColumn:0 row:0 makeIfNecessary:YES];
+            NSButton *reader_box = [toolbar_table viewAtColumn:0 row:4 makeIfNecessary:YES];
+            NSButton *downloads_box = [toolbar_table viewAtColumn:0 row:5 makeIfNecessary:YES];
+            NSTableCellView *downloads_name = [toolbar_table viewAtColumn:1 row:5 makeIfNecessary:YES];
+            check([settings.window.title isEqualToString:@"Toolbar"] && toolbar_table.numberOfRows == 8
+                  && back_box.state == NSControlStateValueOn && downloads_box.state == NSControlStateValueOn
+                  && reader_box.state == NSControlStateValueOff
+                  && [downloads_name.textField.stringValue isEqualToString:@"Downloads"],
+                  "settings: Toolbar lists eight buttons, Back and Downloads ticked, Reader not");
+            check(snapshot(settings.window, dir, @"settings-toolbar"), "snapshot: settings, Toolbar");
+            downloads_box.state = NSControlStateValueOff;
+            [NSApp sendAction:downloads_box.action to:downloads_box.target from:downloads_box];
+            char *chosen = browser_store_setting(store, BROWSER_SETTING_TOOLBAR, "");
+            check_str(chosen, "back,forward,reload,content-blocker,show-library", "settings: an untick takes the button out of the stored choice");
+            free(chosen);
+            [NSApp sendAction:NSSelectorFromString(@"restore_toolbar:") to:settings from:nil];
+            char *restored = browser_store_setting(store, BROWSER_SETTING_TOOLBAR, NULL);
+            check(restored == NULL, "settings: Restore Default clears the choice");
+            free(restored);
+
+            NSView *autofill_tab = tabs[4];
             [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:autofill_tab];
             check_spin(0.3);
             check([settings.window.title isEqualToString:@"Autofill"] && settings.window.contentView.subviews.count == 2
                   && settings.window.frame.size.height > general_h,
                   "settings: choosing Autofill swaps the pane, retitles, and the window grows to fit");
             check(snapshot(settings.window, dir, @"settings-autofill"), "snapshot: settings, Autofill");
+            /* A taller, wider window goes to the tables, shared equally,
+             * and Autofill keeps that height when it is shown again. */
+            NSTableView *addresses = [settings valueForKey:@"addresses_table"];
+            NSTableView *cards     = [settings valueForKey:@"cards_table"];
+            CGFloat table_h = NSHeight(addresses.enclosingScrollView.frame), table_w = NSWidth(addresses.enclosingScrollView.frame);
+            NSRect taller = settings.window.frame;
+            taller.size.height += 200;
+            taller.size.width  += 100;
+            taller.origin.y    -= 200;
+            [settings.window setFrame:taller display:YES];
+            [settings.window.contentView layoutSubtreeIfNeeded];
+            [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidEndLiveResizeNotification object:settings.window];
+            check(fabs(NSHeight(addresses.enclosingScrollView.frame) - (table_h + 100)) < 1
+                  && fabs(NSHeight(cards.enclosingScrollView.frame) - NSHeight(addresses.enclosingScrollView.frame)) < 1
+                  && fabs(NSWidth(addresses.enclosingScrollView.frame) - (table_w + 100)) < 1,
+                  "settings: a bigger window makes both Autofill tables taller, equally, and wider");
+            CGFloat autofill_h = settings.window.frame.size.height;
+            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[0]];
+            check_spin(0.3);
+            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:autofill_tab];
+            check_spin(0.3);
+            check(fabs(settings.window.frame.size.height - autofill_h) < 1, "settings: Autofill comes back at the height it was given");
 
             /* Websites: a site's remembered choice is listed under its
              * kind with a menu of the choices, Remove puts it back on the
@@ -1209,7 +1294,7 @@ main(int argc, const char *argv[])
             browser_store_site_set_permission(store, "meet.example", BROWSER_PERMISSION_CAMERA, SHARED_DB_SITE_ALLOW, NULL);
             browser_store_site_set_zoom(store, "zoom.example", 125, NULL);
             browser_store_touched();
-            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[4]];
+            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[5]];
             check_spin(0.3);
             id websites = [settings valueForKey:@"websites"];
             NSTableView *sites_table = [websites valueForKey:@"table"];
@@ -1249,7 +1334,7 @@ main(int argc, const char *argv[])
             __block BOOL cookie_set = NO;
             [WKWebsiteDataStore.defaultDataStore.httpCookieStore setCookie:probe completionHandler:^{ cookie_set = YES; }];
             check_wait(^int { return cookie_set; }, 5);
-            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[5]];
+            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[6]];
             id cookies_pane = [settings valueForKey:@"cookies"];
             NSTableView *cookie_table = [cookies_pane valueForKey:@"table"];
             check_wait(^int { return cookie_table.numberOfRows > 0; }, 5);

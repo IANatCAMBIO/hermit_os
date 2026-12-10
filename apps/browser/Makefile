@@ -25,7 +25,8 @@ APP_NAME    := $(call ident,BROWSER_APP_NAME)
 BUNDLE_NAME := $(call ident,BROWSER_BUNDLE_NAME)
 BUNDLE_ID   := $(call ident,BROWSER_BUNDLE_ID)
 BUILD_DATE_KEY := $(call ident,BROWSER_BUILD_DATE_KEY)
-ifeq ($(and $(APP_NAME),$(BUNDLE_NAME),$(BUNDLE_ID),$(BUILD_DATE_KEY)),)
+APP_ICON    := icons/$(call ident,BROWSER_APP_ICON)
+ifeq ($(and $(APP_NAME),$(BUNDLE_NAME),$(BUNDLE_ID),$(BUILD_DATE_KEY),$(notdir $(APP_ICON))),)
 $(error src/identity.h does not define every name the Makefile reads)
 endif
 
@@ -130,21 +131,13 @@ DEPS      = $(CORE_OBJS:.o=.d) $(UI_OBJS:.o=.d)
 all: $(BUNDLE)
 
 # ── The icon ─────────────────────────────────────────────────────────────
-# tools/make_icon.m draws the artwork (a globe) with Core Graphics into a
-# 1024 px PNG; sips renders every iconset size from it and iconutil packs
-# them.  The PNG also ships in Resources: the About panel loads it by name.
-ICON_TOOL = build/make_icon
-APP_ICON  = build/app_icon.png
+# The artwork is $(APP_ICON), a globe on a transparent 1024 px square; sips
+# renders every iconset size from it and iconutil packs them.  The PNG also
+# ships in Resources: the Dock tile and the About panel load it by name.
 ICON      = build/app_icon.icns
 ICONSET   = build/app_icon.iconset
 
-$(ICON_TOOL): tools/make_icon.m Makefile | build
-	$(CC) $(MFLAGS) $(LDFLAGS) -o $@ $< -framework Cocoa
-
-$(APP_ICON): $(ICON_TOOL)
-	@$(ICON_TOOL) $@
-
-$(ICON): $(APP_ICON)
+$(ICON): $(APP_ICON) | build
 	@rm -rf $(ICONSET) && mkdir -p $(ICONSET)
 	@for s in 16 32 128 256 512; do \
 	    sips -z $$s $$s $< --out $(ICONSET)/icon_$${s}x$${s}.png >/dev/null; \

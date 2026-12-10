@@ -44,10 +44,15 @@ The toolbar holds Back, Forward, Reload (Stop while loading), the
 address field with the certificate button inside its left end (a closed
 lock on a secure page, an open one otherwise) and its bookmark star at
 the right end, and, at the toolbar's right, the content blocker's
-**shield** (see [Content blocking](#content-blocking)) and
+**shield** (see [Content blocking](#content-blocking)), the Downloads
+and Library buttons, and
 the **⋯ menu** with the rest: Show Reader, Show Downloads, Show Library
 and Sort Tabs by Domain, which is greyed out while the window has a
 single tab. New tabs come from ⌘T or the tab bar's own + button.
+Settings ▸ Toolbar changes which buttons the toolbar shows: Back,
+Forward, Reload, the shield, Downloads and Library can be taken out, and
+Reader and Sort Tabs can each get a button of their own. The address
+field and the ⋯ menu are always there.
 
 **Sort Tabs** (⋯ ▸ Sort Tabs by Domain, or Window ▸ Sort Tabs by Domain)
 puts the window's tabs in A to Z order of their sites: the page's host
@@ -424,7 +429,11 @@ you built or trust.
 
 ⌘, opens Settings. A row of icons under the title, as in Mail's
 settings, picks a section; the window takes the section's height and its
-title names it:
+title names it. Drag its edges to make it bigger: it can always be made
+wider, and taller on the sections with tables (Toolbar, Content Blocking,
+Plugins, Autofill, Websites, Cookies), whose tables take the extra room,
+shared equally where there are two. Each of those sections keeps the
+height you gave it until Browser quits:
 
 - **General** — the home page (⇧⌘H and the first tab of a new window),
   the search engine for words typed in the address field (DuckDuckGo,
@@ -444,6 +453,15 @@ title names it:
   next page load in every window. "Allow automation over the control
   socket" opens the socket described under [Automation](#automation-the-control-socket);
   off by default, and the note under it names the socket's path.
+- **Toolbar** — the buttons every window's toolbar shows, a checkbox
+  each, in the order they stand: Back, Forward and Reload before the
+  address field; Content Blocker (the shield), Reader, Downloads, Library
+  and Sort Tabs after it. Back, Forward, Reload, Content Blocker,
+  Downloads and Library are ticked by default. The others are the ⋯ menu's commands, which stay in
+  the menu whether or not they have a button too, and Show Downloads
+  drops from its own button when it has one. The address field and the ⋯
+  menu cannot be removed. Restore Default goes back to the default set;
+  a change applies to every open window at once.
 - **Content Blocking** — the on/off switch, the list table with its
   checkboxes, Add List…, Remove (custom lists only) and Update Now.
 - **Plugins** — the plugin table, Open Plugins Folder, Reload.
@@ -551,7 +569,8 @@ downloads, newest first, each with its name, when it finished and its
 size, and a **Show in Files** link that opens the Files app with the file
 selected in its folder; **Open Downloads Folder** at the bottom shows the
 whole folder there. When Files is not installed both fall back to the
-Finder. A download whose file has since been moved or deleted is left
+Finder. **Clear**, at the bottom right, empties the list; the files stay
+in the folder. A download whose file has since been moved or deleted is left
 off the list. The list is kept in `downloads.txt` in the data directory
 (see Data and configuration); a private window's downloads are listed
 like any other.
@@ -600,7 +619,7 @@ they are in the File, History, Tools and Window menus.
 | Bookmarks, history, per-site choices (ads allowed, zoom, camera, microphone, screen sharing, pop-ups) | `browser_bookmark`, `browser_history`, `browser_site` tables in `~/Library/Application Support/Hermit OS/shared_data.db` |
 | Autofill addresses; cards without their numbers (name, last four digits, expiry) | `browser_address`, `browser_card` in the same database |
 | Card numbers | the login Keychain, service `io.camb.hermit.browser.card`, one item per card (Keychain Access shows them) |
-| Settings (home page, engine, blocker switch, enabled lists, custom lists, disabled plugins, autofill switch, bookmarks bar, address in title, user agent, automation switch, the permissions' defaults for every site, window size, plugin settings) | `shared_settings` in the same database, keys `browser_*` |
+| Settings (home page, engine, blocker switch, enabled lists, custom lists, disabled plugins, autofill switch, bookmarks bar, address in title, user agent, toolbar buttons, automation switch, the permissions' defaults for every site, window size, plugin settings) | `shared_settings` in the same database, keys `browser_*` |
 | The control socket (while automation is on) | `~/Library/Application Support/Hermit OS/browser/control.sock`, mode 0600 |
 | The Claude Code skill | `~/.claude/skills/hermit-browser/SKILL.md` (from `make install`) |
 | Downloaded filter lists and their stamps | `~/Library/Application Support/Hermit OS/browser/filters` |

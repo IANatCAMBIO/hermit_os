@@ -30,6 +30,11 @@
  * 8601), shown in the About panel.                                         */
 #define BROWSER_BUILD_DATE_KEY "BrowserBuildDate"
 
+/* The app's artwork under icons/: the Makefile packs it into the .icns
+ * (Finder, the Dock) and ships it in Resources, where the Dock tile and the
+ * About panel load it by this name.                                        */
+#define BROWSER_APP_ICON "globe.png"
+
 /* What follows WebKit's own part of the User-Agent string while Settings
  * leaves the identity as the browser's own (user_agent.h): the Safari
  * tokens sites look for, then this app's name.                              */
