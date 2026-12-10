@@ -47,8 +47,11 @@ which is the only place that:
   "tombstone a task with its live subtasks" fragment, the default note
   title, the polling and backup-policy constants.
 
-It never deletes, renames or truncates the database or its `-wal` / `-shm`
-files and never `VACUUM`s in place.  `PLAN.md` is the design contract.
+It never deletes or truncates the database or its `-wal` / `-shm` files
+and never `VACUUM`s in place.  It renames them in one call only,
+`shared_db_restore`, which moves them into a `pre-restore-…` folder beside
+the file and keeps them there (see Restoring a backup).  `PLAN.md` is the
+design contract.
 
 ## Where the file lives
 
@@ -87,6 +90,38 @@ placeholder); one older than an hour is removed by the next backup.
 removing old backups then failed) and releases the claim;
 `backup_last_error` records the last failure, including a pruning failure
 after a good copy.
+
+## Restoring a backup
+
+`shared_db_restore(path, backup, guard, ctx, &safety, &aside, &err)` makes
+a backup the database at `path`, with every connection to `path` closed.
+`guard` is asked first whether any process has the file open (the module
+cannot see other processes; Hermit OS Database Manager answers with
+libproc), so the usual refusal comes before anything is done.  Then:
+
+1. the backup is checked — a stamped shared database at this schema
+   version or one an open can migrate, passing `integrity_check`;
+2. it is copied (`VACUUM INTO`) to a hidden temporary file beside `path`,
+   first, so the next step's retention cannot remove it;
+3. the live file is backed up in the usual scheme — best effort, since a
+   damaged file may not copy (step 6 keeps it anyway);
+4. the backup settings (`backup_enabled`, `backup_dir`,
+   `backup_interval_min`, `backup_keep`, `backup_last_at`) are carried from
+   the live file into the copy, and `backup_claim_at` and
+   `backup_last_error` dropped: they say where and when backups are made
+   now, not then;
+5. the copy is verified, then `guard` is asked again, in case an app was
+   started meanwhile;
+6. the live file and its `-wal`, `-shm` and `-journal` are renamed into a
+   new `pre-restore-YYYYMMDD-HHMMSSZ` folder beside it — nothing deletes
+   that folder;
+7. the copy is renamed into place (`RENAME_EXCL`: a file an app created
+   meanwhile is never replaced).
+
+A failure before step 6 leaves the live file as it was, one in step 6 puts
+back what had moved, and one in step 7 leaves both files named in the
+error.  The restored copy may be at an older schema version: the next
+read-write open migrates it, after its own backup.
 
 ## Installation
 

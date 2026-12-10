@@ -49,7 +49,7 @@ file gets the same message everywhere.
 | `does not exist but …-wal does and is not empty` | the database was moved or deleted without its log | put the file back beside its `-wal`, or (apps quit) move the `-wal` and `-shm` aside TOGETHER; never delete them |
 | `does not exist; only the apps create the shared database` | nothing there yet | start one of the apps (scripts never create the file) |
 | `cannot be read as a database` | not an SQLite file (or encrypted / badly damaged) | wrong path, or see integrity failures below |
-| `is on a network volume (…)` / `is inside ~/…, a cloud-synced folder` / `cannot examine the volume holding …` | WAL locking is unsafe there, or the volume could not be checked | with BOTH apps quit, copy the file to a local folder, then point the apps at it (app: Open Database File… / Set as Default; or the pointer file, see Restoring) |
+| `is on a network volume (…)` / `is inside ~/…, a cloud-synced folder` / `cannot examine the volume holding …` | WAL locking is unsafe there, or the volume could not be checked | with BOTH apps quit, copy the file to a local folder, then point the apps at it (app: Open Database File… / Set as Default; or write its absolute path, one line, to `location` in the Hermit OS folder) |
 | `is in journal_mode "delete", not WAL` | e.g. a backup copy opened directly | let an app open it once (it switches to WAL) |
 
 ## integrity_check / quick_check failures, "database disk image is malformed"
@@ -73,7 +73,7 @@ file gets the same message everywhere.
    ```
    `.recover` keeps the stamps when it can read page 1; if they are
    missing, stop and report — do not stamp a file by hand.  Then install
-   it as in Restoring.
+   it as a backup is restored (Restoring a backup safely).
 
 ## Cross-table findings (dbcheck kinds)
 
@@ -152,25 +152,42 @@ blob first.
 
 ## Restoring a backup safely
 
-1. Ask the user to quit BOTH Notes and Tasks.
+A restore replaces the database IN PLACE: the file keeps its path, so the
+apps need no repointing, and the file it replaces is moved aside, never
+overwritten or deleted.
+
+1. Ask the user to quit Notes, Tasks and Browser.
 2. Pick the backup: files `shared_data-YYYYMMDD-HHMMSSZ[_NN].db` in the
    backup folder (`backups/` beside the database file unless
    `shared_settings.backup_dir` says otherwise); the time in the name is
    UTC.  Ignore `.in-progress-XXXXXX` directories — unfinished copies, not
    backups.  Verify it: `python3 scripts/dbcheck.py --db BACKUP --full`
    (an info-level `journal_mode` note is normal for backup copies).
-3. Do NOT overwrite the current file or touch its `-wal`/`-shm`.  Copy the
-   backup to a NEW name in the Hermit OS folder and point the apps at it:
+3. Preferred: the user presses **Restore…** in Hermit OS Database
+   Manager's window (or Restore from Backup… in its menu) and chooses that
+   file.  The app backs the current file up, carries the backup settings
+   over, refuses while any process has the file open, moves the current
+   file with its `-wal` / `-shm` into a `pre-restore-YYYYMMDD-HHMMSSZ`
+   folder beside it, and puts the copy in its place.  Its status line
+   says what happened.
+4. Only when the app cannot run, by hand — Hermit OS Database Manager
+   quit too (it holds the file open), `scripts/backup.py` run first:
    ```sh
-   D="$HOME/Library/Application Support/Hermit OS"
-   cp "BACKUP" "$D/shared_data-restored-$(date +%Y%m%d-%H%M%S).db"
-   printf '%s\n' "$D/shared_data-restored-….db" > "$D/location.tmp" && mv "$D/location.tmp" "$D/location"
+   DB="$(python3 scripts/shared_db.py path | cut -f1)"
+   A="$(dirname "$DB")/pre-restore-$(date -u +%Y%m%d-%H%M%SZ)"
+   lsof -- "$DB" "$DB-wal" "$DB-shm"    # must print nothing
+   mkdir "$A" && for s in "" -wal -shm -journal; do
+     [ -e "$DB$s" ] && mv "$DB$s" "$A/"
+   done
+   cp "BACKUP" "$DB"
    ```
-   (the same as the app's Open Database File… / Set as Default).  The old
-   file stays intact beside it.  To go back to the default file, remove
-   `location` (apps quit).
-4. Start one app (it switches the copy to WAL), then run `dbcheck.py`.
-   Changes made after the backup are not in it — say so.
+   Move the `-wal` and `-shm` WITH the file, never leave them beside the
+   new one.  A hand restore keeps the backup's own backup settings
+   (folder, interval): check them in the app's window afterwards.
+5. Start one app (it switches the copy to WAL and migrates an older
+   one), then run `dbcheck.py`.  Changes made after the backup are not in
+   it — say so, and say where the `pre-restore-…` folder is: restoring
+   the file in it is the way back.
 
 ## Undoing a deleted item
 

@@ -178,6 +178,26 @@ typedef enum {
 cdb_backup_result cdb_backup_run(const char *path, bool periodic, char **message);
 
 /*
+ * cdb_restore — make `backup` the database at `path`: the module's
+ * restore (shared_db_restore: the backup checked and copied, the live
+ * file backed up, the backup settings carried over, the live file and its
+ * sidecars moved into a pre-restore folder beside it, the copy put in its
+ * place), refused — before anything is done, and again at the last
+ * moment — when any process, this one included, has the file open
+ * (cdb_peers_read), naming who.  Every
+ * connection of this process to `path` must be closed first.  Slow (it
+ * copies and checks the whole file twice): call it on a worker.
+ *
+ * Inputs:
+ *   path    — the database file
+ *   backup  — the file to restore: a backup, or a file a restore moved aside
+ *   message — receives the one-line outcome to show
+ *
+ * Output: 0 when `path` is the restored copy, -1 when it is not.
+ */
+int cdb_restore(const char *path, const char *backup, char **message);
+
+/*
  * cdb_policy_value — one backup-policy integer as the module applies it
  * (shared_backup_policy_get: the stored value or its default, held to its
  * range), so the window shows exactly what the backups obey.

@@ -143,6 +143,7 @@ build_status_item
     [menu addItemWithTitle:@"Show Database Window" action:@selector(show_window:) keyEquivalent:@""];
     [menu addItemWithTitle:@"Check Database Now" action:@selector(check_now:) keyEquivalent:@""];
     [menu addItemWithTitle:@"Back Up Now" action:@selector(backup_now:) keyEquivalent:@""];
+    [menu addItemWithTitle:@"Restore from Backup\u2026" action:@selector(restore_from_backup:) keyEquivalent:@""];
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"About " @CDB_APP_NAME action:@selector(show_about:) keyEquivalent:@""];
     [menu addItem:NSMenuItem.separatorItem];
@@ -281,6 +282,39 @@ backup_now:(id)sender
 }
 
 /*
+ * restore_from_backup: — the menu's Restore from Backup…: the window
+ * comes up under the item, then its Restore… runs (choose, confirm).
+ *
+ * Inputs:
+ *   sender — the item (unused)
+ */
+- (void)
+restore_from_backup:(id)sender
+{
+    [self.window show_below:self.status_item.button];
+    [self.window restore_from_backup:sender];
+}
+
+/*
+ * validateMenuItem: — the item menu's actions that need the database open
+ * are off while it is closed (a restore running).
+ *
+ * Inputs:
+ *   item — the item
+ *
+ * Output: NO for Check, Back Up and Restore while the database is closed.
+ */
+- (BOOL)
+validateMenuItem:(NSMenuItem *)item
+{
+    if (item.action == @selector(check_now:) || item.action == @selector(backup_now:) ||
+        item.action == @selector(restore_from_backup:)) {
+        return self.service != NULL && cdb_service_db(self.service) != NULL;
+    }
+    return YES;
+}
+
+/*
  * show_about: — the standard About panel, as the other apps show it: the
  * lantern, the motto, "Hermit OS · BSD License", and "built <date>".
  *
@@ -304,11 +338,19 @@ show_about:(id)sender
  * Inputs:
  *   sender — NSApplication (unused)
  *
- * Output: NSTerminateNow.
+ * Output: NSTerminateNow; NSTerminateCancel while a restore runs, which
+ *         must not be cut off between moving the old file aside and
+ *         putting the restored one in its place.
  */
 - (NSApplicationTerminateReply)
 applicationShouldTerminate:(NSApplication *)sender
 {
+    if (self.service != NULL && cdb_service_restoring(self.service)) {
+        shared_ui_notice(self.window.window.isVisible ? self.window.window : nil,
+                         @"A restore is running",
+                         @CDB_APP_NAME @" quits once you ask again after the restore ends.", nil);
+        return NSTerminateCancel;
+    }
     cdb_service_stop(self.service);
     self.service = NULL;
     NSLog(@"[quit] database closed");

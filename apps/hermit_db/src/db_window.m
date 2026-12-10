@@ -129,6 +129,7 @@ login_enabled(void)
 @property (nonatomic, strong) NSTextField *backup_path;
 @property (nonatomic, strong) NSButton    *backup_choose;
 @property (nonatomic, strong) NSButton    *backup_now;
+@property (nonatomic, strong) NSButton    *restore;
 @property (nonatomic, strong) NSTextField *peers;         /* who has the file open  */
 @property (nonatomic, strong) NSTextField *leftovers;     /* what a crash left      */
 @property (nonatomic, strong) NSTimer     *peer_timer;    /* the scan while shown   */
@@ -314,8 +315,13 @@ add_database:(NSMutableArray<NSView *> *)rows
     [rows addObject:indented(self.backup_path, cdb_look_indent)];
     self.backup_choose = small_button(@"Change Folder…", self, @selector(choose_backup_folder:));
     self.backup_now    = small_button(@"Back Up Now", self, @selector(backup_now:));
+    self.restore       = small_button(@"Restore\u2026", self, @selector(restore_from_backup:));
+    self.restore.identifier = @"restore";
+    self.restore.toolTip = @"Replace the database with a backup you choose.  The current database is "
+                            "backed up first, then moved, untouched, into a pre-restore folder beside it.";
     self.backup_buttons = row(@[]);
     [self.backup_buttons addView:self.backup_choose inGravity:NSStackViewGravityTrailing];
+    [self.backup_buttons addView:self.restore inGravity:NSStackViewGravityTrailing];
     [self.backup_buttons addView:self.backup_now inGravity:NSStackViewGravityTrailing];
     [rows addObject:self.backup_buttons];
     return head;
@@ -425,11 +431,43 @@ add_launch:(NSMutableArray<NSView *> *)rows
 - (void)
 refresh
 {
+    if (cdb_service_db(self.service) == NULL) {
+        [self refresh_closed];
+        return;
+    }
     [self refresh_plate];
     [self refresh_backup];
     [self refresh_connections];
     self.login_box.state = login_enabled() ? NSControlStateValueOn : NSControlStateValueOff;
     const char *status = cdb_service_status(self.service);
+    self.status_line.stringValue = status != NULL ? @(status) : @"";
+}
+
+/*
+ * refresh_closed — the window while the database is closed (a restore is
+ * running, or its database would not open again): the lines that read
+ * the database say so, and every control that would write it is off.
+ */
+- (void)
+refresh_closed
+{
+    cdb_service *s = self.service;
+    self.led.textColor       = NSColor.tertiaryLabelColor;
+    self.health.stringValue  = cdb_service_restoring(s) ? @"Restoring\u2026" : @"Closed";
+    self.health.toolTip      = nil;
+    self.db_path.stringValue = @(cdb_service_path(s));
+    self.db_data.stringValue = @"\u2014";
+    self.db_size.stringValue = @"\u2014";
+    [self show_sha:nil];
+    for (NSControl *c in @[self.update, self.backup_on, self.interval, self.interval_step, self.keep,
+                           self.keep_step, self.backup_choose, self.backup_now, self.restore]) {
+        c.enabled = NO;
+    }
+    self.backup_path.stringValue = cdb_service_restoring(s)
+        ? @"The database is closed until the restore ends."
+        : @"The database is closed: quit " @CDB_APP_NAME @" and start it again.";
+    self.leftovers.stringValue = @"";
+    const char *status = cdb_service_status(s);
     self.status_line.stringValue = status != NULL ? @(status) : @"";
 }
 
@@ -519,6 +557,8 @@ refresh_backup
         c.enabled = on;
     }
     self.backup_now.enabled = on && !cdb_service_backing_up(s);
+    self.restore.enabled    = !cdb_service_backing_up(s) && !cdb_service_checking(s) &&
+                              !cdb_service_probing(s);
 
     char *why = NULL;
     char *dir = shared_db_backup_dir(db, &why);
@@ -786,6 +826,57 @@ backup_now:(id)sender
 {
     cdb_service_backup_now(self.service);
     [self refresh_backup];
+}
+
+/*
+ * restore_from_backup: — see db_window.h.
+ */
+- (void)
+restore_from_backup:(id)sender
+{
+    char     *dir_c = shared_db_backup_dir(cdb_service_db(self.service), NULL);
+    NSString *dir   = dir_c != NULL ? @(dir_c) : nil;
+    free(dir_c);
+    __weak cdb_window *ws = self;
+    shared_ui_pick_path(SharedPickOpenFile, @"Choose the backup to restore", @"Choose", nil, dir,
+                        ^(NSString *path) {
+        cdb_window *s = ws;
+        if (path != nil && s != nil) {
+            [s confirm_restore:path];
+        }
+    });
+}
+
+/*
+ * confirm_restore: — ask before replacing the database with `path`,
+ * saying when the copy was made, what is lost, what is kept and which
+ * apps must be quit; on Restore, start it (the outcome lands in the
+ * status line, a failure also in a tool panel).
+ *
+ * Inputs:
+ *   path — the chosen file
+ */
+- (void)
+confirm_restore:(NSString *)path
+{
+    NSDate   *made = [NSFileManager.defaultManager attributesOfItemAtPath:path error:NULL].fileModificationDate;
+    NSString *when = made != nil
+        ? [NSString stringWithFormat:@"This copy was made %@.  ",
+           shared_ui_format_date((int64_t)made.timeIntervalSince1970, @"MMM d, y 'at' HH:mm")]
+        : @"";
+    NSString *message = [NSString stringWithFormat:
+        @"%@It replaces the database Notes, Tasks and Browser share: anything changed since then "
+         "will not be in it.  The current database is backed up first, then moved, untouched, into a "
+         "pre-restore folder beside it.\n\nQuit Notes, Tasks and Browser before you go on.", when];
+    __weak cdb_window *ws = self;
+    shared_ui_confirm(self.window, [NSString stringWithFormat:@"Restore %@?", path.lastPathComponent],
+                      message, @"Restore", YES, ^(BOOL confirmed) {
+        cdb_window *s = ws;
+        if (confirmed && s != nil) {
+            cdb_service_restore(s.service, path.fileSystemRepresentation);
+            [s refresh];
+        }
+    });
 }
 
 /*

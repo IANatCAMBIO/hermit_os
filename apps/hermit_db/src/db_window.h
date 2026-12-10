@@ -4,7 +4,7 @@
  *
  * The plate (health, the file, what it holds, its size and digest) and
  * Update; the rotating backups (the switch, the schedule, where they
- * land, Change Folder…, Back Up Now); who has the database open and what
+ * land, Change Folder…, Restore…, Back Up Now); who has the database open and what
  * a crash left behind; whether the app starts at login; and a status
  * line for the latest event.  Every control writes through
  * at once — the policy to shared_settings, where the backups read it — so
@@ -52,5 +52,15 @@
  *   anchor — the menu bar item's button; nil centres the window instead
  */
 - (void)show_below:(NSView *)anchor;
+
+/*
+ * restore_from_backup: — Restore…: choose a file (the open panel starts in
+ * the backup folder), confirm in a tool panel, then hand it to the
+ * service (cdb_service_restore).
+ *
+ * Inputs:
+ *   sender — the button or menu item (unused)
+ */
+- (void)restore_from_backup:(id)sender;
 
 @end

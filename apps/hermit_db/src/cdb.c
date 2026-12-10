@@ -275,6 +275,75 @@ cdb_backup_run(const char *path, bool periodic, char **message)
 }
 
 /*
+ * restore_guard — shared_db_restore's question: does any process have
+ * the database open?  Asked before anything is done, and again after the
+ * slow part, just before the file is moved, so an app started meanwhile
+ * is caught.
+ *
+ * Inputs:
+ *   path — the database file
+ *   ctx  — unused
+ *   err  — receives who has it open, or why that cannot be told
+ *
+ * Output: 0 when nobody has it open, -1 otherwise.
+ */
+static int
+restore_guard(const char *path, void *ctx, char **err)
+{
+    (void)ctx;
+    cdb_peer *peers = NULL;
+    size_t    count = 0;
+    if (cdb_peers_read(path, &peers, &count) != 0) {
+        *err = words("cannot tell which apps have the database open, so it was not replaced");
+        return -1;
+    }
+    if (count == 0) {
+        return 0;
+    }
+    char  *names = NULL;
+    size_t len   = 0;
+    FILE  *f     = open_memstream(&names, &len);
+    for (size_t i = 0; f != NULL && i < count; i++) {
+        fprintf(f, "%s%s (pid %d)", i == 0 ? "" : ", ",
+                peers[i].pid == getpid() ? "this app" : peers[i].name, (int)peers[i].pid);
+    }
+    if (f != NULL) {
+        fclose(f);
+    }
+    *err = words("the database is open in %s: quit %s and restore again",
+                 names != NULL ? names : "another app", count == 1 ? "it" : "them");
+    free(names);
+    free(peers);
+    return -1;
+}
+
+/*
+ * cdb_restore — see cdb.h.
+ */
+int
+cdb_restore(const char *path, const char *backup, char **message)
+{
+    char *safety = NULL;             /* the backup of the file replaced     */
+    char *aside  = NULL;             /* where the file replaced went        */
+    char *err    = NULL;             /* the module's message                */
+    int   rc     = shared_db_restore(path, backup, restore_guard, NULL, &safety, &aside, &err);
+    const char *name = strrchr(backup, '/') != NULL ? strrchr(backup, '/') + 1 : backup;
+    if (rc == 0) {
+        take_message(message, safety != NULL
+            ? words("Restored %s; the database it replaced is in %s and backed up as %s",
+                    name, aside, strrchr(safety, '/') + 1)
+            : words("Restored %s; the database it replaced is in %s (it could not be backed up)",
+                    name, aside));
+    } else {
+        take_message(message, words("Restore failed: %s", err != NULL ? err : "unknown error"));
+    }
+    free(safety);
+    free(aside);
+    free(err);
+    return rc;
+}
+
+/*
  * cdb_policy_value — see cdb.h.
  */
 int64_t

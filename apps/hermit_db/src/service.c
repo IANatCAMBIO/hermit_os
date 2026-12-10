@@ -31,6 +31,8 @@ struct cdb_service {
     cdb_peer         *peers;         /* who has the file open, last scan    */
     size_t            peer_count;
     bool              scanning;      /* a scan is on its worker             */
+    bool              restoring;     /* a restore is on its worker: db is
+                                        closed until it lands              */
     dispatch_source_t backup_timer;
     dispatch_source_t check_timer;
     bool              stopped;       /* no hook is called again             */
@@ -275,7 +277,7 @@ backup_landed(backup_job *job)
 static void
 backup_launch(cdb_service *s, bool periodic)
 {
-    if (s->backing_up) {
+    if (s->backing_up || s->db == NULL) {
         return;
     }
     char *why = NULL;                /* why there is no usable folder       */
@@ -580,6 +582,9 @@ cdb_service_status(cdb_service *s)
 void
 cdb_service_probe(cdb_service *s)
 {
+    if (s->db == NULL) {
+        return;                      /* closed for a restore                */
+    }
     probe_start(s, false);
 }
 
@@ -589,8 +594,9 @@ cdb_service_probe(cdb_service *s)
 void
 cdb_service_check_now(cdb_service *s)
 {
-    if (s->checking) {
-        return;                      /* one check at a time                 */
+    if (s->checking || s->db == NULL) {
+        return;                      /* one check at a time; none while the
+                                        database is closed for a restore   */
     }
     probe_start(s, true);
 }
@@ -602,4 +608,103 @@ void
 cdb_service_backup_now(cdb_service *s)
 {
     backup_launch(s, false);
+}
+
+/* ── Restore ─────────────────────────────────────────────────────────────── */
+
+/*
+ * A restore: the paths copied for the worker and what it says when it is
+ * over.
+ */
+typedef struct {
+    cdb_service *s;
+    char        *path;
+    char        *backup;
+    int          rc;                 /* cdb_restore's answer                */
+    char        *message;
+} restore_job;
+
+/*
+ * restore_landed — on the main queue: open the database again (the
+ * restored copy, or the untouched file when the restore failed), report,
+ * and check what is now there.  A database that will not open is a
+ * problem the user must see; the service then stays closed (no backups,
+ * no checks) until the app is started again.
+ *
+ * Inputs:
+ *   job — the restore
+ */
+static void
+restore_landed(restore_job *job)
+{
+    cdb_service *s = job->s;
+    if (!s->stopped) {
+        s->restoring = false;
+        char *why = NULL;            /* why the database did not open again */
+        s->db = shared_db_open_existing(s->path, &why);
+        post_status(s, job->message != NULL ? job->message : "Restore failed");
+        if (s->db == NULL) {
+            if (s->hooks.problem != NULL) {
+                char *message = NULL;
+                asprintf(&message, "%s\n\n%s\n\nQuit " CDB_APP_NAME " and start it again once "
+                         "the file is back in place.",
+                         job->message != NULL ? job->message : "Restore failed",
+                         why != NULL ? why : "unknown error");
+                s->hooks.problem(s, "The database could not be opened again", message, s->hooks.ctx);
+                free(message);
+            }
+        } else if (job->rc != 0 && s->hooks.problem != NULL) {
+            s->hooks.problem(s, "The backup was not restored", job->message, s->hooks.ctx);
+        }
+        free(why);
+        if (s->db != NULL) {
+            probe_start(s, true);    /* the verdict on what is there now    */
+        }
+        changed(s);
+    }
+    free(job->message);
+    free(job->backup);
+    free(job->path);
+    free(job);
+    release(s);
+}
+
+/*
+ * cdb_service_restore — see service.h.
+ */
+bool
+cdb_service_restore(cdb_service *s, const char *backup)
+{
+    if (s->db == NULL) {
+        post_status(s, "Restore refused: the database is not open");
+        return false;
+    }
+    if (s->checking || s->probing || s->backing_up) {
+        post_status(s, "Restore refused: a check or a backup is running; try again when it ends");
+        return false;
+    }
+    restore_job *job = calloc(1, sizeof *job);
+    job->s      = s;
+    job->path   = strdup(s->path);
+    job->backup = strdup(backup);
+    shared_db_close(s->db);          /* the restore needs every connection closed */
+    s->db        = NULL;
+    s->restoring = true;
+    s->refs++;
+    post_status(s, "Restoring\u2026");
+    changed(s);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        job->rc = cdb_restore(job->path, job->backup, &job->message);
+        dispatch_async(dispatch_get_main_queue(), ^{ restore_landed(job); });
+    });
+    return true;
+}
+
+/*
+ * cdb_service_restoring — see service.h.
+ */
+bool
+cdb_service_restoring(cdb_service *s)
+{
+    return s->restoring;
 }

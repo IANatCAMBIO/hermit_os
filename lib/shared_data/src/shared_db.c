@@ -3743,3 +3743,463 @@ shared_db_backup_if_due(shared_db *db, time_t now, char **out_path,
     }
     return backup_run(db, now, out_path, err) == 0 ? 1 : -1;
 }
+
+/* ===========================================================================
+ * Restore
+ * =========================================================================== */
+
+/* The backup settings shared_db_restore carries from the live file into
+ * the restored copy: where and how often backups are made, and when the
+ * last one was.                                                             */
+static const char *const restore_carried[] = {
+    SHARED_SETTING_BACKUP_ENABLED,
+    SHARED_SETTING_BACKUP_DIR,
+    SHARED_SETTING_BACKUP_INTERVAL_MIN,
+    SHARED_SETTING_BACKUP_KEEP,
+    SHARED_SETTING_BACKUP_LAST_AT,
+};
+#define RESTORE_CARRIED_COUNT (sizeof restore_carried / sizeof *restore_carried)
+
+/* The backup settings shared_db_restore removes from the restored copy: a
+ * claim and an error of the backup's own time mean nothing now.           */
+static const char *const restore_dropped[] = {
+    SHARED_SETTING_BACKUP_CLAIM_AT,
+    SHARED_SETTING_BACKUP_LAST_ERROR,
+};
+
+/*
+ * same_file — do two paths name the same file (device and inode)?
+ *
+ * Inputs:
+ *   a, b — paths.
+ *
+ * Output:
+ *   1 when both exist and are one file, 0 otherwise.
+ */
+static int
+same_file(const char *a, const char *b)
+{
+    struct stat sa, sb;
+    return stat(a, &sa) == 0 && stat(b, &sb) == 0 && sa.st_dev == sb.st_dev
+           && sa.st_ino == sb.st_ino;
+}
+
+/*
+ * remove_sides — unlink a temporary file and its -wal / -shm / -journal.
+ * Only ever called on a name this module made with mkstemp.
+ *
+ * Inputs:
+ *   tmp — the temporary file.
+ *
+ * Output:
+ *   none.
+ */
+static void
+remove_sides(const char *tmp)
+{
+    for (size_t i = 0; i < sizeof db_sides / sizeof *db_sides; i++) {
+        char *p = str_printf("%s%s", tmp, db_sides[i]);
+        if (p != NULL) {
+            unlink(p);
+            free(p);
+        }
+    }
+}
+
+/*
+ * restore_copy — VACUUM INTO the empty file `tmp` from `backup`, over a
+ * read-only connection to the backup.
+ *
+ * Inputs:
+ *   backup — the file being restored.
+ *   tmp    — an empty file only this call knows about.
+ *   err    — optional error out-param.
+ *
+ * Output:
+ *   0 when `tmp` holds the copy, -1 on failure.
+ */
+static int
+restore_copy(const char *backup, const char *tmp, char **err)
+{
+    sqlite3 *sq = NULL;
+    if (open_handle(backup, SQLITE_OPEN_READONLY, &sq, err) != 0) {
+        return -1;
+    }
+    sqlite3_stmt *stmt = NULL;
+    int rc = 0;
+    if (sqlite3_prepare_v2(sq, "VACUUM INTO ?", -1, &stmt, NULL) != SQLITE_OK
+        || sqlite3_bind_text(stmt, 1, tmp, -1, SQLITE_TRANSIENT) != SQLITE_OK
+        || sqlite3_step(stmt) != SQLITE_DONE) {
+        rc = shared_db_set_err(err, "cannot copy %s: %s", backup,
+                               sqlite3_errmsg(sq));
+    }
+    sqlite3_finalize(stmt);
+    sqlite3_close(sq);
+    return rc;
+}
+
+/*
+ * restore_settings — step 4 of shared_db_restore on the copy, in one
+ * transaction: the carried keys set to the live file's values (removed
+ * where the live file has none), the dropped keys removed.  With no live
+ * values (the live file could not be read) only the dropped keys go.
+ *
+ * Inputs:
+ *   tmp    — the restored copy.
+ *   values — RESTORE_CARRIED_COUNT values in restore_carried's order (NULL
+ *            = unset), or NULL when the live file could not be read.
+ *   err    — optional error out-param.
+ *
+ * Output:
+ *   0 on success, -1 on failure.
+ */
+static int
+restore_settings(const char *tmp, char *const *values, char **err)
+{
+    sqlite3 *sq = NULL;
+    if (open_handle(tmp, SQLITE_OPEN_READWRITE, &sq, err) != 0) {
+        return -1;
+    }
+    sqlite3_stmt *del = NULL, *put = NULL;
+    int rc = shared_db_exec_sql(sq, "BEGIN IMMEDIATE", err);
+    if (rc == 0
+        && (sqlite3_prepare_v2(sq, "DELETE FROM shared_settings WHERE key = ?",
+                               -1, &del, NULL) != SQLITE_OK
+            || sqlite3_prepare_v2(sq, "INSERT OR REPLACE INTO shared_settings"
+                                      " (key, value) VALUES (?, ?)",
+                                  -1, &put, NULL) != SQLITE_OK)) {
+        rc = shared_db_set_err(err, "%s: %s", tmp, sqlite3_errmsg(sq));
+    }
+    for (size_t i = 0; rc == 0 && values != NULL && i < RESTORE_CARRIED_COUNT;
+         i++) {
+        sqlite3_stmt *st = values[i] != NULL ? put : del;
+        sqlite3_reset(st);
+        sqlite3_bind_text(st, 1, restore_carried[i], -1, SQLITE_STATIC);
+        if (values[i] != NULL) {
+            sqlite3_bind_text(st, 2, values[i], -1, SQLITE_STATIC);
+        }
+        if (sqlite3_step(st) != SQLITE_DONE) {
+            rc = shared_db_set_err(err, "%s: %s", tmp, sqlite3_errmsg(sq));
+        }
+    }
+    for (size_t i = 0;
+         rc == 0 && i < sizeof restore_dropped / sizeof *restore_dropped; i++) {
+        sqlite3_reset(del);
+        sqlite3_bind_text(del, 1, restore_dropped[i], -1, SQLITE_STATIC);
+        if (sqlite3_step(del) != SQLITE_DONE) {
+            rc = shared_db_set_err(err, "%s: %s", tmp, sqlite3_errmsg(sq));
+        }
+    }
+    sqlite3_finalize(del);
+    sqlite3_finalize(put);
+    if (rc == 0 && shared_db_exec_sql(sq, "COMMIT", err) != 0) {
+        rc = -1;
+    }
+    if (rc != 0) {
+        shared_db_exec_sql(sq, "ROLLBACK", NULL);
+    }
+    sqlite3_close(sq);
+    return rc;
+}
+
+/*
+ * restore_live — step 3 and the reading half of step 4 of
+ * shared_db_restore: a backup of the live file, then its backup settings
+ * as they stand after it.  Best effort throughout: a live file that
+ * cannot be opened gives neither.
+ *
+ * Inputs:
+ *   path       — the live database file.
+ *   values     — out: RESTORE_CARRIED_COUNT malloc'd values (NULL = unset).
+ *   out_safety — out: malloc'd path of the backup made, or NULL.
+ *
+ * Output:
+ *   1 when `values` were read, 0 when the live file could not be read.
+ */
+static int
+restore_live(const char *path, char **values, char **out_safety)
+{
+    *out_safety = NULL;
+    shared_db *db = shared_db_open_existing(path, NULL);
+    if (db == NULL) {
+        return 0;
+    }
+    backup_run(db, time(NULL), out_safety, NULL);
+    int read = 1;
+    for (size_t i = 0; i < RESTORE_CARRIED_COUNT; i++) {
+        if (shared_settings_get(db, restore_carried[i], &values[i], NULL) < 0) {
+            read = 0;
+        }
+    }
+    shared_db_close(db);
+    return read;
+}
+
+/*
+ * make_aside_dir — step 6's folder: SHARED_DB_RESTORE_ASIDE_PREFIX and the
+ * UTC time `now` in `dir`, or the first free "_NN" variant, created 0700.
+ *
+ * Inputs:
+ *   dir — the live file's directory.
+ *   now — the time the name records.
+ *   err — optional error out-param.
+ *
+ * Output:
+ *   malloc'd path of the new, empty folder; NULL on failure.
+ */
+static char *
+make_aside_dir(const char *dir, time_t now, char **err)
+{
+    struct tm tm;
+    char stamp[32];
+    if (gmtime_r(&now, &tm) == NULL
+        || strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%SZ", &tm) == 0) {
+        shared_db_set_err(err, "cannot format the restore time");
+        return NULL;
+    }
+    for (int seq = 0; seq < 100; seq++) {
+        char *path = seq == 0
+            ? str_printf("%s/%s%s", dir, SHARED_DB_RESTORE_ASIDE_PREFIX, stamp)
+            : str_printf("%s/%s%s_%02d", dir, SHARED_DB_RESTORE_ASIDE_PREFIX,
+                         stamp, seq);
+        if (path == NULL) {
+            shared_db_set_err(err, "out of memory");
+            return NULL;
+        }
+        if (mkdir(path, 0700) == 0) {
+            return path;
+        }
+        int e = errno;
+        if (e != EEXIST) {
+            shared_db_set_err(err, "cannot create %s: %s", path, strerror(e));
+            free(path);
+            return NULL;
+        }
+        free(path);
+    }
+    shared_db_set_err(err, "every folder name for %s in %s is taken", stamp,
+                      dir);
+    return NULL;
+}
+
+/*
+ * move_aside — step 6: rename the live file and each sidecar that exists
+ * into `aside`, keeping their names.  When one cannot be moved, those
+ * already moved are put back.
+ *
+ * Inputs:
+ *   path  — the live database file.
+ *   aside — the new, empty folder (same volume).
+ *   err   — optional error out-param.
+ *
+ * Output:
+ *   0 when everything that existed was moved, -1 when nothing was (or a
+ *   put-back failed, which *err says).
+ */
+static int
+move_aside(const char *path, const char *aside, char **err)
+{
+    const char *name = strrchr(path, '/') + 1;
+    size_t n = sizeof db_sides / sizeof *db_sides;
+    int moved[sizeof db_sides / sizeof *db_sides] = { 0 };
+    int rc = 0;
+    for (size_t i = 0; rc == 0 && i < n; i++) {
+        char *from = str_printf("%s%s", path, db_sides[i]);
+        char *to = str_printf("%s/%s%s", aside, name, db_sides[i]);
+        struct stat st;
+        if (from == NULL || to == NULL) {
+            rc = shared_db_set_err(err, "out of memory");
+        } else if (lstat(from, &st) != 0) {
+            /* this sidecar does not exist */
+        } else if (rename(from, to) == 0) {
+            moved[i] = 1;
+        } else {
+            int e = errno;
+            rc = shared_db_set_err(err, "cannot move %s into %s: %s", from,
+                                   aside, strerror(e));
+        }
+        free(from);
+        free(to);
+    }
+    for (size_t i = 0; rc != 0 && i < n; i++) {
+        if (!moved[i]) {
+            continue;
+        }
+        char *from = str_printf("%s/%s%s", aside, name, db_sides[i]);
+        char *to = str_printf("%s%s", path, db_sides[i]);
+        if (from == NULL || to == NULL || renamex_np(from, to, RENAME_EXCL) != 0) {
+            char *prev = err != NULL ? *err : NULL;
+            if (err != NULL) {
+                *err = str_printf("%s; and %s could not be put back: it is "
+                                  "in %s", prev != NULL ? prev : "restore "
+                                  "failed", to != NULL ? to : path, aside);
+                free(prev);
+            }
+        }
+        free(from);
+        free(to);
+    }
+    if (rc != 0) {
+        rmdir(aside);            /* only when everything went back          */
+    }
+    return rc;
+}
+
+/*
+ * restore_build — steps 1 to 5 of shared_db_restore: the checked backup
+ * copied to a hidden temporary file beside `path`, the live file backed
+ * up, the settings carried, the copy verified.
+ *
+ * Inputs:
+ *   path       — the live database file.
+ *   backup     — the file being restored.
+ *   out_safety — out: malloc'd path of step 3's backup, or NULL.
+ *   err        — optional error out-param.
+ *
+ * Output:
+ *   malloc'd path of the verified copy; NULL on failure (nothing left).
+ */
+static char *
+restore_build(const char *path, const char *backup, char **out_safety,
+              char **err)
+{
+    *out_safety = NULL;
+    struct stat st;
+    struct stamps s;
+    if (stat(backup, &st) != 0 || !S_ISREG(st.st_mode)) {
+        shared_db_set_err(err, "%s is not a file", backup);
+        return NULL;
+    }
+    if (same_file(path, backup)) {
+        shared_db_set_err(err, "%s is the live database itself", backup);
+        return NULL;
+    }
+    if (inspect_file(backup, &s, err) != 0) {
+        return NULL;
+    }
+    if (!is_current(&s) && !is_migratable(&s)) {
+        refuse_stamps(backup, &s, err);
+        return NULL;
+    }
+    if (verify_backup(backup, s.user_version, err) != 0) {
+        return NULL;
+    }
+
+    sweep_stale_creations(path);
+    const char *slash = strrchr(path, '/');
+    char *tmp = str_printf("%.*s/.%s" SHARED_DB_CREATE_TMP_INFIX "XXXXXX",
+                           (int)(slash - path), path, slash + 1);
+    if (tmp == NULL) {
+        shared_db_set_err(err, "out of memory");
+        return NULL;
+    }
+    int fd = mkstemp(tmp);
+    if (fd < 0) {
+        int e = errno;
+        shared_db_set_err(err, "cannot create a temporary file beside %s: %s",
+                          path, strerror(e));
+        free(tmp);
+        return NULL;
+    }
+    close(fd);
+
+    char *values[RESTORE_CARRIED_COUNT] = { NULL };
+    int rc = restore_copy(backup, tmp, err);
+    if (rc == 0) {
+        int have = restore_live(path, values, out_safety);
+        rc = restore_settings(tmp, have ? values : NULL, err);
+    }
+    if (rc == 0) {
+        rc = verify_backup(tmp, s.user_version, err);
+    }
+    for (size_t i = 0; i < RESTORE_CARRIED_COUNT; i++) {
+        free(values[i]);
+    }
+    if (rc != 0) {
+        remove_sides(tmp);
+        free(tmp);
+        return NULL;
+    }
+    return tmp;
+}
+
+/* shared_db_restore — documented in shared_db.h.                           */
+int
+shared_db_restore(const char *path, const char *backup,
+                  shared_db_restore_guard guard, void *ctx,
+                  char **out_safety, char **out_aside, char **err)
+{
+    char *safety = NULL;
+    char *why = NULL;                   /* the guard's reason               */
+    if (out_safety != NULL) {
+        *out_safety = NULL;
+    }
+    if (out_aside != NULL) {
+        *out_aside = NULL;
+    }
+    if (path == NULL || path[0] != '/' || backup == NULL || backup[0] != '/') {
+        return shared_db_set_err(err, "a restore needs two absolute paths");
+    }
+    /* Asked first too, so the usual refusal (an app still open) comes
+     * before step 3, whose pruning could remove the backup chosen.       */
+    if (guard != NULL && guard(path, ctx, &why) != 0) {
+        shared_db_set_err(err, "%s", why != NULL ? why
+                          : "the database is still open");
+        free(why);
+        return -1;
+    }
+    char *tmp = restore_build(path, backup, &safety, err);
+    if (out_safety != NULL) {
+        *out_safety = safety;
+    } else {
+        free(safety);
+    }
+    if (tmp == NULL) {
+        return -1;
+    }
+
+    if (guard != NULL && guard(path, ctx, &why) != 0) {
+        shared_db_set_err(err, "%s", why != NULL ? why
+                          : "the database is still open");
+        free(why);
+        remove_sides(tmp);
+        free(tmp);
+        return -1;
+    }
+
+    const char *slash = strrchr(path, '/');
+    char *dir = str_printf("%.*s", (int)(slash - path), path);
+    char *aside = dir != NULL ? make_aside_dir(dir, time(NULL), err) : NULL;
+    free(dir);
+    if (aside == NULL || move_aside(path, aside, err) != 0) {
+        free(aside);
+        remove_sides(tmp);
+        free(tmp);
+        return -1;
+    }
+
+    int rc = 0;
+    if (renamex_np(tmp, path, RENAME_EXCL) != 0) {
+        int e = errno;
+        char *kept = str_printf("%s/restored.db", aside);
+        int saved = kept != NULL && renamex_np(tmp, kept, RENAME_EXCL) == 0;
+        rc = shared_db_set_err(err, "cannot put the restored copy at %s: %s; "
+                               "the database that was there is in %s, the "
+                               "restored copy is %s", path,
+                               e == EEXIST ? "a new file appeared there "
+                               "(an app was started during the restore)"
+                               : strerror(e), aside,
+                               saved ? kept : tmp);
+        free(kept);
+    }
+    if (rc == 0) {
+        remove_sides(tmp);              /* its -journal, if SQLite left one */
+    }
+    free(tmp);
+    if (out_aside != NULL) {
+        *out_aside = aside;
+    } else {
+        free(aside);
+    }
+    return rc;
+}

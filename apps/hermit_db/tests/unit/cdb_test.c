@@ -3,7 +3,8 @@
  * database where none is and adopting one that is; the counts; size and
  * SHA-256; the integrity check on a sound, a foreign and a missing file;
  * the words of every verdict; a backup pass and the retention; the policy
- * values and their clamps; path containment; the stamp.
+ * values and their clamps; a restore, refused while this process holds the
+ * file and made once it does not; path containment; the stamp.
  */
 
 #include "check.h"
@@ -418,6 +419,65 @@ test_leftovers(const char *path)
 }
 
 /*
+ * task_count — how many task rows the database holds, over a connection
+ * of its own.
+ *
+ * Inputs:
+ *   path — the database
+ *
+ * Output: the count; -1 when it cannot be read.
+ */
+static int64_t
+task_count(const char *path)
+{
+    shared_db    *db = shared_db_open_existing(path, NULL);
+    sqlite3_stmt *st = NULL;
+    int64_t       n  = -1;
+    if (db != NULL && sqlite3_prepare_v2(shared_db_handle(db), "SELECT COUNT(*) FROM tasks", -1, &st, NULL)
+                          == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW) {
+        n = sqlite3_column_int64(st, 0);
+    }
+    sqlite3_finalize(st);
+    shared_db_close(db);
+    return n;
+}
+
+/*
+ * test_restore — a restore is refused, naming this app, while this
+ * process holds a connection, and leaves the data as it was; once the
+ * connection is closed it puts the backup's data in place and says where
+ * the replaced file went.
+ *
+ * Inputs:
+ *   path — the scratch database
+ */
+static void
+test_restore(const char *path)
+{
+    shared_db *db     = cdb_open(path, NULL, NULL);
+    char      *backup = NULL;
+    check(db != NULL && shared_db_backup(db, &backup, NULL) == 0 && backup != NULL, "restore: a backup to restore");
+    sqlite3_exec(shared_db_handle(db), "INSERT INTO tasks (title) VALUES ('after the backup')", NULL, NULL, NULL);
+    int64_t before = task_count(path);
+
+    char *message = NULL;
+    check(cdb_restore(path, backup, &message) != 0 &&
+          starts_with(message, "Restore failed: the database is open in this app"),
+          "restore: refused while this process holds the file, naming it");
+    free(message);
+    message = NULL;
+    check(task_count(path) == before, "restore: a refused restore changes nothing");
+    shared_db_close(db);
+
+    check(cdb_restore(path, backup, &message) == 0 && starts_with(message, "Restored " SHARED_DB_BACKUP_PREFIX) &&
+          strstr(message, SHARED_DB_RESTORE_ASIDE_PREFIX) != NULL,
+          "restore: made once the connection is closed, saying where the replaced file went");
+    free(message);
+    check(task_count(path) == before - 1, "restore: the backup's data is in place");
+    free(backup);
+}
+
+/*
  * test_paths — the containment test behind the folder warning.
  */
 static void
@@ -459,6 +519,7 @@ main(void)
     test_policy(path);
     test_peers(path);
     test_leftovers(path);
+    test_restore(path);
     test_paths();
     test_stamp();
     return check_result();

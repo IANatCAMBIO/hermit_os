@@ -79,7 +79,8 @@ void cdb_service_stop(cdb_service *service);
  * Inputs:
  *   service — the service
  *
- * Output: the connection (borrowed).
+ * Output: the connection (borrowed); NULL while a restore runs, and after
+ *         one whose database would not open again.
  */
 shared_db *cdb_service_db(cdb_service *service);
 
@@ -230,5 +231,33 @@ void cdb_service_check_now(cdb_service *service);
  *   service — the service
  */
 void cdb_service_backup_now(cdb_service *service);
+
+/*
+ * cdb_service_restore — Restore from Backup: close the main connection,
+ * run cdb_restore on a worker, then open the database again (the
+ * restored copy, or the untouched file when the restore was refused or
+ * failed) and check it.  The outcome is posted as a status line, and a
+ * failure also reaches the problem hook.  While it runs the database is
+ * closed: cdb_service_db is NULL, and no backup, check or probe starts.
+ * Refused, with a status line, while a check, probe or backup pass is
+ * running (each has the file open).
+ *
+ * Inputs:
+ *   service — the service
+ *   backup  — the file to restore (copied)
+ *
+ * Output: true when the restore started, false when it was refused.
+ */
+bool cdb_service_restore(cdb_service *service, const char *backup);
+
+/*
+ * cdb_service_restoring — whether a restore is running now.
+ *
+ * Inputs:
+ *   service — the service
+ *
+ * Output: true while one is.
+ */
+bool cdb_service_restoring(cdb_service *service);
 
 #endif /* CDB_SERVICE_H */

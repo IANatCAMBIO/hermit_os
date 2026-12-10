@@ -104,6 +104,10 @@ database. Delete that folder only if you mean to lose every note and task.
 - **Hourly verified backups** — `VACUUM INTO` copies, verified before they
   count, named in UTC, the oldest removed only after a new one is good;
   the policy lives in the database itself.
+- **Restore in place, with a way back** — choose a backup and it becomes
+  the database at the same path; the file it replaces is backed up and
+  moved, untouched, into a `pre-restore-…` folder, and the restore stops
+  if Notes, Tasks or Browser still has the file open.
 - **A fingerprint on demand** — the file's size and SHA-256 as it stands,
   copyable, comparable with `shasum -a 256` or with a backup.
 - **Who has the database open** — every process holding the file, by

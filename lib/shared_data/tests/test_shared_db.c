@@ -1826,32 +1826,6 @@ utc_backup_name(const char *dir, time_t t, const char *suffix, char *buf,
 }
 
 /*
- * count_tmp_dirs — entries in `dir` starting with
- * SHARED_DB_BACKUP_TMP_PREFIX.
- *
- * Inputs:
- *   dir — directory.
- *
- * Output:
- *   the count.
- */
-static int
-count_tmp_dirs(const char *dir)
-{
-    DIR *d = opendir(dir);
-    int n = 0;
-    struct dirent *ent;
-    while (d != NULL && (ent = readdir(d)) != NULL) {
-        n += strncmp(ent->d_name, SHARED_DB_BACKUP_TMP_PREFIX,
-                     strlen(SHARED_DB_BACKUP_TMP_PREFIX)) == 0;
-    }
-    if (d != NULL) {
-        closedir(d);
-    }
-    return n;
-}
-
-/*
  * get_setting_int — a shared_settings value as an integer, -1 when unset.
  *
  * Inputs:
@@ -1956,7 +1930,8 @@ test_backup(void)
         shared_db_close(copy);
     }
     free(out);
-    CHECK(count_tmp_dirs(dir) == 0, "no temporary directory left");
+    CHECK(count_prefixed(dir, SHARED_DB_BACKUP_TMP_PREFIX) == 0,
+          "no temporary directory left");
     CHECK(get_setting_int(db, SHARED_SETTING_BACKUP_LAST_AT) == (int64_t)t0,
           "last_at recorded");
     CHECK(get_setting_int(db, SHARED_SETTING_BACKUP_CLAIM_AT) == -1,
@@ -2197,12 +2172,14 @@ test_backup_crash(void)
     CHECK(pid > 0 && waitpid(pid, &status, 0) == pid && WIFSIGNALED(status)
           && WTERMSIG(status) == SIGKILL, "child killed mid-copy (status %d)",
           status);
-    CHECK(count_tmp_dirs(dir) == 1, "the crash left its temporary directory");
+    CHECK(count_prefixed(dir, SHARED_DB_BACKUP_TMP_PREFIX) == 1,
+          "the crash left its temporary directory");
     CHECK(count_backups(dir) == 1, "the crash made no backup-named file");
 
     /* Too fresh to be judged a leftover: kept by the next run.           */
     CHECK(shared_db_backup(db, NULL, NULL) == 0, "backup after the crash");
-    CHECK(count_tmp_dirs(dir) == 1, "a fresh leftover is left alone");
+    CHECK(count_prefixed(dir, SHARED_DB_BACKUP_TMP_PREFIX) == 1,
+          "a fresh leftover is left alone");
     CHECK(count_backups(dir) == 2, "two good backups");
 
     /* Once stale (every file in it back-dated: the crash also left the
@@ -2213,7 +2190,8 @@ test_backup_crash(void)
              SHARED_DB_BACKUP_TMP_PREFIX);
     CHECK(system(cmd) == 0, "back-date the leftover");
     CHECK(shared_db_backup(db, NULL, NULL) == 0, "backup after it went stale");
-    CHECK(count_tmp_dirs(dir) == 0, "the stale leftover was removed");
+    CHECK(count_prefixed(dir, SHARED_DB_BACKUP_TMP_PREFIX) == 0,
+          "the stale leftover was removed");
     CHECK(count_backups(dir) == 3, "three good backups");
     shared_db_close(db);
     free(dir);
@@ -2988,6 +2966,185 @@ test_browser_tables(void)
 }
 
 /*
+ * refuse_guard — a shared_db_restore guard that says the file is open.
+ *
+ * Inputs:
+ *   path — unused.
+ *   ctx  — an int counting the calls.
+ *   err  — out: the reason.
+ *
+ * Output:
+ *   1 (refuse).
+ */
+static int
+refuse_guard(const char *path, void *ctx, char **err)
+{
+    (void)path;
+    (*(int *)ctx)++;
+    *err = strdup("open in Notes");
+    return 1;
+}
+
+/*
+ * allow_guard — a shared_db_restore guard that lets the restore go on.
+ *
+ * Inputs:
+ *   path — the live file: must still be in place when asked.
+ *   ctx  — an int counting the calls.
+ *   err  — unused.
+ *
+ * Output:
+ *   0 (allow).
+ */
+static int
+allow_guard(const char *path, void *ctx, char **err)
+{
+    (void)err;
+    CHECK(file_exists(path), "the live file is in place when the guard is asked");
+    (*(int *)ctx)++;
+    return 0;
+}
+
+/*
+ * test_restore — shared_db_restore: refusals leave the live file as it
+ * was (a guard that says no, the live file itself, a file that is not a
+ * database); a restore puts the backup's data in place, carries the
+ * backup settings over, keeps the replaced file (and its backup) and
+ * leaves no temporary file; an older backup is restored and migrated by
+ * the next open.
+ *
+ * Inputs:  none.
+ * Output:  none (failures are counted).
+ */
+static void
+test_restore(void)
+{
+    char *dir = tpath("rs");
+    char *path = tpath("rs/live.db");
+    char *bdir = tpath("rs/bk");
+    mkdir(dir, 0700);
+    shared_db *db = shared_db_open(path, NULL);
+    CHECK(db != NULL, "open");
+    if (db == NULL) {
+        free(bdir);
+        free(path);
+        free(dir);
+        return;
+    }
+    shared_settings_set(db, SHARED_SETTING_BACKUP_DIR, bdir, NULL);
+    exec_db(db, "INSERT INTO tasks (title) VALUES ('old');");
+    char *backup = NULL;
+    CHECK(shared_db_backup(db, &backup, NULL) == 0 && backup != NULL, "backup");
+    exec_db(db, "INSERT INTO tasks (title) VALUES ('new');");
+    shared_settings_set(db, SHARED_SETTING_BACKUP_INTERVAL_MIN, "30", NULL);
+    shared_settings_set(db, SHARED_SETTING_BACKUP_CLAIM_AT, "5", NULL);
+    shared_db_close(db);
+    if (backup == NULL) {
+        free(bdir);
+        free(path);
+        free(dir);
+        return;
+    }
+
+    /* Refusals: nothing moves.                                            */
+    int calls = 0;
+    char *err = NULL, *aside = NULL;
+    CHECK(shared_db_restore(path, backup, refuse_guard, &calls, NULL, &aside,
+                            &err) != 0
+          && err != NULL && strstr(err, "open in Notes") != NULL,
+          "a guard's no refuses: %s", err ? err : "(restored)");
+    CHECK(calls == 1 && aside == NULL, "refused at the first question, nothing moved aside");
+    free(err);
+    err = NULL;
+    CHECK(shared_db_restore(path, path, NULL, NULL, NULL, NULL, &err) != 0
+          && err != NULL, "the live file is not its own backup");
+    free(err);
+    err = NULL;
+    char *junk = tpath("rs/junk.db");
+    FILE *f = fopen(junk, "w");
+    if (f != NULL) {
+        fputs("not a database", f);
+        fclose(f);
+    }
+    CHECK(shared_db_restore(path, junk, NULL, NULL, NULL, NULL, &err) != 0
+          && err != NULL, "a file that is not a database is refused");
+    free(err);
+    free(junk);
+    CHECK(count_prefixed(dir, SHARED_DB_RESTORE_ASIDE_PREFIX) == 0,
+          "no pre-restore folder after refusals");
+    CHECK(count_prefixed(dir, ".live.db" SHARED_DB_CREATE_TMP_INFIX) == 0,
+          "no temporary copy left after refusals");
+    db = shared_db_open_existing(path, NULL);
+    CHECK(db != NULL && query_i64(db, "SELECT COUNT(*) FROM tasks") == 2,
+          "the live file is as it was");
+    shared_db_close(db);
+
+    /* The restore.                                                        */
+    calls = 0;
+    err = NULL;
+    char *safety = NULL;
+    CHECK(shared_db_restore(path, backup, allow_guard, &calls, &safety, &aside,
+                            &err) == 0, "restore: %s", err ? err : "");
+    free(err);
+    CHECK(calls == 2, "the guard was asked first and before the move");
+    CHECK(count_prefixed(dir, ".live.db" SHARED_DB_CREATE_TMP_INFIX) == 0,
+          "no temporary copy left");
+    db = shared_db_open_existing(path, NULL);
+    CHECK(db != NULL, "the restored file opens");
+    if (db != NULL) {
+        CHECK(query_i64(db, "SELECT COUNT(*) FROM tasks") == 1,
+              "the restored file holds the backup's data");
+        CHECK(get_setting_int(db, SHARED_SETTING_BACKUP_INTERVAL_MIN) == 30,
+              "the live interval was carried over");
+        CHECK(get_setting_int(db, SHARED_SETTING_BACKUP_CLAIM_AT) == -1,
+              "no claim in the restored file");
+        CHECK(get_setting_int(db, SHARED_SETTING_BACKUP_LAST_AT) > 0,
+              "the last backup is the safety copy's");
+        shared_db_close(db);
+    }
+    CHECK(safety != NULL && file_exists(safety), "the replaced file was backed up");
+    if (safety != NULL) {
+        shared_db *copy = shared_db_open_readonly(safety, NULL);
+        CHECK(copy != NULL && query_i64(copy, "SELECT COUNT(*) FROM tasks") == 2,
+              "the safety backup holds the replaced data");
+        shared_db_close(copy);
+    }
+    CHECK(aside != NULL && count_prefixed(dir, SHARED_DB_RESTORE_ASIDE_PREFIX) == 1,
+          "one pre-restore folder");
+    if (aside != NULL) {
+        char kept[1024];
+        snprintf(kept, sizeof kept, "%s/live.db", aside);
+        shared_db *old = shared_db_open_existing(kept, NULL);
+        CHECK(old != NULL && query_i64(old, "SELECT COUNT(*) FROM tasks") == 2,
+              "the replaced file is kept whole in %s", aside);
+        shared_db_close(old);
+    }
+    free(safety);
+    free(aside);
+    aside = NULL;
+
+    /* An older backup: restored as it is, migrated by the next open.      */
+    char *v100 = make_v100("rs_old", V100_ROWS);
+    if (v100 != NULL) {
+        err = NULL;
+        CHECK(shared_db_restore(path, v100, NULL, NULL, NULL, &aside, &err) == 0,
+              "restore an older backup: %s", err ? err : "");
+        free(err);
+        db = shared_db_open_existing(path, NULL);
+        CHECK(db != NULL && query_i64(db, "PRAGMA user_version")
+                                == SHARED_DB_SCHEMA_VERSION,
+              "the older backup was migrated on open");
+        shared_db_close(db);
+    }
+    free(v100);
+    free(aside);
+    free(backup);
+    free(bdir);
+    free(path);
+    free(dir);
+}
+
+/*
  * test_check — a clean file has no findings; each seeded violation is
  * reported with its kind; stamp, journal-mode and corruption findings.
  *
@@ -3288,6 +3445,7 @@ main(void)
     test_backup();
     test_backup_crash();
     test_backup_policy();
+    test_restore();
     test_check();
     test_stress();
     if (failures != 0) {

@@ -20,8 +20,9 @@
  *   - defines the values and SQL fragments both apps must agree on
  *     (status codes, the "needs a pull" predicate, backup policy).
  *
- * It NEVER deletes, renames or truncates the database or its -wal / -shm
- * sidecars, and never VACUUMs in place.
+ * It NEVER deletes or truncates the database or its -wal / -shm sidecars,
+ * and never VACUUMs in place.  It renames them only in shared_db_restore,
+ * which moves them into a folder beside the file and keeps them there.
  *
  * Conventions used by every function below:
  *   - Functions returning int return 0 on success and -1 on failure unless
@@ -695,6 +696,83 @@ int shared_db_backup(shared_db *db, char **out_path, char **err);
  */
 int shared_db_backup_if_due(shared_db *db, time_t now, char **out_path,
                             char **err);
+
+/* ------------------------------------------------------------------------ */
+/* Restore                                                                   */
+/* ------------------------------------------------------------------------ */
+
+/* shared_db_restore moves the file it replaces, with its -wal, -shm and
+ * -journal, into a new folder beside it named SHARED_DB_RESTORE_ASIDE_PREFIX
+ * "YYYYMMDD-HHMMSSZ" (UTC; "_NN" when that second is taken).  Nothing ever
+ * deletes such a folder: it is the way back.                              */
+#define SHARED_DB_RESTORE_ASIDE_PREFIX "pre-restore-"
+
+/*
+ * Asked by shared_db_restore before it does anything, and again at the
+ * last moment before it moves the live file: does any connection (this
+ * process's or another's) still have `path` or its sidecars open?  The module cannot see other processes'
+ * open files; the caller can (libproc).
+ *
+ * Inputs:
+ *   path — the live database file.
+ *   ctx  — the caller's context.
+ *   err  — out: malloc'd reason when the answer is "yes" (who has it).
+ *
+ * Output:
+ *   0 when nobody has it open, nonzero to refuse the restore.
+ */
+typedef int (*shared_db_restore_guard)(const char *path, void *ctx,
+                                       char **err);
+
+/*
+ * shared_db_restore — make the backup `backup` the database at `path`,
+ * keeping the file it replaces.  The one call in this module that renames
+ * the live file — moved aside, never deleted or overwritten.  In order:
+ *   0. `guard` is asked (a refusal here has done nothing at all);
+ *   1. `backup` is checked: a stamped shared database at this build's
+ *      schema version or one a read-write open can migrate, passing
+ *      integrity_check;
+ *   2. it is copied (VACUUM INTO) to a hidden temporary file beside `path`
+ *      (SHARED_DB_CREATE_TMP_INFIX's shape, so a crash's leftover is swept
+ *      by the next creation) — before anything else, so step 3's pruning
+ *      cannot remove the backup being restored;
+ *   3. best effort, a backup of the live file in the usual scheme (a
+ *      damaged live file may fail it; step 6 keeps that file anyway);
+ *   4. the backup settings (SHARED_SETTING_BACKUP_ENABLED, _DIR,
+ *      _INTERVAL_MIN, _KEEP, _LAST_AT) are carried from the live file into
+ *      the copy and _CLAIM_AT and _LAST_ERROR removed from it: they
+ *      describe where and when backups are made now, not then;
+ *   5. the copy is verified as a backup is, then `guard` is asked again;
+ *   6. the live file and its sidecars are renamed into a new
+ *      SHARED_DB_RESTORE_ASIDE_PREFIX folder beside it;
+ *   7. the copy is renamed to `path` (RENAME_EXCL: a file that appeared
+ *      there meanwhile is never replaced).
+ * A failure before step 6 leaves the live file as it was; one in step 6
+ * puts back what had moved; one in step 7 leaves the live file in the
+ * folder and the copy beside it as "restored.db", both named in *err.
+ * The copy is in rollback-journal mode and may carry an older schema
+ * version: the next read-write open switches it to WAL and migrates it.
+ * Every connection to `path` must be closed first, the caller's included.
+ *
+ * Inputs:
+ *   path       — absolute path of the live database file.
+ *   backup     — absolute path of the file to restore.
+ *   guard      — asked first and before step 6 (see
+ *                shared_db_restore_guard); NULL means the caller vouches
+ *                that nobody has the file open.
+ *   ctx        — passed to guard.
+ *   out_safety — optional out: malloc'd path of step 3's backup, NULL when
+ *                none was made.
+ *   out_aside  — optional out: malloc'd path of step 6's folder (set on
+ *                success, and on a failure in step 7).
+ *   err        — optional error out-param.
+ *
+ * Output:
+ *   0 when `path` is the restored copy, -1 when it is not.
+ */
+int shared_db_restore(const char *path, const char *backup,
+                      shared_db_restore_guard guard, void *ctx,
+                      char **out_safety, char **out_aside, char **err);
 
 /* ------------------------------------------------------------------------ */
 /* Integrity check                                                           */

@@ -8,6 +8,7 @@ in [BUILD.md](BUILD.md).
 - [Connections](#connections)
 - [The integrity check](#the-integrity-check)
 - [Backups](#backups)
+- [Restoring a backup](#restoring-a-backup)
 - [Where things are](#where-things-are)
 - [Starting at login](#starting-at-login)
 - [Running from the source tree](#running-from-the-source-tree)
@@ -23,6 +24,7 @@ click** opens the window under it, or closes it when it is up. A
 | Show Database Window | the window, under the lantern |
 | Check Database Now | the integrity check, now (as **Update** in the window) |
 | Back Up Now | one backup pass, whatever the schedule |
+| Restore from Backup… | the window, then its **Restore…** (see [Restoring a backup](#restoring-a-backup)) |
 | About Hermit OS Database Manager | the About panel: version and build date |
 | Quit Hermit OS Database Manager | stops the daemon: no backups or checks until it runs again |
 
@@ -129,7 +131,7 @@ policy stored in it; the pass itself is the shared module's:
 
 A crash leaves at most an `.in-progress-…` directory, which the next pass
 sweeps once it is an hour old. The database and its `-wal` / `-shm`
-files are never deleted, renamed or truncated, and never `VACUUM`ed in
+files are never deleted or truncated, and never `VACUUM`ed in
 place.
 
 **Where they go.** The folder chosen with Change Folder…, else `backups/`
@@ -146,11 +148,48 @@ made but old ones could not be removed), and a ten-minute claim
 backup. The policy keys are `backup_enabled`, `backup_interval_min`,
 `backup_keep` and `backup_dir`.
 
-**Restoring.** Quit Hermit OS Database Manager, Notes and Tasks; move
-`shared_data.db` (and its `-wal` and `-shm` files, if present) aside;
-copy the chosen backup to `shared_data.db`; start Hermit OS Database Manager. The
-`hermit_data` skill in this repository (`skill/`) has the same recipe
-for an agent.
+## Restoring a backup
+
+**Restore…** in the window (or **Restore from Backup…** in the lantern's
+menu) replaces the database with a copy you choose, in place: the file
+keeps its path, so Notes, Tasks and Browser open the restored data
+without being pointed anywhere.
+
+1. Quit Notes, Tasks and Browser.
+2. Press **Restore…** and choose a file. The panel opens in the backup
+   folder; the names carry the time in UTC, the Date Modified column in
+   local time. Any shared database file will do, including one a restore
+   moved aside.
+3. Confirm. The panel says when the copy was made: anything changed
+   since then is not in it.
+
+What happens, in order:
+
+1. the chosen file is checked (it must be a shared database this build
+   can open or migrate, and pass `integrity_check`) and copied beside the
+   database;
+2. the current database is backed up as usual, so it is the newest file
+   in the backup folder — restoring that is the way back;
+3. the backup settings (on/off, folder, interval, how many to keep, when
+   the last was made) are carried into the copy, so backups go on where
+   and as they did;
+4. the copy is verified, and the app looks one last time for any process
+   with the database open; if Notes, Tasks or Browser is still running the
+   restore stops there, names it, and leaves everything as it was;
+5. the current database and its `-wal` / `-shm` are moved, untouched,
+   into a `pre-restore-YYYYMMDD-HHMMSSZ` folder beside it — nothing ever
+   deletes that folder; remove it yourself once you are sure;
+6. the copy takes the database's place, and the app opens it and runs the
+   integrity check.
+
+While it runs, the window shows **Restoring…**, Back Up Now, Update and
+Restore… are off, and Quit is refused until it ends. The outcome is the status
+line; a failure is also shown in a panel. A backup made by an older
+version of the apps is migrated when it is opened, after a backup of its
+own.
+
+If the current database is damaged, its backup in step 2 may fail; the
+restore goes on, and the `pre-restore-…` folder still holds the file.
 
 ## Where things are
 

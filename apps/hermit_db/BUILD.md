@@ -75,7 +75,7 @@ run loop, which drains the main dispatch queue the passes hand back to).
 
 | Test | Covers |
 |---|---|
-| `unit/cdb_test` | `src/cdb.[ch]`: creating a database where none is and adopting one that is; the counts; size and SHA-256 of a file (a known digest, an unreadable file); the integrity check on a sound, a foreign and a missing file; the words of every verdict; a backup pass (made, the UTC name, nothing due, retention, a missing file); the policy values and their clamps; who has the file open (this process, while its connection is); what a crash leaves (log content, a live and an expired backup claim, an unfinished backup folder) and its words; path containment; the stamp |
+| `unit/cdb_test` | `src/cdb.[ch]`: creating a database where none is and adopting one that is; the counts; size and SHA-256 of a file (a known digest, an unreadable file); the integrity check on a sound, a foreign and a missing file; the words of every verdict; a backup pass (made, the UTC name, nothing due, retention, a missing file); the policy values and their clamps; who has the file open (this process, while its connection is); what a crash leaves (log content, a live and an expired backup claim, an unfinished backup folder) and its words; a restore (refused, naming this app, while this process holds the file and changing nothing; made once it does not, the backup's data in place, the pre-restore folder named); path containment; the stamp |
 | `features/service_test` | `src/service.[ch]`: start (created, the launch check lands on the main thread with the probe's size and digest), the one-copy lock, the first poll's backup, Back Up Now, a check that cannot run reaching the problem hook, the peer scan landing with this process listed, and a stop under a running pass that reports to no one |
 | `ui/ui_check` | the window on a scratch database: titled, no header bar, every line present and filled once the check lands, the backup line's folder and warning, the Connections lines; light and dark snapshots; the window released on close |
 
@@ -86,8 +86,8 @@ src/
   identity.h       the names
   look.h           sizes, spacing, timings
   cdb.[ch]         the facts and passes, plain C: open/adopt/create, counts,
-                   size, SHA-256, the check, a backup pass, the policy, who has
-                   the file open, what a crash leaves, words
+                   size, SHA-256, the check, a backup pass, a restore, the
+                   policy, who has the file open, what a crash leaves, words
   service.[ch]     the daemon: the main connection, the verdict, the passes on
                    workers (libdispatch), the backup poll and the daily check
   db_window.[hm]   the window under the lantern
