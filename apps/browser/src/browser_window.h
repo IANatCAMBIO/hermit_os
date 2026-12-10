@@ -33,7 +33,7 @@
 
 /*
  * init_with_context:private:data_store:configuration: — a tab.  Nothing is
- * loaded until load_url: or show_home.
+ * loaded until load_url:, show_home or show_start_page.
  *
  * Inputs:
  *   context       — the app's store, blocker and plugins
@@ -155,16 +155,26 @@
 - (void)load_input:(NSString *)text;
 
 /*
- * show_home — go to the home page.
+ * show_home — go to the home page (Settings ▸ General); the start page
+ * (show_start_page) when that is empty.
  */
 - (void)show_home;
+
+/*
+ * show_start_page — what a new tab or window shows: the bundled, static
+ * new_tab.html, loaded as a string with no base URL so the page's address
+ * is about:blank (the address field stays empty, no history is recorded,
+ * nothing is fetched), then the keyboard in the address field with its
+ * text selected, ready for an address or a search.
+ */
+- (void)show_start_page;
 
 /*
  * open_tab_with_url: — a new tab beside this one, in this window's tab
  * group (and privacy), showing a URL.
  *
  * Inputs:
- *   url      — the URL, or nil for the home page
+ *   url      — the URL, or nil for the start page (show_start_page)
  *   in_front — YES to make it the key tab, NO to open it behind
  *
  * Output:

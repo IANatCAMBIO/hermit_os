@@ -221,6 +221,31 @@ collect_shortcuts(NSMenu *menu, NSMutableArray<NSString *> *into)
     }
 }
 
+/*
+ * webkit_menu_stand_in — stands in for the target WebKit gives its own
+ * context-menu items, to see that Browser's link items replay WebKit's
+ * action from WebKit's item.
+ */
+@interface webkit_menu_stand_in : NSObject
+@property (nonatomic, strong) id sender;   /* the item the last action came from */
+@end
+
+@implementation webkit_menu_stand_in
+
+/*
+ * forward_action: — WebKit's action, recorded.
+ *
+ * Inputs:
+ *   sender — the item it came from
+ */
+- (void)
+forward_action:(id)sender
+{
+    self.sender = sender;
+}
+
+@end
+
 int
 main(int argc, const char *argv[])
 {
@@ -270,6 +295,17 @@ main(int argc, const char *argv[])
             check(second.window.tabGroup != tab.window.tabGroup && second.window.tabGroup.windows.count <= 1
                   && second.window.tabbingMode == NSWindowTabbingModePreferred,
                   "browser window: New Window opens a window of its own, not a tab, and still takes tabs");
+            /* A new window shows the bundled start page, not the home page,
+             * with the keyboard in the empty address field. */
+            [second show_start_page];
+            check(check_wait(^int { return !second.web_view.loading && [second.web_view.title isEqualToString:@"New Tab"]; }, 10)
+                  && second.current_url.length == 0,
+                  "browser window: a new window shows the start page, its address empty (about:blank)");
+            NSTextField *new_address = [second valueForKey:@"address"];
+            NSText *new_editor = new_address.currentEditor;
+            check(new_editor != nil && second.window.firstResponder == new_editor
+                  && new_editor.selectedRange.location == 0 && new_editor.selectedRange.length == new_editor.string.length,
+                  "browser window: the start page leaves the keyboard in the address field, its text selected");
             [second.window close];
             check(check_wait(^int { return [browser_window all_windows].count == 1; }, 2), "browser window: the closed second window leaves the list");
             check(tab.window.minSize.width >= 400, "browser window: a minimum size");
@@ -285,6 +321,62 @@ main(int argc, const char *argv[])
             check([tab.current_url hasPrefix:@"file://"], "browser window: current_url is the page");
             NSToolbar *toolbar = tab.window.toolbar;
             check(toolbar.visibleItems.count == toolbar.items.count, "browser window: every toolbar item fits (none in the overflow menu)");
+            /* Back and Forward: a click runs the command, a press and hold
+             * lists the tab's pages that way, and choosing one goes there. */
+            NSMenuToolbarItem *back_item = nil, *forward_item = nil;
+            for (NSToolbarItem *item in toolbar.items) {
+                if ([item.itemIdentifier isEqualToString:@"back"])    back_item    = (NSMenuToolbarItem *)item;
+                if ([item.itemIdentifier isEqualToString:@"forward"]) forward_item = (NSMenuToolbarItem *)item;
+            }
+            check([back_item isKindOfClass:NSMenuToolbarItem.class] && [forward_item isKindOfClass:NSMenuToolbarItem.class]
+                  && back_item.action == @selector(run_command:) && !back_item.showsIndicator,
+                  "browser window: Back and Forward run their commands and hold a menu");
+            [tab load_url:[NSURL URLWithString:[[NSURL fileURLWithPath:page].absoluteString stringByAppendingString:@"?second"]]];
+            check(check_wait(^int { return !tab.web_view.loading && tab.web_view.canGoBack; }, 10), "browser window: a second page loaded");
+            [back_item.menu.delegate menuNeedsUpdate:back_item.menu];
+            [forward_item.menu.delegate menuNeedsUpdate:forward_item.menu];
+            NSMenuItem *earlier = back_item.menu.numberOfItems == 1 ? back_item.menu.itemArray[0] : nil;
+            check(earlier != nil && [earlier.title isEqualToString:@"A test page"] && [earlier.toolTip hasPrefix:@"file://"]
+                  && ![earlier.toolTip hasSuffix:@"?second"] && forward_item.menu.numberOfItems == 0,
+                  "browser window: Back's menu lists the earlier page by title, Forward's is empty");
+            [NSApp sendAction:earlier.action to:earlier.target from:earlier];
+            check(check_wait(^int { return !tab.web_view.loading && tab.web_view.canGoForward; }, 10)
+                  && ![tab.current_url hasSuffix:@"?second"], "browser window: choosing a page from Back's menu goes there");
+            [forward_item.menu.delegate menuNeedsUpdate:forward_item.menu];
+            check(forward_item.menu.numberOfItems == 1 && [forward_item.menu.itemArray[0].toolTip hasSuffix:@"?second"],
+                  "browser window: Forward's menu then lists the later page");
+            /* A link's context menu: Open Link in New Tab before WebKit's
+             * Open Link in New Window, both replaying WebKit's action from
+             * WebKit's item and noting where the page goes. */
+            NSEvent *right_click = [NSEvent mouseEventWithType:NSEventTypeRightMouseDown location:NSMakePoint(10, 10) modifierFlags:0
+                                                     timestamp:0 windowNumber:tab.window.windowNumber context:nil
+                                                   eventNumber:0 clickCount:1 pressure:1];
+            webkit_menu_stand_in *webkit = [[webkit_menu_stand_in alloc] init];
+            NSMenu *link_menu = [[NSMenu alloc] init];
+            NSMenuItem *webkit_item = [[NSMenuItem alloc] initWithTitle:@"Open Link in New Window"
+                                                                 action:@selector(forward_action:) keyEquivalent:@""];
+            webkit_item.identifier = @"WKMenuItemIdentifierOpenLinkInNewWindow";
+            webkit_item.target     = webkit;
+            [link_menu addItem:[[NSMenuItem alloc] initWithTitle:@"Open Link" action:NULL keyEquivalent:@""]];
+            [link_menu addItem:webkit_item];
+            [tab.web_view willOpenMenu:link_menu withEvent:right_click];
+            NSMenuItem *tab_link_item = link_menu.numberOfItems == 3 ? link_menu.itemArray[1] : nil;
+            check([tab_link_item.title isEqualToString:@"Open Link in New Tab"] && link_menu.itemArray[2] == webkit_item,
+                  "link menu: Open Link in New Tab, just before Open Link in New Window");
+            [NSApp sendAction:tab_link_item.action to:tab_link_item.target from:tab_link_item];
+            check(webkit.sender == webkit_item && webkit_item.target == webkit && webkit_item.action == @selector(forward_action:)
+                  && [[tab.web_view valueForKey:@"link_open"] intValue] == 1,
+                  "link menu: Open Link in New Tab runs WebKit's action from WebKit's item, for a tab behind");
+            webkit.sender = nil;
+            [tab.web_view willOpenMenu:link_menu withEvent:right_click];
+            [NSApp sendAction:webkit_item.action to:webkit_item.target from:webkit_item];
+            check(webkit.sender == webkit_item && [[tab.web_view valueForKey:@"link_open"] intValue] == 2,
+                  "link menu: Open Link in New Window still runs WebKit's action, for a window of its own");
+            NSMenu *page_menu = [[NSMenu alloc] init];
+            [page_menu addItem:[[NSMenuItem alloc] initWithTitle:@"Reload" action:NULL keyEquivalent:@""]];
+            [tab.web_view willOpenMenu:page_menu withEvent:right_click];
+            check(page_menu.numberOfItems == 1 && [[tab.web_view valueForKey:@"link_open"] intValue] == 0,
+                  "link menu: a menu with no link gets no new item");
             /* The bookmarks bar: a title-bar accessory under the toolbar, a
              * recessed button per top-level bookmark and per folder, which
              * View ▸ Hide Bookmarks Bar hides in every window. */

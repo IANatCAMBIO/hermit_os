@@ -23,6 +23,7 @@
 static NSString *const toolbar_ident         = @"browser.tab";
 static NSString *const address_item_ident    = @"browser.address";
 static NSString *const overflow_item_ident   = @"browser.overflow";   /* the ⋯ menu at the toolbar's right */
+static NSString *const start_page_name       = @"new_tab";            /* resources/new_tab.html: a new tab's page */
 static NSString *const blocker_item_ident    = @"content-blocker";    /* the shield before it: the command's own */
 static NSString *const tabbing_ident         = @"browser.tabs";
 static NSString *const tabbing_private_ident = @"browser.tabs.private";
@@ -269,7 +270,94 @@ static NSString *const observed_keys[] = {
 @property (nonatomic, weak) browser_window *window;
 @end
 
-@interface browser_window () <NSWindowDelegate, NSToolbarDelegate, NSSearchFieldDelegate,
+/* ── The web view ───────────────────────────────────────────────────────── */
+
+/* Where WebKit's next new web view for this page goes
+ * (createWebViewWithConfiguration:): a page's own window.open and a link
+ * with a target open a tab in front; the link menu's two items say.       */
+typedef enum {
+    browser_link_open_default,   /* a tab, in front */
+    browser_link_open_tab,       /* Open Link in New Tab: a tab, behind */
+    browser_link_open_window,    /* Open Link in New Window: a window of its own */
+} browser_link_open;
+
+/*
+ * browser_web_view — the tab's WKWebView, with Open Link in New Tab added
+ * to a link's context menu.  WebKit does not say which link the menu is
+ * for, so both "Open Link in New …" items replay WebKit's own Open Link in
+ * New Window action (its target and action, sent from its own item, which
+ * is how WebKit tells its items apart): WebKit then asks the UI delegate
+ * for a new web view, and link_open, set first, says where it goes.
+ */
+/* WebKit's identifier for that item: _WKMenuItemIdentifierOpenLinkInNewWindow
+ * in WKMenuItemIdentifiersPrivate.h, not public on macOS; its value read
+ * from WebKit at run time (macOS 26).  Should it change, the menu simply
+ * goes without the new item.                                              */
+static NSString *const webkit_open_link_in_window = @"WKMenuItemIdentifierOpenLinkInNewWindow";
+
+@interface browser_web_view : WKWebView
+@property (nonatomic, assign) browser_link_open link_open;
+@property (nonatomic, strong) NSMenuItem *webkit_window_item;   /* WebKit's Open Link in New Window, while its menu is up */
+@property (nonatomic, strong) id          webkit_target;        /* ... and the target and action WebKit gave it */
+@property (nonatomic, assign) SEL         webkit_action;
+@end
+
+@implementation browser_web_view
+
+/*
+ * willOpenMenu:withEvent: — a context menu is about to open: on a link,
+ * put Open Link in New Tab before WebKit's Open Link in New Window, and
+ * route both through open_link: so each can say where the page goes.
+ *
+ * Inputs:
+ *   menu  — WebKit's menu for what was clicked
+ *   event — the click
+ */
+- (void)
+willOpenMenu:(NSMenu *)menu withEvent:(NSEvent *)event
+{
+    [super willOpenMenu:menu withEvent:event];
+    self.link_open          = browser_link_open_default;
+    self.webkit_window_item = nil;
+    NSInteger index = [menu.itemArray indexOfObjectPassingTest:^BOOL(NSMenuItem *item, NSUInteger i, BOOL *stop) {
+        return [item.identifier isEqualToString:webkit_open_link_in_window];
+    }];
+    if (index == NSNotFound) {
+        return;
+    }
+    NSMenuItem *window_item = menu.itemArray[(NSUInteger)index];
+    self.webkit_window_item = window_item;
+    self.webkit_target      = window_item.target;
+    self.webkit_action      = window_item.action;
+    window_item.target = self;
+    window_item.action = @selector(open_link:);
+    NSMenuItem *tab_item = [[NSMenuItem alloc] initWithTitle:@"Open Link in New Tab" action:@selector(open_link:) keyEquivalent:@""];
+    tab_item.target = self;
+    [menu insertItem:tab_item atIndex:index];
+}
+
+/*
+ * open_link: — Open Link in New Tab or in New Window: note which, then
+ * run WebKit's own action for the link.
+ *
+ * Inputs:
+ *   sender — the menu item chosen
+ */
+- (void)
+open_link:(NSMenuItem *)sender
+{
+    NSMenuItem *window_item = self.webkit_window_item;
+    self.link_open = sender == window_item ? browser_link_open_window : browser_link_open_tab;
+    window_item.target = self.webkit_target;
+    window_item.action = self.webkit_action;
+    [NSApp sendAction:self.webkit_action to:self.webkit_target from:window_item];
+    self.webkit_window_item = nil;
+    self.webkit_target      = nil;
+}
+
+@end
+
+@interface browser_window () <NSWindowDelegate, NSToolbarDelegate, NSSearchFieldDelegate, NSMenuDelegate,
                               WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate>
 @property (nonatomic, strong) browser_context *context;
 @property (nonatomic, strong) WKWebView *web_view;
@@ -490,15 +578,24 @@ open_window_with_context:(browser_context *)context private:(BOOL)is_private
 {
     browser_window *window = [[browser_window alloc] init_with_context:context private:is_private
                                                             data_store:nil configuration:nil];
-    /* A window with tabbing preferred is shown as a tab of the window
-     * that has the focus, so a New Window would land in the old one:
-     * tabbing is off while it is shown, then preferred again, so it still
-     * takes tabs of its own (add_tab:, Sort Tabs). */
-    window.window.tabbingMode = NSWindowTabbingModeDisallowed;
-    [window showWindow:nil];
-    [window.window makeKeyAndOrderFront:nil];
-    window.window.tabbingMode = NSWindowTabbingModePreferred;
+    [window show_on_its_own];
     return window;
+}
+
+/*
+ * show_on_its_own — show this tab as a window of its own, in front.  A
+ * window with tabbing preferred is shown as a tab of the window that has
+ * the focus, so a new window would land in the old one: tabbing is off
+ * while it is shown, then preferred again, so it still takes tabs of its
+ * own (add_tab:, Sort Tabs).
+ */
+- (void)
+show_on_its_own
+{
+    self.window.tabbingMode = NSWindowTabbingModeDisallowed;
+    [self showWindow:nil];
+    [self.window makeKeyAndOrderFront:nil];
+    self.window.tabbingMode = NSWindowTabbingModePreferred;
 }
 
 /*
@@ -595,7 +692,7 @@ build_web_view:(WKWebViewConfiguration *)given
     [content addScriptMessageHandler:self.proxy name:browser_console_handler];
     [self install_user_scripts:content];
 
-    WKWebView *view = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:config];
+    WKWebView *view = [[browser_web_view alloc] initWithFrame:NSZeroRect configuration:config];
     view.customUserAgent = [self user_agent];
     view.navigationDelegate = self;
     view.UIDelegate         = self;
@@ -977,7 +1074,61 @@ toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSToolbarItemIdentifier)iden
         item.bordered       = YES;
         return item;
     }
+    if ([ident isEqualToString:@"back"] || [ident isEqualToString:@"forward"]) {
+        /* A press and hold lists the pages that way (menuNeedsUpdate:). */
+        NSMenu *pages = [[NSMenu alloc] init];
+        pages.identifier = ident;
+        pages.delegate   = self;
+        return shared_command_menu_toolbar_item(ident, pages);
+    }
     return shared_command_toolbar_item(ident);
+}
+
+/*
+ * menuNeedsUpdate: — Back's or Forward's press-and-hold menu is about to
+ * open: fill it with the tab's pages that way, nearest first, at most
+ * browser_look_nav_menu of them, each with its site's icon, its title (its
+ * address when it has none) and its address as the tooltip.  The list is
+ * WebKit's own back/forward list, so it is the tab's, private tabs
+ * included, and choosing a page jumps there as that many Backs would.
+ *
+ * Inputs:
+ *   menu — the menu; its identifier is the item's, "back" or "forward"
+ */
+- (void)
+menuNeedsUpdate:(NSMenu *)menu
+{
+    [menu removeAllItems];
+    WKBackForwardList *history = self.web_view.backForwardList;
+    BOOL back = [menu.identifier isEqualToString:@"back"];
+    /* backList runs oldest to newest; the nearest page leads the menu. */
+    NSArray<WKBackForwardListItem *> *pages = back ? history.backList.reverseObjectEnumerator.allObjects
+                                                   : history.forwardList;
+    NSUInteger shown = MIN(pages.count, (NSUInteger)browser_look_nav_menu);
+    for (NSUInteger i = 0; i < shown; i++) {
+        WKBackForwardListItem *page = pages[i];
+        NSString *address = page.URL.absoluteString ?: @"";
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:page.title.length > 0 ? page.title : address
+                                                      action:@selector(go_to_page:) keyEquivalent:@""];
+        item.target            = self;
+        item.representedObject = page;
+        item.toolTip           = address;
+        item.image             = [self.context.favicons icon_for_url:address];
+        [menu addItem:item];
+    }
+}
+
+/*
+ * go_to_page: — a page chosen from Back's or Forward's menu: show it.
+ *
+ * Inputs:
+ *   sender — the menu item; its representedObject is the
+ *            WKBackForwardListItem
+ */
+- (void)
+go_to_page:(NSMenuItem *)sender
+{
+    [self.web_view goToBackForwardListItem:sender.representedObject];
 }
 
 /* ── Observing the web view ─────────────────────────────────────────────── */
@@ -1228,12 +1379,28 @@ show_home
 {
     char *home = browser_store_setting(self.context.store, BROWSER_SETTING_HOME, BROWSER_HOME_DEFAULT);
     if (home[0] == '\0') {
-        self.pending_navigation = [self.web_view loadHTMLString:@"" baseURL:nil];
-        [self focus_address];
+        [self show_start_page];
     } else {
         [self load_input:browser_string(home)];
     }
     free(home);
+}
+
+/*
+ * show_start_page — see browser_window.h.  The page is read from the
+ * bundle once and kept: it is a few hundred bytes and never changes.
+ */
+- (void)
+show_start_page
+{
+    static NSString *page;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSURL *url = [NSBundle.mainBundle URLForResource:start_page_name withExtension:@"html"];
+        page = (url ? [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:NULL] : nil) ?: @"";
+    });
+    self.pending_navigation = [self.web_view loadHTMLString:page baseURL:nil];
+    [self focus_address];
 }
 
 /*
@@ -1246,10 +1413,7 @@ open_tab_with_url:(NSURL *)url in_front:(BOOL)in_front
     if (url != nil) {
         [tab load_url:url];
     } else {
-        [tab show_home];
-        if (in_front) {
-            [tab focus_address];
-        }
+        [tab show_start_page];
     }
     return tab;
 }
@@ -2447,15 +2611,18 @@ download:(WKDownload *)download didFailWithError:(NSError *)error resumeData:(NS
 
 /*
  * webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:
- * — a page (or a link with target) wants a new window: a new tab, built on
- * the configuration WebKit hands over.  A pop-up no click asked for opens
+ * — a page (or a link with target) wants a new window: a new tab in front,
+ * built on the configuration WebKit hands over; from the link menu, Open
+ * Link in New Tab opens it behind (as a ⌘-click does) and Open Link in New
+ * Window in a window of its own (browser_web_view); both count as a click.
+ * A pop-up no click asked for opens
  * only where the site may open pop-ups (BROWSER_PERMISSION_POPUPS); else
  * the status bar says it was blocked.  Whether a click asked is WebKit's
  * private _isUserInitiated (WKNavigationActionPrivate.h), read by key; a
  * WebKit without it counts every window as asked for.
  *
  * Inputs:
- *   view     — the web view (unused)
+ *   view     — the page's web view (a browser_web_view: its link_open)
  *   config   — the configuration the new view must use
  *   action   — the navigation to perform in it
  *   features — unused
@@ -2467,7 +2634,12 @@ download:(WKDownload *)download didFailWithError:(NSError *)error resumeData:(NS
 webView:(WKWebView *)view createWebViewWithConfiguration:(WKWebViewConfiguration *)config
     forNavigationAction:(WKNavigationAction *)action windowFeatures:(WKWindowFeatures *)features
 {
-    BOOL clicked = ![action respondsToSelector:NSSelectorFromString(@"_isUserInitiated")]
+    browser_link_open link_open = ((browser_web_view *)view).link_open;
+    ((browser_web_view *)view).link_open = browser_link_open_default;
+    /* WebKit does not count a context-menu choice as a click, but the
+     * link menu's items are one: link_open is set only by them. */
+    BOOL clicked = link_open != browser_link_open_default
+                   || ![action respondsToSelector:NSSelectorFromString(@"_isUserInitiated")]
                    || [[action valueForKey:@"_isUserInitiated"] boolValue];
     NSString *host = action.sourceFrame.securityOrigin.host.lowercaseString ?: @"";
     if (!clicked && browser_store_permission(self.context.store, host.UTF8String, BROWSER_PERMISSION_POPUPS) != SHARED_DB_SITE_ALLOW) {
@@ -2477,8 +2649,14 @@ webView:(WKWebView *)view createWebViewWithConfiguration:(WKWebViewConfiguration
     }
     browser_window *tab = [[browser_window alloc] init_with_context:self.context private:self.is_private
                                                          data_store:self.data_store configuration:config];
-    [self.window addTabbedWindow:tab.window ordered:NSWindowAbove];
-    [tab.window makeKeyAndOrderFront:nil];
+    if (link_open == browser_link_open_window) {
+        [tab show_on_its_own];
+    } else {
+        [self.window addTabbedWindow:tab.window ordered:NSWindowAbove];
+        if (link_open == browser_link_open_default) {
+            [tab.window makeKeyAndOrderFront:nil];
+        }
+    }
     return tab.web_view;
 }
 

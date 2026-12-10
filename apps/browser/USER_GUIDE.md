@@ -24,8 +24,10 @@ Every tab is a macOS window tab: ⌘T opens one beside the current tab,
 ⌘W closes it, ⌃⌘Tab and ⌃⇧⌘Tab cycle, and tabs can be dragged out into
 windows of their own or merged back with the Window menu. A link opened
 with ⌘-click opens behind the current tab; ⇧⌘-click opens in front.
-Pages that open their own windows (`window.open`, `target="_blank"`) get
-a new tab.
+A link's right-click menu has **Open Link in New Tab**, which opens it
+behind the current tab as ⌘-click does, and Open Link in New Window,
+which gives it a window of its own. Pages that open their own windows
+(`window.open`, `target="_blank"`) get a new tab.
 
 **Links to other apps** (`mailto:`, `tel:`, `zoommtg:`, `msteams:` and
 any other address an app on the Mac handles) go to that app. A link you
@@ -49,10 +51,22 @@ and Library buttons, and
 the **⋯ menu** with the rest: Show Reader, Show Downloads, Show Library
 and Sort Tabs by Domain, which is greyed out while the window has a
 single tab. New tabs come from ⌘T or the tab bar's own + button.
+
+**New tabs and windows** open on a plain local start page, not the home
+page: nothing is fetched and nothing goes into history. The keyboard is
+already in the address field, ready for an address or search words. Home
+(⇧⌘H) still goes to the home page set in Settings ▸ General.
 Settings ▸ Toolbar changes which buttons the toolbar shows: Back,
 Forward, Reload, the shield, Downloads and Library can be taken out, and
 Reader and Sort Tabs can each get a button of their own. The address
 field and the ⋯ menu are always there.
+
+**Back and Forward lists.** Press and hold Back (or Forward) to drop a
+menu of the pages the tab can go back (or forward) to, the nearest first,
+up to 20, each with its site's icon and title; hover one for its
+address. Choosing a page jumps straight there, as that many clicks of
+Back would. A plain click still goes back or forward one page. The list
+is the tab's own, so it works the same in private windows.
 
 **Sort Tabs** (⋯ ▸ Sort Tabs by Domain, or Window ▸ Sort Tabs by Domain)
 puts the window's tabs in A to Z order of their sites: the page's host
@@ -435,7 +449,8 @@ Plugins, Autofill, Websites, Cookies), whose tables take the extra room,
 shared equally where there are two. Each of those sections keeps the
 height you gave it until Browser quits:
 
-- **General** — the home page (⇧⌘H and the first tab of a new window),
+- **General** — the home page (⇧⌘H; new tabs and windows open on the
+  start page instead, and an empty home page shows the start page too),
   the search engine for words typed in the address field (DuckDuckGo,
   Google, Bing, Kagi, Startpage or Wikipedia), and "Show the page's
   address after its title in the title bar", which titles every window

@@ -128,11 +128,31 @@ shared_command_menu_item(NSString *ident, id param)
 NSToolbarItem *
 shared_command_toolbar_item(NSString *ident)
 {
+    return shared_command_menu_toolbar_item(ident, nil);
+}
+
+/*
+ * shared_command_menu_toolbar_item — see shared_commands.h.
+ */
+NSToolbarItem *
+shared_command_menu_toolbar_item(NSString *ident, NSMenu *menu)
+{
     const shared_command_t *command = shared_command_find(ident);
     NSCAssert(command != NULL && command->icon != nil, @"no toolbar command %@", ident);
     id  target = nil;
     SEL action = command_action(command, &target);
-    NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:command->ident];
+    NSToolbarItem *item;
+    if (menu != nil) {
+        /* With an action, NSMenuToolbarItem performs it on a click and
+         * shows its menu on a press and hold; no indicator, so it looks
+         * like its neighbours. */
+        NSMenuToolbarItem *menu_item = [[NSMenuToolbarItem alloc] initWithItemIdentifier:command->ident];
+        menu_item.menu           = menu;
+        menu_item.showsIndicator = NO;
+        item = menu_item;
+    } else {
+        item = [[NSToolbarItem alloc] initWithItemIdentifier:command->ident];
+    }
     item.label    = command->title;
     item.toolTip  = shared_command_tooltip(ident);
     item.image    = shared_ui_symbol(command->icon, 0.0);

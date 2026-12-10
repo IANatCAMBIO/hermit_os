@@ -310,6 +310,14 @@ main(void)
               [bar_item.toolTip isEqualToString:@"Make a thing"] &&
               bar_item.image == shared_ui_symbol(@"plus", 0.0),
               "a toolbar item: the identifier, the tooltip, the glyph");
+        NSMenu *hold_menu = [[NSMenu alloc] init];
+        NSToolbarItem *menu_bar_item = shared_command_menu_toolbar_item(@"test-toggle", hold_menu);
+        check([menu_bar_item isKindOfClass:NSMenuToolbarItem.class] &&
+              ((NSMenuToolbarItem *)menu_bar_item).menu == hold_menu &&
+              !((NSMenuToolbarItem *)menu_bar_item).showsIndicator &&
+              menu_bar_item.action == @selector(run_command:) &&
+              [menu_bar_item.itemIdentifier isEqualToString:@"test-toggle"],
+              "a menu toolbar item: the command's action on a click, the menu on a hold, no indicator");
         NSButton *button = shared_command_button(@"test-toggle");
         check([shared_command_ident(button) isEqualToString:@"test-toggle"] &&
               [button.toolTip isEqualToString:@"Hide Panel"] && !button.bordered,

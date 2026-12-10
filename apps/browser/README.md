@@ -146,7 +146,8 @@ Everything is reversible:
   cookies, history and bookmarks. `make install` adds the Claude Code skill
   that teaches it; `curl --unix-socket` is the whole client. Off by
   default.
-- **The usual rest.** Find in page, per-site zoom, downloads to
+- **The usual rest.** Find in page, per-site zoom, a press and hold on
+  Back or Forward for the tab's list of pages, downloads to
   ~/Downloads, Save Page As (web archive), Print, View Source, HTTP
   authentication, file uploads, and a search engine of your choice for
   words typed in the address field.

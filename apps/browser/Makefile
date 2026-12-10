@@ -147,7 +147,7 @@ $(ICON): $(APP_ICON) | build
 
 # Info.plist gets every name from src/identity.h, the version from VERSION
 # and the time the bundle was assembled (UTC), shown in the About panel.
-$(BUNDLE): $(APP_BIN) resources/Info.plist resources/help.html VERSION src/identity.h $(APP_ICON) $(ICON)
+$(BUNDLE): $(APP_BIN) resources/Info.plist resources/help.html resources/new_tab.html VERSION src/identity.h $(APP_ICON) $(ICON)
 	@rm -rf $(RSRC) && mkdir -p $(RSRC)
 	@cp resources/Info.plist $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleName -string "$(APP_NAME)" $(CONTENTS)/Info.plist
@@ -159,7 +159,7 @@ $(BUNDLE): $(APP_BIN) resources/Info.plist resources/help.html VERSION src/ident
 	@plutil -replace CFBundleVersion -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace LSMinimumSystemVersion -string "$(LINK_MACOS)" $(CONTENTS)/Info.plist
 	@plutil -replace $(BUILD_DATE_KEY) -string "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" $(CONTENTS)/Info.plist
-	@cp $(APP_ICON) resources/help.html $(RSRC)/
+	@cp $(APP_ICON) resources/help.html resources/new_tab.html $(RSRC)/
 	@cp -X $(ICON) $(RSRC)/
 	@$(call sign,$(BUNDLE))
 	@touch $(BUNDLE)  # codesign rewrites the binary; keep the bundle newer

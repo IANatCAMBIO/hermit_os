@@ -115,7 +115,7 @@ applicationDidFinishLaunching:(NSNotification *)note
         }
         [self.pending_urls removeAllObjects];
     } else {
-        [first show_home];
+        [first show_start_page];
     }
     [NSApp activate];
 
@@ -193,7 +193,7 @@ application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls
 applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible
 {
     if (!visible && self.context != nil) {
-        [[browser_window open_window_with_context:self.context private:NO] show_home];
+        [[browser_window open_window_with_context:self.context private:NO] show_start_page];
     }
     return YES;
 }
@@ -354,7 +354,7 @@ run_help(id target, id sender)
 static void
 run_new_window(id target, id sender)
 {
-    [[browser_window open_window_with_context:((browser_app_delegate *)target).context private:NO] show_home];
+    [[browser_window open_window_with_context:((browser_app_delegate *)target).context private:NO] show_start_page];
 }
 
 /*
@@ -363,9 +363,7 @@ run_new_window(id target, id sender)
 static void
 run_new_private_window(id target, id sender)
 {
-    browser_window *window = [browser_window open_window_with_context:((browser_app_delegate *)target).context private:YES];
-    [window show_home];
-    [window focus_address];
+    [[browser_window open_window_with_context:((browser_app_delegate *)target).context private:YES] show_start_page];
 }
 
 /*

@@ -61,6 +61,7 @@ static const double browser_look_library_disclosure = 13.0; /* the folding trian
 static const double browser_look_library_title_min = 160.0; /* the Title column's floor against a long Address */
 static const long   browser_look_history_rows   = 2000;    /* rows the History list shows at most   */
 static const long   browser_look_history_menu   = 20;      /* pages in the History menu             */
+static const long   browser_look_nav_menu       = 20;      /* pages in Back's or Forward's press-and-hold menu */
 
 /* ── Settings ─────────────────────────────────────────────────────────────── */
 

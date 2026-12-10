@@ -181,6 +181,21 @@ NSMenuItem *shared_command_menu_item(NSString *ident, id param);
 NSToolbarItem *shared_command_toolbar_item(NSString *ident);
 
 /*
+ * shared_command_menu_toolbar_item — a command's toolbar item, as
+ * shared_command_toolbar_item makes it, that also holds a menu: a click
+ * runs the command, a press and hold drops the menu (Back's and
+ * Forward's lists of pages).  The owner fills the menu, typically in its
+ * delegate's menuNeedsUpdate:, so it is current when it opens.
+ *
+ * Inputs:
+ *   ident — the command's identifier (must be in the table, with an icon)
+ *   menu  — the menu to show on a press and hold; nil makes a plain item
+ *
+ * Output: a new toolbar item (an NSMenuToolbarItem when menu is given).
+ */
+NSToolbarItem *shared_command_menu_toolbar_item(NSString *ident, NSMenu *menu);
+
+/*
  * shared_command_button — an icon-only, borderless button for a command,
  * for controls that sit over a pane (Compact mode's floating pair): its
  * glyph (shared_look_cmd_btn_icon points) and tooltip from the table,
