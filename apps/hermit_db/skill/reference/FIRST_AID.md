@@ -168,8 +168,9 @@ overwritten or deleted.
    file.  The app backs the current file up, carries the backup settings
    over, refuses while any process has the file open, moves the current
    file with its `-wal` / `-shm` into a `pre-restore-YYYYMMDD-HHMMSSZ`
-   folder beside it, and puts the copy in its place.  Its status line
-   says what happened.
+   folder beside it, and puts the copy in its place.  Health shows
+   Restoring… and then the check of the restored file; a refusal or a
+   failure comes up in a panel.
 4. Only when the app cannot run, by hand — Hermit OS Database Manager
    quit too (it holds the file open), `scripts/backup.py` run first:
    ```sh
