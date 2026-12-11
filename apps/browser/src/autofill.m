@@ -23,7 +23,12 @@ static NSString *const kinds_card    = @"cc-number cc-name cc-exp cc-exp-month c
 
 /* The page script.  Field recognition: the autocomplete attribute's last
  * token when it is one of ours, else the field's name, id, placeholder,
- * aria-label and <label> text against a table of patterns.  A request is
+ * aria-label and <label> text against a table of patterns.  Login fields
+ * are never ours: a field whose autocomplete names a login token
+ * (username, current-password, webauthn …) or any field of a sign-in form
+ * (a password and at most one other text field) is left alone, so a sign-in
+ * page's "Username or email" field opens no address menu that would take
+ * the keystrokes typed into it (a password manager's auto-type).  A request is
  * posted once per form per document (a dismissed menu is not shown again
  * until the next load); window.__browser_autofill_request(kind) posts one
  * on demand for the Fill commands, and window.__browser_autofill_fill
@@ -59,11 +64,25 @@ static NSString *const page_script =
     @"    if (el.labels) { for (var i = 0; i < el.labels.length; i++) { t += ' ' + el.labels[i].textContent; } }\n"
     @"    return t;\n"
     @"  }\n"
+    @"  var NOT_TEXT = ['hidden', 'password', 'submit', 'button', 'checkbox', 'radio', 'file', 'image', 'reset', 'search'];\n"
+    @"  var LOGIN = ['username', 'current-password', 'new-password', 'one-time-code', 'webauthn'];\n"
+    @"  function signInForm(form) {\n"
+    @"    if (!form) { return false; }\n"
+    @"    var all = form.querySelectorAll('input'), passwords = 0, others = 0;\n"
+    @"    for (var i = 0; i < all.length; i++) {\n"
+    @"      var t = (all[i].type || 'text').toLowerCase();\n"
+    @"      if (t === 'password') { passwords++; } else if (NOT_TEXT.indexOf(t) < 0) { others++; }\n"
+    @"    }\n"
+    @"    return passwords > 0 && others <= 1;\n"
+    @"  }\n"
     @"  function recognise(el) {\n"
     @"    if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) { return null; }\n"
     @"    var type = (el.type || 'text').toLowerCase();\n"
-    @"    if (['hidden', 'password', 'submit', 'button', 'checkbox', 'radio', 'file', 'image', 'reset', 'search'].indexOf(type) >= 0) { return null; }\n"
-    @"    var ac = (el.getAttribute('autocomplete') || '').trim().toLowerCase().split(/\\s+/).pop();\n"
+    @"    if (NOT_TEXT.indexOf(type) >= 0) { return null; }\n"
+    @"    var tokens = (el.getAttribute('autocomplete') || '').trim().toLowerCase().split(/\\s+/);\n"
+    @"    for (var j = 0; j < tokens.length; j++) { if (LOGIN.indexOf(tokens[j]) >= 0) { return null; } }\n"
+    @"    if (signInForm(el.form)) { return null; }\n"
+    @"    var ac = tokens.pop();\n"
     @"    if (ac === 'off') { ac = ''; }\n"
     @"    if (ADDRESS.indexOf(ac) >= 0 || CARD.indexOf(ac) >= 0) { return ac; }\n"
     @"    if (type === 'email') { return 'email'; }\n"

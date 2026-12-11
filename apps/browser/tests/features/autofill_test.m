@@ -32,14 +32,16 @@ userContentController:(WKUserContentController *)controller didReceiveScriptMess
 @end
 
 /*
- * run_js — evaluate JavaScript and wait for its value.
+ * run_js — evaluate JavaScript in the client world, where the autofill
+ * script lives, and wait for its value.
  */
 static id
 run_js(WKWebView *view, NSString *script)
 {
     __block id result = nil;
     __block BOOL done = NO;
-    [view evaluateJavaScript:script completionHandler:^(id value, NSError *error) {
+    [view evaluateJavaScript:script inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld
+           completionHandler:^(id value, NSError *error) {
         result = value ?: error.localizedDescription;
         done = YES;
     }];
@@ -124,12 +126,18 @@ main(void)
          @"<select id='cm' autocomplete='cc-exp-month'><option value='06'>06</option><option value='07'>07</option></select>"
          @"<select id='cy' autocomplete='cc-exp-year'><option value='30'>30</option><option value='31'>31</option></select>"
          @"<input id='cv' autocomplete='cc-csc'></form>"
+         @"<form id='g'><label for='lf'>Username or email address</label><input id='lf' name='login' autocomplete='username'>"
+         @"<input id='lp' type='password' name='password'></form>"
+         @"<form id='s'><input id='se' name='email'><input id='sp' type='password'></form>"
+         @"<form id='w'><input id='wu' name='email' autocomplete='username webauthn'><input id='wn' name='name'>"
+         @"<input id='wt' name='phone'></form>"
          @"<input id='search' type='search' name='q'></body></html>"
             writeToFile:page atomically:YES encoding:NSUTF8StringEncoding error:NULL];
         WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
         request_sink *sink = [[request_sink alloc] init];
         sink.requests = [NSMutableArray array];
-        [config.userContentController addScriptMessageHandler:sink name:@AUTOFILL_HANDLER];
+        [config.userContentController addScriptMessageHandler:sink contentWorld:WKContentWorld.defaultClientWorld
+                                                         name:@AUTOFILL_HANDLER];
         [config.userContentController addUserScript:[browser_autofill user_script]];
         WKWebView *view = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 800, 600) configuration:config];
         NSWindow *window = [[NSWindow alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled
@@ -162,6 +170,23 @@ main(void)
         run_js(view, @"document.getElementById('search').focus()");
         check_spin(0.3);
         check(sink.requests.count == 1, "focus: a search field asks nothing");
+        run_js(view, @"document.getElementById('lf').focus()");
+        check_spin(0.3);
+        check(sink.requests.count == 1, "login: a \"Username or email\" field marked username asks nothing");
+        run_js(view, @"document.getElementById('se').focus()");
+        check_spin(0.3);
+        check(sink.requests.count == 1, "login: the email of a sign-in form (email + password) asks nothing");
+        run_js(view, @"document.getElementById('wu').focus()");
+        check_spin(0.3);
+        check(sink.requests.count == 1, "login: 'username webauthn' is a login field, whatever its last token");
+        run_js(view, @"document.getElementById('wn').focus()");
+        check(wait_requests(sink, 2), "login: the form's other fields still ask");
+        NSMutableSet *w_ids = [NSMutableSet set];
+        for (NSDictionary *f in sink.requests[1][@"fields"]) [w_ids addObject:f[@"token"]];
+        check([w_ids isEqualToSet:[NSSet setWithArray:@[@"name", @"tel"]]], "login: the username field is not among those filled");
+        if (![w_ids isEqualToSet:[NSSet setWithArray:@[@"name", @"tel"]]]) printf("     tokens: %s\n", w_ids.description.UTF8String);
+        [sink.requests removeLastObject];
+        run_js(view, @"document.getElementById('w').remove()");
 
         /* The card form, and the forced request of the Fill commands. */
         run_js(view, @"document.getElementById('cn').focus()");
