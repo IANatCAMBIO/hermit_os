@@ -168,8 +168,10 @@ say, shows whatever text it has.
 ## Bookmarks and history
 
 ⌘D, or the star at the end of the address field, bookmarks the page (a
-panel asks for a title and a folder, the folder starting at the top
-level, Bookmarks) and, on a bookmarked page, removes the bookmark. Bookmarks form a tree: a folder is a bookmark with no
+panel asks for a title, an address and a folder, the folder starting at the top
+level, Bookmarks; the address is read as the address field reads it, so
+`example.com` becomes `http://example.com`, and words that are not an
+address are refused) and, on a bookmarked page, removes the bookmark. Bookmarks form a tree: a folder is a bookmark with no
 address that holds other bookmarks and folders, to any depth. Where a
 folder is written as text, in the panel, it is its path with " / " between the levels, so "Work / Clients"
 is Clients inside Work, and typing a path that does not exist yet creates
@@ -186,7 +188,10 @@ folds them away and unfolds them again; every folder starts folded when
 the Library opens, and a folder opened from the list unfolds its way. The list shows the chosen folder's contents, folders with a
 folder icon and bookmarks with their sites'; a search shows every match. Double-click a bookmark (or press Return) to open it in
 a new tab of the front window, or a folder to step into it. Click a title
-to rename it in place.
+to rename it in place. **Edit Bookmark…** in the list's context menu, with
+one bookmark selected, opens the same panel as ⌘D filled with its title,
+address and folder: change any of them and Save. Picking another folder
+moves the bookmark to the end of that one.
 Select several rows (⇧-click, ⌘-click) and drag them onto a folder, in
 the sidebar or in the list, to file them there; dropping on Bookmarks
 moves them to the top level. Drag rows up or down within the list, or
@@ -206,7 +211,7 @@ says how many icons came and how many sites have none. A site that adds
 its icon from script, or that wants a login, can show none here and
 still get its icon the next time you open it. The search field
 filters by title or address. The list's context menu offers Open, Copy
-Address, New Folder and Delete.
+Address, Edit Bookmark…, New Folder and Delete.
 
 History records a visit for every page loaded in a non-private tab, with
 its visit count and last visit; the address-field completion and the

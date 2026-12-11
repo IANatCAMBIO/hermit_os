@@ -5,6 +5,7 @@
 #import "library_window.h"
 #import "app_delegate.h"
 #import "commands.h"
+#import "bookmarks_bar.h"
 #import "favicons.h"
 #import "ui_util.h"
 #import "look.h"
@@ -43,6 +44,7 @@ typedef NS_ENUM(NSInteger, side_kind) {
 @property (nonatomic, copy)   NSString *title;
 @property (nonatomic, copy)   NSString *url;         /* '' for a folder      */
 @property (nonatomic, assign) BOOL      is_folder;
+@property (nonatomic, assign) int64_t   parent_id;   /* a bookmark's folder, 0 = the top level */
 @property (nonatomic, assign) int64_t   visits;
 @property (nonatomic, assign) int64_t   when;        /* created or last visit */
 @end
@@ -231,6 +233,7 @@ build_layout
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@""];
     [menu addItem:shared_command_menu_item(@"open-url", nil)];
     [menu addItem:[self copy_item]];
+    [menu addItem:shared_command_menu_item(@"edit-item", nil)];
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItem:shared_command_menu_item(@"new-folder", nil)];
     [menu addItem:shared_command_menu_item(@"delete-item", nil)];
@@ -508,6 +511,7 @@ refresh_rows:(const browser_bookmark_list *)all
             row.title     = browser_string(b->title);
             row.url       = browser_string(b->url);
             row.is_folder = browser_bookmark_is_folder(b);
+            row.parent_id = b->parent_id;
             row.when      = b->created_at;
             folders      += row.is_folder;
             [rows addObject:row];
@@ -1205,7 +1209,38 @@ move_ids:(NSArray<NSNumber *> *)ids to_folder:(int64_t)folder_id before:(int64_t
     browser_store_touched();
 }
 
-/* ── Folders and deletion ───────────────────────────────────────────────── */
+/* ── Editing, folders and deletion ──────────────────────────────────────── */
+
+/*
+ * edited_row — the bookmark Edit Bookmark… works on: the one selected
+ * list row, when it is a bookmark (not a folder, not a history page).
+ *
+ * Output:
+ *   the row, or nil.
+ */
+- (list_row *)
+edited_row
+{
+    if (self.page != browser_library_bookmarks || self.table.numberOfSelectedRows != 1) {
+        return nil;
+    }
+    list_row *row = self.rows[(NSUInteger)self.table.selectedRow];
+    return row.is_folder ? nil : row;
+}
+
+/*
+ * edit_selected — Edit Bookmark…: the bookmark panel over the Library,
+ * filled with the selected bookmark's title, address and folder.
+ */
+- (void)
+edit_selected
+{
+    list_row *row = [self edited_row];
+    if (row != nil) {
+        browser_bookmark_panel(self.window, self.context.store, row.row_id, row.title, row.url, row.parent_id);
+    }
+}
+
 
 /*
  * new_folder — New Folder: a panel asks for the name; the folder goes
@@ -1442,6 +1477,36 @@ validate_delete_item(id target, id item, SharedCommandState *state)
 }
 
 /*
+ * run_edit_item — Edit Bookmark… on the selected bookmark.
+ *
+ * Inputs:
+ *   target — the library window
+ *   sender — unused
+ */
+static void
+run_edit_item(id target, id sender)
+{
+    [(browser_library_window *)target edit_selected];
+}
+
+/*
+ * validate_edit_item — Edit Bookmark… needs exactly one bookmark selected.
+ *
+ * Inputs:
+ *   target — the library window
+ *   item   — unused
+ *   state  — unused
+ *
+ * Output:
+ *   YES with one bookmark selected.
+ */
+static BOOL
+validate_edit_item(id target, id item, SharedCommandState *state)
+{
+    return [(browser_library_window *)target edited_row] != nil;
+}
+
+/*
  * run_new_folder — New Folder.
  *
  * Inputs:
@@ -1518,6 +1583,7 @@ run_find(id target, id sender)
 
 static const shared_command_handler_t handlers[] = {
     { @"delete-item", run_delete_item, validate_delete_item },
+    { @"edit-item",   run_edit_item,   validate_edit_item },
     { @"new-folder",  run_new_folder,  validate_new_folder },
     { @"fetch-icons", run_fetch_icons, validate_fetch_icons },
     { @"find",        run_find,        NULL },

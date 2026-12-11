@@ -224,6 +224,52 @@ collect_shortcuts(NSMenu *menu, NSMutableArray<NSString *> *into)
 }
 
 /*
+ * panel_control — the first control of a class in a view tree that has a
+ * placeholder or a title, as a test finds a tool panel's field or button.
+ *
+ * Inputs:
+ *   view  — the root of the tree
+ *   cls   — the control's class (NSTextField, NSButton…)
+ *   label — the field's placeholder or the button's title
+ *
+ * Output:
+ *   the control, or nil.
+ */
+static id
+panel_control(NSView *view, Class cls, NSString *label)
+{
+    if ([view isMemberOfClass:cls]
+        && ([view isKindOfClass:NSButton.class] ? [((NSButton *)view).title isEqualToString:label]
+                                                : [((NSTextField *)view).placeholderString isEqualToString:label])) {
+        return view;
+    }
+    for (NSView *sub in view.subviews) {
+        id found = panel_control(sub, cls, label);
+        if (found != nil) {
+            return found;
+        }
+    }
+    return nil;
+}
+
+/*
+ * visible_panel — the tool panel on screen, if any.
+ *
+ * Output:
+ *   the panel, or nil.
+ */
+static NSPanel *
+visible_panel(void)
+{
+    for (NSWindow *w in NSApp.windows) {
+        if ([w isKindOfClass:NSPanel.class] && w.isVisible) {
+            return (NSPanel *)w;
+        }
+    }
+    return nil;
+}
+
+/*
  * webkit_menu_stand_in — stands in for the target WebKit gives its own
  * context-menu items, to see that Browser's link items replay WebKit's
  * action from WebKit's item.
@@ -1328,6 +1374,63 @@ main(int argc, const char *argv[])
             check(after.count == 4 && sidebar.numberOfRows == 3, "library: deleting the folder took Web and WebKit with it");
             browser_bookmark_list_free(&after);
             [library show_page:browser_library_bookmarks];
+            [library refresh];
+            /* Edit Bookmark…: the context menu's item, for one bookmark
+             * only, opens the Add Bookmark panel filled in; an address
+             * that is only words is refused with the panel left open; a
+             * new folder path is made and the bookmark moved into it. */
+            NSArray *edit_rows = [library valueForKey:@"rows"];
+            NSUInteger example_row = [edit_rows indexOfObjectPassingTest:^BOOL(id row, NSUInteger i, BOOL *stop) {
+                return [[row valueForKey:@"title"] isEqualToString:@"Example"];
+            }];
+            NSUInteger folder_row = [edit_rows indexOfObjectPassingTest:^BOOL(id row, NSUInteger i, BOOL *stop) {
+                return [[row valueForKey:@"is_folder"] boolValue];
+            }];
+            NSMenuItem *edit_item = shared_command_menu_item(@"edit-item", nil);
+            check([list.menu indexOfItemWithTitle:edit_item.title] >= 0, "library: the list's context menu offers Edit Bookmark…");
+            [list selectRowIndexes:[NSIndexSet indexSetWithIndex:folder_row] byExtendingSelection:NO];
+            check(![(id)library validateMenuItem:edit_item], "library: Edit Bookmark… is off for a folder");
+            [list selectRowIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 2)] byExtendingSelection:NO];
+            check(![(id)library validateMenuItem:edit_item], "library: Edit Bookmark… is off for several rows");
+            [list selectRowIndexes:[NSIndexSet indexSetWithIndex:example_row] byExtendingSelection:NO];
+            check([(id)library validateMenuItem:edit_item], "library: Edit Bookmark… is on for one bookmark");
+            int64_t example_id = [[edit_rows[example_row] valueForKey:@"row_id"] longLongValue];
+            [library run_command:edit_item];
+            check_spin(0.1);
+            NSPanel *edit_panel = visible_panel();
+            NSTextField *edit_title   = panel_control(edit_panel.contentView, NSTextField.class, @"Title");
+            NSTextField *edit_address = panel_control(edit_panel.contentView, NSTextField.class, @"Address");
+            NSComboBox  *edit_folder  = panel_control(edit_panel.contentView, NSComboBox.class, @"Folder");
+            NSButton *edit_save = panel_control(edit_panel.contentView, NSButton.class, @"Save");
+            check([edit_panel.title isEqualToString:@"Edit Bookmark"] && edit_save != nil
+                  && [edit_title.stringValue isEqualToString:@"Example"]
+                  && [edit_address.stringValue isEqualToString:@"https://example.com/"]
+                  && [edit_folder.stringValue isEqualToString:@"Bookmarks"],
+                  "library: Edit Bookmark… shows the bookmark's title, address and folder");
+            edit_title.stringValue   = @"Example Edited";
+            edit_address.stringValue = @"not an address";
+            [edit_save performClick:nil];
+            check_spin(0.1);
+            check(edit_panel.isVisible, "edit bookmark: words that are not an address are refused, the panel stays");
+            edit_address.stringValue = @"example.org/x";
+            edit_folder.stringValue  = @"Edited / Deeper";
+            [edit_save performClick:nil];
+            check_spin(0.1);
+            browser_bookmark_list edited = { 0 };
+            browser_store_bookmarks(store, NULL, &edited, NULL);
+            const browser_bookmark *changed = browser_bookmark_list_find(&edited, example_id);
+            char *changed_path = changed != NULL ? browser_bookmark_list_path(&edited, changed->parent_id) : NULL;
+            check(!edit_panel.isVisible && changed != NULL && strcmp(changed->title, "Example Edited") == 0
+                  && strcmp(changed->url, "http://example.org/x") == 0
+                  && changed_path != NULL && strcmp(changed_path, "Edited / Deeper") == 0,
+                  "edit bookmark: saved the title, the address as typed in the address field, and moved it to a new folder");
+            free(changed_path);
+            browser_bookmark_list_free(&edited);
+            int64_t edited_folder = 0;
+            browser_store_folder_find(store, "Edited", 0, &edited_folder, NULL);
+            browser_store_bookmark_update(store, example_id, "Example", "https://example.com/", NULL);
+            browser_store_bookmark_move(store, example_id, 0, 0, NULL);
+            browser_store_bookmark_remove(store, edited_folder, NULL);
             [library refresh];
             /* The sidebar alone, so its rows can be seen: a vibrant sidebar
              * renders as a blank pane in a whole-window snapshot.  Even so

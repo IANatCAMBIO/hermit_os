@@ -83,6 +83,8 @@ static const shared_command_t commands[] = {
     { @"open-url",            @"Open",                      @"",  0,         app, nil, nil },   /* a bookmark or history item: the URL is its parameter */
     { @"delete-item",         @"Delete",                    @"\x08", cmd,    win, @"trash",
       @"Delete the selected bookmarks or history" },
+    { @"edit-item",           @"Edit Bookmark…",       @"",  0,         win, @"pencil",
+      @"Change the selected bookmark's title, address or folder" },
     { @"new-folder",          @"New Folder…",          @"n", cmd_opt,   win, @"folder.badge.plus",
       @"A new bookmark folder, inside the one shown" },
     { @"fetch-icons",         @"Fetch Missing Icons",       @"",  0,         win, @"photo.badge.arrow.down",

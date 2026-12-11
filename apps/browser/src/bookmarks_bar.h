@@ -32,6 +32,29 @@
 void browser_bookmark_menu_fill(NSMenu *menu, const browser_bookmark_list *list, int64_t parent,
                                 browser_favicons *favicons);
 
+/*
+ * browser_bookmark_panel — the one bookmark panel, for Add Bookmark (⌘D)
+ * and the Library's Edit Bookmark…: a headerless tool panel asking the
+ * title, the address and the folder.  The folder list offers the top
+ * level (Bookmarks), the Bookmarks Toolbar folder (even before it exists)
+ * and every folder's path; a new folder, nested or not, is typed ("Work /
+ * Clients") and made on saving.  The address is read as the address field
+ * reads it ("example.com" gains "http://"); words that are not an address
+ * are refused.  A refusal or a store error is shown in the panel, which
+ * stays open.  Saving posts browser_store_touched.
+ *
+ * Inputs:
+ *   over        — the window to show the panel over
+ *   store       — the store to write to
+ *   bookmark_id — the bookmark to edit, or 0 to add a new one
+ *   title       — the title to start with
+ *   url         — the address to start with
+ *   parent_id   — the folder to start with, 0 for the top level; an edit
+ *                 that picks another folder moves the bookmark to its end
+ */
+void browser_bookmark_panel(NSWindow *over, browser_store *store, int64_t bookmark_id,
+                            NSString *title, NSString *url, int64_t parent_id);
+
 @interface browser_bookmarks_bar : NSView
 
 /* Called with the bookmark's URL when one of the bar's own buttons is

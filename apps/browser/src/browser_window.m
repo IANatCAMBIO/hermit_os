@@ -1780,9 +1780,9 @@ apply_site_zoom
 /* ── Bookmarks ──────────────────────────────────────────────────────────── */
 
 /*
- * bookmark_page — Add Bookmark: a headerless tool panel asking the title
- * and the folder, nothing else; for a page already bookmarked, a panel
- * offers to remove it instead.
+ * bookmark_page — Add Bookmark: browser_bookmark_panel for the page, its
+ * title and address filed at the top level unless changed; for a page
+ * already bookmarked, a panel offers to remove it instead.
  */
 - (void)
 bookmark_page
@@ -1803,61 +1803,7 @@ bookmark_page
         });
         return;
     }
-    /* The top level (the default), the toolbar folder (on offer even
-     * before it exists, as the way onto the bar), then every folder's
-     * path.  A new folder, nested or not, is typed: "Work / Clients". */
-    NSMutableArray<NSString *> *names = [NSMutableArray arrayWithObjects:@"Bookmarks", @BROWSER_BOOKMARKS_TOOLBAR, nil];
-    browser_bookmark_list all = { 0 };
-    browser_store_bookmarks(self.context.store, NULL, &all, NULL);
-    for (size_t i = 0; i < all.count; i++) {
-        if (!browser_bookmark_is_folder(&all.items[i])) {
-            continue;
-        }
-        char *path = browser_bookmark_list_path(&all, all.items[i].id);
-        NSString *name = browser_string(path);
-        free(path);
-        if (name.length > 0 && ![names containsObject:name]) {
-            [names addObject:name];
-        }
-    }
-    browser_bookmark_list_free(&all);
-
-    NSTextField   *title  = browser_text_field(self.web_view.title ?: @"", @"Title", browser_look_settings_field_w);
-    NSComboBox    *folder = [[NSComboBox alloc] initWithFrame:NSZeroRect];
-    folder.font           = [NSFont systemFontOfSize:shared_look_ui_font];
-    folder.controlSize    = NSControlSizeSmall;
-    folder.completes      = YES;
-    folder.stringValue    = names[0];
-    folder.translatesAutoresizingMaskIntoConstraints = NO;
-    [folder addItemsWithObjectValues:names];
-    [folder.widthAnchor constraintEqualToConstant:browser_look_settings_field_w].active = YES;
-    NSGridView *content = browser_form(@[@"Title:", @"Folder:"], @[title, folder]);
-
-    __weak browser_window *weak_self = self;
-    SharedToolPanel *panel = [SharedToolPanel panel_with_title:@"Add Bookmark" headline:@"" subtitle:nil symbol:nil
-                                                       content:content buttons:@[@"Add", @"Cancel"]
-                                                   destructive:-1 handler:^NSString *(NSInteger index) {
-        if (index != 0) {
-            return nil;
-        }
-        NSString *name = [folder.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-        if ([name isEqualToString:@"Bookmarks"]) {
-            name = @"";
-        }
-        char   *err    = NULL;
-        int64_t parent = 0;
-        if (browser_store_folder_by_path(weak_self.context.store, name.UTF8String, 1, &parent, &err) < 0
-            || browser_store_bookmark_add(weak_self.context.store, title.stringValue.UTF8String, url.UTF8String,
-                                          parent, time(NULL), &err) < 0) {
-            NSString *why = browser_string(err);
-            free(err);
-            return why;
-        }
-        browser_store_touched();
-        return nil;
-    }];
-    [panel show_over:self.window];
-    [panel.window makeFirstResponder:title];
+    browser_bookmark_panel(self.window, self.context.store, 0, self.web_view.title, url, 0);
 }
 
 /* ── The content blocker and plugins ────────────────────────────────────── */

@@ -8,6 +8,9 @@
 #import "favicons.h"
 #import "look.h"
 #import "shared_ui.h"
+#import "shared_tool_panel.h"
+
+#include "url_input.h"
 
 /*
  * bookmarks_scroll_view — the bar's scroll view: a wheel or trackpad in
@@ -249,6 +252,92 @@ browser_bookmark_menu_fill(NSMenu *menu, const browser_bookmark_list *list, int6
         holder.image   = shared_ui_symbol(@"folder", shared_look_ui_font);
         [menu addItem:holder];
     }
+}
+
+/*
+ * browser_bookmark_panel — see bookmarks_bar.h.
+ */
+void
+browser_bookmark_panel(NSWindow *over, browser_store *store, int64_t bookmark_id,
+                       NSString *title, NSString *url, int64_t parent_id)
+{
+    /* The top level (the default), the toolbar folder (on offer even
+     * before it exists, as the way onto the bar), then every folder's
+     * path.  The bookmark's own folder is the one shown first. */
+    NSString *top = @"Bookmarks";
+    NSMutableArray<NSString *> *names = [NSMutableArray arrayWithObjects:top, @BROWSER_BOOKMARKS_TOOLBAR, nil];
+    NSString *current = top;
+    browser_bookmark_list all = { 0 };
+    browser_store_bookmarks(store, NULL, &all, NULL);
+    for (size_t i = 0; i < all.count; i++) {
+        if (!browser_bookmark_is_folder(&all.items[i])) {
+            continue;
+        }
+        char *path = browser_bookmark_list_path(&all, all.items[i].id);
+        NSString *name = browser_string(path);
+        free(path);
+        if (name.length > 0 && ![names containsObject:name]) {
+            [names addObject:name];
+        }
+        if (all.items[i].id == parent_id && name.length > 0) {
+            current = name;
+        }
+    }
+    browser_bookmark_list_free(&all);
+
+    NSTextField *title_field   = browser_text_field(title ?: @"", @"Title", browser_look_settings_field_w);
+    NSTextField *address_field = browser_text_field(url ?: @"", @"Address", browser_look_settings_field_w);
+    NSComboBox  *folder        = [[NSComboBox alloc] initWithFrame:NSZeroRect];
+    folder.font           = [NSFont systemFontOfSize:shared_look_ui_font];
+    folder.controlSize    = NSControlSizeSmall;
+    folder.completes      = YES;
+    folder.placeholderString = @"Folder";
+    folder.stringValue    = current;
+    folder.translatesAutoresizingMaskIntoConstraints = NO;
+    [folder addItemsWithObjectValues:names];
+    [folder.widthAnchor constraintEqualToConstant:browser_look_settings_field_w].active = YES;
+    NSGridView *content = browser_form(@[@"Title:", @"Address:", @"Folder:"], @[title_field, address_field, folder]);
+
+    BOOL editing = bookmark_id != 0;
+    SharedToolPanel *panel = [SharedToolPanel panel_with_title:editing ? @"Edit Bookmark" : @"Add Bookmark"
+                                                      headline:@"" subtitle:nil symbol:nil content:content
+                                                       buttons:@[editing ? @"Save" : @"Add", @"Cancel"]
+                                                   destructive:-1 handler:^NSString *(NSInteger index) {
+        if (index != 0) {
+            return nil;
+        }
+        /* An empty query URL: words that are not an address give NULL
+         * rather than a search page. */
+        char *address = browser_url_from_input(address_field.stringValue.UTF8String, "");
+        if (address == NULL) {
+            return @"Enter a web address, such as example.com.";
+        }
+        NSString *name = [folder.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if ([name isEqualToString:top]) {
+            name = @"";
+        }
+        char   *err    = NULL;
+        int64_t parent = 0;
+        int     failed = browser_store_folder_by_path(store, name.UTF8String, 1, &parent, &err) < 0;
+        if (!failed && editing) {
+            failed = browser_store_bookmark_update(store, bookmark_id, title_field.stringValue.UTF8String,
+                                                   address, &err) != 0
+                  || (parent != parent_id && browser_store_bookmark_move(store, bookmark_id, parent, 0, &err) != 0);
+        } else if (!failed) {
+            failed = browser_store_bookmark_add(store, title_field.stringValue.UTF8String, address,
+                                                parent, time(NULL), &err) < 0;
+        }
+        free(address);
+        browser_store_touched();   /* an edit may have half-landed: show what the store holds */
+        if (failed) {
+            NSString *why = browser_string(err);
+            free(err);
+            return why;
+        }
+        return nil;
+    }];
+    [panel show_over:over];
+    [panel.window makeFirstResponder:title_field];
 }
 
 /*
