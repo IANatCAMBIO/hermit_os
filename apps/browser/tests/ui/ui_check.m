@@ -1579,6 +1579,10 @@ main(int argc, const char *argv[])
         const shared_command_t *table = shared_commands_table(&n);
         BOOL all = YES;
         for (size_t i = 0; i < n; i++) {
+            /* Fetch Missing Icons is the Library toolbar's button alone. */
+            if ([table[i].ident isEqualToString:@"fetch-icons"]) {
+                continue;
+            }
             if (!menu_reaches(NSApp.mainMenu, table[i].ident)) {
                 printf("     %s is not in the menu bar\n", table[i].ident.UTF8String);
                 all = NO;
