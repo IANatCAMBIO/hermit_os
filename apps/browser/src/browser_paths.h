@@ -27,6 +27,9 @@
 #define BROWSER_RULES_DIR   "rules"     /* WKContentRuleListStore's own files */
 #define BROWSER_PLUGINS_DIR "plugins"   /* one folder per plugin              */
 
+/* The open tabs, for a restore after a crash (session.h).                  */
+#define BROWSER_SESSION_FILE "session.json"
+
 /*
  * browser_data_dir — the data directory, created (with parents, 0700) when
  * missing.  A $BROWSER_DATA_DIR is taken as written and must be absolute.

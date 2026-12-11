@@ -101,6 +101,10 @@ Everything is reversible:
 - **Appear as another browser.** Sites that turn away an unknown browser
   can be shown Safari's (the installed version), Chrome's, Firefox's or
   Edge's User-Agent string, or one of your own, from Settings ▸ General.
+- **Tabs come back, even after a crash.** The open windows and tabs,
+  Back lists and all, are kept on disk as you browse and reopen at the
+  next launch, after a quit or a crash. Background tabs load only when
+  you click them.
 - **A toolbar you choose.** Settings ▸ Toolbar takes buttons out or gives
   Reader and Sort Tabs buttons of their own; the ⋯ menu always stays.
 - **Plugins without a store.** A plugin is a folder with a `plugin.ini`

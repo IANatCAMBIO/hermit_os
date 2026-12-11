@@ -428,6 +428,7 @@ open_link:(NSMenuItem *)sender
 @property (nonatomic, strong) browser_page_report *page_report;
 @property (nonatomic, assign) BOOL reload_on_blocker;   /* reload_when_blocker_ready is pending */
 @property (nonatomic, assign) BOOL asking_open;         /* ask_to_open: has its question up      */
+@property (nonatomic, copy)   NSDictionary<NSString *, id> *deferred_entry;   /* restored, loads when first selected (restore_session_entry:now:) */
 
 /*
  * picker_message: — the element picker finished: a selector to hide on
@@ -1258,16 +1259,16 @@ write_title:(NSTimer *)timer
 }
 
 /*
- * update_title — the window (and tab) title: the page's title, else its
- * host, else the app's name; the page's address after it when Settings
+ * update_title — the window (and tab) title: the page's title (a restored
+ * tab's saved one until it loads), else its host, else the app's name; the page's address after it when Settings
  * says so (url_in_title); private tabs say so last.
  */
 - (void)
 update_title
 {
-    NSString *title = self.web_view.title;
+    NSString *title = self.deferred_entry != nil ? self.deferred_entry[@"title"] : self.web_view.title;
     if (title.length == 0) {
-        title = self.web_view.URL.host ?: @BROWSER_APP_NAME;
+        title = [NSURL URLWithString:self.current_url].host ?: @BROWSER_APP_NAME;
     }
     if (self.context.url_in_title && self.current_url.length > 0) {
         title = [NSString stringWithFormat:@"%@ — %@", title, self.current_url];
@@ -1295,6 +1296,9 @@ show_current_url
 - (NSString *)
 current_url
 {
+    if (self.deferred_entry != nil) {
+        return self.deferred_entry[@"url"];
+    }
     NSString *url = self.web_view.URL.absoluteString;
     return url != nil && ![url isEqualToString:@"about:blank"] ? url : @"";
 }
@@ -1447,6 +1451,67 @@ show_start_page
     });
     self.pending_navigation = [self.web_view loadHTMLString:page baseURL:nil];
     [self focus_address];
+}
+
+/*
+ * session_entry — see browser_window.h.
+ */
+- (NSDictionary<NSString *, id> *)
+session_entry
+{
+    if (self.deferred_entry != nil) {
+        return self.deferred_entry;
+    }
+    NSMutableDictionary<NSString *, id> *entry = [@{@"url": self.current_url, @"title": self.web_view.title ?: @""} mutableCopy];
+    id state = self.current_url.length > 0 ? self.web_view.interactionState : nil;
+    if ([state isKindOfClass:NSData.class]) {
+        entry[@"state"] = state;
+    }
+    return entry;
+}
+
+/*
+ * restore_session_entry:now: — see browser_window.h.
+ */
+- (void)
+restore_session_entry:(NSDictionary<NSString *, id> *)entry now:(BOOL)now
+{
+    self.deferred_entry = entry;
+    if (now) {
+        [self show_deferred_entry];
+        return;
+    }
+    [self update_title];
+    [self show_current_url];
+    [self update_favicon];
+}
+
+/*
+ * show_deferred_entry — load what a restored tab held: WebKit's
+ * back-forward state, which goes to its current page; the address alone
+ * when there is no state or WebKit refused it; the start page for a tab
+ * that had none.  Nothing when the tab has no deferred entry.
+ */
+- (void)
+show_deferred_entry
+{
+    NSDictionary<NSString *, id> *entry = self.deferred_entry;
+    if (entry == nil) {
+        return;
+    }
+    self.deferred_entry = nil;
+    NSData *state = entry[@"state"];
+    if (state != nil) {
+        self.web_view.interactionState = state;
+    }
+    if (self.web_view.backForwardList.currentItem == nil) {
+        NSURL *url = [entry[@"url"] length] > 0 ? [NSURL URLWithString:entry[@"url"]] : nil;
+        if (url != nil) {
+            [self load_url:url];
+        } else {
+            [self show_start_page];
+        }
+    }
 }
 
 /*
@@ -3005,6 +3070,35 @@ windowDidEndLiveResize:(NSNotification *)note
     char value[64];
     snprintf(value, sizeof value, "%d,%d", (int)size.width, (int)size.height);
     browser_store_set_setting(self.context.store, BROWSER_SETTING_WINDOW, value, NULL);
+}
+
+/*
+ * windowDidBecomeKey: — the tab was selected: a restored tab loads now.
+ *
+ * Inputs:
+ *   note — the notification (unused)
+ */
+- (void)
+windowDidBecomeKey:(NSNotification *)note
+{
+    [self show_deferred_entry];
+}
+
+/*
+ * windowDidChangeOcclusionState: — the tab came on screen without becoming
+ * key (selected while the app is in the background, by automation or a
+ * tab closing): a restored tab loads now, as on windowDidBecomeKey:.  A
+ * background tab is ordered out, so it never counts as visible.
+ *
+ * Inputs:
+ *   note — the notification (unused)
+ */
+- (void)
+windowDidChangeOcclusionState:(NSNotification *)note
+{
+    if (self.window.occlusionState & NSWindowOcclusionStateVisible) {
+        [self show_deferred_entry];
+    }
 }
 
 /*

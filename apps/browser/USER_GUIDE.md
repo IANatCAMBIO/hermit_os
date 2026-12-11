@@ -52,6 +52,20 @@ the **⋯ menu** with the rest: Show Reader, Show Downloads, Show Library
 and Sort Tabs by Domain, which is greyed out while the window has a
 single tab. New tabs come from ⌘T or the tab bar's own + button.
 
+**Your tabs come back at the next launch.** While Browser runs it keeps
+a note of every ordinary window and tab (`session.json` in the data
+directory, rewritten within a second of a change, and only when
+something changed). The next launch reopens every window where it was,
+with its tabs in order and the same tab selected. Back and Forward still
+work in them. This happens whether Browser was quit (⌘Q, logging out,
+`make install`) or ended without quitting (a crash, Force Quit, a power
+cut), which loses at most the last second. Only the tab that was
+selected in each window loads straight away. The others show their
+titles and load when you first click them, so a window of many tabs
+doesn't load them all at once. To start fresh, close the windows before
+quitting: a session with no windows opens a single start page. Private
+windows are never written down and never come back.
+
 **New tabs and windows** open on a plain local start page, not the home
 page: nothing is fetched and nothing goes into history. The keyboard is
 already in the address field, ready for an address or search words. Home
@@ -665,6 +679,7 @@ they are in the File, History, Tools and Window menus.
 | Compiled WebKit rules | `~/Library/Application Support/Hermit OS/browser/rules` |
 | Plugins | `~/Library/Application Support/Hermit OS/browser/plugins` |
 | The recent downloads list | `~/Library/Application Support/Hermit OS/browser/downloads.txt` (a line per download: time, path) |
+| The open tabs, reopened at the next launch: each window's frame, its tabs' addresses, titles and Back/Forward lists (never private tabs) | `~/Library/Application Support/Hermit OS/browser/session.json` |
 | Site icons (favicons), one PNG per host | `~/Library/Application Support/Hermit OS/browser/favicons` |
 | Cookies, caches, local storage | WebKit's default persistent data store for the app (`~/Library/WebKit/io.camb.hermit.browser` and `~/Library/Caches`) |
 | Downloads | `~/Downloads` |
@@ -678,6 +693,14 @@ database.
 The database is shared and polled: a change made by another Hermit OS app
 (or another Browser window) shows in menus and the Library within a
 second.
+
+**Why the open tabs are in a file, not the database.** The session
+changes on every page load. Any write to the shared database counts as a
+change for every Hermit OS app that polls it, so keeping the session
+there would make Notes, Tasks and Database Manager reload whenever you
+followed a link. Nothing else needs to read it, so it is kept beside the
+filter lists and the downloads list instead, written atomically (a
+temporary file renamed over the old one) off the main thread.
 
 ## Standards and Acid3
 

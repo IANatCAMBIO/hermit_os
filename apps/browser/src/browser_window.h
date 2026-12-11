@@ -195,6 +195,30 @@
 - (browser_window *)add_tab:(BOOL)in_front;
 
 /*
+ * session_entry — what the session file keeps of this tab (session.h):
+ * its address, title and WebKit's back-forward state; for a restored tab
+ * not yet selected, what it was restored with.
+ *
+ * Output:
+ *   {"url": string ("" for none), "title": string, "state": NSData, absent
+ *   when the tab has no page}.
+ */
+- (NSDictionary<NSString *, id> *)session_entry;
+
+/*
+ * restore_session_entry:now: — give the tab what session_entry gave
+ * before a crash.  Now: its page loads at once, Back and Forward as they
+ * were.  Otherwise, so a window of many tabs does not load them all at
+ * once, its tab shows the saved title, current_url answers the saved
+ * address, and the page loads when the tab is first selected.
+ *
+ * Inputs:
+ *   entry — {"url", "title", "state"} as session_entry gives
+ *   now   — YES to load it now
+ */
+- (void)restore_session_entry:(NSDictionary<NSString *, id> *)entry now:(BOOL)now;
+
+/*
  * focus_address — put the cursor in the address field with its text
  * selected (Open Location).
  */

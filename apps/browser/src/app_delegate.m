@@ -9,10 +9,12 @@
 #import "cookie_import.h"
 #import "library_window.h"
 #import "look.h"
+#import "session.h"
 #import "settings_window.h"
 #import "shared_look.h"
 #import "shared_tool_panel.h"
 
+#include "browser_paths.h"
 #include "firefox_import.h"
 #include "identity.h"
 
@@ -32,6 +34,7 @@ static const CGFloat app_icon_size = 128.0;
 @property (nonatomic, strong) browser_library_window *library;
 @property (nonatomic, strong) browser_settings_window *settings;
 @property (nonatomic, strong) NSTimer *poll;
+@property (nonatomic, strong) browser_session *session;          /* the open tabs on disk, for the next launch */
 @property (nonatomic, strong) dispatch_source_t sigterm_source;
 @property (nonatomic, strong) NSMutableArray<NSURL *> *pending_urls;    /* asked for before launch finished */
 @end
@@ -79,8 +82,9 @@ applicationWillFinishLaunching:(NSNotification *)note
 /*
  * applicationDidFinishLaunching: — open the shared database (never created
  * here: Hermit OS Database Manager owns it), build the context, start the
- * content blocker and the automation socket, open the first tab, start the
- * poll.
+ * content blocker and the automation socket, reopen the last session's
+ * tabs (session.h) or open the first tab, start the poll, which also keeps the
+ * session file.
  *
  * Inputs:
  *   note — unused
@@ -107,21 +111,36 @@ applicationDidFinishLaunching:(NSNotification *)note
     [self.context.adblock start];
     [self.context.control start];
 
-    browser_window *first = [browser_window open_window_with_context:self.context private:NO];
-    if (self.pending_urls.count > 0) {
-        [first load_url:self.pending_urls.firstObject];
-        for (NSUInteger i = 1; i < self.pending_urls.count; i++) {
-            [first open_tab_with_url:self.pending_urls[i] in_front:NO];
-        }
-        [self.pending_urls removeAllObjects];
-    } else {
-        [first show_start_page];
+    char *dir = browser_data_dir();
+    if (dir != NULL) {
+        char *path = browser_path_join(dir, BROWSER_SESSION_FILE);
+        self.session = path != NULL ? [[browser_session alloc] init_with_path:@(path)] : nil;
+        free(path);
+        free(dir);
     }
+    browser_window *restored = [self.session restore_with_context:self.context];
+    if (restored != nil) {
+        for (NSURL *url in self.pending_urls) {
+            [restored open_tab_with_url:url in_front:YES];
+        }
+    } else {
+        browser_window *first = [browser_window open_window_with_context:self.context private:NO];
+        if (self.pending_urls.count > 0) {
+            [first load_url:self.pending_urls.firstObject];
+            for (NSUInteger i = 1; i < self.pending_urls.count; i++) {
+                [first open_tab_with_url:self.pending_urls[i] in_front:NO];
+            }
+        } else {
+            [first show_start_page];
+        }
+    }
+    [self.pending_urls removeAllObjects];
     [NSApp activate];
 
     __weak browser_app_delegate *weak_self = self;
     self.poll = [NSTimer scheduledTimerWithTimeInterval:browser_look_poll_s repeats:YES block:^(NSTimer *timer) {
         [weak_self check_outside];
+        [weak_self.session save_if_changed];
     }];
     self.poll.tolerance = browser_look_poll_s / 2;
     NSLog(@"[launch] database %s", shared_db_file(browser_store_db(store)));
@@ -215,7 +234,8 @@ applicationSupportsSecureRestorableState:(NSApplication *)app
 }
 
 /*
- * applicationWillTerminate: — the one place the app comes down: the plugins
+ * applicationWillTerminate: — the one place the app comes down: the open
+ * tabs are written for the next launch (session.h), the plugins
  * stop, the automation socket goes, the windows close, the database is
  * closed.
  *
@@ -230,6 +250,7 @@ applicationWillTerminate:(NSNotification *)note
     if (self.context == nil) {
         return;
     }
+    [self.session finish];
     [self.context.plugins shutdown];
     [self.context.control stop];
     for (browser_window *window in [browser_window all_windows]) {

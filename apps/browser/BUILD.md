@@ -37,7 +37,8 @@ src/            the app: C core (store, url_input, filter_list, firefox_import,
                 and Objective-C UI (browser_window, library_window,
                 settings_window, bookmarks_bar, favicons, reader_mode,
                 downloads_popover, adblock, plugins, autofill, control,
-                cookie_import, certificate_panel, commands, app_delegate)
+                cookie_import, certificate_panel, commands, session,
+                app_delegate)
 src/plugin_api.h  the native plugin ABI (ships with the app's sources)
 resources/      Info.plist, help.html
 icons/          globe.png, the app icon (a transparent 1024 px PNG)
