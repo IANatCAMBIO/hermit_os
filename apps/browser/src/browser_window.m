@@ -423,6 +423,8 @@ open_link:(NSMenuItem *)sender
 @property (nonatomic, assign) NSUInteger process_deaths;        /* content-process deaths since the last load started */
 @property (nonatomic, strong) browser_downloads_popover *downloads_popover;   /* the open Downloads popover, if any */
 @property (nonatomic, strong) browser_blocker_popover *blocker_popover;       /* the open shield popover, if any    */
+@property (nonatomic, weak)   NSPopover *click_closed_popover;  /* the popover a mouse-down outside it closed (toggle_popover_closed) */
+@property (nonatomic, assign) NSInteger click_closed_event;     /* that click's event number                                 */
 @property (nonatomic, strong) browser_page_report *page_report;
 @property (nonatomic, assign) BOOL reload_on_blocker;   /* reload_when_blocker_ready is pending */
 @property (nonatomic, assign) BOOL asking_open;         /* ask_to_open: has its question up      */
@@ -551,6 +553,8 @@ init_with_context:(browser_context *)context
     _page_report  = [[browser_page_report alloc] init];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(page_report_changed:)
                                                name:browser_page_report_changed object:_page_report];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(popover_will_close:)
+                                               name:NSPopoverWillCloseNotification object:nil];
     _data_store = data_store ?: (is_private ? WKWebsiteDataStore.nonPersistentDataStore
                                             : WKWebsiteDataStore.defaultDataStore);
 
@@ -1400,8 +1404,10 @@ load_url:(NSURL *)url
 load_input:(NSString *)text
 {
     char *engine_id = browser_store_setting(self.context.store, BROWSER_SETTING_SEARCH, BROWSER_SEARCH_DEFAULT);
-    char *url       = browser_url_from_input(text.UTF8String, browser_search_engine_find(engine_id));
+    char *custom    = browser_store_setting(self.context.store, BROWSER_SETTING_SEARCH_CUSTOM, "");
+    char *url       = browser_url_from_input(text.UTF8String, browser_search_url(engine_id, custom));
     free(engine_id);
+    free(custom);
     if (url != NULL) {
         NSURL *parsed = [NSURL URLWithString:browser_string(url)]
                      ?: [NSURL URLWithString:[browser_string(url) stringByAddingPercentEncodingWithAllowedCharacters:
@@ -1923,6 +1929,28 @@ reload_when_blocker_ready
 page_report_changed:(NSNotification *)note
 {
     [self.window.toolbar validateVisibleItems];
+}
+
+/*
+ * popover_will_close: — one of the tab's popovers is closing: when a
+ * mouse-down outside it closed it (a transient popover does), remember
+ * which click, so the toolbar button that click lands on does not open
+ * it again on the mouse-up (toggle_popover_closed).
+ *
+ * Inputs:
+ *   note — NSPopoverWillCloseNotification, its object the popover
+ */
+- (void)
+popover_will_close:(NSNotification *)note
+{
+    if (note.object != self.blocker_popover && note.object != self.downloads_popover) {
+        return;
+    }
+    NSEvent *event = NSApp.currentEvent;
+    BOOL by_click  = event.type == NSEventTypeLeftMouseDown || event.type == NSEventTypeRightMouseDown
+                  || event.type == NSEventTypeOtherMouseDown;
+    self.click_closed_popover = by_click ? note.object : nil;
+    self.click_closed_event   = by_click ? event.eventNumber : 0;
 }
 
 /*
@@ -3694,6 +3722,39 @@ show_popover(browser_window *window, NSPopover *popover, NSArray<NSString *> *id
 }
 
 /*
+ * toggle_popover_closed — the first half of a popover command's toggle:
+ * close the popover when it is open.  A transient popover closes itself on
+ * the mouse-down of a click outside it, and AppKit does not always count
+ * a click on the toolbar button it hangs from as inside (while the
+ * shield's badge is redrawn as a page loads, it does not): the button's
+ * action, on the mouse-up of that same click, finds it closed already.
+ * That counts as closing it too; reopening it would undo the click.
+ *
+ * Inputs:
+ *   window  — the tab
+ *   popover — the tab's popover for the command, or nil
+ *
+ * Output:
+ *   YES when the command is done (the popover is, or was just, closed);
+ *   NO when it is to open the popover.
+ */
+static BOOL
+toggle_popover_closed(browser_window *window, NSPopover *popover)
+{
+    if (popover == nil) {
+        return NO;
+    }
+    if (popover.shown) {
+        [popover close];
+        return YES;
+    }
+    NSEvent *event = NSApp.currentEvent;
+    BOOL mouse     = event.type == NSEventTypeLeftMouseUp || event.type == NSEventTypeLeftMouseDown
+                  || event.type == NSEventTypeRightMouseUp || event.type == NSEventTypeOtherMouseUp;
+    return mouse && window.click_closed_popover == popover && window.click_closed_event == event.eventNumber;
+}
+
+/*
  * run_show_downloads — Show Downloads: the recent downloads in a popover
  * under the command's own toolbar button when Settings ▸ Toolbar shows
  * it, else under the ⋯ menu button, where the command lives; again while
@@ -3703,8 +3764,7 @@ static void
 run_show_downloads(id target, id sender)
 {
     browser_window *window = target;
-    if (window.downloads_popover.shown) {
-        [window.downloads_popover close];
+    if (toggle_popover_closed(window, window.downloads_popover)) {
         return;
     }
     window.downloads_popover = [[browser_downloads_popover alloc] init];
@@ -3720,8 +3780,7 @@ static void
 run_content_blocker(id target, id sender)
 {
     browser_window *window = target;
-    if (window.blocker_popover.shown) {
-        [window.blocker_popover close];
+    if (toggle_popover_closed(window, window.blocker_popover)) {
         return;
     }
     window.blocker_popover = [[browser_blocker_popover alloc] init_with_tab:window];

@@ -14,12 +14,13 @@
 /* The search engines offered.  The first is the default
  * (BROWSER_SEARCH_DEFAULT names it; browser_search_engine_find checks).   */
 static const browser_search_engine engines[] = {
-    { "duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q=%s" },
-    { "google",     "Google",     "https://www.google.com/search?q=%s" },
-    { "bing",       "Bing",       "https://www.bing.com/search?q=%s" },
-    { "kagi",       "Kagi",       "https://kagi.com/search?q=%s" },
-    { "startpage",  "Startpage",  "https://www.startpage.com/do/search?q=%s" },
-    { "wikipedia",  "Wikipedia",  "https://en.wikipedia.org/w/index.php?search=%s" },
+    { "duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q={query}" },
+    { "google",     "Google",     "https://www.google.com/search?q={query}" },
+    { "bing",       "Bing",       "https://www.bing.com/search?q={query}" },
+    { "kagi",       "Kagi",       "https://kagi.com/search?q={query}" },
+    { "startpage",  "Startpage",  "https://www.startpage.com/do/search?q={query}" },
+    { "wikipedia",  "Wikipedia",  "https://en.wikipedia.org/w/index.php?search={query}" },
+    { BROWSER_SEARCH_CUSTOM, "Custom…", NULL },
 };
 #define ENGINE_COUNT (sizeof engines / sizeof engines[0])
 
@@ -43,6 +44,20 @@ browser_search_engine_find(const char *id)
         }
     }
     return &engines[0];     /* BROWSER_SEARCH_DEFAULT: the table's first row */
+}
+
+/* browser_search_url — see url_input.h.                                     */
+const char *
+browser_search_url(const char *id, const char *custom)
+{
+    const browser_search_engine *engine = browser_search_engine_find(id);
+    if (engine->url != NULL) {
+        return engine->url;
+    }
+    if (custom != NULL && strstr(custom, BROWSER_SEARCH_QUERY) != NULL) {
+        return custom;
+    }
+    return engines[0].url;
 }
 
 /*
@@ -148,9 +163,55 @@ percent_encode(const char *text)
     return out;
 }
 
+/*
+ * fill_query — a query URL with every BROWSER_SEARCH_QUERY replaced by
+ * the encoded words.
+ *
+ * Inputs:
+ *   search_url — the query URL
+ *   query      — the percent-encoded words
+ *
+ * Output:
+ *   malloc'd URL, or NULL when search_url has no BROWSER_SEARCH_QUERY (or
+ *   on allocation failure).
+ */
+static char *
+fill_query(const char *search_url, const char *query)
+{
+    size_t      tag_len = strlen(BROWSER_SEARCH_QUERY);
+    size_t      tags    = 0;
+    const char *at      = search_url;
+    while ((at = strstr(at, BROWSER_SEARCH_QUERY)) != NULL) {
+        tags++;
+        at += tag_len;
+    }
+    if (tags == 0) {
+        return NULL;
+    }
+    size_t query_len = strlen(query);
+    char  *url       = malloc(strlen(search_url) - tags * tag_len + tags * query_len + 1);
+    if (url == NULL) {
+        return NULL;
+    }
+    char *p = url;
+    for (const char *from = search_url; ; ) {
+        at = strstr(from, BROWSER_SEARCH_QUERY);
+        if (at == NULL) {
+            strcpy(p, from);
+            break;
+        }
+        memcpy(p, from, (size_t)(at - from));
+        p += at - from;
+        memcpy(p, query, query_len);
+        p += query_len;
+        from = at + tag_len;
+    }
+    return url;
+}
+
 /* browser_url_from_input — see url_input.h.                                 */
 char *
-browser_url_from_input(const char *text, const browser_search_engine *engine)
+browser_url_from_input(const char *text, const char *search_url)
 {
     size_t len = strlen(text);
     text = browser_trim(text, &len);
@@ -175,14 +236,7 @@ browser_url_from_input(const char *text, const browser_search_engine *engine)
     }
     char *query = percent_encode(trimmed);
     free(trimmed);
-    if (query == NULL) {
-        return NULL;
-    }
-    const char *at  = strstr(engine->url, "%s");
-    char       *url = NULL;
-    if (at == NULL || asprintf(&url, "%.*s%s%s", (int)(at - engine->url), engine->url, query, at + 2) < 0) {
-        url = NULL;
-    }
+    char *url = query != NULL ? fill_query(search_url, query) : NULL;
     free(query);
     return url;
 }

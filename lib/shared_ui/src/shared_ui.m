@@ -685,19 +685,11 @@ text_width(NSString *text)
 }
 
 /*
- * fitted_width — the width a column needs to show its header and its
- * widest cell.  Measured text is rounded up: a label a fraction of a
- * point too narrow truncates.
- *
- * Inputs:
- *   table  — the table
- *   column — a fitted column
- *   text   — the cells' text (shared_ui_fit_columns)
- *
- * Output: the width in points.
+ * shared_ui_fitted_width — see shared_ui.h.  Measured text is rounded up:
+ * a label a fraction of a point too narrow truncates.
  */
-static CGFloat
-fitted_width(NSTableView *table, NSTableColumn *column,
+CGFloat
+shared_ui_fitted_width(NSTableView *table, NSTableColumn *column,
              NSString *(^text)(NSTableColumn *column, NSInteger row))
 {
     NSInteger rows   = MIN(table.numberOfRows, (NSInteger)shared_look_fit_rows_max);
@@ -775,7 +767,7 @@ fit_columns(NSTableView *table, BOOL full, NSString *(^text)(NSTableColumn *colu
     for (NSTableColumn *c in table.tableColumns) {
         if (c.hidden || c.resizingMask == NSTableColumnNoResizing ||
             (c.resizingMask & NSTableColumnAutoresizingMask)) continue;
-        CGFloat w = fitted_width(table, c, text);
+        CGFloat w = shared_ui_fitted_width(table, c, text);
         if (full || w > c.width) c.width = w;
     }
     place_fill_column(table, room);

@@ -43,7 +43,6 @@ typedef NS_ENUM(NSInteger, side_kind) {
 @property (nonatomic, copy)   NSString *title;
 @property (nonatomic, copy)   NSString *url;         /* '' for a folder      */
 @property (nonatomic, assign) BOOL      is_folder;
-@property (nonatomic, copy)   NSString *folder;      /* the parent's path    */
 @property (nonatomic, assign) int64_t   visits;
 @property (nonatomic, assign) int64_t   when;        /* created or last visit */
 @end
@@ -53,7 +52,6 @@ typedef NS_ENUM(NSInteger, side_kind) {
 /* The list's columns.                                                       */
 static NSString *const col_title  = @"title";
 static NSString *const col_url    = @"url";
-static NSString *const col_folder = @"folder";
 static NSString *const col_visits = @"visits";
 static NSString *const col_when   = @"when";
 
@@ -66,7 +64,7 @@ static NSString *const col_when   = @"when";
 @property (nonatomic, strong) NSSearchField *search_field;
 @property (nonatomic, strong) NSTextField *status_label;
 @property (nonatomic, strong) NSArray<side_row *> *side_rows;
-@property (nonatomic, strong) NSMutableSet<NSNumber *> *folded;   /* the ids of the folders folded in the sidebar, for the window's life */
+@property (nonatomic, strong) NSMutableSet<NSNumber *> *unfolded;   /* the ids of the sidebar folders unfolded since the window opened; the rest are folded */
 @property (nonatomic, strong) NSArray<list_row *> *rows;
 @property (nonatomic, assign) browser_library_page page;
 @property (nonatomic, assign) int64_t folder_id;
@@ -95,7 +93,7 @@ init_with_context:(browser_context *)context
     }
     _context = context;
     _rows    = @[];
-    _folded  = [NSMutableSet set];
+    _unfolded = [NSMutableSet set];
     window.title        = @"Library";
     window.toolbarStyle = NSWindowToolbarStyleExpanded;
     window.delegate     = self;
@@ -168,7 +166,7 @@ add_column:(NSString *)ident title:(NSString *)title width:(CGFloat)width fill:(
     NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:ident];
     column.title    = title;
     column.width    = width;
-    column.minWidth = fill ? browser_look_library_title_min : 60;
+    column.minWidth = fill ? browser_look_library_title_min : browser_look_library_column_min;
     column.editable = editable;
     column.resizingMask = fill ? NSTableColumnAutoresizingMask : NSTableColumnUserResizingMask;
     [self.table addTableColumn:column];
@@ -188,7 +186,6 @@ build_layout
     self.table = [self make_table:NO];
     [self add_column:col_title  title:@"Title"      width:260 fill:YES  editable:YES];
     [self add_column:col_url    title:@"Address"    width:300 fill:NO   editable:NO];
-    [self add_column:col_folder title:@"Folder"     width:100 fill:NO   editable:YES];
     [self add_column:col_visits title:@"Visits"     width:60  fill:NO   editable:NO];
     [self add_column:col_when   title:@"Last Visit" width:140 fill:NO   editable:NO];
 
@@ -381,8 +378,9 @@ refresh
 /*
  * refresh_sidebar: — Bookmarks, the folder tree, History; the selection
  * kept.  A folder the list showed that is gone falls back to the top
- * level.  A folded folder's folders are left out; the folder shown is
- * never hidden that way, so its folded ancestors unfold first.
+ * level.  A folded folder's folders are left out (every folder starts
+ * folded); the folder shown is never hidden that way, so its ancestors
+ * unfold first.
  *
  * Inputs:
  *   all — the whole tree
@@ -414,7 +412,7 @@ refresh_sidebar:(const browser_bookmark_list *)all
         self.folder_id = 0;
     }
     for (NSNumber *parent = parents[@(self.folder_id)]; parent != nil && parent.longLongValue != 0; parent = parents[parent]) {
-        [self.folded removeObject:parent];
+        [self.unfolded addObject:parent];
     }
     for (size_t i = 0; i < all->count; i++) {
         const browser_bookmark *b = &all->items[i];
@@ -422,7 +420,7 @@ refresh_sidebar:(const browser_bookmark_list *)all
             continue;
         }
         NSNumber *parent = @(b->parent_id);
-        if (b->parent_id != 0 && ([hidden containsObject:parent] || [self.folded containsObject:parent])) {
+        if (b->parent_id != 0 && ([hidden containsObject:parent] || ![self.unfolded containsObject:parent])) {
             [hidden addObject:@(b->id)];
             continue;
         }
@@ -432,7 +430,7 @@ refresh_sidebar:(const browser_bookmark_list *)all
         row.title       = browser_string(b->title);
         row.depth       = b->parent_id == 0 ? 1 : depths[parent].integerValue + 1;
         row.has_folders = [with_folders containsObject:@(b->id)];
-        row.folded      = [self.folded containsObject:@(b->id)];
+        row.folded      = ![self.unfolded containsObject:@(b->id)];
         depths[@(b->id)] = @(row.depth);
         [rows addObject:row];
     }
@@ -498,7 +496,6 @@ refresh_rows:(const browser_bookmark_list *)all
 {
     NSString *search = self.search_field.stringValue ?: @"";
     NSMutableArray<list_row *> *rows = [NSMutableArray array];
-    NSMutableDictionary<NSNumber *, NSString *> *paths = [NSMutableDictionary dictionary];   /* folder id → its path, once */
     NSUInteger folders = 0;
     if (self.page == browser_library_bookmarks) {
         for (size_t i = 0; i < all->count; i++) {
@@ -511,14 +508,6 @@ refresh_rows:(const browser_bookmark_list *)all
             row.title     = browser_string(b->title);
             row.url       = browser_string(b->url);
             row.is_folder = browser_bookmark_is_folder(b);
-            NSString *folder = paths[@(b->parent_id)];
-            if (folder == nil) {
-                char *path = browser_bookmark_list_path(all, b->parent_id);
-                folder     = browser_string(path);
-                free(path);
-                paths[@(b->parent_id)] = folder;
-            }
-            row.folder    = folder;
             row.when      = b->created_at;
             folders      += row.is_folder;
             [rows addObject:row];
@@ -540,7 +529,6 @@ refresh_rows:(const browser_bookmark_list *)all
     }
     self.rows = rows;
     BOOL history = self.page == browser_library_history;
-    [self.table tableColumnWithIdentifier:col_folder].hidden = history;
     [self.table tableColumnWithIdentifier:col_visits].hidden = !history;
     [self.table tableColumnWithIdentifier:col_when].title    = history ? @"Last Visit" : @"Added";
     [self.table reloadData];
@@ -553,9 +541,15 @@ refresh_rows:(const browser_bookmark_list *)all
     if (!self.fetching_icons) {
         self.status_label.stringValue = count;
     }
-    shared_ui_fit_columns(self.table, YES, ^NSString *(NSTableColumn *column, NSInteger row) {
+    /* The date column's floor is its widest date, so a long Address gives
+     * way before a date truncates. */
+    NSString *(^text)(NSTableColumn *, NSInteger) = ^NSString *(NSTableColumn *column, NSInteger row) {
         return [self cell_text:column.identifier row:row];
-    });
+    };
+    NSTableColumn *when = [self.table tableColumnWithIdentifier:col_when];
+    when.minWidth = browser_look_library_column_min;
+    when.minWidth = shared_ui_fitted_width(self.table, when, text);
+    shared_ui_fit_columns(self.table, YES, text);
 }
 
 /*
@@ -580,9 +574,6 @@ cell_text:(NSString *)ident row:(NSInteger)row
     }
     if ([ident isEqualToString:col_url]) {
         return item.url;
-    }
-    if ([ident isEqualToString:col_folder]) {
-        return item.folder;
     }
     if ([ident isEqualToString:col_visits]) {
         return [NSString stringWithFormat:@"%lld", item.visits];
@@ -701,11 +692,15 @@ fetch_icons
 }
 
 /*
- * show_page: — see library_window.h.
+ * show_page: — see library_window.h.  Opening the window folds every
+ * sidebar folder again.
  */
 - (void)
 show_page:(browser_library_page)page
 {
+    if (!self.window.isVisible) {
+        [self.unfolded removeAllObjects];
+    }
     self.page      = page;
     self.folder_id = 0;
     [self refresh];
@@ -798,10 +793,10 @@ fold_clicked:(NSButton *)sender
         return;
     }
     NSNumber *id = @(self.side_rows[index].folder_id);
-    if ([self.folded containsObject:id]) {
-        [self.folded removeObject:id];
+    if ([self.unfolded containsObject:id]) {
+        [self.unfolded removeObject:id];
     } else {
-        [self.folded addObject:id];
+        [self.unfolded addObject:id];
     }
     browser_bookmark_list all = { 0 };
     browser_store_bookmarks(self.context.store, NULL, &all, NULL);
@@ -902,7 +897,6 @@ tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(N
         }
         cell.textField.editable    = column.editable && self.page == browser_library_bookmarks;
         cell.textField.tag         = (NSInteger)item.row_id;
-        cell.textField.identifier  = column.identifier;
         cell.textField.alignment   = [column.identifier isEqualToString:col_visits] ? NSTextAlignmentRight : NSTextAlignmentLeft;
     }
     return cell;
@@ -930,13 +924,12 @@ tableViewSelectionDidChange:(NSNotification *)note
 }
 
 /*
- * cell_edited: — a title or a bookmark's folder was edited in place: save
- * it.  A folder typed as a path that does not exist yet is made.
+ * cell_edited: — a title was edited in place: save it.
  *
  * Inputs:
  *   field — the cell's label (its tag is the row's id, so a refresh that
  *           reordered the rows mid-edit cannot send the change to another
- *           bookmark; its identifier is the column)
+ *           bookmark)
  */
 - (void)
 cell_edited:(NSTextField *)field
@@ -951,15 +944,7 @@ cell_edited:(NSTextField *)field
     list_row *item = self.rows[index];
     NSString *value = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
     char *err = NULL;
-    int   rc  = 0;
-    if ([field.identifier isEqualToString:col_title]) {
-        rc = browser_store_bookmark_update(self.context.store, item.row_id, value.UTF8String, item.url.UTF8String, &err);
-    } else if (![value isEqualToString:item.folder]) {
-        int64_t parent = 0;
-        rc = browser_store_folder_by_path(self.context.store, value.UTF8String, 1, &parent, &err) < 0 ? -1
-           : browser_store_bookmark_move(self.context.store, item.row_id, parent, 0, &err);
-    }
-    if (rc != 0) {
+    if (browser_store_bookmark_update(self.context.store, item.row_id, value.UTF8String, item.url.UTF8String, &err) != 0) {
         browser_show_error(self.window, @"Could not change the bookmark", err);   /* frees err */
     }
     browser_store_touched();

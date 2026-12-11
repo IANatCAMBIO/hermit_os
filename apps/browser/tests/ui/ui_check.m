@@ -112,7 +112,8 @@ menu_reaches(NSMenu *menu, NSString *ident)
  * Inputs:
  *   root  — the view
  *   text  — a label's exact text to find, or nil
- *   links — receives the count of borderless buttons with a title
+ *   links — receives the count of borderless buttons with a title or a
+ *           glyph
  *
  * Output:
  *   the label, or nil.
@@ -125,7 +126,8 @@ labels_and_links(NSView *root, NSString *text, NSUInteger *links)
     while (stack.count > 0) {
         NSView *v = stack.lastObject;
         [stack removeLastObject];
-        if ([v isKindOfClass:NSButton.class] && !((NSButton *)v).bordered && ((NSButton *)v).title.length > 0) {
+        if ([v isKindOfClass:NSButton.class] && !((NSButton *)v).bordered
+            && (((NSButton *)v).title.length > 0 || ((NSButton *)v).image != nil)) {
             (*links)++;
         }
         if (found == nil && [v isKindOfClass:NSTextField.class] && [((NSTextField *)v).stringValue isEqualToString:text]) {
@@ -745,10 +747,40 @@ main(int argc, const char *argv[])
             links = 0;
             NSTextField *photo_label  = labels_and_links(popover_root, @"photo.jpg", &links);
             NSTextField *report_label = labels_and_links(popover_root, @"report.pdf", &links);
-            check(photo_label != nil && report_label != nil && links == 8
+            check(photo_label != nil && report_label != nil && links == 12   /* each call counts all six */
                   && NSMinY([photo_label convertRect:photo_label.bounds toView:popover_root])
                      > NSMinY([report_label convertRect:report_label.bounds toView:popover_root]),
-                  "downloads: a row per file, the newest first, a Show in Files link each, the folder link and Clear");
+                  "downloads: a row per file, the newest first, Show in Files and Open each, the folder link and Clear");
+            [popover_root layoutSubtreeIfNeeded];
+            /* The second line: the date and size ending in a dot, the
+             * magnifying glass, a dot, the Open glyph, edge to edge. */
+            NSArray<NSView *> *detail_line = nil;
+            for (NSView *line in photo_label.superview.subviews) {
+                if ([line isKindOfClass:NSStackView.class]) detail_line = ((NSStackView *)line).arrangedSubviews;
+            }
+            NSTextField *photo_detail = detail_line.count == 4 ? (NSTextField *)detail_line[0] : nil;
+            NSButton    *photo_show   = detail_line.count == 4 ? (NSButton *)detail_line[1] : nil;
+            NSTextField *photo_dot    = detail_line.count == 4 ? (NSTextField *)detail_line[2] : nil;
+            NSButton    *photo_open   = detail_line.count == 4 ? (NSButton *)detail_line[3] : nil;
+            BOOL edge_to_edge = detail_line.count == 4;
+            for (NSUInteger i = 1; edge_to_edge && i < detail_line.count; i++) {
+                NSRect before = [detail_line[i - 1] convertRect:detail_line[i - 1].bounds toView:popover_root];
+                NSRect after  = [detail_line[i] convertRect:detail_line[i].bounds toView:popover_root];
+                edge_to_edge  = fabs(NSMinX(after) - NSMaxX(before)) <= 3;   /* a label's own inset */
+            }
+            NSRect show_frame = photo_show == nil ? NSZeroRect : [photo_show convertRect:photo_show.bounds toView:popover_root];
+            NSRect name_frame = [photo_label convertRect:photo_label.bounds toView:popover_root];
+            check([photo_detail isKindOfClass:NSTextField.class] && [photo_detail.stringValue hasSuffix:@" · "]
+                  && [photo_show isKindOfClass:NSButton.class] && [photo_show.toolTip isEqualToString:@"Show in Files"]
+                  && photo_show.image != nil && photo_show.title.length == 0
+                  && [photo_dot isKindOfClass:NSTextField.class] && [photo_dot.stringValue isEqualToString:@" · "]
+                  && [photo_open isKindOfClass:NSButton.class] && [photo_open.toolTip isEqualToString:@"Open"]
+                  && photo_open.image != nil && photo_open.title.length == 0 && photo_open.action == NSSelectorFromString(@"open_file:")
+                  && edge_to_edge && NSMidY(show_frame) < NSMinY(name_frame),
+                  "downloads: the second line: date · size · magnifying glass · Open glyph");
+            check(photo_label.font.pointSize == shared_look_ui_font + browser_look_downloads_name_grow
+                  && photo_detail.font.pointSize == shared_look_ui_font,
+                  "downloads: the name two points over the date and size");
             check(labels_and_links(popover_root, @"Nothing downloaded yet.", &links) == nil, "downloads: no empty note with rows");
             /* Clear empties the list in place; the files stay. */
             [NSApp sendAction:NSSelectorFromString(@"clear:") to:popover from:nil];
@@ -939,6 +971,35 @@ main(int argc, const char *argv[])
             [shield_popover close];
             /* Closing animates: the command would close it again rather than open a new one. */
             check(check_wait(^int { return !shield_popover.shown; }, 2), "shield: the popover closed");
+            /* A transient popover closes itself on the mouse-down of a click
+             * outside it, and AppKit does not always count the shield as
+             * inside (not while its badge is redrawn as a page loads): the
+             * shield's action, on that click's mouse-up, must not open it
+             * again.  A later click does.  The clicks are dequeued through
+             * NSApp, so NSApp.currentEvent is each in turn. */
+            NSEvent *(^dequeue_click)(NSEventType, NSInteger) = ^NSEvent *(NSEventType type, NSInteger number) {
+                [NSApp postEvent:[NSEvent mouseEventWithType:type location:NSMakePoint(10, 10) modifierFlags:0 timestamp:0
+                                                 windowNumber:shield_tab.window.windowNumber context:nil
+                                                  eventNumber:number clickCount:1 pressure:1] atStart:YES];
+                return [NSApp nextEventMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp untilDate:nil
+                                             inMode:NSDefaultRunLoopMode dequeue:YES];
+            };
+            [shield_tab run_command:shared_command_menu_item(@"content-blocker", nil)];
+            check_spin(0.3);
+            NSPopover *toggled = [shield_tab valueForKey:@"blocker_popover"];
+            dequeue_click(NSEventTypeLeftMouseDown, 4242);
+            [toggled close];   /* what the transient behaviour does on the mouse-down */
+            dequeue_click(NSEventTypeLeftMouseUp, 4242);
+            [shield_tab run_command:shared_command_menu_item(@"content-blocker", nil)];
+            check(check_wait(^int { return !toggled.shown; }, 2) && [shield_tab valueForKey:@"blocker_popover"] == toggled,
+                  "shield: the click whose mouse-down closed the popover does not open it again");
+            dequeue_click(NSEventTypeLeftMouseUp, 4243);
+            [shield_tab run_command:shared_command_menu_item(@"content-blocker", nil)];
+            check_spin(0.3);
+            NSPopover *reopened = [shield_tab valueForKey:@"blocker_popover"];
+            check(reopened != toggled && reopened.shown, "shield: the next click opens it");
+            [reopened close];
+            check(check_wait(^int { return !reopened.shown; }, 2), "shield: closed again");
 
             /* A busy page: items from three hosts, some with paths longer
              * than the popover is wide, more rows than fit before the list
@@ -1132,36 +1193,49 @@ main(int argc, const char *argv[])
             [library show_page:browser_library_bookmarks];
             check_chrome(library.window, "library");
             NSTableView *sidebar = library.sidebar;
-            check(sidebar.numberOfRows == 4, "library: sidebar lists Bookmarks, the Bookmarks Toolbar folder, its Web folder, and History");
+            /* Every folder starts folded: the toolbar folder holds Web, so
+             * it has the folding triangle, folded, and Web is hidden. */
+            check(sidebar.numberOfRows == 3, "library: sidebar opens with Bookmarks, the Bookmarks Toolbar folder folded, and History");
             NSTableCellView *first = [sidebar viewAtColumn:0 row:0 makeIfNecessary:YES];
-            NSTableCellView *web_side = [sidebar viewAtColumn:0 row:2 makeIfNecessary:YES];
-            NSTableCellView *last  = [sidebar viewAtColumn:0 row:3 makeIfNecessary:YES];
+            NSTableCellView *last  = [sidebar viewAtColumn:0 row:2 makeIfNecessary:YES];
             check([first.textField.stringValue isEqualToString:@"Bookmarks"] && [last.textField.stringValue isEqualToString:@"History"]
                   && first.textField.frame.size.width > 40, "library: sidebar rows are labelled");
-            check([web_side.textField.stringValue isEqualToString:@"Web"] && web_side.imageView.image != nil
-                  && NSMinX(web_side.imageView.frame) == 2 * 14 && NSMinX(first.imageView.frame) == 0,
-                  "library: a nested folder is indented by its depth, with a folder icon");
             check(sidebar.selectedRow == 0, "library: Bookmarks selected");
-            /* The toolbar folder holds Web, so it has the folding triangle;
-             * Web and the top level have none.  Folding hides Web, and
-             * unfolding brings it back. */
             NSTableCellView *toolbar_side = [sidebar viewAtColumn:0 row:1 makeIfNecessary:YES];
             NSButton *fold = nil, *web_fold = nil, *top_fold = nil;
             for (NSView *sub in toolbar_side.subviews) if ([sub.identifier isEqualToString:@"fold"]) fold = (NSButton *)sub;
-            for (NSView *sub in web_side.subviews)     if ([sub.identifier isEqualToString:@"fold"]) web_fold = (NSButton *)sub;
             for (NSView *sub in first.subviews)        if ([sub.identifier isEqualToString:@"fold"]) top_fold = (NSButton *)sub;
-            check(fold != nil && !fold.hidden && fold.state == NSControlStateValueOn && fold.bezelStyle == NSBezelStyleDisclosure
-                  && NSMaxX(fold.frame) == NSMinX(toolbar_side.imageView.frame) && web_fold.hidden && top_fold.hidden,
-                  "library: a folder with folders in it has the folding triangle, unfolded, just before its icon");
+            check(fold != nil && !fold.hidden && fold.state == NSControlStateValueOff && fold.bezelStyle == NSBezelStyleDisclosure
+                  && NSMaxX(fold.frame) == NSMinX(toolbar_side.imageView.frame) && top_fold.hidden,
+                  "library: a folder with folders in it has the folding triangle, folded, just before its icon");
+            /* Unfolding shows Web, indented, with no triangle; folding hides
+             * it again. */
+            [fold performClick:nil];
+            check(sidebar.numberOfRows == 4, "library: unfolding the toolbar folder shows Web");
+            NSTableCellView *web_side = [sidebar viewAtColumn:0 row:2 makeIfNecessary:YES];
+            for (NSView *sub in web_side.subviews) if ([sub.identifier isEqualToString:@"fold"]) web_fold = (NSButton *)sub;
+            check([web_side.textField.stringValue isEqualToString:@"Web"] && web_side.imageView.image != nil
+                  && NSMinX(web_side.imageView.frame) == 2 * 14 && NSMinX(first.imageView.frame) == 0 && web_fold.hidden,
+                  "library: a nested folder is indented by its depth, with a folder icon");
+            fold = nil;
+            for (NSView *sub in [(NSTableCellView *)[sidebar viewAtColumn:0 row:1 makeIfNecessary:YES] subviews]) if ([sub.identifier isEqualToString:@"fold"]) fold = (NSButton *)sub;
+            check(fold.state == NSControlStateValueOn, "library: the triangle shows it unfolded");
             [fold performClick:nil];
             check(sidebar.numberOfRows == 3 && [[(NSTableCellView *)[sidebar viewAtColumn:0 row:2 makeIfNecessary:YES] textField].stringValue isEqualToString:@"History"],
                   "library: folding the toolbar folder hides Web");
+            /* Reopening the window folds everything again. */
             fold = nil;
             for (NSView *sub in [(NSTableCellView *)[sidebar viewAtColumn:0 row:1 makeIfNecessary:YES] subviews]) if ([sub.identifier isEqualToString:@"fold"]) fold = (NSButton *)sub;
-            check(fold.state == NSControlStateValueOff, "library: the triangle shows it folded");
+            [fold performClick:nil];
+            [library.window orderOut:nil];
+            [library show_page:browser_library_bookmarks];
+            check(sidebar.numberOfRows == 3, "library: reopening the window folds every folder again");
+            fold = nil;
+            for (NSView *sub in [(NSTableCellView *)[sidebar viewAtColumn:0 row:1 makeIfNecessary:YES] subviews]) if ([sub.identifier isEqualToString:@"fold"]) fold = (NSButton *)sub;
             [fold performClick:nil];
             check(sidebar.numberOfRows == 4, "library: unfolding brings Web back");
             NSTableView *list = library.table;
+            check([list tableColumnWithIdentifier:@"folder"] == nil, "library: no Folder column");
             check(list.numberOfRows == 3, "library: the top level: the Bookmarks Toolbar folder, Example and the page");
             NSTableCellView *first_cell = [list viewAtColumn:0 row:0 makeIfNecessary:YES];
             NSTableCellView *second_cell = [list viewAtColumn:0 row:1 makeIfNecessary:YES];
@@ -1171,6 +1245,22 @@ main(int argc, const char *argv[])
                   && first_cell.imageView.image == shared_ui_symbol(@"folder", browser_look_favicon)
                   && second_cell.imageView.image == [browser_favicons placeholder],
                   "library: a folder row with the folder icon, a bookmark with its site icon (the globe until known)");
+            /* A long address gives way: the Added dates still show whole. */
+            int64_t long_id = browser_store_bookmark_add(store, "Long",
+                "https://long.example/a/very/long/path/that/would/take/the/whole/width/of/the/list/and/more/besides/index.html",
+                0, 1700000000, NULL);
+            [library refresh];
+            [library.window layoutIfNeeded];
+            NSInteger when_column = [list columnWithIdentifier:@"when"];
+            BOOL dates_whole = list.numberOfRows == 4 && when_column >= 0;
+            for (NSInteger r = 0; dates_whole && r < list.numberOfRows; r++) {
+                NSTextField *date = [(NSTableCellView *)[list viewAtColumn:when_column row:r makeIfNecessary:YES] textField];
+                [date.superview layoutSubtreeIfNeeded];
+                dates_whole = date.stringValue.length == 0 || ceil(date.intrinsicContentSize.width) <= NSWidth(date.frame);
+            }
+            check(dates_whole, "library: a long address leaves the Added dates whole");
+            browser_store_bookmark_remove(store, long_id, NULL);
+            [library refresh];
             /* A new folder inside the shown one, a drag of two rows onto it
              * (the pasteboard writer and the move), and its deletion with
              * its contents. */
@@ -1293,6 +1383,18 @@ main(int argc, const char *argv[])
                        NSStringFromRect(icon.frame).UTF8String, NSStringFromRect(label.frame).UTF8String);
             }
             check(tabs_ok, "settings: every tab has a full-colour icon 5 pt above its label, with 8 pt of highlight at the sides");
+            /* Every tab as wide as the others, so the icons are evenly
+             * spaced; Content Blocking wraps onto a second line instead. */
+            BOOL even = tabs.count == 7;
+            for (NSUInteger i = 1; even && i < tabs.count; i++) {
+                even = NSWidth(tabs[i].frame) == NSWidth(tabs[0].frame)
+                    && NSMinX(tabs[i].frame) - NSMaxX(tabs[i - 1].frame) == NSMinX(tabs[1].frame) - NSMaxX(tabs[0].frame);
+            }
+            NSTextField *general_label  = tabs.count == 7 ? (NSTextField *)tabs[0].subviews.lastObject : nil;
+            NSTextField *blocking_label = tabs.count == 7 ? (NSTextField *)tabs[2].subviews.lastObject : nil;
+            check(even && [blocking_label.stringValue isEqualToString:@"Content Blocking"]
+                  && NSHeight(blocking_label.frame) > 1.5 * NSHeight(general_label.frame),
+                  "settings: the tabs are equally wide and evenly spaced; Content Blocking wraps to two lines");
             check(settings.window.contentView.subviews.count == 2, "settings: the row and one pane in the window");
             CGFloat general_h = settings.window.frame.size.height;
             NSButton *url_switch = [settings valueForKey:@"url_title_switch"];

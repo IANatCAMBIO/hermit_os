@@ -24,6 +24,7 @@
 
 #define BROWSER_SETTING_HOME        "browser_home"         /* the home page URL           */
 #define BROWSER_SETTING_SEARCH      "browser_search"       /* a search engine id (url_input.h) */
+#define BROWSER_SETTING_SEARCH_CUSTOM "browser_search_custom" /* the query URL, with {query}, when the id is "custom" */
 #define BROWSER_SETTING_ADBLOCK     "browser_adblock"      /* "1" / "0": block ads        */
 #define BROWSER_SETTING_LISTS       "browser_lists"        /* enabled filter list ids, ','-separated; unset = the defaults */
 #define BROWSER_SETTING_PLUGINS_OFF "browser_plugins_off"  /* disabled plugin names, ','-separated */

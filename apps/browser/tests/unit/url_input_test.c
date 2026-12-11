@@ -12,7 +12,7 @@
 static void
 expect_url(const char *typed, const char *want)
 {
-    char *url = browser_url_from_input(typed, browser_search_engine_find(NULL));
+    char *url = browser_url_from_input(typed, browser_search_url(NULL, NULL));
     char  what[200];
     snprintf(what, sizeof what, "input: %s", typed);
     check_str(url, want, what);
@@ -41,7 +41,23 @@ main(void)
     check(browser_search_engine_find(NULL) == &engines[0], "engines: NULL is the default");
     check(browser_search_engine_find("no-such") == &engines[0], "engines: unknown is the default");
     check(strcmp(browser_search_engine_find("google")->id, "google") == 0, "engines: google found");
-    check(strstr(engines[0].url, "%s") != NULL, "engines: the default has a %s");
+    check(strstr(engines[0].url, BROWSER_SEARCH_QUERY) != NULL, "engines: the default has a {query}");
+    check(strcmp(engines[count - 1].id, BROWSER_SEARCH_CUSTOM) == 0, "engines: custom is last");
+
+    const char *mine = "https://search.example/find?s={query}&lang=en";
+    check(browser_search_url("google", mine) == browser_search_engine_find("google")->url, "search url: an engine's own");
+    check(browser_search_url(BROWSER_SEARCH_CUSTOM, mine) == mine, "search url: custom");
+    check(browser_search_url(BROWSER_SEARCH_CUSTOM, "https://no-tag.example/") == engines[0].url,
+          "search url: custom without {query} is the default");
+    check(browser_search_url(BROWSER_SEARCH_CUSTOM, NULL) == engines[0].url, "search url: custom unset is the default");
+
+    char *url = browser_url_from_input("c++ tips", mine);
+    check_str(url, "https://search.example/find?s=c%2B%2B+tips&lang=en", "input: custom search");
+    free(url);
+    url = browser_url_from_input("x y", "https://a.example/{query}/{query}");
+    check_str(url, "https://a.example/x+y/x+y", "input: every {query} filled");
+    free(url);
+    check(browser_url_from_input("words", "https://no-tag.example/") == NULL, "input: no {query} is nothing");
 
     expect_url("https://example.com/a?b=c", "https://example.com/a?b=c");
     expect_url("  http://example.com  ", "http://example.com");
@@ -57,7 +73,7 @@ main(void)
     expect_url("example", "https://duckduckgo.com/?q=example");
     expect_url("example.com is down", "https://duckduckgo.com/?q=example.com+is+down");
     expect_url(".com", "https://duckduckgo.com/?q=.com");
-    check(browser_url_from_input("   ", browser_search_engine_find(NULL)) == NULL, "input: blank is nothing");
+    check(browser_url_from_input("   ", browser_search_url(NULL, NULL)) == NULL, "input: blank is nothing");
 
     expect_host("https://www.Example.com/path", "www.example.com");
     expect_host("http://user:pw@host.example:8080/", "host.example");

@@ -144,7 +144,7 @@ places the caret as in any field. What you type is taken as
   host (`example.com`, `localhost:8080`, an IP address), in which case a
   missing scheme becomes `http://` and WebKit upgrades known hosts to HTTPS;
 - otherwise a search, sent to the engine chosen in Settings (DuckDuckGo
-  by default).
+  by default, or a search URL of your own).
 
 As you type, the field completes from history: the most visited address
 beginning with what you typed is shown selected after it, so Return
@@ -171,8 +171,7 @@ say, shows whatever text it has.
 panel asks for a title and a folder, the folder starting at the top
 level, Bookmarks) and, on a bookmarked page, removes the bookmark. Bookmarks form a tree: a folder is a bookmark with no
 address that holds other bookmarks and folders, to any depth. Where a
-folder is written as text, in the panel and in the Library's Folder
-column, it is its path with " / " between the levels, so "Work / Clients"
+folder is written as text, in the panel, it is its path with " / " between the levels, so "Work / Clients"
 is Clients inside Work, and typing a path that does not exist yet creates
 it. The panel's folder list always offers Bookmarks Toolbar, the one
 folder the bookmarks bar shows. The Bookmarks menu lists every bookmark,
@@ -183,12 +182,11 @@ tab with ⌘ held.
 The **Library** (⌥⌘L, or ⇧⌘B for bookmarks and ⌘Y for history) is one
 window with a sidebar of Bookmarks, the folder tree beneath it, and
 History. A folder with folders inside has a triangle before it that
-folds them away and unfolds them again; a folder opened from the list
-unfolds its way. The list shows the chosen folder's contents, folders with a
-folder icon and bookmarks with their sites'; a search shows every match
-with its folder. Double-click a bookmark (or press Return) to open it in
+folds them away and unfolds them again; every folder starts folded when
+the Library opens, and a folder opened from the list unfolds its way. The list shows the chosen folder's contents, folders with a
+folder icon and bookmarks with their sites'; a search shows every match. Double-click a bookmark (or press Return) to open it in
 a new tab of the front window, or a folder to step into it. Click a title
-to rename it in place, or a bookmark's Folder to retype its path.
+to rename it in place.
 Select several rows (⇧-click, ⌘-click) and drag them onto a folder, in
 the sidebar or in the list, to file them there; dropping on Bookmarks
 moves them to the top level. Drag rows up or down within the list, or
@@ -461,7 +459,11 @@ height you gave it until Browser quits:
 - **General** — the home page (⇧⌘H; new tabs and windows open on the
   start page instead, and an empty home page shows the start page too),
   the search engine for words typed in the address field (DuckDuckGo,
-  Google, Bing, Kagi, Startpage or Wikipedia), and "Show the page's
+  Google, Bing, Kagi, Startpage, Wikipedia, or Custom…: type any search
+  URL in "Search URL" with `{query}` where the words go, such as
+  `https://search.example/?q={query}`; the words are percent-encoded and
+  every `{query}` replaced, and until the URL has one searches go to
+  DuckDuckGo), and "Show the page's
   address after its title in the title bar", which titles every window
   and tab `Title — URL` instead of `Title`; off by default, it applies
   to open windows at once. "Keep the previous page in memory so Back is
@@ -596,11 +598,12 @@ or link saved with the right-click menu's **Download Image** or
 **Download Linked File** is downloaded to `~/Downloads` under a name that does not collide, and the
 status bar reports its progress and completion. ⋯ ▸ **Show Downloads**
 (⌥⌘J, or Tools ▸ Show Downloads) drops down the last 20
-downloads, newest first, each with its name, when it finished and its
-size, and a **Show in Files** link that opens the Files app with the file
-selected in its folder; **Open Downloads Folder** at the bottom shows the
-whole folder there. When Files is not installed both fall back to the
-Finder. **Clear**, at the bottom right, empties the list; the files stay
+downloads, newest first, each with its name over when it finished and
+its size, then a magnifying glass (**Show in Files**) that opens the
+Files app with the file selected in its folder and a play button
+(**Open**) that opens the file in its app; **Open Downloads Folder** at
+the bottom shows the whole folder in Files. When Files is not installed
+Show in Files and Open Downloads Folder fall back to the Finder. **Clear**, at the bottom right, empties the list; the files stay
 in the folder. A download whose file has since been moved or deleted is left
 off the list. The list is kept in `downloads.txt` in the data directory
 (see Data and configuration); a private window's downloads are listed
@@ -650,7 +653,7 @@ they are in the File, History, Tools and Window menus.
 | Bookmarks, history, per-site choices (ads allowed, zoom, camera, microphone, screen sharing, pop-ups) | `browser_bookmark`, `browser_history`, `browser_site` tables in `~/Library/Application Support/Hermit OS/shared_data.db` |
 | Autofill addresses; cards without their numbers (name, last four digits, expiry) | `browser_address`, `browser_card` in the same database |
 | Card numbers | the login Keychain, service `io.camb.hermit.browser.card`, one item per card (Keychain Access shows them) |
-| Settings (home page, engine, blocker switch, enabled lists, custom lists, disabled plugins, autofill switch, bookmarks bar, address in title, user agent, toolbar buttons, automation switch, the permissions' defaults for every site, window size, plugin settings) | `shared_settings` in the same database, keys `browser_*` |
+| Settings (home page, engine and custom search URL, blocker switch, enabled lists, custom lists, disabled plugins, autofill switch, bookmarks bar, address in title, user agent, toolbar buttons, automation switch, the permissions' defaults for every site, window size, plugin settings) | `shared_settings` in the same database, keys `browser_*` |
 | The control socket (while automation is on) | `~/Library/Application Support/Hermit OS/browser/control.sock`, mode 0600 |
 | The Claude Code skill | `~/.claude/skills/hermit-browser/SKILL.md` (from `make install`) |
 | Downloaded filter lists and the compiled set's stamp (`merged.stamp`) | `~/Library/Application Support/Hermit OS/browser/filters` |

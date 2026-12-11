@@ -51,7 +51,9 @@ static const settings_section sections[] = {
  * browser_settings_tab — one section in the row under the title: its tile
  * icon over its label, on a rounded highlight when it is the chosen
  * section or the mouse is over it (pressed, darker), as Mail's settings.
- * The spacing is the look's, not a toolbar's.
+ * The spacing is the look's, not a toolbar's.  Every tab is as wide as
+ * the others, so the icons are evenly spaced; a label wider than that
+ * wraps between its words.
  */
 @interface browser_settings_tab : NSView
 @property (nonatomic, copy)   NSString *ident;
@@ -67,18 +69,19 @@ static const settings_section sections[] = {
 @implementation browser_settings_tab
 
 /*
- * init_with_ident:label:image: — build the tab.
+ * init_with_ident:label:image:width: — build the tab.
  *
  * Inputs:
  *   ident — the section's identifier
  *   label — the text under the icon
  *   image — the tile icon
+ *   width — the label's width, every tab's (tab_label_width)
  *
  * Output:
- *   the tab, sized to its content plus the highlight's padding.
+ *   the tab, the label's width plus the highlight's padding wide.
  */
 - (instancetype)
-init_with_ident:(NSString *)ident label:(NSString *)label image:(NSImage *)image
+init_with_ident:(NSString *)ident label:(NSString *)label image:(NSImage *)image width:(CGFloat)width
 {
     if ((self = [super initWithFrame:NSZeroRect]) == nil) {
         return nil;
@@ -86,8 +89,10 @@ init_with_ident:(NSString *)ident label:(NSString *)label image:(NSImage *)image
     _ident = [ident copy];
     _icon  = [NSImageView imageViewWithImage:image];
     _icon.translatesAutoresizingMaskIntoConstraints = NO;
-    _label = [NSTextField labelWithString:label];
-    _label.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
+    _label = [NSTextField wrappingLabelWithString:label];
+    _label.font      = [NSFont systemFontOfSize:NSFont.systemFontSize];
+    _label.alignment = NSTextAlignmentCenter;
+    _label.preferredMaxLayoutWidth = width;
     _label.translatesAutoresizingMaskIntoConstraints = NO;
     self.translatesAutoresizingMaskIntoConstraints = NO;
     [self addSubview:_icon];
@@ -100,6 +105,7 @@ init_with_ident:(NSString *)ident label:(NSString *)label image:(NSImage *)image
         [_label.topAnchor constraintEqualToAnchor:_icon.bottomAnchor constant:browser_look_settings_tab_gap],
         [_label.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
         [_label.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:browser_look_settings_tab_pad_x],
+        [_label.widthAnchor constraintEqualToConstant:width],
         [self.bottomAnchor constraintEqualToAnchor:_label.bottomAnchor constant:browser_look_settings_tab_pad_bottom],
     ]];
     [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
@@ -184,6 +190,7 @@ drawRect:(NSRect)dirty
 @property (nonatomic, strong) SharedTable *toolbar_table;    /* Settings ▸ Toolbar's buttons */
 @property (nonatomic, strong) NSTextField *home_field;
 @property (nonatomic, strong) NSPopUpButton *engine_popup;
+@property (nonatomic, strong) NSTextField *engine_field;    /* the custom search URL, with {query} */
 @property (nonatomic, strong) NSButton *url_title_switch;   /* the page's address after its title */
 @property (nonatomic, strong) NSButton *back_cache_switch;  /* keep the page left in memory for Back */
 @property (nonatomic, strong) NSButton *control_switch;     /* automation over the control socket  */
@@ -367,6 +374,9 @@ general_rows
         [names addObject:@(engines[i].name)];
     }
     self.engine_popup = browser_popup_button(names, self, @selector(engine_changed:));
+    self.engine_field = browser_text_field(@"", @"https://example.com/search?q=" BROWSER_SEARCH_QUERY, browser_look_settings_field_w);
+    self.engine_field.target = self;
+    self.engine_field.action = @selector(engine_url_changed:);
     self.url_title_switch = [NSButton checkboxWithTitle:@"Show the page’s address after its title in the title bar"
                                                  target:self action:@selector(url_in_title_changed:)];
     self.url_title_switch.translatesAutoresizingMaskIntoConstraints = NO;
@@ -391,7 +401,9 @@ general_rows
     return @[
         [self labelled:@"Home page:" control:self.home_field],
         [self labelled:@"Search with:" control:self.engine_popup],
-        shared_ui_note(@"Words typed in the address bar are searched with this engine; an address is opened as it is.", content_w),
+        [self labelled:@"Search URL:" control:self.engine_field],
+        shared_ui_note(@"Words typed in the address bar are searched with this engine; an address is opened as it is. "
+                       @"Custom opens the URL above with the words in place of " BROWSER_SEARCH_QUERY @".", content_w),
         self.url_title_switch,
         self.back_cache_switch,
         shared_ui_note(@"Each tab then holds the page it left, with its own web content process, until it is pushed out. "
@@ -575,6 +587,28 @@ section_index(NSString *ident)
 }
 
 /*
+ * tab_label_width — every tab's label width: its widest word, so a label
+ * wraps only between words, and never narrower than the tile.  Measured
+ * as a label (with its own inset), in the tabs' font.
+ *
+ * Output:
+ *   the width in points.
+ */
+static CGFloat
+tab_label_width(void)
+{
+    CGFloat width = browser_look_settings_icon;
+    for (size_t i = 0; i < sizeof sections / sizeof *sections; i++) {
+        for (NSString *word in [sections[i].label componentsSeparatedByString:@" "]) {
+            NSTextField *probe = [NSTextField labelWithString:word];
+            probe.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
+            width = MAX(width, ceil(probe.fittingSize.width));
+        }
+    }
+    return width;
+}
+
+/*
  * build_section_row — the tabs, centred in a row under the title with a
  * separator beneath, as Mail's settings row is.  NSToolbar's preference
  * style lays its items out from a 32 pt image box with the label
@@ -586,9 +620,11 @@ section_index(NSString *ident)
 build_section_row
 {
     NSMutableArray<browser_settings_tab *> *tabs = [NSMutableArray array];
+    CGFloat label_w = tab_label_width();
     for (size_t i = 0; i < sizeof sections / sizeof *sections; i++) {
         browser_settings_tab *tab = [[browser_settings_tab alloc] init_with_ident:sections[i].ident label:sections[i].label
-                                                                            image:tile_icon(sections[i].symbol, sections[i].colour())];
+                                                                            image:tile_icon(sections[i].symbol, sections[i].colour())
+                                                                            width:label_w];
         tab.target = self;
         tab.action = @selector(section_chosen:);
         [tabs addObject:tab];
@@ -742,12 +778,7 @@ refresh:(NSNotification *)note
             self.home_field.stringValue = browser_string(home);
             free(home);
         }
-        char *engine = browser_store_setting(self.context.store, BROWSER_SETTING_SEARCH, BROWSER_SEARCH_DEFAULT);
-        const browser_search_engine *found = browser_search_engine_find(engine);
-        free(engine);
-        size_t count = 0;
-        const browser_search_engine *engines = browser_search_engines(&count);
-        [self.engine_popup selectItemAtIndex:(NSInteger)(found - engines)];
+        [self refresh_engine];
         [self refresh_agent];
         self.url_title_switch.state = self.context.url_in_title ? NSControlStateValueOn : NSControlStateValueOff;
         self.back_cache_switch.state = self.context.back_cache ? NSControlStateValueOn : NSControlStateValueOff;
@@ -800,6 +831,28 @@ home_changed:(id)sender
 {
     NSString *value = [self.home_field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
     browser_store_set_setting(self.context.store, BROWSER_SETTING_HOME, value.UTF8String, NULL);
+}
+
+/*
+ * refresh_engine — the search engine pop-up and the custom URL field from
+ * the settings; the field is editable only while Custom is chosen, and
+ * keeps its text while being edited.
+ */
+- (void)
+refresh_engine
+{
+    char *id = browser_store_setting(self.context.store, BROWSER_SETTING_SEARCH, BROWSER_SEARCH_DEFAULT);
+    const browser_search_engine *engine = browser_search_engine_find(id);
+    free(id);
+    size_t count = 0;
+    const browser_search_engine *engines = browser_search_engines(&count);
+    [self.engine_popup selectItemAtIndex:(NSInteger)(engine - engines)];
+    if (self.engine_field.currentEditor == nil) {
+        char *custom = browser_store_setting(self.context.store, BROWSER_SETTING_SEARCH_CUSTOM, "");
+        self.engine_field.stringValue = browser_string(custom);
+        free(custom);
+    }
+    self.engine_field.enabled = strcmp(engine->id, BROWSER_SEARCH_CUSTOM) == 0;
 }
 
 /*
@@ -898,7 +951,8 @@ control_changed:(NSButton *)sender
 }
 
 /*
- * engine_changed: — the search engine pop-up.
+ * engine_changed: — the search engine pop-up: the setting and the custom
+ * field's state, focusing the field when Custom is chosen.
  *
  * Inputs:
  *   sender — the pop-up
@@ -911,7 +965,26 @@ engine_changed:(id)sender
     NSInteger index = self.engine_popup.indexOfSelectedItem;
     if (index >= 0 && (size_t)index < count) {
         browser_store_set_setting(self.context.store, BROWSER_SETTING_SEARCH, engines[index].id, NULL);
+        [self refresh_engine];
+        if (self.engine_field.enabled) {
+            [self.window makeFirstResponder:self.engine_field];
+        }
     }
+}
+
+/*
+ * engine_url_changed: — the custom search URL field.  A URL without
+ * {query} is kept as typed, but searches go to the default engine until
+ * it has one (browser_search_url).
+ *
+ * Inputs:
+ *   sender — the field
+ */
+- (void)
+engine_url_changed:(id)sender
+{
+    NSString *value = [self.engine_field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    browser_store_set_setting(self.context.store, BROWSER_SETTING_SEARCH_CUSTOM, value.UTF8String, NULL);
 }
 
 /* ── Content blocking ───────────────────────────────────────────────────── */

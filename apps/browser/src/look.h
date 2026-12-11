@@ -59,6 +59,7 @@ static const double browser_look_library_min_h  = 300.0;
 static const double browser_look_library_indent = 14.0;   /* a sidebar folder, per level of nesting */
 static const double browser_look_library_disclosure = 13.0; /* the folding triangle before a folder with folders in it: AppKit's disclosure button */
 static const double browser_look_library_title_min = 160.0; /* the Title column's floor against a long Address */
+static const double browser_look_library_column_min = 60.0; /* the other columns' floor (the date's is its widest date) */
 static const long   browser_look_history_rows   = 2000;    /* rows the History list shows at most   */
 static const long   browser_look_history_menu   = 20;      /* pages in the History menu             */
 static const long   browser_look_nav_menu       = 20;      /* pages in Back's or Forward's press-and-hold menu */
@@ -94,6 +95,7 @@ static const int    browser_look_downloads_keep   = 20;    /* downloads remember
 static const double browser_look_downloads_w      = 360.0; /* the Downloads popover's content width */
 static const double browser_look_downloads_row_gap = 8.0;  /* between its rows                      */
 static const double browser_look_downloads_line_gap = 1.0; /* a row's name over its date and size   */
+static const double browser_look_downloads_name_grow = 2.0; /* a row's name: this much over the apps' text size */
 static const double browser_look_downloads_footer_gap = 14.0; /* above its footer links               */
 
 /* ── The content blocker's popover (blocker_popover.h) ───────────────────── */

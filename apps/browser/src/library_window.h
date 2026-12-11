@@ -3,10 +3,10 @@
  * (Bookmarks, the folder tree beneath it, History) and a list
  * (SharedTable) with a search field in the toolbar.  The list shows the
  * chosen folder's contents, folders among them with a folder icon and
- * bookmarks with their sites'; a search shows every match with its
- * folder.  Double-click or Return opens a bookmark in the front browser
- * tab (the app delegate's open-url) or steps into a folder; a title is
- * edited in place, and so is a bookmark's folder, as a path.  Rows are
+ * bookmarks with their sites'; a search shows every match.  Every
+ * sidebar folder starts folded when the window opens.  Double-click or
+ * Return opens a bookmark in the front browser tab (the app delegate's
+ * open-url) or steps into a folder; a title is edited in place.  Rows are
  * selected together and dragged onto a folder, in the sidebar or the list,
  * to file them there (onto Bookmarks for the top level).  New Folder
  * (⌥⌘N) makes a folder inside the one shown; ⌘⌫ deletes the selected

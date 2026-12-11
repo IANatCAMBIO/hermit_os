@@ -50,12 +50,13 @@ open_in_files(NSURL *url)
 }
 
 /*
- * detail_label — secondary text in the apps' text size, giving way before
- * the link beside it.
+ * detail_label — a row's text, giving way before the link beside it: the
+ * name a little over the apps' text size, the rest in it.
  *
  * Inputs:
  *   text      — the words
- *   secondary — in the secondary colour
+ *   secondary — the date and size: the secondary colour, the apps' text
+ *               size; NO for the name
  *
  * Output:
  *   the label.
@@ -64,7 +65,8 @@ static NSTextField *
 detail_label(NSString *text, BOOL secondary)
 {
     NSTextField *label = [NSTextField labelWithString:text];
-    label.font          = [NSFont systemFontOfSize:shared_look_ui_font];
+    label.font          = [NSFont systemFontOfSize:secondary ? shared_look_ui_font
+                                                         : shared_look_ui_font + browser_look_downloads_name_grow];
     label.lineBreakMode = NSLineBreakByTruncatingMiddle;
     label.textColor     = secondary ? NSColor.secondaryLabelColor : NSColor.labelColor;
     [label setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
@@ -73,14 +75,44 @@ detail_label(NSString *text, BOOL secondary)
 }
 
 /*
+ * glyph_link — a row's link drawn as a symbol in the link colour, its
+ * words the tooltip and what VoiceOver reads.
+ *
+ * Inputs:
+ *   symbol — SF Symbol name
+ *   words  — what it does
+ *   target — receives the action
+ *   action — sent on a click
+ *   tag    — the file's index in the popover's list
+ *
+ * Output:
+ *   the button.
+ */
+static NSButton *
+glyph_link(NSString *symbol, NSString *words, id target, SEL action, NSInteger tag)
+{
+    NSButton *link = shared_ui_link(@"", target, action);
+    link.image              = shared_ui_symbol(symbol, shared_look_ui_font);
+    link.imagePosition      = NSImageOnly;
+    link.contentTintColor   = shared_ui_color(shared_look_link);
+    link.toolTip            = words;
+    link.accessibilityLabel = words;
+    link.tag                = tag;
+    [link setContentCompressionResistancePriority:NSLayoutPriorityDefaultHigh
+                                   forOrientation:NSLayoutConstraintOrientationHorizontal];
+    return link;
+}
+
+/*
  * download_row — one download: its name over when it landed and its size,
- * the Show in Files link at the trailing edge on the name's baseline.
+ * then, a dot before each, Show in Files (a magnifying glass) and Open (a
+ * play button).
  *
  * Inputs:
  *   url    — the file
  *   time   — when it landed, UNIX seconds
- *   tag    — the link's tag: the file's index in the popover's list
- *   target — the popover, which receives show_file:
+ *   tag    — the links' tag: the file's index in the popover's list
+ *   target — the popover, which receives show_file: and open_file:
  *
  * Output:
  *   the row, browser_look_downloads_w wide.
@@ -91,27 +123,31 @@ download_row(NSURL *url, int64_t time, NSInteger tag, id target)
     NSNumber *bytes = nil;
     [url getResourceValue:&bytes forKey:NSURLFileSizeKey error:NULL];
     NSString *when   = shared_ui_format_date(time, shared_ui_date_list);
-    NSString *detail = bytes == nil ? when
-        : [NSString stringWithFormat:@"%@ · %@", when,
+    /* The dot before the first link ends the text, so it reads as the one
+     * between the date and the size; the next is a label of its own. */
+    NSString *detail = bytes == nil ? [when stringByAppendingString:@" · "]
+        : [NSString stringWithFormat:@"%@ · %@ · ", when,
            [NSByteCountFormatter stringFromByteCount:bytes.longLongValue countStyle:NSByteCountFormatterCountStyleFile]];
-    NSStackView *text = shared_ui_vstack(@[detail_label(url.lastPathComponent, NO), detail_label(detail, YES)],
-                                         browser_look_downloads_line_gap);
-    [text setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+    NSTextField *dot = detail_label(@" · ", YES);
+    [dot setContentCompressionResistancePriority:NSLayoutPriorityDefaultHigh
+                                  forOrientation:NSLayoutConstraintOrientationHorizontal];
+    NSStackView *second = [NSStackView stackViewWithViews:@[
+        detail_label(detail, YES),
+        glyph_link(@"magnifyingglass", @"Show in Files", target, @selector(show_file:), tag),
+        dot,
+        glyph_link(@"play.circle", @"Open", target, @selector(open_file:), tag),
+    ]];
+    second.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    second.alignment   = NSLayoutAttributeCenterY;
+    second.spacing     = 0;
 
-    NSButton *show = shared_ui_link(@"Show in Files", target, @selector(show_file:));
-    show.tag = tag;
-    [show setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationHorizontal];
-
-    NSStackView *row = [NSStackView stackViewWithViews:@[text, show]];
-    row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    row.alignment   = NSLayoutAttributeFirstBaseline;
-    row.spacing     = shared_look_tool_pad;
-    row.translatesAutoresizingMaskIntoConstraints = NO;
+    NSStackView *row = shared_ui_vstack(@[detail_label(url.lastPathComponent, NO), second],
+                                        browser_look_downloads_line_gap);
     [row.widthAnchor constraintEqualToConstant:browser_look_downloads_w].active = YES;
     return row;
 }
 
-@interface browser_downloads_popover ()
+@interface browser_downloads_popover () <NSPopoverDelegate>
 @property (nonatomic, strong) NSArray<NSURL *> *files;   /* the rows' files; a link's tag indexes it */
 @end
 
@@ -130,8 +166,23 @@ init
         return nil;
     }
     self.behavior = NSPopoverBehaviorTransient;
+    self.delegate = self;
     [self fill];
     return self;
+}
+
+/*
+ * popoverDidShow: — nothing focused on opening: the window would put the
+ * first link in focus, ringed as though tabbed to.  Tab still reaches the
+ * links.
+ *
+ * Inputs:
+ *   note — NSPopoverDidShowNotification (unused)
+ */
+- (void)
+popoverDidShow:(NSNotification *)note
+{
+    [self.contentViewController.view.window makeFirstResponder:nil];
 }
 
 /*
@@ -203,7 +254,8 @@ clear:(id)sender
 }
 
 /*
- * show_file: — a row's link: select its file in Files, and close.
+ * show_file: — a row's magnifying glass: select its file in Files, and
+ * close.
  *
  * Inputs:
  *   sender — the link, its tag the file's index
@@ -213,6 +265,22 @@ show_file:(NSButton *)sender
 {
     if (sender.tag >= 0 && (NSUInteger)sender.tag < self.files.count) {
         open_in_files(self.files[(NSUInteger)sender.tag]);
+    }
+    [self close];
+}
+
+/*
+ * open_file: — a row's Open link: open its file in the app the system
+ * gives it, and close.
+ *
+ * Inputs:
+ *   sender — the link, its tag the file's index
+ */
+- (void)
+open_file:(NSButton *)sender
+{
+    if (sender.tag >= 0 && (NSUInteger)sender.tag < self.files.count) {
+        [NSWorkspace.sharedWorkspace openURL:self.files[(NSUInteger)sender.tag]];
     }
     [self close];
 }

@@ -389,6 +389,22 @@ void shared_ui_fit_columns(NSTableView *table, BOOL full,
                            NSString *(^text)(NSTableColumn *column, NSInteger row));
 
 /*
+ * shared_ui_fitted_width — the width shared_ui_fit_columns gives a fitted
+ * column: its widest cell or its header, never under its minWidth.  A
+ * column that must never truncate takes it as its minWidth (with its old
+ * floor put back first), so a shortage is taken from the other columns.
+ *
+ * Inputs:
+ *   table  — the table
+ *   column — one of its columns
+ *   text   — what a cell shows (shared_ui_fit_columns)
+ *
+ * Output: the width in points.
+ */
+CGFloat shared_ui_fitted_width(NSTableView *table, NSTableColumn *column,
+                               NSString *(^text)(NSTableColumn *column, NSInteger row));
+
+/*
  * shared_ui_place_fill_column — give the fill column what the pane has
  * left after the other columns (the last step of shared_ui_fit_columns,
  * on its own): for a pane that was resized under the table.  Nothing
