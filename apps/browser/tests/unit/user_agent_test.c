@@ -13,11 +13,13 @@ main(void)
 {
     size_t count = 0;
     const browser_user_agent *agents = browser_user_agents(&count);
-    check(count == 5, "agents: the browser, Chrome, Firefox, Edge and custom");
+    check(count == 6, "agents: the browser, Safari, Chrome, Firefox, Edge and custom");
     check_str(agents[0].id, BROWSER_USER_AGENT_DEFAULT, "agents: the browser's own first");
     check_str(agents[count - 1].id, BROWSER_USER_AGENT_CUSTOM, "agents: custom last");
-    check(agents[0].string == NULL && agents[count - 1].string == NULL, "agents: those two carry no string of their own");
-    for (size_t i = 1; i < count - 1; i++) {
+    check_str(agents[1].id, BROWSER_USER_AGENT_SAFARI, "agents: Safari second");
+    check(agents[0].string == NULL && agents[1].string == NULL && agents[count - 1].string == NULL,
+          "agents: the browser's, Safari's and custom carry no string of their own");
+    for (size_t i = 2; i < count - 1; i++) {
         check(agents[i].string != NULL && strncmp(agents[i].string, "Mozilla/5.0 (Macintosh;", 23) == 0, "agents: a Mac string for each named browser");
     }
 
@@ -25,14 +27,22 @@ main(void)
     check(browser_user_agent_find("netscape") == &agents[0], "find: so is an unknown id");
     check_str(browser_user_agent_find("firefox")->name, "Firefox", "find: by id");
 
-    check(browser_user_agent_string(NULL, NULL) == NULL, "string: the browser's own sends WebKit's");
-    check(browser_user_agent_string("browser", "ignored") == NULL, "string: ... whatever custom holds");
-    check(strstr(browser_user_agent_string("chrome", NULL), "Chrome/") != NULL
-          && strstr(browser_user_agent_string("chrome", NULL), "Edg/") == NULL, "string: Chrome's names Chrome, not Edge");
-    check(strstr(browser_user_agent_string("edge", NULL), "Edg/") != NULL, "string: Edge's carries the Edg token");
-    check(strstr(browser_user_agent_string("firefox", NULL), "Gecko/") != NULL, "string: Firefox's is a Gecko string");
-    check_str(browser_user_agent_string("custom", "MyAgent/1.0"), "MyAgent/1.0", "string: custom sends what was typed");
-    check(browser_user_agent_string("custom", "") == NULL && browser_user_agent_string("custom", NULL) == NULL,
-          "string: custom with nothing typed sends WebKit's");
+    char buf[BROWSER_USER_AGENT_MAX];
+#define UA(id, custom) browser_user_agent_string((id), (custom), "26.6.2", buf, sizeof buf)
+    check(UA(NULL, NULL) == NULL, "string: the browser's own sends WebKit's");
+    check(UA("browser", "ignored") == NULL, "string: ... whatever custom holds");
+    check_str(UA("safari", NULL),
+              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+              "Version/26.6.2 Safari/605.1.15", "string: Safari's carries the version given");
+    check(strstr(UA("chrome", NULL), "Chrome/") != NULL
+          && strstr(UA("chrome", NULL), "Edg/") == NULL, "string: Chrome's names Chrome, not Edge");
+    check(strstr(UA("edge", NULL), "Edg/") != NULL, "string: Edge's carries the Edg token");
+    check(strstr(UA("firefox", NULL), "Gecko/") != NULL, "string: Firefox's is a Gecko string");
+    check_str(UA("custom", "MyAgent/1.0"), "MyAgent/1.0", "string: custom sends what was typed");
+    check(UA("custom", "") == NULL && UA("custom", NULL) == NULL, "string: custom with nothing typed sends WebKit's");
+#undef UA
+
+    check_str(browser_user_agent_app_name("26.6.2", buf, sizeof buf), "Version/26.6.2 Safari/605.1.15 Browser/1.0",
+              "app name: Safari's tokens with the version, then the app's");
     return check_result();
 }

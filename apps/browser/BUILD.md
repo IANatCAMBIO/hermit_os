@@ -108,7 +108,19 @@ signature that changes with every build costs nothing.
   socket in `$TMPDIR` instead, and `browser_control.socket_path` says
   where. Page-side work runs in WebKit's client content world, where a
   page can neither see nor replace it; the console hook has to live in the
-  page's world, since that is where the console is.
+  page's world, since that is where the console is. Both scripts are
+  installed only while the switch is on (`install_user_scripts:`), in the
+  main frame only: a hook in every frame cost every ad iframe's
+  `console.log` a `JSON.stringify` and a message to the app.
+- **A spare web content process** is kept started with WKProcessPool's
+  private `_warmInitialProcess` (checked with `respondsToSelector:`)
+  after each navigation commits, so a new tab or a cross-site navigation
+  takes it instead of waiting for a launch: a new web view's first load
+  went from about 85 ms to about 65 ms (measured, macOS 26).
+- **The shield's count** follows blocks at most every
+  `browser_look_blocker_report_s` (0.25 s): an ad-heavy page reports
+  hundreds of blocks while it loads, and each notice revalidated the
+  toolbar.
 - **What the blocker stopped** reaches the app through one method of
   WebKit's private navigation delegate protocol,
   `_webView:contentRuleListWithIdentifier:performedAction:forURL:`

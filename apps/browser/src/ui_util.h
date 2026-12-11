@@ -45,6 +45,13 @@ void browser_store_touched(void);
 @property (nonatomic, strong, readonly) browser_control  *control;    /* automation; listens after start */
 
 /*
+ * safari_version — the installed Safari's version ("26.6.2"), read once at
+ * launch, for the User-Agent string (user_agent.h); the system's version
+ * when Safari's cannot be read (Safari's number follows the system's).
+ */
+@property (nonatomic, copy, readonly) NSString *safari_version;
+
+/*
  * bookmarks_bar_shown — the View ▸ Bookmarks Bar setting, which every
  * window follows; writing it posts browser_store_changed_note.
  */

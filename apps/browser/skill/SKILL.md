@@ -70,7 +70,7 @@ b http://browser/                                      # {"app":"Browser","tabs"
 | `POST /tabs/ID/eval` | `js`: the body of an async function; `return` a value, `await` allowed | `{value}`; a thrown error is 400 with its message |
 | `GET /tabs/ID/screenshot` | `ref` or `selector` for one element, `scale` (1) | image/png of the visible page or the element |
 | `GET /tabs/ID/fetch?url=` | | the resource's bytes with its Content-Type, fetched by the page with its cookies |
-| `GET /tabs/ID/console` | `clear=1` | the page's console lines and errors since its load |
+| `GET /tabs/ID/console` | `clear=1` | the page's console lines and errors since its load (main frame only; lines written before automation was switched on are not there) |
 | `GET /tabs/ID/dialog` · `POST /tabs/ID/dialog` | `accept`, `text` (prompt), `user`, `password` (HTTP auth), `remember` (permission) | the pending alert/confirm/prompt/auth/permission (camera, microphone, screen) · answers it |
 | `GET /cookies` | `domain`, `name` | cookies of the default store (`/tabs/ID/cookies`: the tab's store, which differs for private windows) |
 | `POST /cookies` | `name`, `value`, `domain`, `path`, `expires` (unix s), `secure`, `http_only`, `same_site` | the cookie set |

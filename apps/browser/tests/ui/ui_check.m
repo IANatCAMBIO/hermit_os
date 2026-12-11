@@ -1305,10 +1305,11 @@ main(int argc, const char *argv[])
                   "settings: General offers the automation switch, off");
             NSPopUpButton *agent_popup = [settings valueForKey:@"agent_popup"];
             NSTextField *agent_field = [settings valueForKey:@"agent_field"];
-            check(agent_popup.numberOfItems == 5 && [agent_popup.selectedItem.title hasPrefix:@"Browser"]
-                  && [[agent_popup itemAtIndex:1].title isEqualToString:@"Chrome"] && !agent_field.enabled,
-                  "settings: Appear as offers the browser, Chrome, Firefox, Edge and Custom; the field waits for Custom");
-            [agent_popup selectItemAtIndex:4];
+            check(agent_popup.numberOfItems == 6 && [agent_popup.selectedItem.title hasPrefix:@"Browser"]
+                  && [[agent_popup itemAtIndex:1].title isEqualToString:[@"Safari " stringByAppendingString:context.safari_version]]
+                  && [[agent_popup itemAtIndex:2].title isEqualToString:@"Chrome"] && !agent_field.enabled,
+                  "settings: Appear as offers the browser, Safari with its version, Chrome, Firefox, Edge and Custom; the field waits for Custom");
+            [agent_popup selectItemAtIndex:5];
             [NSApp sendAction:agent_popup.action to:agent_popup.target from:agent_popup];
             check(agent_field.enabled && settings.window.firstResponder != nil, "settings: Custom frees the field and puts the cursor in it");
             agent_field.stringValue = @"  Probe/3.0 ";

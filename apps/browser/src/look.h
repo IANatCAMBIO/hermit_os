@@ -104,6 +104,7 @@ static const double browser_look_blocker_gap    = 8.0;     /* between its lines 
 static const double browser_look_blocker_section_gap = 14.0; /* after the site switch, the items, the busy note, and between the items' host groups */
 static const double browser_look_blocker_row_gap = 6.0;    /* between the items' rows; a host's group ends with section_gap */
 static const double browser_look_blocker_check_gap = 4.0;  /* an item's checkbox to its path        */
+static const double browser_look_blocker_report_s = 0.25;  /* blocks are told to the shield and popover at most this often */
 static const double browser_look_picker_border  = 2.0;     /* the element picker's outline on the page, CSS px */
 
 /* ── Content blocking ─────────────────────────────────────────────────────── */

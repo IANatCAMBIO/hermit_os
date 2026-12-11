@@ -377,7 +377,10 @@ general_rows
     const browser_user_agent *agents = browser_user_agents(&agent_count);
     NSMutableArray<NSString *> *agent_names = [NSMutableArray array];
     for (size_t i = 0; i < agent_count; i++) {
-        [agent_names addObject:@(agents[i].name)];
+        /* Safari's entry names the version it sends. */
+        [agent_names addObject:strcmp(agents[i].id, BROWSER_USER_AGENT_SAFARI) == 0
+                                   ? [NSString stringWithFormat:@"%s %@", agents[i].name, self.context.safari_version]
+                                   : @(agents[i].name)];
     }
     self.agent_popup = browser_popup_button(agent_names, self, @selector(agent_changed:));
     self.agent_field = browser_text_field(@"", @"Mozilla/5.0 (Macintosh; …) — sent as typed", browser_look_settings_field_w);

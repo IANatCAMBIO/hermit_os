@@ -99,8 +99,8 @@ Everything is reversible:
   what was blocked on the page, lists each blocked item so you can allow
   it on that site, and has an Eraser that hides what you click; Settings picks the lists and adds your own.
 - **Appear as another browser.** Sites that turn away an unknown browser
-  can be shown Chrome's, Firefox's or Edge's User-Agent string, or one of
-  your own, from Settings ▸ General.
+  can be shown Safari's (the installed version), Chrome's, Firefox's or
+  Edge's User-Agent string, or one of your own, from Settings ▸ General.
 - **A toolbar you choose.** Settings ▸ Toolbar takes buttons out or gives
   Reader and Sort Tabs buttons of their own; the ⋯ menu always stays.
 - **Plugins without a store.** A plugin is a folder with a `plugin.ini`

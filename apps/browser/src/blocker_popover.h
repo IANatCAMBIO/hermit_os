@@ -20,7 +20,9 @@
 
 @class browser_window;
 
-/* Posted on the main thread when a report changes; the object is the report. */
+/* Posted on the main thread when a report changes, at once for a reset and
+ * at most every browser_look_blocker_report_s for blocks; the object is
+ * the report.                                                               */
 extern NSNotificationName const browser_page_report_changed;
 
 /*

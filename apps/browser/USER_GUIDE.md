@@ -103,7 +103,8 @@ the page is bookmarked and ☆ when it is not; a click adds or removes the
 bookmark. The pointer becomes the hand over either glyph, the sign
 that it can be clicked.
 A small spinner at the right of the status bar turns while a page loads,
-and the status bar shows the link under the pointer.
+and the status bar shows the link under the pointer (links inside a
+page's embedded frames are not shown).
 
 The certificate button shows a closed lock on an HTTPS page whose
 certificate was accepted and whose every resource came over HTTPS, and
@@ -470,8 +471,11 @@ height you gave it until Browser quits:
   saves memory with many tabs open. It applies to open tabs at once.
   "Appear as" picks the identity sites see:
   the browser's own (WebKit's User-Agent string with the Safari tokens and
-  `Browser/1.0`), Chrome, Firefox or Edge (that browser's current Mac
-  string), or Custom, which sends the "User agent" field as typed. Some
+  `Browser/1.0`), Safari (Safari's own string, without `Browser/1.0`),
+  Chrome, Firefox or Edge (that browser's current Mac string), or Custom,
+  which sends the "User agent" field as typed. The browser's own and
+  Safari's carry the version of the Safari installed on this Mac, which
+  the Safari entry shows (read at launch). Some
   sites turn away a browser they do not know; the change applies to the
   next page load in every window. "Allow automation over the control
   socket" opens the socket described under [Automation](#automation-the-control-socket);
@@ -537,7 +541,11 @@ while it is on, everything you can see or do in the browser is reachable
 through the socket, cookies and history included, so turn it on when you
 mean to be driven and off when you do not. Each request a tab receives is
 shown in that tab's status bar ("Automation: GET /tabs/3/outline"), so
-automation is never invisible.
+automation is never invisible. While the switch is off, pages carry none
+of automation's scripts, so ordinary browsing pays nothing for them;
+turning it on gives the open pages their scripts at once. The console a
+tab reports is its main frame's: lines written inside embedded frames are
+not kept.
 
 The protocol is plain HTTP over the socket, one request per connection,
 JSON in and out, so `curl --unix-socket` is the whole client:

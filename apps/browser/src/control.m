@@ -356,8 +356,10 @@ static NSString *const control_script =
     @"    }\n"
     @"  };\n"
     @"})();\n";
-/* The console script (the page's world, every frame): the page's console
- * lines and uncaught errors, posted to the window.                         */
+/* The console script (the page's world, the main frame): the page's
+ * console lines and uncaught errors, posted to the window.  Not in
+ * subframes: ad and embed iframes log heavily, and each line costs a
+ * JSON.stringify and a message to the app.                                 */
 static NSString *const console_script =
     @"(function () {\n"
     @"  if (window.__browser_console_hooked) { return; }\n"
@@ -1765,8 +1767,18 @@ user_scripts
         [[WKUserScript alloc] initWithSource:control_script injectionTime:WKUserScriptInjectionTimeAtDocumentStart
                             forMainFrameOnly:YES inContentWorld:WKContentWorld.defaultClientWorld],
         [[WKUserScript alloc] initWithSource:console_script injectionTime:WKUserScriptInjectionTimeAtDocumentStart
-                            forMainFrameOnly:NO],
+                            forMainFrameOnly:YES],
     ];
+}
+
+/*
+ * inject_into: — see control.h.
+ */
++ (void)
+inject_into:(WKWebView *)view
+{
+    [view evaluateJavaScript:control_script inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
+    [view evaluateJavaScript:console_script inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
 }
 
 /*

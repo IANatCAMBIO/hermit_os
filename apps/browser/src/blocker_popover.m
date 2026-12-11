@@ -16,6 +16,7 @@ NSNotificationName const browser_page_report_changed = @"browser_page_report_cha
 @property (nonatomic, strong) NSMutableSet<NSString *> *host_set;    /* the blocked items' hosts */
 @property (nonatomic, strong) NSArray<NSString *> *sorted_items;     /* item_set in order, built when asked */
 @property (nonatomic, strong) NSArray<NSString *> *sorted;           /* host_set in order, built when asked */
+@property (nonatomic, assign) BOOL post_pending;                     /* changed_soon has a notice on its way */
 @end
 
 @implementation browser_page_report
@@ -80,6 +81,28 @@ changed
 }
 
 /*
+ * changed_soon — tell them browser_look_blocker_report_s from now, once
+ * for every block in between: an ad-heavy page has hundreds blocked while
+ * it loads, and each notice revalidates the toolbar (and rebuilds the
+ * popover's list while it is open).
+ */
+- (void)
+changed_soon
+{
+    if (self.post_pending) {
+        return;
+    }
+    self.post_pending = YES;
+    __weak browser_page_report *weak_self = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(browser_look_blocker_report_s * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        browser_page_report *report = weak_self;
+        report.post_pending = NO;
+        [report changed];
+    });
+}
+
+/*
  * reset — see blocker_popover.h.
  */
 - (void)
@@ -109,7 +132,7 @@ add_blocked:(NSURL *)url
         [self.host_set addObject:host];
         self.sorted = nil;
     }
-    [self changed];
+    [self changed_soon];
 }
 
 @end

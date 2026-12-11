@@ -35,9 +35,9 @@
  * About panel load it by this name.                                        */
 #define BROWSER_APP_ICON "globe.png"
 
-/* What follows WebKit's own part of the User-Agent string while Settings
- * leaves the identity as the browser's own (user_agent.h): the Safari
- * tokens sites look for, then this app's name.                              */
-#define BROWSER_USER_AGENT_NAME "Version/17.4 Safari/605.1.15 Browser/1.0"
+/* This app's name in the User-Agent string, after the Safari tokens, while
+ * Settings leaves the identity as the browser's own
+ * (browser_user_agent_app_name).                                            */
+#define BROWSER_USER_AGENT_APP_TOKEN "Browser/1.0"
 
 #endif /* BROWSER_IDENTITY_H */

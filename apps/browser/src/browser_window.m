@@ -39,6 +39,17 @@ static NSString *const tabbing_private_ident = @"browser.tabs.private";
 @end
 
 /*
+ * WebKit's spare web content process: no public API, but WKProcessPool
+ * has had these since macOS 10.12 (WKProcessPoolPrivate.h).  Called only
+ * after respondsToSelector:, so a WebKit without them starts each
+ * process when a page needs it, as before.
+ */
+@interface WKProcessPool (browser_prewarm)
+@property (nonatomic, readonly) BOOL _hasPrewarmedWebProcess;
+- (void)_warmInitialProcess;
+@end
+
+/*
  * apply_back_cache — keep, or stop keeping, the pages a web view leaves
  * suspended in memory (each with its web content process) for Back.
  * Stopping drops those already held.
@@ -52,6 +63,27 @@ apply_back_cache(WKPreferences *preferences, BOOL keep)
 {
     if ([preferences respondsToSelector:@selector(_setUsesPageCache:)] && preferences._usesPageCache != keep) {
         preferences._usesPageCache = keep;
+    }
+}
+
+/*
+ * prewarm_web_process — have a web content process started and waiting,
+ * unless one already is, so the next tab or cross-site navigation takes
+ * it instead of waiting for a launch (about a quarter off a new tab's
+ * first load, measured).  The spare costs one idle process.
+ *
+ * Inputs:
+ *   view — a web view, for the process pool every web view shares
+ */
+static void
+prewarm_web_process(WKWebView *view)
+{
+    /* The pool's getter is deprecated (there is only one pool now), but
+     * it is still the way to reach that pool. */
+    id pool = [view.configuration valueForKey:@"processPool"];
+    if ([pool respondsToSelector:@selector(_warmInitialProcess)]
+        && [pool respondsToSelector:@selector(_hasPrewarmedWebProcess)] && ![pool _hasPrewarmedWebProcess]) {
+        [pool _warmInitialProcess];
     }
 }
 
@@ -238,8 +270,8 @@ static NSString *const picker_script_format =
     @"  swallowed.forEach(function (t) { addEventListener(t, swallow, true); });\n"
     @"})();\n";
 
-/* Injected in every page (document start, every frame): tells the window
- * which link the mouse is over, for the status bar.                         */
+/* Injected in every page (document start, the main frame): tells the
+ * window which link the mouse is over, for the status bar.                  */
 static NSString *const status_script =
     @"(function () {\n"
     @"  var last = null;\n"
@@ -404,6 +436,7 @@ open_link:(NSMenuItem *)sender
  */
 - (void)picker_message:(NSDictionary *)body;
 @property (nonatomic, assign) BOOL observing;
+@property (nonatomic, assign) BOOL automation_scripts;   /* install_user_scripts: put browser_control's in */
 @property (nonatomic, assign) NSUInteger tab_id;
 @property (nonatomic, strong) NSMutableArray<NSDictionary<NSString *, id> *> *console_log;   /* console_entries */
 @property (nonatomic, strong) NSMutableArray<void (^)(BOOL)> *load_waiters;                 /* when_loaded: blocks */
@@ -655,7 +688,9 @@ build_web_view:(WKWebViewConfiguration *)given
     WKWebViewConfiguration *config = given ?: [[WKWebViewConfiguration alloc] init];
     if (given == nil) {
         config.websiteDataStore = self.data_store;
-        config.applicationNameForUserAgent = @BROWSER_USER_AGENT_NAME;
+        char app_name[BROWSER_USER_AGENT_MAX];
+        config.applicationNameForUserAgent =
+            @(browser_user_agent_app_name(self.context.safari_version.UTF8String, app_name, sizeof app_name));
         /* WebKit hands every window.open to createWebViewWithConfiguration:,
          * which blocks those no click asked for unless the site may open
          * pop-ups (Settings ▸ Websites). */
@@ -705,8 +740,10 @@ build_web_view:(WKWebViewConfiguration *)given
 
 /*
  * install_user_scripts: — the status script, the autofill
- * script, reader mode, the automation scripts and every enabled plugin's,
- * replacing what was there.
+ * script, reader mode, the automation scripts while automation is on and
+ * every enabled plugin's, replacing what was there.  The status script is
+ * the main frame's alone: a link hovered inside an iframe shows no
+ * address, and the ad and embed frames do not each run a listener.
  *
  * Inputs:
  *   content — the web view's content controller
@@ -717,11 +754,14 @@ install_user_scripts:(WKUserContentController *)content
     [content removeAllUserScripts];
     [content addUserScript:[[WKUserScript alloc] initWithSource:status_script
                                                   injectionTime:WKUserScriptInjectionTimeAtDocumentStart
-                                               forMainFrameOnly:NO]];
+                                               forMainFrameOnly:YES]];
     [content addUserScript:[browser_autofill user_script]];
     [content addUserScript:browser_reader_user_script()];
-    for (WKUserScript *script in [browser_control user_scripts]) {
-        [content addUserScript:script];
+    self.automation_scripts = self.context.control.enabled;
+    if (self.automation_scripts) {
+        for (WKUserScript *script in [browser_control user_scripts]) {
+            [content addUserScript:script];
+        }
     }
     for (WKUserScript *script in [self.context.plugins user_scripts]) {
         [content addUserScript:script];
@@ -1942,7 +1982,8 @@ user_agent
 {
     char *id     = browser_store_setting(self.context.store, BROWSER_SETTING_USER_AGENT, BROWSER_USER_AGENT_DEFAULT);
     char *custom = browser_store_setting(self.context.store, BROWSER_SETTING_USER_AGENT_CUSTOM, "");
-    const char *string = browser_user_agent_string(id, custom);
+    char        built[BROWSER_USER_AGENT_MAX];
+    const char *string = browser_user_agent_string(id, custom, self.context.safari_version.UTF8String, built, sizeof built);
     NSString *agent = string != NULL ? @(string) : nil;
     free(id);
     free(custom);
@@ -1952,8 +1993,8 @@ user_agent
 /*
  * store_changed: — bookmarks or settings changed, here or elsewhere: the
  * star may be wrong (the bookmarks bar rereads on the same notice), the
- * bar's, the title's, the user agent's, the Back cache's and the toolbar's
- * settings may have moved.
+ * bar's, the title's, the user agent's, the Back cache's, automation's and
+ * the toolbar's settings may have moved.
  *
  * Inputs:
  *   note — browser_store_changed_note
@@ -1972,6 +2013,14 @@ store_changed:(NSNotification *)note
         self.web_view.customUserAgent = agent;
     }
     apply_back_cache(self.web_view.configuration.preferences, self.context.back_cache);
+    if (self.context.control.enabled != self.automation_scripts) {
+        /* Automation was switched: the next page has its scripts or not,
+         * and a page already open gets them now. */
+        [self install_user_scripts:self.web_view.configuration.userContentController];
+        if (self.automation_scripts) {
+            [browser_control inject_into:self.web_view];
+        }
+    }
     [self apply_toolbar];
     [self.window.toolbar validateVisibleItems];
 }
@@ -2184,8 +2233,9 @@ webView:(WKWebView *)view didStartProvisionalNavigation:(WKNavigation *)navigati
 }
 
 /*
- * webView:didCommitNavigation: — the new page has started arriving: its
- * site's zoom applies, reader mode, which belonged to the old page, is
+ * webView:didCommitNavigation: — the new page has started arriving: it
+ * has its process, so a spare is started for the next (prewarm_web_process),
+ * its site's zoom applies, reader mode, which belonged to the old page, is
  * over, and so are its console and its report.
  *
  * Inputs:
@@ -2195,6 +2245,7 @@ webView:(WKWebView *)view didStartProvisionalNavigation:(WKNavigation *)navigati
 - (void)
 webView:(WKWebView *)view didCommitNavigation:(WKNavigation *)navigation
 {
+    prewarm_web_process(view);
     [self apply_site_zoom];
     self.reader_on = NO;
     [self clear_console];

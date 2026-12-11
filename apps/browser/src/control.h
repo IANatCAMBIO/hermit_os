@@ -69,14 +69,25 @@ extern NSString *const browser_console_handler;
 @property (nonatomic, readonly) BOOL listening;
 
 /*
- * user_scripts — the scripts every tab installs for automation: the
+ * user_scripts — the scripts every tab installs while automation is on
+ * (none while it is off, so everyday browsing pays nothing for them): the
  * outline and action script, in the client world where a page cannot
  * reach it, and the console script, in the page's world where the console
- * is.
+ * is; both in the main frame only.
  *
  * Output:
  *   the scripts.
  */
 + (NSArray<WKUserScript *> *)user_scripts;
+
+/*
+ * inject_into: — run user_scripts' two scripts in a page already loaded,
+ * for automation switched on while it was open (each script does nothing
+ * when it is already there).
+ *
+ * Inputs:
+ *   view — the tab's web view
+ */
++ (void)inject_into:(WKWebView *)view;
 
 @end
