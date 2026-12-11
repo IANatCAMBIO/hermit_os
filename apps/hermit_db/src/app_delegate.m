@@ -48,23 +48,6 @@ hook_state_changed(cdb_service *service, void *ctx)
 }
 
 /*
- * hook_status — a one-line event: the window's status line and the menu
- * bar item's tooltip.
- *
- * Inputs:
- *   service — the service (unused)
- *   message — the line
- *   ctx     — the delegate
- */
-static void
-hook_status(cdb_service *service, const char *message, void *ctx)
-{
-    cdb_app_delegate *d = (__bridge cdb_app_delegate *)ctx;
-    [d.window say:@(message)];
-    d.status_item.button.toolTip = [NSString stringWithFormat:@CDB_APP_NAME @"\n%s", message];
-}
-
-/*
  * hook_problem — something the user must see (the integrity check found
  * damage): a tool panel, over the window when it is up.
  *
@@ -103,7 +86,6 @@ applicationDidFinishLaunching:(NSNotification *)n
 
     cdb_service_hooks hooks = {
         .state_changed = hook_state_changed,
-        .status        = hook_status,
         .problem       = hook_problem,
         .ctx           = (__bridge void *)self,
     };
@@ -121,7 +103,6 @@ applicationDidFinishLaunching:(NSNotification *)n
 
     [self build_status_item];
     self.window = [[cdb_window alloc] init_with_service:self.service];
-    hook_status(self.service, cdb_service_status(self.service), (__bridge void *)self);
 }
 
 /*

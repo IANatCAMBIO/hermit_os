@@ -30,18 +30,10 @@
 
 /*
  * refresh — every line from the service: the plate, the backup line, the
- * buttons' state, the status line.  Called when the service says a fact
+ * buttons' state.  Called when the service says a fact
  * moved and whenever the window is shown.
  */
 - (void)refresh;
-
-/*
- * say: — show a one-line event in the status line at the bottom.
- *
- * Inputs:
- *   message — the line
- */
-- (void)say:(NSString *)message;
 
 /*
  * show_below: — place the window under a view in the menu bar (its right

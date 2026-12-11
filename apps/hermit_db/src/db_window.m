@@ -134,7 +134,6 @@ login_enabled(void)
 @property (nonatomic, strong) NSTextField *leftovers;     /* what a crash left      */
 @property (nonatomic, strong) NSTimer     *peer_timer;    /* the scan while shown   */
 @property (nonatomic, strong) NSButton    *login_box;
-@property (nonatomic, strong) NSTextField *status_line;
 @property (nonatomic, strong) NSStackView *plate_box;     /* the plate and Update   */
 @property (nonatomic, strong) NSGridView  *plate_grid;    /* the plate's lines      */
 @property (nonatomic, strong) NSStackView *backup_buttons;
@@ -168,9 +167,6 @@ init_with_service:(cdb_service *)service
     [ends addObject:rows.lastObject];
     [headings addObject:[self add_launch:rows]];
     [ends addObject:rows.lastObject];
-    self.status_line = shared_ui_note(@"", cdb_look_text_w);
-    self.status_line.identifier = @"status";
-    [rows addObject:self.status_line];
 
     NSStackView *stack = [NSStackView stackViewWithViews:rows];
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
@@ -439,8 +435,6 @@ refresh
     [self refresh_backup];
     [self refresh_connections];
     self.login_box.state = login_enabled() ? NSControlStateValueOn : NSControlStateValueOff;
-    const char *status = cdb_service_status(self.service);
-    self.status_line.stringValue = status != NULL ? @(status) : @"";
 }
 
 /*
@@ -467,8 +461,6 @@ refresh_closed
         ? @"The database is closed until the restore ends."
         : @"The database is closed: quit " @CDB_APP_NAME @" and start it again.";
     self.leftovers.stringValue = @"";
-    const char *status = cdb_service_status(s);
-    self.status_line.stringValue = status != NULL ? @(status) : @"";
 }
 
 /*
@@ -622,15 +614,6 @@ refresh_connections
 }
 
 /*
- * say: — see db_window.h.
- */
-- (void)
-say:(NSString *)message
-{
-    self.status_line.stringValue = message;
-}
-
-/*
  * show_below: — see db_window.h.
  */
 - (void)
@@ -689,7 +672,7 @@ windowWillClose:(NSNotification *)note
 
 /*
  * update_health: — Update: the integrity check on a worker (its verdict
- * lands in the status line, problems in a tool panel) and the probe of the
+ * lands on the plate, problems in a tool panel) and the probe of the
  * file; the plate shows "Checking…" meanwhile.
  *
  * Inputs:
@@ -715,7 +698,6 @@ copy_sha:(id)sender
     }
     [NSPasteboard.generalPasteboard clearContents];
     [NSPasteboard.generalPasteboard setString:self.sha_full forType:NSPasteboardTypeString];
-    [self say:@"SHA-256 copied to the clipboard"];
 }
 
 /*
@@ -730,12 +712,11 @@ copy_path:(id)sender
 {
     [NSPasteboard.generalPasteboard clearContents];
     [NSPasteboard.generalPasteboard setString:@(cdb_service_path(self.service)) forType:NSPasteboardTypeString];
-    [self say:@"Database path copied to the clipboard"];
 }
 
 /*
  * store_policy:value: — write one backup-policy integer to shared_settings;
- * a failure is said in the status line.
+ * a failure is said in a tool panel.
  *
  * Inputs:
  *   key   — SHARED_SETTING_BACKUP_ENABLED, _INTERVAL_MIN or _KEEP
@@ -746,8 +727,9 @@ store_policy:(const char *)key value:(int64_t)value
 {
     char *why = NULL;                /* the module's message                */
     if (cdb_policy_store(cdb_service_db(self.service), key, value, &why) != 0) {
-        [self say:[NSString stringWithFormat:@"Could not store %s: %s", key,
-                   why != NULL ? why : "unknown error"]];
+        shared_ui_notice(self.window, @"The backup setting was not saved",
+                         [NSString stringWithFormat:@"Could not store %s: %s", key,
+                          why != NULL ? why : "unknown error"], nil);
     }
     free(why);
 }
@@ -815,8 +797,8 @@ choose_backup_folder:(id)sender
 }
 
 /*
- * backup_now: — one backup pass; the outcome is reported in the status
- * line.
+ * backup_now: — one backup pass; the backup line shows it when it lands,
+ * a failure also comes up in a tool panel.
  *
  * Inputs:
  *   sender — the button (unused)
@@ -850,8 +832,9 @@ restore_from_backup:(id)sender
 /*
  * confirm_restore: — ask before replacing the database with `path`,
  * saying when the copy was made, what is lost, what is kept and which
- * apps must be quit; on Restore, start it (the outcome lands in the
- * status line, a failure also in a tool panel).
+ * apps must be quit; on Restore, start it (the plate shows Restoring…
+ * and then the check of what is there; a failure comes up in a tool
+ * panel).
  *
  * Inputs:
  *   path — the chosen file

@@ -2,7 +2,7 @@
  * ui_check.m — the window (src/db_window.h) built in-process on a scratch
  * database: its chrome (a titled window, no header bar), every line of
  * the plate filled once the launch check lands, the backup line's folder
- * and warning, the login row and the status line; light and dark PNG
+ * and warning, the login row; light and dark PNG
  * snapshots; the window released on close.  Needs no Screen Recording or
  * Accessibility permission.
  *
@@ -103,13 +103,12 @@ main(int argc, char *argv[])
         NSTextField *health = (NSTextField *)view_with_identifier(root, @"health");
         NSTextField *data   = (NSTextField *)view_with_identifier(root, @"data");
         NSTextField *backup = (NSTextField *)view_with_identifier(root, @"backup-path");
-        NSTextField *status = (NSTextField *)view_with_identifier(root, @"status");
         NSButton    *login  = (NSButton *)view_with_identifier(root, @"login");
         NSTextField *peers  = (NSTextField *)view_with_identifier(root, @"peers");
         NSTextField *left   = (NSTextField *)view_with_identifier(root, @"leftovers");
-        check(health && data && backup && status && login && peers && left, "plate: every line is present");
+        check(health && data && backup && login && peers && left, "plate: every line is present");
         check([health.stringValue isEqualToString:@"Checking…"], "plate: the launch check shows as Checking…");
-        check([status.stringValue hasPrefix:@"Created a new database at "], "status: the start is announced");
+        check(view_with_identifier(root, @"status") == nil, "status: there is no status line");
 
         CFAbsoluteTime end = CFAbsoluteTimeGetCurrent() + 20.0;
         while (cdb_service_checking(s) && CFAbsoluteTimeGetCurrent() < end) {

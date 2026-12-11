@@ -15,7 +15,6 @@
 
 /* What the hooks saw. */
 static int   changes;                /* state_changed calls                 */
-static char  last_status[512];
 static char  last_problem[512];      /* the title                           */
 static bool  on_main;                /* every hook ran on the main thread   */
 
@@ -33,23 +32,6 @@ on_changed(cdb_service *service, void *ctx)
     (void)ctx;
     on_main = on_main && pthread_main_np() != 0;
     changes++;
-}
-
-/*
- * on_status — the status hook.
- *
- * Inputs:
- *   service — the service (unused)
- *   message — the line
- *   ctx     — unused
- */
-static void
-on_status(cdb_service *service, const char *message, void *ctx)
-{
-    (void)service;
-    (void)ctx;
-    on_main = on_main && pthread_main_np() != 0;
-    snprintf(last_status, sizeof last_status, "%s", message);
 }
 
 /*
@@ -71,7 +53,7 @@ on_problem(cdb_service *service, const char *title, const char *message, void *c
     snprintf(last_problem, sizeof last_problem, "%s", title);
 }
 
-static const cdb_service_hooks hooks = { on_changed, on_status, on_problem, NULL };
+static const cdb_service_hooks hooks = { on_changed, on_problem, NULL };
 
 /*
  * wait_check — pump until the running check lands.
@@ -125,13 +107,11 @@ main(void)
     }
     check(kind == cdb_open_created && strcmp(cdb_service_path(s), path) == 0,
           "start: the database was created at the sandbox path");
-    check(strncmp(last_status, "Created a new database at ", 26) == 0, "start: the status says so");
     check(cdb_service_checking(s) && cdb_service_probing(s), "start: the launch check and probe are running");
     check(cdb_service_health(s)->when == 0, "start: no verdict yet");
 
     check(wait_check(s), "check: the launch check lands");
     check(cdb_service_health(s)->ok && cdb_service_health(s)->when > 0, "check: a fresh database passes");
-    check(strcmp(last_status, "Database check passed") == 0, "check: the pass is posted as a status line");
     check(!cdb_service_probing(s) && cdb_service_file_size(s) > 0 &&
           cdb_service_sha256(s) != NULL && strlen(cdb_service_sha256(s)) == 64,
           "probe: the size and digest landed with the check");
@@ -152,13 +132,15 @@ main(void)
     }
     check(wait_backup(s) && cdb_policy_value(cdb_service_db(s), SHARED_SETTING_BACKUP_LAST_AT) > 0,
           "poll: the first poll after launch makes the backup that was due");
-    check(strncmp(last_status, "Backed up to " SHARED_DB_BACKUP_PREFIX, 25) == 0,
-          "poll: and posts its name");
 
-    last_status[0] = '\0';
+    int64_t first_at = cdb_policy_value(cdb_service_db(s), SHARED_SETTING_BACKUP_LAST_AT);
+    last_problem[0] = '\0';
+    sleep(1);                        /* the stamp is in whole seconds       */
     cdb_service_backup_now(s);
     check(cdb_service_backing_up(s), "back up now: a pass is in flight");
-    check(wait_backup(s) && strncmp(last_status, "Backed up to ", 13) == 0, "back up now: a second backup is made");
+    check(wait_backup(s) && cdb_policy_value(cdb_service_db(s), SHARED_SETTING_BACKUP_LAST_AT) > first_at &&
+          last_problem[0] == '\0',
+          "back up now: a second backup is made, and a success reaches no hook");
 
     /* A check that cannot run: the file moved aside, as a restore does
      * (the main connection keeps the open inode; the check's own

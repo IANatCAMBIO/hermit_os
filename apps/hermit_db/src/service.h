@@ -32,15 +32,15 @@ typedef struct cdb_service cdb_service;
  *   state_changed — a fact the window shows moved: a check started or
  *                   landed, a probe of the file's size and digest landed,
  *                   a backup pass ended.  Repaint.
- *   status        — a one-line event: "Backed up to …", "Database check
- *                   passed", the reason Back Up Now was refused.  The
- *                   latest is also kept (cdb_service_status).
  *   problem       — something the user must see: the integrity check
- *                   found damage, or could not run.
+ *                   found damage or could not run, Back Up Now failed or
+ *                   was refused, a restore failed or was refused.
+ *
+ * A success is never announced: the window reads the verdict, the last
+ * backup and the file's state from the service when it repaints.
  */
 typedef struct {
     void (*state_changed)(cdb_service *service, void *ctx);
-    void (*status)(cdb_service *service, const char *message, void *ctx);
     void (*problem)(cdb_service *service, const char *title, const char *message,
                     void *ctx);
     void *ctx;
@@ -190,17 +190,6 @@ bool cdb_service_scanning(cdb_service *service);
 void cdb_service_scan_peers(cdb_service *service);
 
 /*
- * cdb_service_status — the latest one-line event, for a window that
- * opens after it was posted.
- *
- * Inputs:
- *   service — the service
- *
- * Output: the message (borrowed), or NULL.
- */
-const char *cdb_service_status(cdb_service *service);
-
-/*
  * cdb_service_probe — read the file's size and digest again on a worker
  * (the window opening, or Update's plate refresh); state_changed when
  * they land.  A probe already running is left to finish; a newer one
@@ -213,8 +202,8 @@ void cdb_service_probe(cdb_service *service);
 
 /*
  * cdb_service_check_now — Update: the integrity check on a worker, then
- * the probe.  Ignored while a check is running.  Its verdict lands as a
- * status line, or as a problem when anything is wrong.
+ * the probe.  Ignored while a check is running.  Its verdict lands in
+ * the health, and reaches the problem hook when anything is wrong.
  *
  * Inputs:
  *   service — the service
@@ -223,9 +212,9 @@ void cdb_service_check_now(cdb_service *service);
 
 /*
  * cdb_service_backup_now — Back Up Now: one backup pass on a worker
- * regardless of the schedule, its outcome posted as a status line.
- * Ignored while a pass is running; refused with a status line when there
- * is no usable backup folder.
+ * regardless of the schedule; a failure reaches the problem hook.
+ * Ignored while a pass is running; refused, through the problem hook,
+ * when there is no usable backup folder.
  *
  * Inputs:
  *   service — the service
@@ -236,10 +225,9 @@ void cdb_service_backup_now(cdb_service *service);
  * cdb_service_restore — Restore from Backup: close the main connection,
  * run cdb_restore on a worker, then open the database again (the
  * restored copy, or the untouched file when the restore was refused or
- * failed) and check it.  The outcome is posted as a status line, and a
- * failure also reaches the problem hook.  While it runs the database is
+ * failed) and check it.  A failure reaches the problem hook.  While it runs the database is
  * closed: cdb_service_db is NULL, and no backup, check or probe starts.
- * Refused, with a status line, while a check, probe or backup pass is
+ * Refused, through the problem hook, while a check, probe or backup pass is
  * running (each has the file open).
  *
  * Inputs:

@@ -27,7 +27,6 @@ struct cdb_service {
     bool              probing;
     int64_t           size;          /* the file's size, or -1              */
     char             *sha256;        /* its digest, or NULL                 */
-    char             *status;        /* the latest one-line event           */
     cdb_peer         *peers;         /* who has the file open, last scan    */
     size_t            peer_count;
     bool              scanning;      /* a scan is on its worker             */
@@ -58,7 +57,6 @@ release(cdb_service *s)
     cdb_health_clear(&s->health);
     free(s->path);
     free(s->sha256);
-    free(s->status);
     free(s->peers);
     free(s);
 }
@@ -101,19 +99,18 @@ lock_take(const char *db_path, char **err)
 }
 
 /*
- * post_status — keep and announce a one-line event.
+ * report_problem — tell the owner something the user must see.
  *
  * Inputs:
  *   s       — the service
- *   message — the line (copied)
+ *   title   — the headline
+ *   message — the detail
  */
 static void
-post_status(cdb_service *s, const char *message)
+report_problem(cdb_service *s, const char *title, const char *message)
 {
-    free(s->status);
-    s->status = strdup(message);
-    if (s->hooks.status != NULL) {
-        s->hooks.status(s, message, s->hooks.ctx);
+    if (s->hooks.problem != NULL) {
+        s->hooks.problem(s, title, message, s->hooks.ctx);
     }
 }
 
@@ -166,15 +163,13 @@ probe_landed(probe_job *job)
             s->health     = job->verdict;
             job->verdict.detail = NULL;    /* handed over                   */
             s->checking   = false;
-            if (s->health.ok) {
-                post_status(s, "Database check passed");
-            } else if (s->hooks.problem != NULL) {
+            if (!s->health.ok) {
                 char *message = NULL;
                 asprintf(&message, "%s\n\n%s",
                          s->health.ran ? "The database integrity check found issues:"
                                        : "The database integrity check could not be completed:",
                          s->health.detail != NULL ? s->health.detail : "no detail reported");
-                s->hooks.problem(s, "Database Integrity Check", message, s->hooks.ctx);
+                report_problem(s, "Database Integrity Check", message);
                 free(message);
             }
         }
@@ -231,19 +226,22 @@ probe_start(cdb_service *s, bool check)
 /* ── Backups ─────────────────────────────────────────────────────────────── */
 
 /*
- * A backup pass: the file path copied for the worker and what it says
- * when it is over.
+ * A backup pass: the file path copied for the worker, what it did and
+ * what it says when it is over.
  */
 typedef struct {
-    cdb_service *s;
-    char        *path;
-    bool         periodic;
-    char        *message;            /* NULL: nothing to say                */
+    cdb_service      *s;
+    char             *path;
+    bool              periodic;
+    cdb_backup_result result;
+    char             *message;       /* NULL: nothing to say                */
 } backup_job;
 
 /*
- * backup_landed — on the main queue: release the in-flight guard, report
- * the outcome, let the window repaint its backup line.
+ * backup_landed — on the main queue: release the in-flight guard, let the
+ * window repaint its backup line (the last backup's time and any error
+ * the module recorded), and report a Back Up Now that went wrong.  A
+ * poll's failure is left to the backup line: it retries every poll.
  *
  * Inputs:
  *   job — the pass
@@ -254,8 +252,11 @@ backup_landed(backup_job *job)
     cdb_service *s = job->s;
     if (!s->stopped) {
         s->backing_up = false;
-        if (job->message != NULL) {
-            post_status(s, job->message);
+        if (!job->periodic && (job->result == cdb_backup_failed ||
+                               job->result == cdb_backup_made_with_problem)) {
+            report_problem(s, job->result == cdb_backup_failed ? "The backup failed"
+                                                               : "The backup was made with a problem",
+                           job->message != NULL ? job->message : "no detail reported");
         }
         changed(s);
     }
@@ -272,7 +273,7 @@ backup_landed(backup_job *job)
  * Inputs:
  *   s        — the service
  *   periodic — the poll's due-check (silent when refused) or Back Up Now
- *              (the refusal is posted as a status line)
+ *              (the refusal reaches the problem hook)
  */
 static void
 backup_launch(cdb_service *s, bool periodic)
@@ -284,7 +285,7 @@ backup_launch(cdb_service *s, bool periodic)
     char *dir = shared_db_backup_dir(s->db, &why);
     if (dir == NULL) {
         if (!periodic) {
-            post_status(s, why != NULL ? why : "no backup folder");
+            report_problem(s, "No backup was made", why != NULL ? why : "There is no backup folder.");
         }
         free(why);
         return;
@@ -297,7 +298,7 @@ backup_launch(cdb_service *s, bool periodic)
     s->backing_up = true;
     s->refs++;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        cdb_backup_run(job->path, job->periodic, &job->message);
+        job->result = cdb_backup_run(job->path, job->periodic, &job->message);
         dispatch_async(dispatch_get_main_queue(), ^{ backup_landed(job); });
     });
 }
@@ -456,12 +457,6 @@ cdb_service_start(const cdb_service_hooks *hooks, cdb_open_kind *kind, char **er
     if (kind != NULL) {
         *kind = opened;
     }
-    char *line = NULL;
-    asprintf(&line, "%s %s", opened == cdb_open_created ? "Created a new database at"
-                                                        : "Looking after the database at", s->path);
-    post_status(s, line);
-    free(line);
-
     probe_start(s, true);            /* every launch checks the file        */
     s->backup_timer = timer_arm(cdb_look_first_poll_s, SHARED_BACKUP_POLL_MIN * 60.0,
                                 ^{ backup_launch(s, true); });
@@ -565,15 +560,6 @@ cdb_service_probing(cdb_service *s)
     return s->probing;
 }
 
-/*
- * cdb_service_status — see service.h.
- */
-const char *
-cdb_service_status(cdb_service *s)
-{
-    return s->status;
-}
-
 /* ── The passes on request ───────────────────────────────────────────────── */
 
 /*
@@ -642,19 +628,17 @@ restore_landed(restore_job *job)
         s->restoring = false;
         char *why = NULL;            /* why the database did not open again */
         s->db = shared_db_open_existing(s->path, &why);
-        post_status(s, job->message != NULL ? job->message : "Restore failed");
         if (s->db == NULL) {
-            if (s->hooks.problem != NULL) {
-                char *message = NULL;
-                asprintf(&message, "%s\n\n%s\n\nQuit " CDB_APP_NAME " and start it again once "
-                         "the file is back in place.",
-                         job->message != NULL ? job->message : "Restore failed",
-                         why != NULL ? why : "unknown error");
-                s->hooks.problem(s, "The database could not be opened again", message, s->hooks.ctx);
-                free(message);
-            }
-        } else if (job->rc != 0 && s->hooks.problem != NULL) {
-            s->hooks.problem(s, "The backup was not restored", job->message, s->hooks.ctx);
+            char *message = NULL;
+            asprintf(&message, "%s\n\n%s\n\nQuit " CDB_APP_NAME " and start it again once "
+                     "the file is back in place.",
+                     job->message != NULL ? job->message : "Restore failed",
+                     why != NULL ? why : "unknown error");
+            report_problem(s, "The database could not be opened again", message);
+            free(message);
+        } else if (job->rc != 0) {
+            report_problem(s, "The backup was not restored",
+                           job->message != NULL ? job->message : "Restore failed");
         }
         free(why);
         if (s->db != NULL) {
@@ -676,11 +660,12 @@ bool
 cdb_service_restore(cdb_service *s, const char *backup)
 {
     if (s->db == NULL) {
-        post_status(s, "Restore refused: the database is not open");
+        report_problem(s, "The backup was not restored", "The database is not open.");
         return false;
     }
     if (s->checking || s->probing || s->backing_up) {
-        post_status(s, "Restore refused: a check or a backup is running; try again when it ends");
+        report_problem(s, "The backup was not restored",
+                       "A check or a backup is running; try again when it ends.");
         return false;
     }
     restore_job *job = calloc(1, sizeof *job);
@@ -691,7 +676,6 @@ cdb_service_restore(cdb_service *s, const char *backup)
     s->db        = NULL;
     s->restoring = true;
     s->refs++;
-    post_status(s, "Restoring\u2026");
     changed(s);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         job->rc = cdb_restore(job->path, job->backup, &job->message);
