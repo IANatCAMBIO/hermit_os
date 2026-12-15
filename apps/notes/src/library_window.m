@@ -122,7 +122,7 @@ init_with_library:(NotesLibrary *)lib
                   styleMask:style
                     backing:NSBackingStoreBuffered
                       defer:NO];
-    win.title              = @ON_APP_NAME;
+    win.title              = @ON_APP_NAME @" - Library";  /* fixed, so it is easy to find when switching */
     win.toolbarStyle       = NSWindowToolbarStyleExpanded;
     win.releasedWhenClosed = NO;
     /* Where it was last time (win_x/y/w/h in the config, as Tasks keeps
@@ -334,25 +334,13 @@ follow_calendar_switch
 }
 
 /*
- * update_location — show where the selection is: in the status bar's left
- * side, and in the window title, "Notes — <tag or view>" as in Tasks (a
- * tag with its emoji, as the sidebar shows it).
+ * update_location — show where the selection is, in the status bar's left
+ * side.
  */
 - (void)
 update_location
 {
-    NotesLibrary *lib  = self.lib;
-    NSString     *name = lib.sel_name;
-    if (lib.sel_kind == on_sb_tag) {
-        OnTag *tag = on_db_tag_get(lib.app->db, lib.sel_id);
-        if (tag) {
-            name = shared_ui_tag_label(@(tag->emoji), @(tag->name));
-            on_db_tag_free(tag);
-        }
-    }
-    self.window.title = name.length ? [@ON_APP_NAME stringByAppendingFormat:@" \xe2\x80\x94 %@", name]
-                                    : @ON_APP_NAME;
-    self.status_path.stringValue = on_library_location_text(lib);
+    self.status_path.stringValue = on_library_location_text(self.lib);
 }
 
 /*
