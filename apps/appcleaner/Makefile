@@ -54,10 +54,26 @@ icon:
 run: $(BUNDLE)
 	open $(BUNDLE)
 
+# A running copy is stopped first (SIGTERM, then SIGKILL after 5 s) and
+# reopened afterwards, so the new build is what runs.
+INSTALLED_BIN = $(APPDIR)/$(BUNDLE)/Contents/MacOS/AppCleaner
+
 install: $(BUNDLE)
-	mkdir -p $(APPDIR)
-	rm -rf $(APPDIR)/$(BUNDLE)
-	cp -R $(BUNDLE) $(APPDIR)/$(BUNDLE)
+	@mkdir -p "$(APPDIR)"
+	@running=0; \
+	if pgrep -qxf "$(INSTALLED_BIN)"; then \
+	    running=1; \
+	    pkill -TERM -xf "$(INSTALLED_BIN)"; \
+	    for i in 1 2 3 4 5 6 7 8 9 10; do \
+	        pgrep -qxf "$(INSTALLED_BIN)" || break; sleep 0.5; \
+	    done; \
+	    pkill -KILL -xf "$(INSTALLED_BIN)" 2>/dev/null; \
+	    echo "Stopped the running AppCleaner"; \
+	fi; \
+	rm -rf "$(APPDIR)/$(BUNDLE)" && \
+	cp -R $(BUNDLE) "$(APPDIR)/$(BUNDLE)" && \
+	echo "Installed to $(APPDIR)/$(BUNDLE)" && \
+	if [ $$running = 1 ]; then open "$(APPDIR)/$(BUNDLE)"; fi
 
 # The command-line tool goes to /usr/local/bin, which is root-owned: run
 # `sudo make install-cli`. block.png, the stubs' icon, is optional and not in

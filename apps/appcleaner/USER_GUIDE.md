@@ -1,0 +1,299 @@
+# AppCleaner user guide
+
+The full reference. [README.md](README.md) covers installing, the first run
+and uninstalling; [BUILD.md](BUILD.md) covers building.
+
+- [The window](#the-window)
+- [The review panel](#the-review-panel)
+- [Scan for Orphan Files](#scan-for-orphan-files)
+- [Claude Code reviews the findings](#claude-code-reviews-the-findings)
+- [What counts as an orphan](#what-counts-as-an-orphan)
+- [Protected items](#protected-items)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [The command line](#the-command-line)
+- [How matching works](#how-matching-works)
+- [Settings and files](#settings-and-files)
+
+## The window
+
+- **Dropzone mode**: a 200x200 window. Drop one or more `.app`
+  bundles on it and a confirmation alert lists them ("Are you sure you want to
+  delete: ...?"). OK moves them to the Trash, Cancel does nothing.
+- **List mode** (default; View > List Mode, ⌘L): the window becomes a resizable list of
+  the apps in `~/Applications` and `/Applications`, including those in
+  subfolders (Apple's `com.apple.*` apps
+  and AppCleaner itself are hidden). Each row has the app icon and a trash
+  button that starts the same confirmation as a drop. Rows can be
+  multi-selected (⌘/⇧-click); right-click a row for "Delete App", or with
+  several selected "Delete Selected Apps". The chosen mode is
+  remembered between launches.
+
+## The review panel
+
+Before deleting, the GUI scans for auxiliary files and the confirmation panel
+lists the bundle and every matched file on its own row with a checkbox, size
+and full path. Everything starts ticked; untick anything to keep it, and only
+the ticked files are moved (OK is disabled when none are). In Enhanced and
+Deep modes a yellow banner warns that partial matches can include unrelated files. The panel can be
+resized (the list grows with it) so long paths show in full; its width is
+remembered. The scan level is set in View > Match Sensitivity: Strict (exact
+names; the CLI's default), Enhanced (partial names) or Deep (also company and
+team ID; slower). Deep is the default in the GUI. These are the same three
+levels as the CLI's `--sensitivity`, and the choice is remembered between
+launches. OK moves the ticked files to the Trash.
+
+## Scan for Orphan Files
+
+**AppCleaner > Scan for Orphan Files (⇧⌘S)** works from the other end: instead
+of the files one app owns, it looks for the files *no* installed app owns —
+what dragging an app to the Trash leaves behind. It reads the same places the
+uninstaller scans (Application Support, Caches, Preferences, Containers, Group
+Containers, Saved Application State, Application Scripts, LaunchAgents,
+LaunchDaemons, PrivilegedHelperTools, Logs, package receipts), the top level of
+`~/Library` and `/Library` themselves — plenty of apps keep their data in
+`~/Library/<Name>` rather than under Application Support, `foobar2000-v2` and
+`VirtualBox` among them — and the hidden directories under your home folder
+(`~/.name`, `~/.config`, `~/.cache`, `~/.local/share`, `~/.local/state`). The
+standard macOS folders in both Library directories are skipped by name.
+
+A progress sheet shows where it has reached and can be cancelled. The result
+opens in the same window the uninstaller uses: a **bold heading per app**, with
+the size, when it was last changed and how sure the match is, and under it
+every file on its own row with a checkbox, its size and its full path. Bold
+means "this is an app heading, the rows under it are its files" — ticking a
+heading takes the whole group, ticking the last file of a group fills the
+heading in. **Move to Trash** moves only what is ticked.
+
+## Claude Code reviews the findings
+
+The scan matches on filenames, which is enough to find candidates and not
+enough to judge them: it cannot tell a dead app's preferences from a live
+tool's credentials. So before anything is shown, the whole list goes to
+[Claude Code](https://claude.com/claude-code) — the `claude` command, run with
+`-p` — which is asked, for each group, which application it came from and
+whether the files really are abandoned.
+
+Two things come back:
+
+- **A verdict.** A group Claude says is *not* abandoned is **dropped from the
+  results**, not flagged. For example, it has ruled out
+  `~/.config/gcloud` ("holds live OAuth credentials — deleting logs you out of
+  every gcloud-authenticated workflow"), `~/.electrum` ("an unrecoverable
+  private key store — losing it means losing any funds") and
+  `~/Library/Caches/statsig-cache` ("Claude.app is still installed, so this is
+  in-use cache"). The window says how many were ruled out.
+- **A note**, shown in small type under that group's files: which app the
+  files came from and whether removing them is safe.
+
+This runs on every scan and takes a few minutes for a few hundred groups; the
+progress sheet says so, and **Cancel** stops it. Worth knowing:
+
+- Claude Code must be installed and signed in. AppCleaner looks in the usual
+  places (`~/.claude/local`, `~/.local/bin`, Homebrew, MacPorts) and then asks
+  your login shell, because a launched app inherits almost no `PATH`.
+- **The file paths are sent to Claude**, which means off your Mac. The paths
+  only; nothing in the files is read.
+- AppCleaner clears Claude Code's own session variables (`CLAUDECODE`,
+  `CLAUDE_CODE_*`) before running it. Without that, an AppCleaner started from
+  a terminal that is itself inside a Claude Code session passes them on, the
+  nested run takes itself for a child session, and it reports *Not logged in*
+  however well signed in you are.
+- It also clears any `ANTHROPIC_*` variable that is **set but empty**. Claude
+  Code treats the presence of `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` as
+  "use an API key", stops consulting the keychain, then finds no key to use —
+  and reports *Not logged in* with `authMethod: "none"`. An empty value is
+  measurably worse than an absent one: empty reproduces that failure exactly,
+  while a wrong-but-present key reports `api_key` instead. One with a value is
+  your own API configuration and is passed through untouched.
+- If Claude Code is missing, not signed in, or does not answer, the scan is
+  still shown — unfiltered and without notes — and says why. A scan that took
+  minutes is not thrown away because the review could not run.
+- **A batch that reports no sign-in is retried**, up to four times, eight
+  seconds apart. Claude Code intermittently reports `authMethod: "none"` for a
+  second or two at a time with its keychain entry present and readable
+  throughout — measured on the machine this was built on, from a plain
+  terminal as well as from inside AppCleaner, and not traceable to the
+  environment, the launch method, `PATH`, the bundle, the code signature, the
+  thread, or how many copies run at once. Sitting it out is free: that failure
+  happens before any request is made, so a retry spends no tokens. Only that
+  one failure is retried; a malformed answer would cost a real request to ask
+  again, and is not transient, so it is reported instead.
+- Claude Code prints *Not logged in* for two unrelated things, and AppCleaner
+  tells them apart with `claude auth status`, which reads the stored sign-in
+  without making a request. If that reports no account, there is nothing to
+  sign in with and the advice is to run `claude` in Terminal. If it reports
+  your account, the sign-in is fine and the server refused the credential the
+  run actually used.
+- **When the review fails, the whole exchange is written to
+  `~/Library/Logs/AppCleaner/claude-review.log`**: both commands, their exit
+  status, everything each printed, and what `claude auth status` reported. The
+  fallback attempt's own debug output goes to `claude-debug.log` beside it.
+  Claude Code redacts tokens from that output, so neither file holds a secret.
+  Each run replaces the previous report, and the alert names the path.
+- It is a second opinion, not an oracle. It reads filenames, not files, and a
+  group it never reached keeps the scan's own finding.
+
+## What counts as an orphan
+
+**Nothing is ticked when the window opens.** Uninstalling an app is something
+you asked for, so everything found for it starts ticked; here the program is
+guessing which absent app each file belongs to, and a wrong guess ticked by
+default is how a tool like this would lose your data. Everything goes to the
+Trash, so a mistake can be put back. Each heading says `likely orphan` or
+`possible orphan`:
+
+- **likely** — the name is a bundle identifier (`com.vendor.app`), or the file
+  sits somewhere only applications write (Containers, Preferences, receipts).
+- **possible** — a plainly named folder in Application Support, Caches or Logs,
+  or a hidden directory in your home folder. Command-line tools, drivers and
+  macOS itself use names like these too.
+
+To decide what still has an owner, the scan asks Spotlight for every
+application bundle on the disk, walks `/Applications` and `~/Applications`
+itself in case Spotlight's index is stale or switched off, reads the names of
+the programs in the usual binary directories, and reads what **MacPorts and
+Homebrew** report as installed (`/opt/local/var/macports/software`, and
+Homebrew's `Cellar` and `Caskroom` under `/opt/homebrew` or `/usr/local`).
+Software installed by a package manager is installed software, and is treated
+exactly as an app in `/Applications` is: a package's name is often not the
+name of the program it installs — the port that owns
+`/Library/LaunchDaemons/org.macports.*.plist` is called `macports` while the
+program on the path is `port` — and many packages install no program of their
+own at all. Apple's own files, bare UUIDs
+(which name no app), application bundles, shell and credential dotfiles
+(`.ssh`, `.gnupg`, `.aws`, `.zshrc`, …) and a list of known macOS and
+developer-tool caches are never offered.
+
+One wrinkle in that: a package manager's inventory runs to hundreds of
+libraries with terse names — `git`, `icu`, `nss`, `popt`. A name that short,
+looked for *inside* other names, claims half the disk (`icu` sits inside
+`ridiculousfish`), so a short package name only counts when it is the whole of
+a name, while a distinctive one matches as an app does. If it cannot get a usable list of
+installed apps it says so and scans nothing, rather than offering your whole
+Library.
+
+Two limits worth knowing: only the top level of each directory is considered,
+so a dead app tucked inside a living vendor's folder
+(`Application Support/Google/Chrome`) is not found — descending further would
+start offering the working files of apps that are still installed. And an app
+installed somewhere unusual that Spotlight has not indexed may have its files
+reported; read the paths before ticking.
+
+## Protected items
+
+Items owned by root (an app installed with an administrator password, or its
+package receipt under `/private/var/db/receipts`) cannot be moved by a normal
+user. AppCleaner first moves every item to the Trash as you; the protected ones
+are then moved together after one macOS administrator-password prompt ("AppCleaner
+wants to make changes"), into your Trash and handed back to you so the Trash
+empties normally. Finder is not involved, so Finder's Put Back is not recorded
+for items moved this way. If something still cannot be moved, an alert says why
+and lists it; the usual causes are a cancelled password prompt or *App
+Management* (System Settings > Privacy & Security), which has a button that
+opens that pane. macOS offers no way to ask whether App Management is on, so
+it is explained when a move fails rather than checked at launch.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| ⇧⌘S | Scan for Orphan Files… |
+| ⌘L | List Mode on or off (off is the dropzone) |
+| ⌘M | Minimize |
+| ⌘W | Close |
+| ⌘H, ⌥⌘H | Hide AppCleaner, Hide Others |
+| ⌘Q | Quit |
+
+## The command line
+
+The `appcleaner` command is built next to the app; `sudo make install-cli`
+puts it in `/usr/local/bin`. **Unlike the app, it deletes for good: nothing
+goes to the Trash.**
+
+```
+appcleaner list                  List installed apps with bundle sizes
+appcleaner inspect <app>[,...]   Show app bundle + all matched leftover files
+appcleaner remove  <app>[,...]   Remove app and leftovers (dry-run by default)
+appcleaner stub    <app.app>[,...]  Place an inert placeholder at the given path
+appcleaner caches                Analyze ~/Library/Caches and /Library/Caches
+appcleaner logs                  Analyze ~/Library/Logs and /private/var/log
+appcleaner du [path]             Disk usage breakdown (default: ~/)
+```
+
+`inspect`, `remove` and `stub` accept a comma-separated list
+(`"Slack, Zoom,com.example.foo"`); each entry is processed in turn, and a
+missing app does not stop the rest.
+
+All destructive commands are **dry-run by default**. Pass `--execute` to
+actually delete.
+
+### Options
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--execute`, `-x` | off | Actually delete; without it nothing is removed |
+| `--sensitivity=N` | 1 | 1=strict (exact match), 2=enhanced (substring), 3=deep (also company/team ID) |
+| `--top=N` | 20 | Limit `du` output to top N entries |
+| `--json` | off | JSON output (`list` only) |
+| `--apple` | off | Include Apple's own apps |
+| `--stub` | off | With `remove --execute`: leave an inert placeholder app where the app was |
+
+### Examples
+
+```sh
+# See what would be cleaned for an app (no deletions)
+appcleaner inspect Bartender
+
+# Remove an app and leftovers (prompts for confirmation)
+appcleaner remove "Bartender" --execute
+
+# Remove several apps at once (one confirmation prompt per app)
+appcleaner remove "Slack, Zoom, Bartender" --execute
+
+# Show top 10 largest items in ~/Downloads
+appcleaner du ~/Downloads --top=10
+
+# Analyze caches without deleting
+appcleaner caches
+
+# Clean caches after reviewing
+appcleaner caches --execute
+```
+
+### Notes
+
+- `remove` requires confirmation before deleting anything — once per app
+  when given a list.
+- System files under `/Library` may require `sudo appcleaner remove ... --execute`.
+- Sensitivity 3 is slower because it calls `codesign` for each scanned app.
+  The leftover scan is the exception: it compares against every app on the
+  disk at once, so it skips the team-ID check rather than run `codesign`
+  hundreds of times. Everything else sensitivity 3 matches on still applies.
+- The leftover scan is GUI-only; there is no `appcleaner` subcommand for it.
+
+## How matching works
+
+For each app, the tool builds a fingerprint from its bundle ID and name:
+
+- **normalized name** — lowercase, alphanumeric only (`bartender`)
+- **letters only** — alpha only, strips trailing version digits (`bartender` from `Bartender 6`)
+- **bundle tail** — last two bundle ID components joined (`benchmarkprobartender`)
+- **company** — middle bundle ID component (`benchmarkpro`)
+- **full bundle** — all bundle ID components joined
+
+Sensitivity 1 requires exact match; 2 allows substring; 3 also matches on
+the company component and code-signing team ID.
+
+## Settings and files
+
+The app has no Settings window: what it remembers is the mode, the match
+sensitivity and the widths of its two review panels, in the preferences
+domain `io.camb.hermit.appcleaner`. To go back to the defaults, quit it and
+run:
+
+```sh
+defaults delete io.camb.hermit.appcleaner
+```
+
+A failed Claude Code review leaves its report in `~/Library/Logs/AppCleaner`.
+Nothing else is written, and no system setting is changed.

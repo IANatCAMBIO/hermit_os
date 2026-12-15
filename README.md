@@ -29,8 +29,8 @@ module Notes, Tasks, Browser and the Database Manager compile in, and
 optional system tweaks (a classic cursor, title bar and window-corner
 tweaks) and a vendored copy of the Ammonia tweak loader they run under.
 
-Each app has its own README (what it does, first run, uninstalling),
-USER_GUIDE.md and BUILD.md.
+Each app has its own README (what it does, first run, uninstalling) and
+build notes, and the larger ones a USER_GUIDE.md with the full reference.
 
 ## Installation
 

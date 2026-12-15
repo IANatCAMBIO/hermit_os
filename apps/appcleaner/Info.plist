@@ -5,7 +5,7 @@
     <key>CFBundleExecutable</key>
     <string>AppCleaner</string>
     <key>CFBundleIdentifier</key>
-    <string>local.appcleaner</string>
+    <string>io.camb.hermit.appcleaner</string>
     <key>CFBundleIconFile</key>
     <string>AppCleaner</string>
     <key>CFBundleName</key>

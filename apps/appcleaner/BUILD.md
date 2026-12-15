@@ -26,7 +26,7 @@ Tools provide the SDK) and is compiled as Objective-C with ARC.
 ```sh
 make          # builds ./appcleaner and AppCleaner.app
 make run      # builds and opens AppCleaner.app
-make install  # AppCleaner.app to $(APPDIR) (default ~/Applications)
+make install  # AppCleaner.app to $(APPDIR) (default ~/Applications); restarts a running copy
 sudo make install-cli  # the CLI to /usr/local/bin (root-owned)
 make icon     # regenerates AppCleaner.icns from the PNG (python3 + Pillow, iconutil)
 make clean    # removes object files, binaries, AppCleaner.app and build/
