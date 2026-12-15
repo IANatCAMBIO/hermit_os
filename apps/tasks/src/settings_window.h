@@ -2,8 +2,8 @@
 #include "task_app.h"
 
 /*
- * settings_window — the Settings window: Appearance, New Tasks (Quick
- * Task's system-wide shortcut), notifications, Cleanup, the Calendar.
+ * settings_window — the Settings window: Appearance, New Tasks (the
+ * default tags, Quick Task's system-wide shortcut), notifications, Cleanup, the Calendar.
  * The database itself — its health, its fingerprint, its backups — is
  * Hermit OS Database Manager's (hermit_db.app), not shown here.
  *

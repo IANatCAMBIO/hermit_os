@@ -1,6 +1,7 @@
 #import "settings_window.h"
 #import "library_window.h"
 #import "look.h"
+#import "tag_field.h"
 #import "ui_util.h"
 #import "task_notify.h"
 #import "shared_hotkey.h"
@@ -136,9 +137,42 @@ button_row(NSArray<NSButton *> *buttons)
     return row;
 }
 
+/*
+ * default_tag_names — the default tags as stored.
+ *
+ * Output:
+ *   the names, in the order they were added.
+ */
+static NSArray<NSString *> *
+default_tag_names(void)
+{
+    NSMutableArray<NSString *> *names  = [NSMutableArray array];
+    gchar                     **stored = task_ops_default_tags();
+
+    for (gchar **name = stored; *name != NULL; name++) [names addObject:tasks_string(*name)];
+    g_strfreev(stored);
+    return names;
+}
+
+/*
+ * store_default_tags — write the default tags.
+ *
+ * Inputs:
+ *   names — the names
+ */
+static void
+store_default_tags(NSArray<NSString *> *names)
+{
+    const gchar **list = g_new0(const gchar *, names.count + 1);
+
+    for (NSUInteger i = 0; i < names.count; i++) list[i] = names[i].UTF8String;
+    task_ops_default_tags_set(list);
+    g_free(list);
+}
+
 /* ── The window ─────────────────────────────────────────────────────── */
 
-@interface TasksSettingsWindow : NSWindowController <NSWindowDelegate>
+@interface TasksSettingsWindow : NSWindowController <NSWindowDelegate, NSTokenFieldDelegate>
 @property (nonatomic, assign) TaskApp *app;              /* borrowed; outlives the window */
 @property (nonatomic, strong) NSScrollView *scroll;      /* the window's content          */
 @property (nonatomic, strong) NSStackView *form;         /* every row, top to bottom      */
@@ -158,6 +192,7 @@ button_row(NSArray<NSButton *> *buttons)
                                                               * hidden until there is one */
 
 /* New tasks. */
+@property (nonatomic, strong) tasks_tag_field *default_tags;  /* one token per default tag */
 
 /* Notifications. */
 @property (nonatomic, strong) NSButton *notif_tasks_btn;   /* radio: Tasks popup  */
@@ -336,8 +371,8 @@ cleanup_rows
 }
 
 /*
- * new_task_rows — the New Tasks section: whether Quick Task's shortcut
- * works from any app.
+ * new_task_rows — the New Tasks section: the default tags, and whether
+ * Quick Task's shortcut works from any app.
  *
  * Output:
  *   the section's rows, heading first.
@@ -353,11 +388,127 @@ new_task_rows
                                                                       : NSControlStateValueOff;
 
     NSTextField *note = shared_ui_note(
-        @"New Task gives the selected tag; with a view selected, no tag, and the task is "
-        @"listed under All Tasks alone. Quick Task makes a task without a tag and opens its "
-        @"editor in the lower-right corner of the screen.", form_content_w());
+        @"Every new task gets the default tags; New Task adds the tag selected in the sidebar. "
+        @"A subtask gets its parent's tags instead. Quick Task opens its editor in the "
+        @"lower-right corner of the screen.", form_content_w());
 
-    return @[shared_ui_heading(@"New Tasks"), hotkey, note];
+    self.default_tags              = [[tasks_tag_field alloc] init_with_app:self.app];
+    self.default_tags.names_in_use = ^{ return default_tag_names(); };
+    self.default_tags.objectValue  = default_tag_names();
+    self.default_tags.delegate     = self;
+    self.default_tags.toolTip      =
+        @"Type to find a tag; pick one from the list, or press Return to make a new one. "
+        @"Tasks you already have are not changed.";
+
+    NSStackView *tags_row = [NSStackView stackViewWithViews:@[
+        [NSTextField labelWithString:@"Default tags:"], self.default_tags,
+    ]];
+    tags_row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    tags_row.alignment   = NSLayoutAttributeFirstBaseline;
+    [tags_row.widthAnchor constraintEqualToConstant:form_content_w()].active = YES;
+
+    return @[shared_ui_heading(@"New Tasks"), tags_row, hotkey, note];
+}
+
+/*
+ * drop_removed_tags — take off the default tags every one that is no
+ * longer a token in the field (the user deleted it).
+ */
+- (void)
+drop_removed_tags
+{
+    NSArray<NSString *>        *tokens = [self.default_tags token_names];
+    NSMutableArray<NSString *> *kept   = [NSMutableArray array];
+
+    for (NSString *name in default_tag_names()) {
+        if (tasks_has_tag_name(tokens, name)) [kept addObject:name];
+    }
+    store_default_tags(kept);
+}
+
+/*
+ * tokenField:shouldAddObjects:atIndex: — tokens are being made from typed
+ * or chosen text: store each as a default tag, in the spelling of the
+ * existing tag of that name if there is one.  The tag itself is made by the
+ * first task that gets it.
+ *
+ * Inputs:
+ *   field  — the default tags field (unused)
+ *   tokens — the new tokens' texts
+ *   index  — where they go (unused)
+ *
+ * Output:
+ *   the tokens to insert: the names added; blank ones and those already
+ *   there are left out.
+ */
+- (NSArray *)
+tokenField:(NSTokenField *)field shouldAddObjects:(NSArray *)tokens atIndex:(NSUInteger)index
+{
+    NSArray<NSString *>        *have  = default_tag_names();
+    NSMutableArray<NSString *> *added = [NSMutableArray array];
+
+    for (id token in tokens) {
+        if (![token isKindOfClass:NSString.class]) continue;
+        NSString *name = [token stringByTrimmingCharactersInSet:
+                             NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        TaskTag  *tag  = task_db_tag_find(self.app->db, name.UTF8String);
+        if (tag != NULL) name = tasks_string(tag->name);
+        task_tag_free(tag);
+        if (name.length == 0 || tasks_has_tag_name(have, name) || tasks_has_tag_name(added, name))
+            continue;
+        [added addObject:name];
+    }
+    store_default_tags([have arrayByAddingObjectsFromArray:added]);
+    return added;
+}
+
+/*
+ * controlTextDidChange: — the default tags changed under the user's hands:
+ * a deleted token goes at once, and the list follows the typed text.
+ *
+ * Inputs:
+ *   note — the notification; its object is the field
+ */
+- (void)
+controlTextDidChange:(NSNotification *)note
+{
+    if (note.object != self.default_tags) return;
+    [self drop_removed_tags];
+    [self.default_tags update_popup];
+}
+
+/*
+ * controlTextDidEndEditing: — the user left the default tags.
+ *
+ * Inputs:
+ *   note — the notification; its object is the field
+ */
+- (void)
+controlTextDidEndEditing:(NSNotification *)note
+{
+    if (note.object != self.default_tags) return;
+    [self.default_tags hide_popup];
+    [self drop_removed_tags];
+}
+
+/*
+ * control:textView:doCommandBySelector: — the keys of the tag list while
+ * it shows; every other key is the field's own.
+ *
+ * Inputs:
+ *   control   — the field being edited
+ *   text_view — its field editor (unused)
+ *   command   — the command the key means
+ *
+ * Output:
+ *   YES when the command was handled here.
+ */
+- (BOOL)
+control:(NSControl *)control
+textView:(NSTextView *)text_view
+doCommandBySelector:(SEL)command
+{
+    return control == self.default_tags && [self.default_tags handle_command:command];
 }
 
 /*

@@ -122,9 +122,9 @@ bool task_view_is_favorite(const TaskView *view);
 void task_view_set_favorite(const TaskView *view, bool favorite);
 
 /*
- * task_sel_new_task_tag — the tag New Task gives its task: the selected
- * tag; with a view selected, none (the task is listed under All Tasks
- * alone).
+ * task_sel_new_task_tag — the tag New Task gives its task beside the
+ * default tags (task_ops_task_create): the selected tag; with a view
+ * selected, none.
  *
  * Inputs:
  *   app — the context (the selected tag's name is read from its database)

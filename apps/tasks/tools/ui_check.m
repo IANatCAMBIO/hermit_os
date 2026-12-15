@@ -67,14 +67,9 @@
 #import "settings_window.h"
 #import "favorites_bar.h"
 #import "sidebar.h"
+#import "tag_field.h"
 #import "task_list.h"
 #import "ui_util.h"
-
-/* The editor's tag-suggestion query (the list its tag popup shows), which
- * the editor keeps private; the check asks it through the delegate. */
-@protocol EditorTagMatching
-- (NSArray<NSString *> *)tag_matches:(NSString *)typed;
-@end
 
 #import "shared_calendar.h"
 
@@ -2529,7 +2524,7 @@ check_tags(TaskApp *app, NSString *dir)
         check([sidebar_rows(sidebar) containsObject:@"UI Check Tag"],
               "tags: the new tag gets a row in the sidebar");
 
-        NSArray *offered = [(id<EditorTagMatching>)editor tag_matches:@"check"];
+        NSArray *offered = [(tasks_tag_field *)field tag_matches:@"check"];
         check([offered isEqual:@[@"UI Check Other"]],
               "tags: typing offers existing tags it does not carry");
         added = [editor tokenField:field shouldAddObjects:@[@"ui check other"] atIndex:2];
@@ -2615,7 +2610,8 @@ check_tags(TaskApp *app, NSString *dir)
 
 /*
  * check_settings — drive the Settings window through its own controls:
- * every Appearance box writes its key, the Cleanup retention is held to
+ * every Appearance box writes its key, a default tag is stored and
+ * removed with its token, the Cleanup retention is held to
  * its range and written as a pair, Clean Up Now asks before it deletes,
  * and a closed window is released.  Every setting is put back.
  *
@@ -2679,6 +2675,23 @@ check_settings(TaskApp *app, NSString *dir)
             boxes_write = boxes_write && task_config_get_bool(key) == before;
         }
         check(boxes_write, "settings: every Appearance box writes its setting, on and off");
+
+        /* New Tasks: a default tag is stored as its token is made, once
+         * whatever its case, and goes with its token. */
+        NSTokenField *tags = (NSTokenField *)find_view(window.contentView, NSTokenField.class);
+        id<NSTokenFieldDelegate> owner = tags.delegate;
+        NSArray *made = [owner tokenField:tags shouldAddObjects:@[@" ui-default ", @"UI-Default", @""]
+                                  atIndex:0];
+        gchar *stored = task_config_get(TASK_CFG_DEFAULT_TAGS);
+        check([made isEqual:@[@"ui-default"]] && g_strcmp0(stored, "ui-default") == 0,
+              "settings: a default tag is stored once, trimmed");
+        g_free(stored);
+        tags.objectValue = @[];
+        [owner controlTextDidEndEditing:[NSNotification
+            notificationWithName:NSControlTextDidEndEditingNotification object:tags]];
+        stored = task_config_get(TASK_CFG_DEFAULT_TAGS);
+        check(stored == NULL, "settings: ... and goes with its token");
+        g_free(stored);
 
         /* The number pair is found by its STEPPER's range, not by being
          * the first editable field in the form. */

@@ -1,7 +1,7 @@
 #import "editor_window.h"
 #import "look.h"
 #import "ui_util.h"
-#import "shared_tag_popup.h"
+#import "tag_field.h"
 
 #include "cal_sync.h"
 #include "recur.h"
@@ -631,8 +631,7 @@ mouseDown:(NSEvent *)event
 @property (nonatomic, strong) NSTextField   *source_label;     /* "From note: …" for an
                                                                  * action item from Notes */
 @property (nonatomic, strong) NSPopUpButton *status_popup;      /* index is a TaskStatus */
-@property (nonatomic, strong) NSTokenField  *tag_field;         /* one token per tag      */
-@property (nonatomic, strong) SharedTagPopup *tag_popup;        /* the tags offered while one is typed */
+@property (nonatomic, strong) tasks_tag_field *tag_field;        /* one token per tag      */
 @property (nonatomic, strong) NSTextField   *due_field;
 @property (nonatomic, strong) NSDatePicker  *due_time_field;
 @property (nonatomic, strong) NSPopover     *date_popover;      /* the open calendar, if any   */
@@ -867,21 +866,15 @@ build_fields:(NSStackView *)form
     self.source_label.hidden = YES;
     add_row(form, self.source_label);
 
-    /* The tags, as tokens: typing offers the existing tags (tag_popup, not
-     * the token field's own completions), Return or a comma makes the typed
-     * text a tag, new or not. */
-    self.tag_field = [[NSTokenField alloc] initWithFrame:NSZeroRect];
-    self.tag_field.font              = [NSFont systemFontOfSize:shared_look_ui_font];
-    self.tag_field.bezelStyle        = NSTextFieldRoundedBezel;
-    self.tag_field.placeholderString = @"Add a tag";
-    self.tag_field.toolTip           =
+    /* The tags, as tokens: typing offers the existing tags, Return or a
+     * comma makes the typed text a tag, new or not. */
+    __weak TasksEditorWindow *ws = self;
+    self.tag_field              = [[tasks_tag_field alloc] init_with_app:self.app];
+    self.tag_field.names_in_use = ^{ return [ws stored_tag_names]; };
+    self.tag_field.delegate     = self;
+    self.tag_field.toolTip      =
         @"Type to find a tag; pick one from the list, or press Return to make a new one. "
         @"A task without a tag is listed under All Tasks alone. Each tag has its own row in the sidebar.";
-    self.tag_field.delegate          = self;
-    self.tag_field.cell.wraps        = NO;
-    self.tag_field.cell.scrollable   = YES;
-    [self.tag_field setContentHuggingPriority:NSLayoutPriorityDefaultLow - 1
-                               forOrientation:NSLayoutConstraintOrientationHorizontal];
 
     NSView *tags_row = row_stack(@[form_label(@"Tags:"), self.tag_field]);
     add_row(form, tags_row);
@@ -896,7 +889,6 @@ build_fields:(NSStackView *)form
     due.delegate           = self;
     due.usesSingleLineMode = YES;
     [due.widthAnchor constraintEqualToConstant:date_field_w].active = YES;
-    __weak TasksEditorWindow *ws = self;
     due.clicked = ^{
         TasksEditorWindow *s = ws;
         if (s != nil) [s pick_date_for:s.due_field from:s.due_field];
@@ -1405,26 +1397,6 @@ stored_tag_names
 }
 
 /*
- * has_name — whether a name is among some tag names: tag names compare
- * case-insensitively, as the database compares them.
- *
- * Inputs:
- *   names — the names
- *   name  — the name looked for
- *
- * Output:
- *   YES when it is there.
- */
-static BOOL
-has_name(NSArray<NSString *> *names, NSString *name)
-{
-    for (NSString *have in names) {
-        if ([have caseInsensitiveCompare:name] == NSOrderedSame) return YES;
-    }
-    return NO;
-}
-
-/*
  * show_tags — the task's tags as the tag field's tokens.  A field being
  * edited is left alone (its tokens are written as they are made, and the
  * field is shown again when the edit ends).
@@ -1448,17 +1420,14 @@ show_tags
 - (void)
 drop_removed_tags
 {
-    NSMutableArray<NSString *> *tokens = [NSMutableArray array];
-    for (id token in self.tag_field.objectValue) {
-        if ([token isKindOfClass:NSString.class]) [tokens addObject:token];
-    }
+    NSArray<NSString *> *tokens = [self.tag_field token_names];
 
     GPtrArray *tags    = task_db_task_tags(self.app->db, self.task_id);
     BOOL       repeats = self.loaded != NULL && self.loaded->recur_interval > 0;
     BOOL       changed = NO;
     for (guint i = 0; i < tags->len; i++) {
         const TaskTag *tag = g_ptr_array_index(tags, i);
-        if (has_name(tokens, tasks_string(tag->name))) continue;
+        if (tasks_has_tag_name(tokens, tasks_string(tag->name))) continue;
         if (repeats && g_ascii_strcasecmp(tag->name, SHARED_DB_RECUR_TAG_NAME) == 0) continue;
 
         if (task_db_task_tag_remove(self.app->db, self.task_id, tag->id) > 0) {
@@ -1471,107 +1440,6 @@ drop_removed_tags
     }
     task_ptr_array_free_tags(tags);
     if (changed) task_app_notify_tasks(self.app);
-}
-
-/*
- * tag_matches: — the existing tags offered for typed text: those whose name
- * starts with the text, then those containing it elsewhere, leaving out the
- * tags the task already carries, at most shared_look_tag_suggestions_max.
- *
- * Inputs:
- *   typed — the text typed for this token, not empty
- *
- * Output:
- *   the names to offer.
- */
-- (NSArray<NSString *> *)
-tag_matches:(NSString *)typed
-{
-    NSArray<NSString *>        *have    = [self stored_tag_names];
-    NSMutableArray<NSString *> *starts  = [NSMutableArray array];
-    NSMutableArray<NSString *> *inside  = [NSMutableArray array];
-    GPtrArray                  *tags    = task_db_tags(self.app->db, TASK_TAGS_ALL);
-
-    for (guint i = 0; i < tags->len; i++) {
-        NSString *name  = tasks_string(((const TaskTag *)g_ptr_array_index(tags, i))->name);
-        NSRange   found = [name rangeOfString:typed options:NSCaseInsensitiveSearch];
-        if (found.location == NSNotFound || has_name(have, name)) continue;
-        [found.location == 0 ? starts : inside addObject:name];
-    }
-    task_ptr_array_free_tags(tags);
-    NSArray<NSString *> *names = [starts arrayByAddingObjectsFromArray:inside];
-    if (names.count > (NSUInteger)shared_look_tag_suggestions_max)
-        names = [names subarrayWithRange:NSMakeRange(0, (NSUInteger)shared_look_tag_suggestions_max)];
-    return names;
-}
-
-/*
- * typed_tag_range — where the text being typed for the next tag is in the
- * tag field's editor: after the last token (a token is one attachment
- * character), to the end.
- *
- * Inputs:
- *   editor — the tag field's field editor
- *
- * Output:
- *   the range; empty when nothing is being typed.
- */
-static NSRange
-typed_tag_range(NSText *editor)
-{
-    NSString  *text = editor.string;
-    NSRange    last = [text rangeOfString:@"\uFFFC" options:NSBackwardsSearch];
-    NSUInteger from = last.location == NSNotFound ? 0 : NSMaxRange(last);
-    return NSMakeRange(from, text.length - from);
-}
-
-/*
- * update_tag_popup — list the existing tags matching the text being typed
- * under the tag field, or take the list away when nothing is typed or
- * nothing matches.  Nothing is preselected, so Return makes the text as
- * typed a tag — a new one when no tag has that name — and an offered tag is
- * chosen with the arrow keys and Return, or a click.
- */
-- (void)
-update_tag_popup
-{
-    NSText   *editor = [self.tag_field currentEditor];
-    NSString *typed  = editor == nil ? @""
-        : [[editor.string substringWithRange:typed_tag_range(editor)]
-              stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (typed.length == 0) {
-        [self.tag_popup hide];
-        return;
-    }
-
-    if (self.tag_popup == nil) {
-        self.tag_popup = [[SharedTagPopup alloc] init];
-        self.tag_popup.starts_unselected = YES;
-        __weak TasksEditorWindow *ws = self;
-        self.tag_popup.chosen_handler = ^(NSString *name) { [ws choose_tag:name]; };
-    }
-    CGFloat bottom = self.tag_field.isFlipped ? NSHeight(self.tag_field.bounds) : 0;
-    [self.tag_popup show_names:[self tag_matches:typed]
-                         under:NSMakeRect(0, bottom, 0, 0) of:self.tag_field];
-}
-
-/*
- * choose_tag: — an offered tag was chosen (clicked, or arrowed to and
- * Return): it replaces the typed text and becomes a token at once, as
- * Return would make it, and the cursor stays in the field for the next tag.
- *
- * Inputs:
- *   name — the tag's name
- */
-- (void)
-choose_tag:(NSString *)name
-{
-    NSText *editor = [self.tag_field currentEditor];
-    [self.tag_popup hide];
-    if (editor == nil) return;
-
-    [editor replaceCharactersInRange:typed_tag_range(editor) withString:name];
-    [editor doCommandBySelector:@selector(insertNewline:)];
 }
 
 /*
@@ -1599,7 +1467,7 @@ tokenField:(NSTokenField *)field shouldAddObjects:(NSArray *)tokens atIndex:(NSU
         if (![token isKindOfClass:NSString.class]) continue;
         NSString *name = [token stringByTrimmingCharactersInSet:
                              NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if (name.length == 0 || has_name(have, name) || has_name(added, name)) continue;
+        if (name.length == 0 || tasks_has_tag_name(have, name) || tasks_has_tag_name(added, name)) continue;
 
         int64_t  tag_id = task_db_task_tag_add(self.app->db, self.task_id, name.UTF8String);
         TaskTag *tag    = tag_id != 0 ? task_db_tag_get(self.app->db, tag_id) : NULL;
@@ -2929,7 +2797,7 @@ controlTextDidChange:(NSNotification *)note
     if ([self is_subtask_field:field]) return;
     if (field == self.tag_field) {
         [self drop_removed_tags];
-        [self update_tag_popup];
+        [self.tag_field update_popup];
         return;
     }
 
@@ -2968,7 +2836,7 @@ controlTextDidEndEditing:(NSNotification *)note
         return;
     }
     if (field == self.tag_field) {
-        [self.tag_popup hide];
+        [self.tag_field hide_popup];
         [self drop_removed_tags];
     }
     if (self.save_pending) [self save_now];
@@ -3010,16 +2878,7 @@ doCommandBySelector:(SEL)command
 {
     BOOL subtask = [self is_subtask_field:control];
 
-    if (control == self.tag_field && self.tag_popup.is_visible) {
-        if (command == @selector(moveDown:)) { [self.tag_popup move_selection:+1]; return YES; }
-        if (command == @selector(moveUp:))   { [self.tag_popup move_selection:-1]; return YES; }
-        if (command == @selector(cancelOperation:)) { [self.tag_popup hide]; return YES; }
-        NSString *offered = self.tag_popup.selected_name;
-        if (command == @selector(insertNewline:) && offered != nil) {
-            [self choose_tag:offered];
-            return YES;
-        }
-    }
+    if (control == self.tag_field && [self.tag_field handle_command:command]) return YES;
     if (command == @selector(insertNewline:) && control == self.tag_field) return NO;
     if (command == @selector(insertNewline:)) {
         if (control == self.title_field) {

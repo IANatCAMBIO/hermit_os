@@ -51,8 +51,13 @@ row says what it is tagged.
   carries a small ⭑ at the right of its row. The sidebar toggles with the
   button at the far left of the toolbar (⌃⌘S); drag its right edge to
   make it wider or narrower, and it keeps that width.
-- A subtask is born with its parent's tags. New Task gives the selected
-  tag, or none with a view selected; Quick Task gives none.
+- **Default tags** (Settings → New Tasks): every task made with New Task or
+  Quick Task gets them. Type them as in the editor's Tags field; there are
+  none to begin with. Tasks you already have are not changed, and a tag can
+  still be taken off a new task in its editor. Action items written in
+  Notes do not get them.
+- New Task also gives the selected tag, if one is selected. A subtask is
+  born with its parent's tags instead.
 - **Tags are shared with Notes**: a note can carry the same tags (its Tags
   field and its `#tags`), and an emoji set in either app shows in both.
   The sidebar and the Favorites bar show the tags your tasks carry;
@@ -326,8 +331,8 @@ was made. Tasks makes no backups of its own.
 Settings are changed in the app and stored in `tasks.ini` (group
 `[tasks]`, written by the app; comments are not preserved). The Settings
 window (⌘,) holds the appearance options (bold titles, Kanban shadows,
-business-day forecast, the sidebar's tag counts), New Tasks (whether
-Quick Task's ⌃⌥⌘T works from any app), notifications, Cleanup (how long
+business-day forecast, the sidebar's tag counts), New Tasks (the
+default tags, and whether Quick Task's ⌃⌥⌘T works from any app), notifications, Cleanup (how long
 completed tasks are kept) and the Calendar; the View menu holds the rest.
 Every key and its default is listed in
 `src/task_config.h`.
@@ -336,8 +341,8 @@ Every key and its default is listed in
 
 | Shortcut | Action |
 |---|---|
-| ⌘N | New Task (with the selected tag; with a view selected, none) |
-| ⌃⌥⌘T | Quick Task — a task without a tag whatever is selected, its editor in the lower-right corner of the screen; works from any app while Tasks is running |
+| ⌘N | New Task (with the default tags, and the selected tag if any) |
+| ⌃⌥⌘T | Quick Task — a task with the default tags alone whatever is selected, its editor in the lower-right corner of the screen; works from any app while Tasks is running |
 | ⌘I | Info… — open the task editor |
 | ⌘⌫ | Delete the selected task(s) |
 | ⌘F | Find — search the selected view |

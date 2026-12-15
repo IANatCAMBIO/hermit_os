@@ -2,10 +2,12 @@
  * tags_test.c — Tasks' tags (db.h): adding by name (an existing tag, in
  * any case, or a new one), the refusals, removal, the schema deleting a
  * tag nothing carries any more, and a tag's proto-list in the task pane
- * (task_pane.h) with its own saved order (task_order.h).
+ * (task_pane.h) with its own saved order (task_order.h), and the default
+ * tags of new tasks (task_ops.h).
  */
 
 #include "fixture.h"
+#include "task_ops.h"
 #include "task_order.h"
 #include "task_pane.h"
 
@@ -239,6 +241,45 @@ test_proto_list(TaskApp *app)
 }
 
 /*
+ * test_default_tags — the list is trimmed and free of repeats, survives a
+ * reload of the ini, and lands on new tasks beside the tag asked for; a
+ * subtask still gets its parent's tags alone.
+ *
+ * Inputs:
+ *   app — the fixture
+ */
+static void
+test_default_tags(TaskApp *app)
+{
+    gint64 none = task_ops_task_create(app, "No defaults", NULL);
+    check(none != 0 && names_are(app, none, ""), "defaults: none to begin with");
+
+    task_ops_default_tags_set((const gchar *const[]){ " Inbox ", "", "Two, words", "inbox", NULL });
+    task_config_close();
+    check(task_config_init(), "defaults: the config reloads");
+    gchar **names = task_ops_default_tags();
+    check(g_strv_length(names) == 2 && strcmp(names[0], "Inbox") == 0 &&
+          strcmp(names[1], "Two, words") == 0,
+          "defaults: trimmed, blanks and repeats left out, kept in the ini");
+    g_strfreev(names);
+
+    gint64 plain  = task_ops_task_create(app, "Plain", NULL);
+    gint64 tagged = task_ops_task_create(app, "Tagged", "Alpha");
+    gint64 same   = task_ops_task_create(app, "Same", "INBOX");
+    check(names_are(app, plain, "Inbox,Two, words"), "defaults: a new task gets them all");
+    check(names_are(app, tagged, "Alpha,Inbox,Two, words"), "defaults: ... beside the tag asked for");
+    check(names_are(app, same, "Inbox,Two, words"), "defaults: ... which may be one of them");
+
+    gint64 sub = task_db_task_create(app->db, none, "Subtask", NULL);
+    check(names_are(app, sub, ""), "defaults: a subtask gets its parent's tags alone");
+
+    task_ops_default_tags_set((const gchar *const[]){ NULL });
+    gchar *saved = task_config_get(TASK_CFG_DEFAULT_TAGS);
+    check(saved == NULL, "defaults: an empty list removes the key");
+    g_free(saved);
+}
+
+/*
  * main — run the tag tests on a fresh database.
  *
  * Output:
@@ -251,6 +292,7 @@ main(void)
 
     test_add_remove(app);
     test_proto_list(app);
+    test_default_tags(app);
 
     fixture_close(app);
     return check_result();

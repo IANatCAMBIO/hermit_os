@@ -1110,13 +1110,13 @@ plural(NSUInteger count)
 }
 
 /*
- * create_task_tagged:quick: — create an empty task, with a tag or none,
- * and open its editor (the variant with Cancel, which deletes the task
+ * create_task_tagged:quick: — create an empty task, with the default tags
+ * (Settings) and perhaps one more, and open its editor (the variant with Cancel, which deletes the task
  * again).
  *
  * Inputs:
  *   tag   — the tag's name (made when no task carries it yet), or NULL for
- *           none: the task is listed under All Tasks alone
+ *           the default tags alone
  *   quick — YES for Quick Task: the editor opens in the corner of the
  *           screen the user is on, and the app comes forward with it (the
  *           shortcut may have been pressed in another app)
@@ -1124,7 +1124,7 @@ plural(NSUInteger count)
 - (void)
 create_task_tagged:(const char *)tag quick:(BOOL)quick
 {
-    int64_t task_id = task_db_task_create(self.app->db, 0, "New Task", tag);
+    int64_t task_id = task_ops_task_create(self.app, "New Task", tag);
     if (task_id == 0) {
         task_app_status(self.app, "Could not create the task");
         return;
@@ -1135,8 +1135,8 @@ create_task_tagged:(const char *)tag quick:(BOOL)quick
 }
 
 /*
- * new_task — New Task: a task with the selected tag or, when a view is
- * selected, without one (task_sel_new_task_tag).
+ * new_task — New Task: a task with the default tags and the selected tag,
+ * if one is selected (task_sel_new_task_tag).
  */
 - (void)
 new_task
@@ -1148,8 +1148,7 @@ new_task
 
 /*
  * quick_task — Quick Task (the menu item or the system-wide shortcut): a
- * task without a tag whatever is selected (it is listed under All Tasks
- * alone), its editor in the lower-right corner of the screen.
+ * task with the default tags alone whatever is selected, its editor in the lower-right corner of the screen.
  */
 - (void)
 quick_task

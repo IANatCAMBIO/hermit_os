@@ -42,6 +42,8 @@
 /* New tasks (Settings window) */
 #define TASK_CFG_QUICK_TASK_HOTKEY   "quick_task_hotkey"       /* bool, 1: Quick Task's shortcut
                                                                * works from any app (hotkey.h) */
+#define TASK_CFG_DEFAULT_TAGS        "default_tags"            /* tag names, one per line: given to every
+                                                               * new task (task_ops.h); none = none */
 
 /* Cleanup (Settings window; the pass is cleanup.h) */
 #define TASK_CFG_CLEANUP_ENABLED     "cleanup_completed"       /* bool, 0: delete completed

@@ -202,7 +202,7 @@ src/
 
   task_view.[ch]       registry of sidebar views
   core_views.[ch]      the three built-in views
-  task_ops.[ch]        clear-completed, the default tag
+  task_ops.[ch]        clear-completed, creating a task, the default tags
   task_rows.[ch]       toolkit-neutral description of a task row
   task_pane.[ch]       sidebar selection type (a view or a tag); collects its rows
   task_sidebar.[ch]    the sidebar's selection fallback
@@ -230,6 +230,7 @@ src/
   kanban.[hm]          Kanban board       (stub)
   day_planner.[hm]     the day planner's Tasks side: the day's sessions and
                        events, drops, moves (the panel: shared_day_planner.h)
+  tag_field.[hm]       the field tags are typed into, with its list of matches
   editor_window.[hm]   task editor        (stub)
   settings_window.[hm] Settings           (stub)
 tests/                 core tests; check.h and fixture.h are the harness
