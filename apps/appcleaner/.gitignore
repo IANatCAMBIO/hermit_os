@@ -1,0 +1,11 @@
+# Built by `make`: the app, the command-line tool, objects and tests
+AppCleaner.app/
+/appcleaner
+*.o
+build/
+
+# macOS metadata
+.DS_Store
+
+# The stubs' optional icon: third-party artwork, not ours to publish
+/block.png
