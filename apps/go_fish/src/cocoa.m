@@ -1171,6 +1171,8 @@ void gf_release(void *axRef) {
 static const CGFloat kButtonBandH = 20;
 static const CGFloat kTitleBandH  = 18;
 static const CGFloat kAppBandH    = 20;
+// Gap between the buttons and the window title below them.
+static const CGFloat kButtonPad   = 4;
 // Gap between the thumbnail and the band directly above or below it.
 static const CGFloat kThumbPad    = 2;
 // Gap between a cell's buttons, wide enough to prevent misclicks.
@@ -1185,7 +1187,8 @@ typedef enum {
     GF_BUTTON_COUNT,
 } gf_button_t;
 // Everything in a cell's height except the thumbnail itself.
-static const CGFloat kCellBandsH  = kButtonBandH + kTitleBandH + kAppBandH + 2 * kThumbPad;
+static const CGFloat kCellBandsH  = kButtonBandH + kButtonPad + kTitleBandH
+                                  + kAppBandH + 2 * kThumbPad;
 
 // Layout values. Kept as a single struct so drawing and hit-testing agree.
 typedef struct {
@@ -1363,7 +1366,7 @@ static BOOL gf_buttonShown(gf_button_t button) {
     NSRect r = [self imageRectForIndex:i layout:L];
     CGFloat d   = kButtonBandH - 4;
     CGFloat gap = MIN(kButtonGap, (L.tileW - GF_BUTTON_COUNT * d) / (GF_BUTTON_COUNT - 1));
-    CGFloat bandY = NSMaxY(r) + kThumbPad + kTitleBandH;
+    CGFloat bandY = NSMaxY(r) + kThumbPad + kTitleBandH + kButtonPad;
     return NSMakeRect(NSMinX(r) + slot * (d + gap),
                       bandY + (kButtonBandH - d) / 2, d, d);
 }
