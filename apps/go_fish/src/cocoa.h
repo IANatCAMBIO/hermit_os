@@ -15,6 +15,8 @@ typedef struct {
     int          minimized;   // 0 / 1
     int          onScreen;    // 0 / 1
     int          zOrder;      // smaller = closer to front
+    int          mruRank;     // position in the recency list, 0 = last used;
+                              // INT_MAX if never used while go_fish ran
     int          unresponsive;// 0 / 1; if 1, axRef is NULL and entry is a per-app placeholder
     int          windowless;  // 0 / 1; if 1, a running regular app with no windows.
                               // axRef is NULL and the entry is a per-app placeholder;
@@ -81,9 +83,16 @@ void gf_closeWindow(void *axRef);
 // app placeholders, which have no window to close.
 void gf_quitApp(int pid);
 
+// How gf_focusApp lays out the app's windows.
+typedef enum {
+    GF_ARRANGE_CASCADE,   // overlapping staircase
+    GF_ARRANGE_TILE,      // side by side, filling the screen
+} gf_arrange_t;
+
 // Focus app. Minimizes every window not belonging to pid, then unminimizes and
-// cascades all of pid's windows. Used by the grid eyeball button.
-void gf_focusApp(int pid);
+// arranges pid's windows on the screen under the mouse. Used by the grid's
+// cascade and tile buttons.
+void gf_focusApp(int pid, gf_arrange_t arrange);
 
 // Sort mode for the grid. 0 = MRU (most-recently-used), 1 = alphabetical by app.
 // gf_toggleSortMode flips the mode, persists it, and returns the new value.

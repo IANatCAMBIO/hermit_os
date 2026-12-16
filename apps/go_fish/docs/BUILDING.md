@@ -296,9 +296,10 @@ The seam between the switcher state machine (`switcher.m`) and the Cocoa layer
 - `gf_quitApp(pid)` — graceful terminate, used to "close" a windowless app
   placeholder, which has no window to close.
 - `gf_minimizeAll()` / `gf_cascadeAll()` — menu-bar bulk actions.
-- `gf_focusApp(pid)` — minimize everything not belonging to `pid`, then
-  un-minimize and cascade that app's windows. Backs the per-tile `⧉` button,
-  shown when *Show cascade button in grid* is enabled in Settings.
+- `gf_focusApp(pid, arrange)` — minimize everything not belonging to `pid`,
+  then un-minimize that app's windows and cascade (`GF_ARRANGE_CASCADE`) or
+  tile (`GF_ARRANGE_TILE`) them. Backs the per-tile `⧉` and `⊞` buttons, each
+  shown when its *Show … button in grid* checkbox is enabled in Settings.
 - `gf_getSortMode()` / `gf_toggleSortMode()` — grid sort order, 0 = MRU,
   1 = alphabetical by app. The toggle persists the new value and returns it.
 - `gf_showPanel(data, selected)` — full panel show with resize + recenter.

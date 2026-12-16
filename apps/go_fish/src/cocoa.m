@@ -100,6 +100,9 @@ static atomic_int gQuickSwitchDelayMs = 100;
 // 1 = show the focus (eyeball) button on each grid tile (default on).
 static atomic_int gShowFocusButton = 1;
 
+// 1 = show the ⊞ tile button on each grid tile (default on).
+static atomic_int gShowTileButton = 1;
+
 // Set to 1 when the hotkey modifier is released before the panel has opened
 // (i.e. gActive is still 0 when the release poll sees it). gf_showPanel skips
 // the grid and lets gfOnCommit activate the window silently.
@@ -186,6 +189,7 @@ static NSMutableDictionary<NSString *, NSImage *> *gOverrideIconCache = nil;
 @property (nonatomic, strong) NSButton      *windowlessCheck;
 @property (nonatomic, strong) NSButton      *minimizedLastCheck;
 @property (nonatomic, strong) NSButton      *focusCheck;
+@property (nonatomic, strong) NSButton      *tileCheck;
 @property (nonatomic, strong) NSPopUpButton *hotkeyPopup;
 @property (nonatomic, strong) NSPopUpButton *delayPopup;
 // Override-rules UI
@@ -1105,6 +1109,7 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
                     zOrder = kZOffscreen + fallbackZ;
                 }
                 e->zOrder = zOrder;
+                e->mruRank = p->mruPos != NSNotFound ? (int)p->mruPos : INT_MAX;
                 fallbackZ++;
                 count++;
             }
@@ -1161,11 +1166,30 @@ void gf_release(void *axRef) {
 @end
 @implementation GFEntry @end
 
+// Heights of a cell's bands, top to bottom: the close/focus buttons, the window
+// title, the thumbnail (sized by the layout), then the application name.
+static const CGFloat kButtonBandH = 20;
+static const CGFloat kTitleBandH  = 18;
+static const CGFloat kAppBandH    = 20;
+// Gap between the thumbnail and the band directly above or below it.
+static const CGFloat kThumbPad    = 2;
+// Gap between a cell's buttons, wide enough to prevent misclicks.
+static const CGFloat kButtonGap   = 14;
+// The buttons a cell can show, left to right. A hidden one leaves no hole: the
+// buttons after it move up.
+typedef enum {
+    GF_BUTTON_NONE = -1,
+    GF_BUTTON_CLOSE,
+    GF_BUTTON_TILE,
+    GF_BUTTON_CASCADE,
+    GF_BUTTON_COUNT,
+} gf_button_t;
+// Everything in a cell's height except the thumbnail itself.
+static const CGFloat kCellBandsH  = kButtonBandH + kTitleBandH + kAppBandH + 2 * kThumbPad;
+
 // Layout values. Kept as a single struct so drawing and hit-testing agree.
-// appH is the band above the thumbnail that holds the application name;
-// titleH is the band below the thumbnail that holds the window title.
 typedef struct {
-    CGFloat margin, gap, titleH, appH;
+    CGFloat margin, gap;
     NSInteger cols;
     CGFloat tileW, tileH, cellH;
     CGFloat topY;
@@ -1175,6 +1199,10 @@ typedef struct {
 @property (nonatomic, assign) NSInteger selected;
 @property (nonatomic, strong) NSArray<GFEntry *> *entries;
 @property (nonatomic, strong) NSTrackingArea *trackingArea;
+// Button under the pointer, drawn in its hover color, and the cell it is in.
+// GF_BUTTON_NONE when the pointer is not on a button.
+@property (nonatomic, assign) gf_button_t hoverButton;
+@property (nonatomic, assign) NSInteger hoverIndex;
 // Layout frozen at show time. Column count and tile size stay fixed for the
 // panel's lifetime so closing a thumbnail reflows the rest up-and-left without
 // recentering or resizing. Reset on each show.
@@ -1227,10 +1255,10 @@ static CGFloat gf_gridBottomInset(void) {
 // clamping to screen bounds if the result is too large.
 static NSSize gf_preferredPanelSize(NSInteger n) {
     if (n < 1) n = 1;
-    CGFloat margin = 24, gap = 14, titleH = 22, appH = 20;
+    CGFloat margin = 24, gap = 14;
     CGFloat tileW = 240;
     CGFloat tileH = tileW * 0.65;
-    CGFloat cellH = tileH + titleH + appH + 4;
+    CGFloat cellH = tileH + kCellBandsH;
     NSInteger cols = gf_pickCols(n);
     NSInteger rows = (n + cols - 1) / cols;
     CGFloat w = 2*margin + cols*tileW + (cols-1)*gap;
@@ -1250,8 +1278,6 @@ static NSSize gf_preferredPanelSize(NSInteger n) {
     NSRect b = self.bounds;
     L.margin = 24;
     L.gap = 14;
-    L.titleH = 22;
-    L.appH = 20;
     L.cols = gf_pickCols(n);
     NSInteger rows = (n + L.cols - 1) / L.cols;
 
@@ -1262,11 +1288,11 @@ static NSSize gf_preferredPanelSize(NSInteger n) {
     // nothing clips off the bottom of a clamped panel. tileH = tileW * 0.65.
     CGFloat tileWByWidth  = (availW - L.gap*(L.cols-1)) / L.cols;
     CGFloat innerCellH    = (availH - L.gap*(rows-1)) / rows;
-    CGFloat tileWByHeight = (innerCellH - L.titleH - L.appH - 4) / 0.65;
+    CGFloat tileWByHeight = (innerCellH - kCellBandsH) / 0.65;
     L.tileW = MIN(tileWByWidth, tileWByHeight);
     if (L.tileW < 60) L.tileW = 60;
     L.tileH = L.tileW * 0.65;
-    L.cellH = L.tileH + L.titleH + L.appH + 4;
+    L.cellH = L.tileH + kCellBandsH;
 
     // Top-anchored: the first row's top sits at the top margin and rows grow
     // downward. Keeps the grid pinned up-and-left so closing tiles never
@@ -1283,41 +1309,86 @@ static NSSize gf_preferredPanelSize(NSInteger n) {
     return [self computeLayoutForCount:n];
 }
 
-// Image rect for tile i. Bottom of the tile is at the same y as the label,
-// so the full clickable cell extends down by L.titleH.
+// Image rect for tile i. The app-name band sits below it, the title and button
+// bands above; cellRectForIndex: covers all of them.
 - (NSRect)imageRectForIndex:(NSInteger)i layout:(gf_layout_t)L {
     NSInteger row = i / L.cols;
     NSInteger col = i % L.cols;
     CGFloat x = L.margin + col*(L.tileW + L.gap);
     CGFloat y = L.topY - (row+1)*L.cellH - row*L.gap;
-    return NSMakeRect(x, y + L.titleH + 2, L.tileW, L.tileH);
+    return NSMakeRect(x, y + kAppBandH + kThumbPad, L.tileW, L.tileH);
 }
 
 - (NSRect)cellRectForIndex:(NSInteger)i layout:(gf_layout_t)L {
     NSRect r = [self imageRectForIndex:i layout:L];
-    return NSMakeRect(r.origin.x, r.origin.y - L.titleH - 2,
-                      r.size.width, r.size.height + L.titleH + L.appH + 4);
+    return NSMakeRect(r.origin.x, r.origin.y - kAppBandH - kThumbPad,
+                      r.size.width, r.size.height + kCellBandsH);
 }
 
-// Close-button rect for tile i, vertically centered in the app-name band so it
-// sits to the left of the app name without overlapping the thumbnail itself.
-- (NSRect)closeRectForIndex:(NSInteger)i layout:(gf_layout_t)L {
-    NSRect r = [self imageRectForIndex:i layout:L];
-    CGFloat d = MIN(16.0, L.appH - 4.0);
-    if (d < 10.0) d = 10.0;
-    CGFloat bandY = NSMaxY(r) + 2;
-    CGFloat y     = bandY + (L.appH - d) / 2;
-    return NSMakeRect(NSMinX(r), y, d, d);
+/*
+ * gf_buttonShown — whether cells show a button, per the user's settings.
+ *
+ * Inputs:
+ *   button — the button to ask about
+ *
+ * Output:
+ *   YES if it is drawn and clickable. Close always is.
+ */
+static BOOL gf_buttonShown(gf_button_t button) {
+    switch (button) {
+    case GF_BUTTON_CLOSE:   return YES;
+    case GF_BUTTON_TILE:    return atomic_load(&gShowTileButton) != 0;
+    case GF_BUTTON_CASCADE: return atomic_load(&gShowFocusButton) != 0;
+    default:                return NO;
+    }
 }
 
-// Focus-button rect for tile i — right side of the app-name band, mirroring close.
-- (NSRect)focusRectForIndex:(NSInteger)i layout:(gf_layout_t)L {
+/*
+ * rectForButton:index:layout: — one button's rect in a cell's button band.
+ *
+ * Inputs:
+ *   button — a button that is shown
+ *   i      — cell index
+ *   L      — layout the cell is drawn with
+ *
+ * Output:
+ *   The button's square. The gap between buttons narrows on very small cells
+ *   so that all of them still fit across the thumbnail.
+ */
+- (NSRect)rectForButton:(gf_button_t)button index:(NSInteger)i layout:(gf_layout_t)L {
+    int slot = 0;
+    for (int k = 0; k < (int)button; k++) {
+        if (gf_buttonShown((gf_button_t)k)) slot++;
+    }
     NSRect r = [self imageRectForIndex:i layout:L];
-    CGFloat d = MIN(16.0, L.appH - 4.0);
-    if (d < 10.0) d = 10.0;
-    CGFloat bandY = NSMaxY(r) + 2;
-    CGFloat y     = bandY + (L.appH - d) / 2;
-    return NSMakeRect(NSMaxX(r) - d, y, d, d);
+    CGFloat d   = kButtonBandH - 4;
+    CGFloat gap = MIN(kButtonGap, (L.tileW - GF_BUTTON_COUNT * d) / (GF_BUTTON_COUNT - 1));
+    CGFloat bandY = NSMaxY(r) + kThumbPad + kTitleBandH;
+    return NSMakeRect(NSMinX(r) + slot * (d + gap),
+                      bandY + (kButtonBandH - d) / 2, d, d);
+}
+
+/*
+ * buttonAtPoint:index:layout: — the button of one cell under a point.
+ *
+ * Inputs:
+ *   p — point in view coordinates
+ *   i — cell index, or -1 for no cell
+ *   L — layout the cell is drawn with
+ *
+ * Output:
+ *   The button, or GF_BUTTON_NONE. Unresponsive placeholders have no buttons.
+ */
+- (gf_button_t)buttonAtPoint:(NSPoint)p index:(NSInteger)i layout:(gf_layout_t)L {
+    if (i < 0 || self.entries[i].unresponsive) return GF_BUTTON_NONE;
+    for (int k = 0; k < GF_BUTTON_COUNT; k++) {
+        gf_button_t button = (gf_button_t)k;
+        if (gf_buttonShown(button) &&
+            NSPointInRect(p, [self rectForButton:button index:i layout:L])) {
+            return button;
+        }
+    }
+    return GF_BUTTON_NONE;
 }
 
 // Bottom-right sort toggle: two segments "Recent" | "By App".
@@ -1373,10 +1444,14 @@ static void gf_initDrawAttrs(void) {
     NSMutableParagraphStyle *para = [NSMutableParagraphStyle new];
     para.lineBreakMode = NSLineBreakByTruncatingTail;
     para.alignment = NSTextAlignmentCenter;
+    // Window titles lose their middle instead: what tells two windows of one
+    // app apart is often at the end.
+    NSMutableParagraphStyle *titlePara = [para mutableCopy];
+    titlePara.lineBreakMode = NSLineBreakByTruncatingMiddle;
     gTitleAttrs = @{
-        NSFontAttributeName:            [NSFont systemFontOfSize:12],
+        NSFontAttributeName:            [NSFont systemFontOfSize:13],
         NSForegroundColorAttributeName: [NSColor labelColor],
-        NSParagraphStyleAttributeName:  para,
+        NSParagraphStyleAttributeName:  titlePara,
     };
     gAppAttrs = @{
         NSFontAttributeName:            [NSFont boldSystemFontOfSize:11],
@@ -1391,6 +1466,60 @@ static void gf_initDrawAttrs(void) {
         NSFontAttributeName:            [NSFont boldSystemFontOfSize:10],
         NSForegroundColorAttributeName: [NSColor systemRedColor],
     };
+}
+
+/*
+ * gf_drawGlyphButton — draw a round dark button with a glyph in it.
+ *
+ * Inputs:
+ *   glyph — the symbol to center in the button
+ *   r     — the button's square
+ *   color — glyph color
+ */
+static void gf_drawGlyphButton(NSString *glyph, NSRect r, NSColor *color) {
+    [[NSColor colorWithWhite:0.0 alpha:0.60] setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:r] fill];
+
+    NSDictionary *attrs = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:r.size.width * 0.62],
+        (id)kCTForegroundColorAttributeName: (id)color.CGColor,
+    };
+    CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)
+        [[NSAttributedString alloc] initWithString:glyph attributes:attrs]);
+    // Center the shape itself. Its line box has uneven space around it, by an
+    // amount that differs from glyph to glyph.
+    CGRect ink = CTLineGetBoundsWithOptions(line, kCTLineBoundsUseGlyphPathBounds);
+    CGContextRef ctx = [NSGraphicsContext currentContext].CGContext;
+    CGContextSaveGState(ctx);
+    CGContextSetTextMatrix(ctx, CGAffineTransformIdentity);
+    CGContextSetTextPosition(ctx, NSMidX(r) - CGRectGetMidX(ink),
+                                  NSMidY(r) - CGRectGetMidY(ink));
+    CTLineDraw(line, ctx);
+    CGContextRestoreGState(ctx);
+    CFRelease(line);
+}
+
+/*
+ * colorForButton:index: — symbol color for one button: white, or the button's
+ * own color while the pointer is over it.
+ *
+ * Inputs:
+ *   button — the button being drawn
+ *   i      — cell index
+ *
+ * Output:
+ *   The color to draw its symbol in.
+ */
+- (NSColor *)colorForButton:(gf_button_t)button index:(NSInteger)i {
+    if (button == self.hoverButton && i == self.hoverIndex) {
+        switch (button) {
+        case GF_BUTTON_CLOSE:   return [NSColor systemRedColor];
+        case GF_BUTTON_TILE:    return [NSColor systemBlueColor];
+        case GF_BUTTON_CASCADE: return [NSColor systemGreenColor];
+        default:                break;
+        }
+    }
+    return [NSColor colorWithWhite:1.0 alpha:0.95];
 }
 
 - (void)drawRect:(NSRect)dirty {
@@ -1411,18 +1540,10 @@ static void gf_initDrawAttrs(void) {
         if (!NSIntersectsRect(outsetCell, dirty)) continue;
 
         NSRect imgR   = [self imageRectForIndex:i layout:L];
-        NSRect closeR = [self closeRectForIndex:i layout:L];
-        NSRect textR  = NSMakeRect(imgR.origin.x, imgR.origin.y - L.titleH - 2,
-                                   imgR.size.width, L.titleH);
-        BOOL focusOn = atomic_load(&gShowFocusButton) != 0;
-        // Symmetric padding: close button left, focus button right (or just margin
-        // when hidden). Keeps the app name centered under the thumbnail in both states.
-        CGFloat appPad = closeR.size.width + 4;
-        CGFloat appW   = imgR.size.width - 2 * appPad;
-        if (appW < 0) appW = 0;
-        NSRect appR  = NSMakeRect(imgR.origin.x + appPad,
-                                  imgR.origin.y + imgR.size.height + 2,
-                                  appW, L.appH);
+        NSRect appR   = NSMakeRect(imgR.origin.x, imgR.origin.y - kAppBandH - kThumbPad,
+                                   imgR.size.width, kAppBandH);
+        NSRect titleR = NSMakeRect(imgR.origin.x, NSMaxY(imgR) + kThumbPad,
+                                   imgR.size.width, kTitleBandH);
 
         GFEntry *e = self.entries[i];
 
@@ -1461,17 +1582,18 @@ static void gf_initDrawAttrs(void) {
         }
 
         NSString *label = e.title.length > 0 ? e.title : e.appName;
-        [label drawInRect:textR withAttributes:gTitleAttrs];
+        [label drawInRect:titleR withAttributes:gTitleAttrs];
         if (e.appName.length > 0) {
             [e.appName drawInRect:appR withAttributes:gAppAttrs];
         }
 
-        // Close button: drawn for everything except unresponsive placeholders.
+        // Buttons: drawn for everything except unresponsive placeholders.
         if (!e.unresponsive) {
+            NSRect closeR = [self rectForButton:GF_BUTTON_CLOSE index:i layout:L];
             NSBezierPath *circle = [NSBezierPath bezierPathWithOvalInRect:closeR];
             [[NSColor colorWithWhite:0.0 alpha:0.60] setFill];
             [circle fill];
-            [[NSColor colorWithWhite:1.0 alpha:0.95] setStroke];
+            [[self colorForButton:GF_BUTTON_CLOSE index:i] setStroke];
             NSBezierPath *cross = [NSBezierPath bezierPath];
             cross.lineWidth = 1.5;
             cross.lineCapStyle = NSLineCapStyleRound;
@@ -1482,18 +1604,15 @@ static void gf_initDrawAttrs(void) {
             [cross lineToPoint:NSMakePoint(NSMinX(closeR) + pad, NSMaxY(closeR) - pad)];
             [cross stroke];
 
-            // Focus button (⧉) — upper-right of the app-name band.
-            if (focusOn) {
-                NSRect focusR = [self focusRectForIndex:i layout:L];
-                [[NSBezierPath bezierPathWithOvalInRect:focusR] fill];  // reuse dark fill set above
-                NSDictionary *ga = @{
-                    NSFontAttributeName: [NSFont systemFontOfSize:focusR.size.width * 0.62],
-                    NSForegroundColorAttributeName: [NSColor colorWithWhite:1.0 alpha:0.95],
-                };
-                NSSize gs = [@"⧉" sizeWithAttributes:ga];
-                [@"⧉" drawAtPoint:NSMakePoint(NSMidX(focusR) - gs.width  / 2,
-                                               NSMidY(focusR) - gs.height / 2)
-                    withAttributes:ga];
+            if (gf_buttonShown(GF_BUTTON_TILE)) {
+                gf_drawGlyphButton(@"⊞",
+                    [self rectForButton:GF_BUTTON_TILE index:i layout:L],
+                    [self colorForButton:GF_BUTTON_TILE index:i]);
+            }
+            if (gf_buttonShown(GF_BUTTON_CASCADE)) {
+                gf_drawGlyphButton(@"⧉",
+                    [self rectForButton:GF_BUTTON_CASCADE index:i layout:L],
+                    [self colorForButton:GF_BUTTON_CASCADE index:i]);
             }
         }
     }
@@ -1543,6 +1662,7 @@ static void gf_initDrawAttrs(void) {
     [super updateTrackingAreas];
     if (self.trackingArea) [self removeTrackingArea:self.trackingArea];
     NSTrackingAreaOptions opts = NSTrackingMouseMoved
+                               | NSTrackingMouseEnteredAndExited
                                | NSTrackingActiveAlways
                                | NSTrackingInVisibleRect;
     self.trackingArea = [[NSTrackingArea alloc] initWithRect:NSZeroRect
@@ -1552,9 +1672,47 @@ static void gf_initDrawAttrs(void) {
     [self addTrackingArea:self.trackingArea];
 }
 
+/*
+ * moveHoverTo:index: — change which button is drawn as hovered, and redraw
+ * only the buttons whose look changed.
+ *
+ * Inputs:
+ *   button — button under the pointer, or GF_BUTTON_NONE
+ *   i      — the cell it is in; ignored for GF_BUTTON_NONE
+ */
+- (void)moveHoverTo:(gf_button_t)button index:(NSInteger)i {
+    gf_button_t prev = self.hoverButton;
+    NSInteger prevIndex = self.hoverIndex;
+    if (prev == button && (button == GF_BUTTON_NONE || prevIndex == i)) return;
+    self.hoverButton = button;
+    self.hoverIndex  = i;
+    NSInteger n = self.entries.count;
+    if (n == 0) return;
+    gf_layout_t L = [self layoutForCount:n];
+    if (prev != GF_BUTTON_NONE) {
+        [self setNeedsDisplayInRect:[self rectForButton:prev index:prevIndex layout:L]];
+    }
+    if (button != GF_BUTTON_NONE) {
+        [self setNeedsDisplayInRect:[self rectForButton:button index:i layout:L]];
+    }
+}
+
+/*
+ * mouseExited: — clear the button hover when the pointer leaves the panel.
+ *
+ * Inputs:
+ *   e — the exit event (unused)
+ */
+- (void)mouseExited:(NSEvent *)e {
+    [self moveHoverTo:GF_BUTTON_NONE index:-1];
+}
+
 - (void)mouseMoved:(NSEvent *)e {
     NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+    NSInteger n   = self.entries.count;
     NSInteger idx = [self indexAtPoint:p];
+    [self moveHoverTo:[self buttonAtPoint:p index:idx layout:[self layoutForCount:n]]
+                index:idx];
     if (idx >= 0 && idx != self.selected) {
         // Drive selection through the switcher so state stays consistent;
         // it calls back into gf_updateSelection to redraw.
@@ -1583,23 +1741,15 @@ static void gf_initDrawAttrs(void) {
     NSInteger n = self.entries.count;
     if (n == 0) return;
     gf_layout_t L = [self layoutForCount:n];
-    // Button hit-tests first (close and focus), before the tile-click fallthrough.
-    // Unresponsive placeholders skip both buttons.
-    for (NSInteger i = 0; i < n; i++) {
-        GFEntry *ge = self.entries[i];
-        if (ge.unresponsive) continue;
-        if (NSPointInRect(p, [self closeRectForIndex:i layout:L])) {
-            gfOnClose((int)i);
-            return;
-        }
-        if (atomic_load(&gShowFocusButton) &&
-            NSPointInRect(p, [self focusRectForIndex:i layout:L])) {
-            gfOnFocus((int)i);
-            return;
-        }
-    }
     NSInteger idx = [self indexAtPoint:p layout:L];
     if (idx < 0) return;
+    // A click on a button acts on the window; anywhere else commits to it.
+    switch ([self buttonAtPoint:p index:idx layout:L]) {
+    case GF_BUTTON_CLOSE:   gfOnClose((int)idx);                     return;
+    case GF_BUTTON_TILE:    gfOnFocus((int)idx, GF_ARRANGE_TILE);    return;
+    case GF_BUTTON_CASCADE: gfOnFocus((int)idx, GF_ARRANGE_CASCADE); return;
+    default:                break;
+    }
     gfSetSelection((int)idx);
     gfOnCommit();
 }
@@ -1631,6 +1781,7 @@ static void ensurePanel(void) {
                               | NSWindowCollectionBehaviorIgnoresCycle;
     [gPanel.contentView setWantsLayer:YES];
     gPanelView = [[GFPanelView alloc] initWithFrame:[gPanel.contentView bounds]];
+    gPanelView.hoverButton = GF_BUTTON_NONE;
     gPanelView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [gPanel.contentView addSubview:gPanelView];
 }
@@ -1961,6 +2112,7 @@ void gf_hidePanel(void) {
             // freed; on retina screens these add up fast (~800 KB each).
             for (GFEntry *e in gPanelView.entries) { e.image = nil; }
             gPanelView.entries = nil;
+            gPanelView.hoverButton = GF_BUTTON_NONE;
             // Drop the frozen layout so the next show recomputes from scratch.
             gPanelView.hasBaseLayout = NO;
             [gPanelView setNeedsDisplay:YES];
@@ -2101,6 +2253,22 @@ static int gf_cmpZOrder(const void *a, const void *b) {
     return (za > zb) - (za < zb);
 }
 
+/*
+ * gf_cmpRecency — qsort comparator: most recently used first, whether or not
+ * the window is minimized. Windows never used fall back to zOrder.
+ *
+ * Inputs:
+ *   a, b — gf_window_t entries
+ *
+ * Output:
+ *   Negative, zero or positive, as qsort expects.
+ */
+static int gf_cmpRecency(const void *a, const void *b) {
+    int ra = ((const gf_window_t *)a)->mruRank;
+    int rb = ((const gf_window_t *)b)->mruRank;
+    return ra != rb ? (ra > rb) - (ra < rb) : gf_cmpZOrder(a, b);
+}
+
 void gf_minimizeAll(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         @autoreleasepool {
@@ -2125,7 +2293,7 @@ void gf_minimizeAll(void) {
 }
 
 // =========================================================================
-// Bulk window placement (cascade / focus)
+// Bulk window placement (cascade / tile)
 // =========================================================================
 
 // Placement writes go to the window element, not the application element:
@@ -2196,15 +2364,16 @@ typedef struct {
 } gf_place_item_t;
 
 /*
- * gf_cascadeGeometry — staircase parameters for the screen under the mouse.
+ * gf_targetArea — visible area of the screen under the mouse, where bulk
+ * placement arranges windows.
  *
  * Output:
- *   Parameters in AX coordinates: y-down with the origin at the primary
+ *   The area in AX coordinates: y-down with the origin at the primary
  *   screen's top-left, converted from AppKit's y-up bottom-left space.
  *
  * Must be called on the main thread.
  */
-static gf_cascade_geom_t gf_cascadeGeometry(void) {
+static CGRect gf_targetArea(void) {
     NSPoint cursor = [NSEvent mouseLocation];
     NSScreen *screen = [NSScreen mainScreen];
     for (NSScreen *s in [NSScreen screens]) {
@@ -2219,18 +2388,32 @@ static gf_cascade_geom_t gf_cascadeGeometry(void) {
         if (ps.frame.origin.x == 0.0 && ps.frame.origin.y == 0.0)
             { primaryH = ps.frame.size.height; break; }
 
+    return CGRectMake(vf.origin.x, primaryH - NSMaxY(vf),
+                      vf.size.width, vf.size.height);
+}
+
+/*
+ * gf_cascadeGeometry — staircase parameters for a target area.
+ *
+ * Inputs:
+ *   area — area to cascade in, from gf_targetArea
+ *
+ * Output:
+ *   Parameters in AX coordinates.
+ */
+static gf_cascade_geom_t gf_cascadeGeometry(CGRect area) {
     gf_cascade_geom_t g;
-    g.startX = vf.origin.x;
-    g.startY = primaryH - (vf.origin.y + vf.size.height);
+    g.startX = area.origin.x;
+    g.startY = area.origin.y;
     g.offset = 32.0;
     // Wrap the staircase before it pushes windows off the visible area,
     // leaving ~300pt of vertical room for the trailing window's content.
-    CGFloat budget = MAX(vf.size.height - 300.0, g.offset * 2);
+    CGFloat budget = MAX(area.size.height - 300.0, g.offset * 2);
     g.maxStep = MAX(1, (int)(budget / g.offset));
     // Uniform target size: 75% of the visible area, clamped so windows aren't
     // huge on big displays or unusable on small ones.
-    g.size.width  = MIN(MAX(vf.size.width  * 0.75, 480.0), 1600.0);
-    g.size.height = MIN(MAX(vf.size.height * 0.75, 320.0), 1000.0);
+    g.size.width  = MIN(MAX(area.size.width  * 0.75, 480.0), 1600.0);
+    g.size.height = MIN(MAX(area.size.height * 0.75, 320.0), 1000.0);
     return g;
 }
 
@@ -2250,19 +2433,57 @@ static CGRect gf_cascadeRect(const gf_cascade_geom_t *g, int step) {
                       g->size.width, g->size.height);
 }
 
-// Best-effort un-fullscreen. Some apps expose kAXFullScreenAttribute and let
-// us toggle it; if they do and the window is full-screen, flip it back to
-// windowed so the subsequent position-set has a chance of taking effect.
-static BOOL gf_isFullScreen(AXUIElementRef ax) {
-    CFTypeRef fs = NULL;
-    AXError err = AXUIElementCopyAttributeValue(ax,
-        CFSTR("AXFullScreen"), &fs);
+/*
+ * gf_tileRect — target frame for one window in a tiled grid.
+ *
+ * The grid is as close to square as the count allows, with the extra column
+ * (or, on a portrait screen, the extra row) along the longer side. A last row
+ * with fewer windows stretches them to fill the width. Tiles touch each other
+ * and the edges of the area.
+ *
+ * Inputs:
+ *   area  — area to tile, from gf_targetArea
+ *   count — number of windows sharing the area, must be > 0
+ *   slot  — this window's position, 0 to count - 1, row by row from top-left
+ *
+ * Output:
+ *   The target frame in the coordinates of area, on whole points.
+ */
+static CGRect gf_tileRect(CGRect area, int count, int slot) {
+    int longer  = (int)ceil(sqrt((double)count));
+    int shorter = (count + longer - 1) / longer;
+    int cols = area.size.width >= area.size.height ? longer : shorter;
+    int rows = (count + cols - 1) / cols;
+    int row  = slot / cols;
+    int col  = slot % cols;
+    int in_row = row == rows - 1 ? count - row * cols : cols;
+
+    // Round the shared edges rather than the sizes, so neighbours always touch
+    // and the last row and column reach the edge of the area.
+    CGFloat x0 = round(area.size.width  * col       / in_row);
+    CGFloat x1 = round(area.size.width  * (col + 1) / in_row);
+    CGFloat y0 = round(area.size.height * row       / rows);
+    CGFloat y1 = round(area.size.height * (row + 1) / rows);
+    return CGRectMake(area.origin.x + x0, area.origin.y + y0, x1 - x0, y1 - y0);
+}
+
+/*
+ * gf_boolAttr — read a boolean AX attribute.
+ *
+ * Inputs:
+ *   ax   — window element, must not be NULL
+ *   attr — attribute to read
+ *
+ * Output:
+ *   The value, or NO if the app does not expose the attribute.
+ */
+static BOOL gf_boolAttr(AXUIElementRef ax, CFStringRef attr) {
+    CFTypeRef v = NULL;
     BOOL out = NO;
-    if (err == kAXErrorSuccess && fs) {
-        if (CFGetTypeID(fs) == CFBooleanGetTypeID()) {
-            out = CFBooleanGetValue((CFBooleanRef)fs);
-        }
-        CFRelease(fs);
+    if (AXUIElementCopyAttributeValue(ax, attr, &v) == kAXErrorSuccess && v) {
+        out = CFGetTypeID(v) == CFBooleanGetTypeID() &&
+              CFBooleanGetValue((CFBooleanRef)v);
+        CFRelease(v);
     }
     return out;
 }
@@ -2342,7 +2563,7 @@ static BOOL gf_unhideAppAndWait(pid_t pid, useconds_t timeoutUS) {
         if (!app.hidden) return YES;
         usleep(stepUS);
     }
-    fprintf(stderr, "go_fish cascade: app pid %d never unhid\n", (int)pid);
+    fprintf(stderr, "go_fish place: app pid %d never unhid\n", (int)pid);
     return NO;
 }
 
@@ -2398,7 +2619,7 @@ static BOOL gf_readFrame(AXUIElementRef ax, CGRect *out) {
  *
  * Inputs:
  *   ax     — window element with the placement messaging timeout already
- *            applied (see gf_runPlacement); must not be NULL
+ *            applied (see gf_restoreForPlacement); must not be NULL
  *   target — desired frame in AX coordinates
  *   label  — "App — Title" for diagnostics, may be NULL
  *
@@ -2416,7 +2637,7 @@ static BOOL gf_placeWindow(AXUIElementRef ax, CGRect target, const char *label) 
                                                   &posSettable);
     if (serr != kAXErrorSuccess || !posSettable) {
         fprintf(stderr,
-            "go_fish cascade: skipping \"%s\" — position not settable (err=%d settable=%d)\n",
+            "go_fish place: skipping \"%s\" — position not settable (err=%d settable=%d)\n",
             label ?: "", (int)serr, (int)posSettable);
         return NO;
     }
@@ -2425,7 +2646,7 @@ static BOOL gf_placeWindow(AXUIElementRef ax, CGRect target, const char *label) 
                                                    &szSettable);
     if (szerr != kAXErrorSuccess || !szSettable) {
         fprintf(stderr,
-            "go_fish cascade: size not settable for \"%s\" (err=%d settable=%d)\n",
+            "go_fish place: size not settable for \"%s\" (err=%d settable=%d)\n",
             label ?: "", (int)szerr, (int)szSettable);
     }
 
@@ -2448,7 +2669,7 @@ static BOOL gf_placeWindow(AXUIElementRef ax, CGRect target, const char *label) 
         CFRelease(pv);
         if (perr != kAXErrorSuccess) {
             fprintf(stderr,
-                "go_fish cascade: failed to move \"%s\" — AXError=%d\n",
+                "go_fish place: failed to move \"%s\" — AXError=%d\n",
                 label ?: "", (int)perr);
             return NO;
         }
@@ -2473,10 +2694,21 @@ static BOOL gf_placeWindow(AXUIElementRef ax, CGRect target, const char *label) 
     }
 
     fprintf(stderr,
-        "go_fish cascade: \"%s\" never settled at %.0f,%.0f %.0fx%.0f\n",
+        "go_fish place: \"%s\" never settled at %.0f,%.0f %.0fx%.0f\n",
         label ?: "", target.origin.x, target.origin.y,
         target.size.width, target.size.height);
     return NO;
+}
+
+/*
+ * gf_releasePlaceItem — release what one placement entry owns.
+ *
+ * Inputs:
+ *   it — the entry, must not be NULL; its contents are invalid afterwards
+ */
+static void gf_releasePlaceItem(gf_place_item_t *it) {
+    if (it->ax) CFRelease(it->ax);
+    free(it->label);
 }
 
 /*
@@ -2489,8 +2721,7 @@ static BOOL gf_placeWindow(AXUIElementRef ax, CGRect target, const char *label) 
 static void gf_freePlaceItems(gf_place_item_t *items, int count) {
     if (!items) return;
     for (int i = 0; i < count; i++) {
-        if (items[i].ax) CFRelease(items[i].ax);
-        free(items[i].label);
+        gf_releasePlaceItem(&items[i]);
     }
     free(items);
 }
@@ -2519,14 +2750,129 @@ static void gf_appendPlaceItem(gf_place_item_t *items, int *count,
 }
 
 /*
- * gf_runPlacement — cascade a prepared list of windows off the main thread.
+ * gf_restoreForPlacement — bring every listed window back on screen, so that
+ * geometry written to it afterwards sticks.
+ *
+ * Inputs:
+ *   items — placement list, must not be NULL
+ *   count — number of entries
+ *
+ * Must not be called on the main thread: it sleeps.
+ */
+static void gf_restoreForPlacement(gf_place_item_t *items, int count) {
+    for (int i = 0; i < count; i++) {
+        AXUIElementRef ax = items[i].ax;
+        AXUIElementSetMessagingTimeout(ax, kAXPlaceTimeout);
+        gf_muteMRU();
+
+        // Unhide first: a hidden app's windows are off screen, and
+        // un-minimizing one of them unhides the app as a side effect. Cheap to
+        // repeat per window: it returns at once once visible.
+        if (items[i].hidden) {
+            gf_unhideAppAndWait(items[i].pid, kPlaceTransitionUS);
+        }
+        // Ask again whether it is minimized: restoring one tab restores its
+        // whole group, and writing to another tab of that group afterwards
+        // would switch the window over to it.
+        if (items[i].minimized && gf_boolAttr(ax, kAXMinimizedAttribute)) {
+            gf_setBoolAttrAndWait(ax, kAXMinimizedAttribute, NO,
+                                  kPlaceTransitionUS);
+        }
+        // Best effort: not every app exposes AXFullScreen.
+        if (gf_boolAttr(ax, CFSTR("AXFullScreen"))) {
+            gf_setBoolAttrAndWait(ax, CFSTR("AXFullScreen"), NO,
+                                  kPlaceTransitionUS);
+        }
+    }
+}
+
+/*
+ * gf_appListsWindow — whether an app still reports a window as one of its own.
+ *
+ * Apps leave background tabs out of this list, except while minimized.
+ *
+ * Inputs:
+ *   it — the window to look for, must not be NULL
+ *
+ * Output:
+ *   NO only if the app answered with a list that lacks the window.
+ */
+static BOOL gf_appListsWindow(const gf_place_item_t *it) {
+    AXUIElementRef app = AXUIElementCreateApplication(it->pid);
+    if (!app) return YES;
+    AXUIElementSetMessagingTimeout(app, kAXPlaceTimeout);
+    CFTypeRef wins = NULL;
+    BOOL listed = YES;
+    if (AXUIElementCopyAttributeValue(app, kAXWindowsAttribute, &wins) ==
+            kAXErrorSuccess && wins) {
+        if (CFGetTypeID(wins) == CFArrayGetTypeID()) {
+            CFArrayRef list = (CFArrayRef)wins;
+            listed = CFArrayContainsValue(list,
+                CFRangeMake(0, CFArrayGetCount(list)), it->ax);
+        }
+        CFRelease(wins);
+    }
+    CFRelease(app);
+    return listed;
+}
+
+/*
+ * gf_dropBackgroundTabs — remove entries that are tabs behind another tab.
+ *
+ * A minimized window with tabs is enumerated once per tab, each looking like a
+ * window of its own. Only once it is restored do the background tabs give
+ * themselves away: they are not on screen and their app stops listing them.
+ * Left in, each one would be given a place of its own in the arrangement that
+ * nothing ever fills.
+ *
+ * Inputs:
+ *   items — placement list, already restored; dropped entries are released and
+ *           the rest keep their order
+ *   count — number of entries
+ *
+ * Output:
+ *   The number of entries left.
+ *
+ * Must not be called on the main thread: it sleeps while restored windows are
+ * still on their way to the screen.
+ */
+static int gf_dropBackgroundTabs(gf_place_item_t *items, int count) {
+    const useconds_t stepUS = 50 * 1000;
+    NSDictionary<NSNumber *, NSNumber *> *onScreen = nil;
+    for (useconds_t waited = 0; ; waited += stepUS) {
+        gf_onScreenWindows(&onScreen);
+        BOOL settled = YES;
+        for (int i = 0; i < count && settled; i++) {
+            settled = onScreen[@(items[i].wid)] || !gf_appListsWindow(&items[i]);
+        }
+        if (settled || waited >= kPlaceTransitionUS) break;
+        usleep(stepUS);
+    }
+
+    int kept = 0;
+    for (int i = 0; i < count; i++) {
+        if (onScreen[@(items[i].wid)] || gf_appListsWindow(&items[i])) {
+            items[kept++] = items[i];
+        } else {
+            gf_releasePlaceItem(&items[i]);
+        }
+    }
+    return kept;
+}
+
+/*
+ * gf_runPlacement — arrange a prepared list of windows off the main thread.
  *
  * Inputs:
  *   items      — placement list in back-to-front order, must not be NULL
  *   count      — number of entries, must be > 0
- *   g          — staircase parameters from gf_cascadeGeometry
- *   completion — run on the main thread once every window has been placed;
- *                takes ownership of items and must free it (normally via
+ *   rect_for   — returns the target frame, in AX coordinates, for window
+ *                `index` of the `total` left once background tabs are dropped,
+ *                when `landed` windows have been placed before it; called off
+ *                the main thread
+ *   completion — run on the main thread once every window has been placed,
+ *                with the list and its new length; takes ownership of items
+ *                and must free it (normally via
  *                gf_freePlaceItems, or gf_restoreZOrder which ends by calling
  *                it)
  *
@@ -2534,49 +2880,29 @@ static void gf_appendPlaceItem(gf_place_item_t *items, int *count,
  *   None. Returns immediately; the work runs on gf_placeQueue.
  */
 static void gf_runPlacement(gf_place_item_t *items, int count,
-                            gf_cascade_geom_t g,
+                            CGRect (^rect_for)(int index, int total, int landed),
                             void (^completion)(gf_place_item_t *, int)) {
     dispatch_async(gf_placeQueue(), ^{
         @autoreleasepool {
-            // step advances only for windows that actually landed, so windows
-            // we failed to place don't leave gaps in the staircase.
-            int placed = 0, step = 0;
-            for (int i = 0; i < count; i++) {
-                AXUIElementRef ax = items[i].ax;
-                AXUIElementSetMessagingTimeout(ax, kAXPlaceTimeout);
+            // Everything is restored before anything is placed: the size of a
+            // tile depends on how many real windows there turn out to be.
+            gf_restoreForPlacement(items, count);
+            int total = gf_dropBackgroundTabs(items, count);
+
+            // Counts only windows that actually landed, so windows we failed
+            // to place don't leave gaps in a staircase.
+            int placed = 0;
+            for (int i = 0; i < total; i++) {
                 gf_muteMRU();
-
-                // Let any animated state change finish before writing
-                // geometry — a restore that completes afterwards undoes it.
-                // Unhide first: a hidden app's windows are off screen, and
-                // un-minimizing one of them unhides the app as a side effect,
-                // which would drag its *other* windows back on screen
-                // mid-pass. Doing it explicitly and waiting keeps every window
-                // of the app in a known state before any geometry is written.
-                // Cheap to repeat per window: it returns at once once visible.
-                if (items[i].hidden) {
-                    gf_unhideAppAndWait(items[i].pid, kPlaceTransitionUS);
-                }
-                if (items[i].minimized) {
-                    gf_setBoolAttrAndWait(ax, kAXMinimizedAttribute, NO,
-                                          kPlaceTransitionUS);
-                }
-                if (gf_isFullScreen(ax)) {
-                    gf_setBoolAttrAndWait(ax, CFSTR("AXFullScreen"), NO,
-                                          kPlaceTransitionUS);
-                }
-
-                if (gf_placeWindow(ax, gf_cascadeRect(&g, step), items[i].label)) {
-                    step++;
+                if (gf_placeWindow(items[i].ax, rect_for(i, total, placed),
+                                   items[i].label)) {
                     placed++;
                 }
             }
-            fprintf(stderr,
-                    "go_fish cascade: placed %d of %d (target %.0fx%.0f)\n",
-                    placed, count, g.size.width, g.size.height);
+            fprintf(stderr, "go_fish place: placed %d of %d\n", placed, total);
 
             dispatch_async(dispatch_get_main_queue(), ^{
-                completion(items, count);
+                completion(items, total);
             });
         }
     });
@@ -2711,7 +3037,7 @@ static void gf_restoreZOrder(gf_place_item_t *items, int count) {
                 usleep(kRaiseStepUS);
             }
             if (gf_zOrderCorrect(items, count)) break;
-            fprintf(stderr, "go_fish cascade: z-order wrong after pass %d, "
+            fprintf(stderr, "go_fish place: z-order wrong after pass %d, "
                             "re-stacking\n", pass + 1);
         }
 
@@ -2772,7 +3098,7 @@ void gf_cascadeAll(void) {
             // Front-to-back, so the staircase can be walked in reverse below.
             qsort(w, n, sizeof(gf_window_t), gf_cmpZOrder);
 
-            gf_cascade_geom_t g = gf_cascadeGeometry();
+            gf_cascade_geom_t g = gf_cascadeGeometry(gf_targetArea());
             NSSet<NSNumber *> *hidden = gf_hiddenPids();
 
             // Build the list back-to-front: the backmost window gets step 0
@@ -2829,26 +3155,33 @@ void gf_cascadeAll(void) {
                 runningApplicationWithProcessIdentifier:items[count - 1].pid];
             [front activateWithOptions:NSApplicationActivateIgnoringOtherApps];
 
-            gf_runPlacement(items, count, g, ^(gf_place_item_t *it, int c) {
+            gf_runPlacement(items, count, ^CGRect(int index, int total, int landed) {
+                (void)index;
+                (void)total;
+                return gf_cascadeRect(&g, landed);
+            }, ^(gf_place_item_t *it, int c) {
                 gf_restoreZOrder(it, c);
             });
         }
     });
 }
 
-// Minimize all windows except pid's, then cascade pid's windows and activate
-// the app. Called from gfOnFocus when the user clicks the eyeball in the grid.
-void gf_focusApp(int pid) {
+// Minimize all windows except pid's, then cascade or tile pid's windows and
+// activate the app. Called from gfOnFocus when the user clicks ⧉ or ⊞ in the
+// grid. Windows of pid's on other Spaces are left where they are.
+void gf_focusApp(int pid, gf_arrange_t arrange) {
     dispatch_async(dispatch_get_main_queue(), ^{
         @autoreleasepool {
             int n = 0;
             gf_window_t *all = gf_enumerateWindows(&n, 0);
-            gf_cascade_geom_t g = gf_cascadeGeometry();
+            CGRect area = gf_targetArea();
 
             gf_place_item_t *items = NULL;
             int count = 0;
             if (all) {
-                qsort(all, n, sizeof(gf_window_t), gf_cmpZOrder); // front-to-back
+                // Frontmost or most recent first; the list below reverses it.
+                qsort(all, n, sizeof(gf_window_t),
+                      arrange == GF_ARRANGE_TILE ? gf_cmpRecency : gf_cmpZOrder);
 
                 // Minimize every window NOT belonging to pid.
                 for (int i = 0; i < n; i++) {
@@ -2859,8 +3192,8 @@ void gf_focusApp(int pid) {
                         kAXMinimizedAttribute, kCFBooleanTrue);
                 }
 
-                // Cascade pid's windows back-to-front so the frontmost window
-                // lands at the deepest step and remains visually on top.
+                // List pid's windows back-to-front so the frontmost window is
+                // placed last and remains visually on top.
                 items = (gf_place_item_t *)calloc((size_t)n,
                                                   sizeof(gf_place_item_t));
                 int isHidden = [gf_hiddenPids() containsObject:@(pid)] ? 1 : 0;
@@ -2879,7 +3212,7 @@ void gf_focusApp(int pid) {
                 free(all);
             }
 
-            // Activate the app whether or not there was anything to cascade.
+            // Activate the app whether or not there was anything to arrange.
             void (^activate)(void) = ^{
                 NSRunningApplication *app = [NSRunningApplication
                     runningApplicationWithProcessIdentifier:(pid_t)pid];
@@ -2887,7 +3220,16 @@ void gf_focusApp(int pid) {
             };
 
             if (count == 0) { free(items); activate(); return; }
-            gf_runPlacement(items, count, g, ^(gf_place_item_t *it, int c) {
+            gf_cascade_geom_t g = gf_cascadeGeometry(area);
+            gf_runPlacement(items, count, ^CGRect(int index, int total, int landed) {
+                // The list runs least to most recent, and the most recent
+                // window takes the top-left tile. Each window's tile is fixed
+                // by its index: one that fails to settle must not shift the
+                // windows after it.
+                return arrange == GF_ARRANGE_TILE
+                    ? gf_tileRect(area, total, total - 1 - index)
+                    : gf_cascadeRect(&g, landed);
+            }, ^(gf_place_item_t *it, int c) {
                 gf_freePlaceItems(it, c);
                 activate();
             });
@@ -3805,6 +4147,8 @@ static NSImage *gf_makeMenuIcon(const void *bytes, int len) {
         ? NSControlStateValueOn : NSControlStateValueOff;
     self.minimizedLastCheck.state = atomic_load(&gMinimizedLast)
         ? NSControlStateValueOn : NSControlStateValueOff;
+    self.tileCheck.state = atomic_load(&gShowTileButton)
+        ? NSControlStateValueOn : NSControlStateValueOff;
     self.focusCheck.state = atomic_load(&gShowFocusButton)
         ? NSControlStateValueOn : NSControlStateValueOff;
     [self.hotkeyPopup selectItemAtIndex:gf_hotkey_modifier_index()];
@@ -3847,6 +4191,7 @@ static NSImage *gf_makeMenuIcon(const void *bytes, int len) {
     CGFloat delayY      = y; y += 24 + 8;
     CGFloat hotkeyY     = y; y += 24 + 8;
     CGFloat focusY      = y; y += 22 + 8;
+    CGFloat tileY       = y; y += 22 + 8;
     CGFloat minLastY    = y; y += 22 + 8;
     CGFloat windowlessY = y; y += 22 + 8;
     CGFloat behLabelY   = y; y += 16 + 10;
@@ -3920,6 +4265,8 @@ static NSImage *gf_makeMenuIcon(const void *bytes, int len) {
                                        minLastY, @selector(toggleMinimizedLast:));
     self.focusCheck = addCheck(@"Show cascade button in grid",
                                focusY, @selector(toggleFocusButton:));
+    self.tileCheck = addCheck(@"Show tile button in grid",
+                              tileY, @selector(toggleTileButton:));
     self.hotkeyPopup = addPopupRow(@"Hotkey:",
         @[@"Cmd+Tab (default)", @"Ctrl+Tab"],
         hotkeyY, @selector(changeHotkey:));
@@ -4167,6 +4514,19 @@ static NSImage *gf_makeMenuIcon(const void *bytes, int len) {
                                             forKey:@"ShowFocusButton"];
 }
 
+/*
+ * toggleTileButton: — show or hide the grid's ⊞ button, and remember the choice.
+ *
+ * Inputs:
+ *   sender — the checkbox
+ */
+- (void)toggleTileButton:(NSButton *)sender {
+    int next = (sender.state == NSControlStateValueOn) ? 1 : 0;
+    atomic_store(&gShowTileButton, next);
+    [[NSUserDefaults standardUserDefaults] setBool:(next ? YES : NO)
+                                            forKey:@"ShowTileButton"];
+}
+
 - (void)changeHotkey:(NSPopUpButton *)sender {
     int choice = (int)sender.indexOfSelectedItem;
     atomic_store(&gHotkeyModifier, choice);
@@ -4201,6 +4561,7 @@ static void installStatusItem(const void *iconBytes, int iconLen) {
     [defaults registerDefaults:@{@"ShowWindowlessApps": @NO,
                                  @"MinimizedLast": @YES,
                                  @"ShowFocusButton": @YES,
+                                 @"ShowTileButton": @YES,
                                  @"HotkeyModifier": @0,
                                  @"QuickSwitchDelayMs": @100,
                                  @"OverridesEnabled": @NO,
@@ -4214,6 +4575,8 @@ static void installStatusItem(const void *iconBytes, int iconLen) {
                  [defaults boolForKey:@"MinimizedLast"] ? 1 : 0);
     atomic_store(&gShowFocusButton,
                  [defaults boolForKey:@"ShowFocusButton"] ? 1 : 0);
+    atomic_store(&gShowTileButton,
+                 [defaults boolForKey:@"ShowTileButton"] ? 1 : 0);
     atomic_store(&gHotkeyModifier, (int)[defaults integerForKey:@"HotkeyModifier"]);
     atomic_store(&gQuickSwitchDelayMs, (int)[defaults integerForKey:@"QuickSwitchDelayMs"]);
     atomic_store(&gSortByApp, [defaults boolForKey:@"SortByApp"] ? 1 : 0);

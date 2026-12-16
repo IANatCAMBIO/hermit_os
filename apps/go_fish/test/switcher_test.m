@@ -31,6 +31,8 @@ static int   gActivatedPID      = -1;
 static int   gUpdateSelCalls    = 0;
 static int   gLastUpdateSel     = -1;
 static int   gReleaseCalls      = 0;
+static int   gFocusedPID        = -1;
+static int   gFocusArrange      = -1;
 
 // The pending snapshot: gf_enumerateWindowsAsync parks its completion here
 // instead of dispatching, so a test can interleave events before firing it.
@@ -49,6 +51,7 @@ static void reset_stubs(void) {
     gActivateCalls  = 0; gActivatedPID = -1;
     gUpdateSelCalls = 0; gLastUpdateSel = -1;
     gReleaseCalls   = 0;
+    gFocusedPID     = -1; gFocusArrange = -1;
     gPendingDone    = nil;
     gEnumCalls      = 0; gEnumFilterPID = -1;
     gStubSortMode      = 0;
@@ -167,7 +170,7 @@ int  gf_getMinimizedLast(void){ return gStubMinimizedLast; }
 int  gf_toggleSortMode(void)  { gStubSortMode = !gStubSortMode; return gStubSortMode; }
 void gf_closeWindow(void *axRef) { (void)axRef; }
 void gf_quitApp(int pid)         { (void)pid; }
-void gf_focusApp(int pid)        { (void)pid; }
+void gf_focusApp(int pid, gf_arrange_t arrange) { gFocusedPID = pid; gFocusArrange = arrange; }
 
 // =========================================================================
 // Assertions
@@ -318,6 +321,22 @@ static void test_cycle_and_commit_when_open(void) {
     close_switcher();
 }
 
+// The grid's cascade and tile buttons: each closes the grid and focuses the
+// clicked entry's app, not the selected one's, with its own arrangement.
+static void test_focus_buttons(void) {
+    const gf_arrange_t arrangements[] = {GF_ARRANGE_CASCADE, GF_ARRANGE_TILE};
+    for (int i = 0; i < 2; i++) {
+        CASE("open: cascade / tile button");
+        gfOnHotkey(0, 0);
+        deliver(5);
+        gfOnFocus(3, arrangements[i]);
+        check(gFocusedPID == 103, "clicked entry's app focused");
+        check(gFocusArrange == (int)arrangements[i], "arrangement forwarded");
+        check(gHidePanelCalls == 1, "grid closed");
+        check(gfOnCommit() == 0, "a later hotkey release does nothing");
+    }
+}
+
 // Nothing in flight and nothing open: these must stay no-ops.
 static void test_idle_events(void) {
     CASE("idle: commit and cancel with nothing open");
@@ -414,6 +433,7 @@ int main(void) {
         test_superseded_snapshot();
         test_empty_snapshot();
         test_cycle_and_commit_when_open();
+        test_focus_buttons();
         test_idle_events();
         test_by_app_sinks_minimized();
         test_by_app_rank_order();

@@ -13,8 +13,10 @@ the same app.
   two most recent windows
 - **Keyboard + mouse** — Tab / Shift+Tab to cycle, hover to select,
   click to commit
-- **Per-tile metadata** — app name above the thumbnail, window title
+- **Per-tile metadata** — window title across the top of the thumbnail, app name
   below, and an **X** button to close the window without leaving the grid
+- **Focus on one app** — **⧉** cascades and **⊞** tiles an app's windows,
+  minimizing every other app's
 - **Includes minimized windows** (shown with the app icon); selecting one
   restores it
 - **Resilient to unresponsive apps** — apps that don't respond within

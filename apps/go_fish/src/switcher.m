@@ -299,7 +299,7 @@ int gfOnCancel(void) {
     return 1;
 }
 
-void gfOnFocus(int idx) {
+void gfOnFocus(int idx, gf_arrange_t arrange) {
     pthread_mutex_lock(&gSwMu);
     if (!gSwOpen || idx < 0 || idx >= gSwCount) {
         pthread_mutex_unlock(&gSwMu);
@@ -307,7 +307,7 @@ void gfOnFocus(int idx) {
     }
     int pid = gSwList[idx].pid;
     tearDown();
-    gf_focusApp(pid);
+    gf_focusApp(pid, arrange);
     pthread_mutex_unlock(&gSwMu);
 }
 

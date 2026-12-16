@@ -1,5 +1,7 @@
 #pragma once
 
+#include "cocoa.h"
+
 // Switcher state machine — the event-driven core that owns the window list,
 // the selected index, and the open/closed state. Formerly switcher.go; these
 // functions were the cgo //export surface and are now plain C, called directly
@@ -24,7 +26,8 @@ int  gfOnCommit(void);
 int  gfOnCancel(void);
 void gfSetSelection(int idx);
 int  gfOnClose(int idx);
-void gfOnFocus(int idx);
+// Close the grid, then focus entry idx's app with its windows arranged as asked.
+void gfOnFocus(int idx, gf_arrange_t arrange);
 // Re-sort the live window list by the current sort mode and refresh the panel.
 // Called when the user clicks the sort toggle in the grid.
 void gfToggleSort(void);

@@ -92,6 +92,8 @@ go_fish runs and quits again (or you log out).
 | **Move mouse over a tile**      | Hover-select: the selection follows the cursor     |
 | **Click a tile**                | Select that tile and commit immediately            |
 | **Click the X on a tile**       | Close that window (AX-press its close button); the tile drops out of the grid without dismissing the panel |
+| **Click ⧉ on a tile**           | Minimize every other app's windows and cascade this app's windows |
+| **Click ⊞ on a tile**           | Minimize every other app's windows and tile this app's windows to fill the screen under the cursor |
 | **Release Cmd**                 | Commit: focus the selected window                  |
 | **Escape**                      | Cancel: close the grid, do nothing                 |
 
@@ -102,6 +104,11 @@ Keyboard and mouse can be mixed freely: hover changes the selection that
 Cmd-release would commit to, and a click bypasses the Cmd-release step
 entirely (so you don't even need to be holding Cmd anymore once the grid
 is up).
+
+⧉ and ⊞ bring back the app's minimized windows but leave its windows on
+other Spaces where they are. Tiled windows fill the screen edge to edge,
+most recently used first: from the top left, rightwards, then down a row. An app that won't shrink a window to its
+share of the screen leaves that window overlapping its neighbours.
 
 When you commit:
 
@@ -135,13 +142,18 @@ It excludes palettes, system dialogs, menu-bar–only apps, the Dock, etc.
 
 Each tile shows, top to bottom:
 
-- The **app name** (bold, centered), with an **X close button** to its
-  left in the same horizontal band.
+- The **X close button** at the left, then the **⊞ tile** and **⧉ cascade**
+  buttons, in a row of their own. Tile and cascade can each be turned off
+  in Settings. The symbol under the pointer lights up: red for close, blue
+  for tile, green for cascade.
+- The **window title** (or the app name as a fallback when the window
+  has no title), centered across the full width of the thumbnail.
+  A title that is too long keeps its beginning and end, with the middle
+  shortened to "…".
 - The **thumbnail** (live capture for visible windows; app icon for
   minimized or just-snapshotted ones). A "minimized" or "not responding"
   badge overlays the top-left when applicable.
-- The **window title** (or the app name as a fallback when the window
-  has no title).
+- The **app name** (bold, centered).
 
 The selected tile is wrapped in a translucent accent-colored highlight
 that follows the keyboard or mouse selection.
