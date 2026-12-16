@@ -5,6 +5,9 @@
 .DS_Store
 *~
 
+# Python's bytecode cache
+__pycache__/
+
 # Per-user Claude Code settings
 **/.claude/settings.local.json
 
