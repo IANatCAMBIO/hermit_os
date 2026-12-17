@@ -1722,6 +1722,23 @@ close_saved
 }
 
 /*
+ * windowDidChangeOcclusionState: — the window can be seen again (restored
+ * from the Dock, unhidden, uncovered): draw the whole page.  The note view
+ * draws only what is marked for display, and macOS may drop the drawing of
+ * a window that is out of sight without asking for it again: the page then
+ * came back empty but for the bands a caret or a selection redrew.
+ *
+ * Inputs:
+ *   note — NSWindowDidChangeOcclusionStateNotification (unused)
+ */
+- (void)
+windowDidChangeOcclusionState:(NSNotification *)note
+{
+    if (self.window.occlusionState & NSWindowOcclusionStateVisible)
+        self.note_view.needsDisplay = YES;
+}
+
+/*
  * windowWillClose: — teardown: stop the timer, save or (a blank note)
  * delete, leave the registry.
  *

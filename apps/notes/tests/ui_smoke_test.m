@@ -691,7 +691,7 @@ status_text_centred(NSTextField *label)
 }
 
 /* The union of the rectangles the note view was asked to draw since
- * drawn_reset (test_shrink_repaint): drawRect: is observed, not replaced. */
+ * drawn_watch: drawRect: is observed, not replaced. */
 static NSRect drawn_union;
 static IMP    drawn_original;
 
@@ -700,6 +700,25 @@ drawn_draw_rect(id self, SEL cmd, NSRect dirty)
 {
     drawn_union = NSUnionRect(drawn_union, dirty);
     ((void (*)(id, SEL, NSRect))drawn_original)(self, cmd, dirty);
+}
+
+/*
+ * drawn_watch — start, from nothing, or stop collecting what note views
+ * draw in drawn_union.
+ *
+ * Inputs:
+ *   on — YES to start, NO to stop (drawn_union keeps its value)
+ */
+static void
+drawn_watch(BOOL on)
+{
+    Method draw = class_getInstanceMethod(NotesNoteView.class, @selector(drawRect:));
+    if (on) {
+        drawn_union    = NSZeroRect;
+        drawn_original = method_setImplementation(draw, (IMP)drawn_draw_rect);
+    } else {
+        method_setImplementation(draw, drawn_original);
+    }
 }
 
 /*
@@ -738,11 +757,7 @@ test_shrink_repaint(void)
         pump(0.3);
         check(NSMinY(view.visibleRect) > 0, "and is scrolled down to its end");
 
-        Method draw = class_getInstanceMethod(NotesNoteView.class, @selector(drawRect:));
-        drawn_original = method_getImplementation(draw);
-        drawn_union    = NSZeroRect;
-        method_setImplementation(draw, (IMP)drawn_draw_rect);
-
+        drawn_watch(YES);
         OnDocument *doc  = on_note_view_begin_external_edit(view);
         guint       last = on_document_n_blocks(doc) - 1;
         OnPos       from = { 3, -1, 0 };
@@ -750,12 +765,44 @@ test_shrink_repaint(void)
         on_document_delete_range(doc, from, to, NULL);
         on_note_view_end_external_edit(view);
         pump(0.4);
-        method_setImplementation(draw, drawn_original);
+        drawn_watch(NO);
 
         double new_height = view.frame.size.height;
         check(new_height < clip, "the shrunken note is shorter than its window");
         check(NSMinY(drawn_union) <= new_height && NSMaxY(drawn_union) >= MIN(old_height, clip),
               "the rows the note no longer covers were drawn again, down to the window's bottom");
+        [window close];
+    }
+    pump(0.2);
+}
+
+/*
+ * test_restore_repaint — an editor restored from the Dock draws its whole
+ * visible page again: macOS may have dropped what was drawn before (seen:
+ * a restored note empty but for where the mouse then selected).
+ */
+static void
+test_restore_repaint(void)
+{
+    NSMutableString *text = [NSMutableString stringWithString:@"Restored note\n"];
+    for (int i = 0; i < 60; i++) [text appendFormat:@"Body line %d of the restored note.\n", i];
+    gint64 note_id = new_note(text.UTF8String);
+    @autoreleasepool {
+        on_editor_window_open(&app, note_id, NotesEditorRevealNone, 0, nil);
+        pump(0.4);
+        NSWindow      *window = editor_window_titled(@"Restored note");
+        NSScrollView  *scroll = (NSScrollView *)find_view(window.contentView, NSScrollView.class, Nil);
+        NotesNoteView *view   = scroll.documentView;
+        [window miniaturize:nil];
+        pump(1.5);
+        check(window.miniaturized, "the editor is minimized");
+
+        drawn_watch(YES);
+        [window deminiaturize:nil];
+        pump(1.5);
+        drawn_watch(NO);
+        check(!window.miniaturized && NSContainsRect(drawn_union, view.visibleRect),
+              "and draws its whole visible page again when restored");
         [window close];
     }
     pump(0.2);
@@ -4281,6 +4328,7 @@ main(void)
         test_open_note_sync();
         test_editor_commands();
         test_shrink_repaint();
+        test_restore_repaint();
         test_previous_meeting();
         test_inline_image();
         test_file_attachment();
