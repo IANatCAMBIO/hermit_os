@@ -183,8 +183,8 @@ points live in the source:
 | Setting              | Where to change in source                  | Default                  |
 | -------------------- | ------------------------------------------ | ------------------------ |
 | Trigger keys         | `cocoa.m` → `gf_switch_hotkeys`            | Tab, \`                  |
-| Tile size            | `cocoa.m` → `gf_preferredPanelSize` `tileW`| 240pt wide tiles         |
-| Panel clamp          | `cocoa.m` → `gf_showPanel` `maxW`/`maxH`   | 90% × 85% of screen      |
+| Tile size            | `cocoa.m` → `gf_fullTileWidth`             | 1/6 of screen width or 1/3.75 of its height, whichever is smaller; at least 240pt |
+| Panel clamp          | `cocoa.m` → `gf_gridLayout` `availW`/`availH` | 90% × 85% of screen      |
 | Per-app AX timeout   | `cocoa.m` → `kAXAppTimeout`                | 0.1 s                    |
 | Thumbnail cache cap  | `cocoa.m` → `kThumbCap`                    | 30 entries               |
 | Thumbnail stale-after| `cocoa.m` → `kThumbStaleAfter`             | 30 s                     |
@@ -267,7 +267,7 @@ osascript -e 'tell application "System Events" to delete (every login item whose
 - Per activation: one round of AX enumeration plus, if the cache is hit,
   zero capture work — thumbnails appear instantly.
 - A thumbnail cache holds up to 30 recently-focused windows (LRU,
-  ~25–30 MB at the cap). It's pre-warmed at startup (visible windows are
+  ~25–30 MB at the cap on a laptop display, up to ~45 MB on a 5K one). It's pre-warmed at startup (visible windows are
   captured serially over a few seconds at utility priority) and refreshed
   whenever a window gets focused, an app gets activated, or you activate
   a window via go_fish itself. Cached entries older than 30 s get

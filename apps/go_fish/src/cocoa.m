@@ -214,6 +214,9 @@ static const NSUInteger                       kMRUCap      = 100;
 static NSMutableDictionary<NSNumber *, NSImage *> *gThumbCache = nil; // winID -> NSImage
 static NSMutableArray<NSNumber *>                 *gThumbLRU   = nil; // winIDs, oldest first
 static NSMutableDictionary<NSNumber *, NSDate *>  *gThumbAge   = nil; // winID -> last-captured time
+// Longest side of a captured thumbnail, in pixels. Set on the main thread by
+// gf_fitThumbsToScreens, read by the capture queues.
+static atomic_int                                  gThumbMaxPx      = 0;
 static const NSUInteger                            kThumbCap        = 30;
 static const NSTimeInterval                        kThumbStaleAfter = 30.0; // seconds
 // After the panel has been closed this long, drop the whole cache so an idle
@@ -1196,6 +1199,7 @@ typedef struct {
     NSInteger cols;
     CGFloat tileW, tileH, cellH;
     CGFloat topY;
+    NSSize panel;       // panel size that exactly fits the grid
 } gf_layout_t;
 
 @interface GFPanelView : NSView
@@ -1208,22 +1212,10 @@ typedef struct {
 @property (nonatomic, assign) NSInteger hoverIndex;
 // Layout frozen at show time. Column count and tile size stay fixed for the
 // panel's lifetime so closing a thumbnail reflows the rest up-and-left without
-// recentering or resizing. Reset on each show.
-@property (nonatomic, assign) gf_layout_t baseLayout;
-@property (nonatomic, assign) BOOL hasBaseLayout;
+// recentering or resizing. Replaced on each show.
+@property (nonatomic, assign) gf_layout_t gridLayout;
 - (void)updateSelection:(NSInteger)idx;
 @end
-
-// Column count for an N-entry grid. Slight landscape bias (ratio target ~1.5)
-// and capped at 7 to keep titles legible.
-static NSInteger gf_pickCols(NSInteger n) {
-    if (n <= 1) return MAX(n, (NSInteger)1);
-    NSInteger cols = (NSInteger)ceil(sqrt((double)n * 1.5));
-    if (cols < 1) cols = 1;
-    if (cols > 7) cols = 7;
-    if (cols > n) cols = n;
-    return cols;
-}
 
 // Sort-toggle geometry. The toggle is a two-segment pill pinned to the panel's
 // bottom-right corner; kSortToggleInset is its gap from the bottom edge.
@@ -1254,63 +1246,86 @@ static CGFloat gf_gridBottomInset(void) {
     return kSortToggleInset + kSortToggleH + 2 * kSelectionHalo;
 }
 
-// Preferred panel size at full tile dimensions. Caller is responsible for
-// clamping to screen bounds if the result is too large.
-static NSSize gf_preferredPanelSize(NSInteger n) {
-    if (n < 1) n = 1;
-    CGFloat margin = 24, gap = 14;
-    CGFloat tileW = 240;
-    CGFloat tileH = tileW * 0.65;
-    CGFloat cellH = tileH + kCellBandsH;
-    NSInteger cols = gf_pickCols(n);
-    NSInteger rows = (n + cols - 1) / cols;
-    CGFloat w = 2*margin + cols*tileW + (cols-1)*gap;
-    CGFloat h = margin + gf_gridBottomInset() + rows*cellH + (rows-1)*gap;
-    return NSMakeSize(w, h);
+// Full tile width as a share of the screen, and its floor. The shares work out
+// to 240pt on a 1440x900 laptop display. Taking the smaller of the two keeps
+// tiles sensible on ultrawide and portrait displays.
+static const CGFloat kMinFullTileW    = 240;
+static const CGFloat kTilesPerScreenW = 6;
+static const CGFloat kTilesPerScreenH = 3.75;
+
+/*
+ * gf_fullTileWidth — width of a thumbnail when the grid has room to spare.
+ *
+ * Inputs:
+ *   screen — display the grid opens on; nil gives the minimum
+ *
+ * Output:
+ *   width in points, at least kMinFullTileW.
+ */
+static CGFloat gf_fullTileWidth(NSScreen *screen) {
+    if (!screen) return kMinFullTileW;
+    NSSize size = screen.frame.size;
+    CGFloat w = floor(MIN(size.width / kTilesPerScreenW,
+                          size.height / kTilesPerScreenH));
+    return MAX(w, kMinFullTileW);
+}
+
+/*
+ * gf_gridLayout — lay out an n-entry grid for a screen.
+ *
+ * Tries every column count and keeps the one with the largest tiles, so a
+ * crowded grid spreads across the screen instead of growing tall. Between
+ * counts that give the same tile size, the one closest to a slightly landscape
+ * grid (about 1.5 columns per row) wins.
+ *
+ * Inputs:
+ *   n      — number of entries
+ *   screen — display the grid opens on
+ *
+ * Output:
+ *   the layout, including the panel size that fits it. Tiles are never wider
+ *   than gf_fullTileWidth, nor narrower than 60pt.
+ */
+static gf_layout_t gf_gridLayout(NSInteger n, NSScreen *screen) {
+    n = MAX(n, (NSInteger)1);
+    gf_layout_t L = { .margin = 24, .gap = 14 };
+    NSSize visible = screen.visibleFrame.size;
+    CGFloat insetH = L.margin + gf_gridBottomInset();
+    CGFloat availW = visible.width  * 0.9  - 2*L.margin;
+    CGFloat availH = visible.height * 0.85 - insetH;
+    CGFloat full   = gf_fullTileWidth(screen);
+    NSInteger landscape = MIN(n, (NSInteger)ceil(sqrt((double)n * 1.5)));
+
+    for (NSInteger cols = 1; cols <= n; cols++) {
+        NSInteger rows = (n + cols - 1) / cols;
+        // The tighter of the two constraints, so that every row and column
+        // fits. tileH = tileW * 0.65.
+        CGFloat byWidth  = (availW - L.gap*(cols-1)) / cols;
+        CGFloat byHeight = ((availH - L.gap*(rows-1)) / rows - kCellBandsH) / 0.65;
+        CGFloat tileW = MAX(floor(MIN(full, MIN(byWidth, byHeight))), (CGFloat)60);
+        if (tileW > L.tileW ||
+            (tileW == L.tileW && labs(cols - landscape) < labs(L.cols - landscape))) {
+            L.tileW = tileW;
+            L.cols  = cols;
+        }
+    }
+
+    NSInteger rows = (n + L.cols - 1) / L.cols;
+    L.tileH = L.tileW * 0.65;
+    L.cellH = L.tileH + kCellBandsH;
+    L.panel = NSMakeSize(2*L.margin + L.cols*L.tileW + (L.cols-1)*L.gap,
+                         insetH + rows*L.cellH + (rows-1)*L.gap);
+    // Top-anchored: the first row's top sits at the top margin and rows grow
+    // downward. Keeps the grid pinned up-and-left so closing tiles never
+    // recenters the survivors.
+    L.topY = L.panel.height - L.margin;
+    return L;
 }
 
 @implementation GFPanelView
 
 - (BOOL)isFlipped { return NO; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
-
-// Compute a layout sized for `n` tiles in the current bounds. Used to freeze
-// the layout at show time; afterwards layoutForCount: returns the cached one.
-- (gf_layout_t)computeLayoutForCount:(NSInteger)n {
-    gf_layout_t L = {0};
-    NSRect b = self.bounds;
-    L.margin = 24;
-    L.gap = 14;
-    L.cols = gf_pickCols(n);
-    NSInteger rows = (n + L.cols - 1) / L.cols;
-
-    CGFloat availW = b.size.width  - 2*L.margin;
-    CGFloat availH = b.size.height - L.margin - gf_gridBottomInset();
-
-    // tileW from each constraint; pick the smaller so every row fits and
-    // nothing clips off the bottom of a clamped panel. tileH = tileW * 0.65.
-    CGFloat tileWByWidth  = (availW - L.gap*(L.cols-1)) / L.cols;
-    CGFloat innerCellH    = (availH - L.gap*(rows-1)) / rows;
-    CGFloat tileWByHeight = (innerCellH - kCellBandsH) / 0.65;
-    L.tileW = MIN(tileWByWidth, tileWByHeight);
-    if (L.tileW < 60) L.tileW = 60;
-    L.tileH = L.tileW * 0.65;
-    L.cellH = L.tileH + kCellBandsH;
-
-    // Top-anchored: the first row's top sits at the top margin and rows grow
-    // downward. Keeps the grid pinned up-and-left so closing tiles never
-    // recenters the survivors.
-    L.topY = b.size.height - L.margin;
-    return L;
-}
-
-// The layout drawing and hit-testing should use. Once frozen at show time the
-// cached layout is returned verbatim, so column count and tile size stay put
-// as the entry count shrinks on close.
-- (gf_layout_t)layoutForCount:(NSInteger)n {
-    if (self.hasBaseLayout) return self.baseLayout;
-    return [self computeLayoutForCount:n];
-}
 
 // Image rect for tile i. The app-name band sits below it, the title and button
 // bands above; cellRectForIndex: covers all of them.
@@ -1411,9 +1426,7 @@ static NSRect gf_sortToggleRect(NSRect bounds) {
 }
 
 - (NSInteger)indexAtPoint:(NSPoint)p {
-    NSInteger n = self.entries.count;
-    if (n == 0) return -1;
-    return [self indexAtPoint:p layout:[self layoutForCount:n]];
+    return [self indexAtPoint:p layout:self.gridLayout];
 }
 
 // Dirty just the previous-selected and new-selected cells (plus highlight
@@ -1424,7 +1437,7 @@ static NSRect gf_sortToggleRect(NSRect bounds) {
     self.selected = idx;
     NSInteger n = self.entries.count;
     if (n == 0) return;
-    gf_layout_t L = [self layoutForCount:n];
+    gf_layout_t L = self.gridLayout;
     if (prev >= 0 && prev < n) {
         [self setNeedsDisplayInRect:
             NSInsetRect([self cellRectForIndex:prev layout:L], -kSelectionHalo, -kSelectionHalo)];
@@ -1533,7 +1546,7 @@ static void gf_drawGlyphButton(NSString *glyph, NSRect r, NSColor *color) {
 
     NSInteger n = self.entries.count;
     if (n == 0) return;
-    gf_layout_t L = [self layoutForCount:n];
+    gf_layout_t L = self.gridLayout;
     gf_initDrawAttrs();
 
     for (NSInteger i = 0; i < n; i++) {
@@ -1691,7 +1704,7 @@ static void gf_drawGlyphButton(NSString *glyph, NSRect r, NSColor *color) {
     self.hoverIndex  = i;
     NSInteger n = self.entries.count;
     if (n == 0) return;
-    gf_layout_t L = [self layoutForCount:n];
+    gf_layout_t L = self.gridLayout;
     if (prev != GF_BUTTON_NONE) {
         [self setNeedsDisplayInRect:[self rectForButton:prev index:prevIndex layout:L]];
     }
@@ -1712,9 +1725,8 @@ static void gf_drawGlyphButton(NSString *glyph, NSRect r, NSColor *color) {
 
 - (void)mouseMoved:(NSEvent *)e {
     NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
-    NSInteger n   = self.entries.count;
     NSInteger idx = [self indexAtPoint:p];
-    [self moveHoverTo:[self buttonAtPoint:p index:idx layout:[self layoutForCount:n]]
+    [self moveHoverTo:[self buttonAtPoint:p index:idx layout:self.gridLayout]
                 index:idx];
     if (idx >= 0 && idx != self.selected) {
         // Drive selection through the switcher so state stays consistent;
@@ -1743,7 +1755,7 @@ static void gf_drawGlyphButton(NSString *glyph, NSRect r, NSColor *color) {
 
     NSInteger n = self.entries.count;
     if (n == 0) return;
-    gf_layout_t L = [self layoutForCount:n];
+    gf_layout_t L = self.gridLayout;
     NSInteger idx = [self indexAtPoint:p layout:L];
     if (idx < 0) return;
     // A click on a button acts on the window; anywhere else commits to it.
@@ -1924,6 +1936,22 @@ static NSArray<GFEntry *> *gf_buildEntries(gf_pd_t *d) {
     return items;
 }
 
+/*
+ * gf_fitThumbsToScreens — size thumbnail captures for the attached displays.
+ *
+ * Sets gThumbMaxPx to the pixel width of the largest tile any of them can
+ * show. When that grows, the cached thumbnails are marked stale so the next
+ * refresh captures them again at the new size. Main thread only.
+ */
+static void gf_fitThumbsToScreens(void) {
+    CGFloat maxPx = kMinFullTileW;
+    for (NSScreen *s in [NSScreen screens]) {
+        maxPx = MAX(maxPx, gf_fullTileWidth(s) * s.backingScaleFactor);
+    }
+    int px = (int)ceil(maxPx);
+    if (px > atomic_exchange(&gThumbMaxPx, px)) [gThumbAge removeAllObjects];
+}
+
 // Main-thread only. Kick off background thumbnail refresh for any cache
 // misses or stale entries. Each completion path updates the live panel.
 static void gf_fireCaptureRefresh(NSArray<GFEntry *> *items) {
@@ -2031,50 +2059,29 @@ void gf_showPanel(void *data, int selected) {
             gPanelView.selected = selected;
 
             // Size + center on the screen under the cursor.
-            NSSize ps = gf_preferredPanelSize(d->count);
             NSPoint cursor = [NSEvent mouseLocation];
             NSScreen *screen = [NSScreen mainScreen];
             for (NSScreen *s in [NSScreen screens]) {
                 if (NSPointInRect(cursor, s.frame)) { screen = s; break; }
             }
             NSRect vf = screen.visibleFrame;
-            CGFloat maxW = vf.size.width * 0.9;
-            CGFloat maxH = vf.size.height * 0.85;
-            if (ps.width  > maxW) ps.width  = maxW;
-            if (ps.height > maxH) ps.height = maxH;
-            NSRect r = NSMakeRect(vf.origin.x + (vf.size.width  - ps.width)/2,
-                                  vf.origin.y + (vf.size.height - ps.height)/2,
-                                  ps.width, ps.height);
+
+            // Freeze the layout for this activation. Subsequent closes keep
+            // these column/tile dimensions, so survivors stay pinned
+            // up-and-left.
+            gf_layout_t L = gf_gridLayout(d->count, screen);
+            gPanelView.gridLayout = L;
+            NSRect r = NSMakeRect(vf.origin.x + (vf.size.width  - L.panel.width)/2,
+                                  vf.origin.y + (vf.size.height - L.panel.height)/2,
+                                  L.panel.width, L.panel.height);
             [gPanel setFrame:r display:NO];
-
-            // Freeze the layout for this activation now that the frame (and
-            // thus the view bounds) is final. Subsequent closes keep these
-            // column/tile dimensions, so survivors stay pinned up-and-left.
-            gf_layout_t L = [gPanelView computeLayoutForCount:d->count];
-
-            // Resize the panel to exactly fit the computed tiles. When the
-            // preferred size is clamped to screen bounds the two constraints
-            // (width vs. height) rarely match: the tighter one drives tileW
-            // while the looser dimension has leftover whitespace. Computing
-            // the exact extent from tileW/cellH and re-setting the frame
-            // eliminates that gap. topY must track the new height.
-            NSInteger rows = ((NSInteger)d->count + L.cols - 1) / L.cols;
-            CGFloat exactW = 2*L.margin + L.cols*L.tileW + (L.cols-1)*L.gap;
-            CGFloat exactH = L.margin + gf_gridBottomInset()
-                           + rows*L.cellH + (rows-1)*L.gap;
-            L.topY = exactH - L.margin;
-            gPanelView.baseLayout    = L;
-            gPanelView.hasBaseLayout = YES;
-            NSRect exactR = NSMakeRect(vf.origin.x + (vf.size.width  - exactW)/2,
-                                       vf.origin.y + (vf.size.height - exactH)/2,
-                                       exactW, exactH);
-            [gPanel setFrame:exactR display:NO];
 
             [gPanelView setNeedsDisplay:YES];
             [gPanel orderFrontRegardless];
             atomic_store(&gActive, 1);
             gf_set_escape_hotkeys(true);
 
+            gf_fitThumbsToScreens();
             gf_fireCaptureRefresh(items);
             freePanelData(d);
         }
@@ -2116,8 +2123,6 @@ void gf_hidePanel(void) {
             for (GFEntry *e in gPanelView.entries) { e.image = nil; }
             gPanelView.entries = nil;
             gPanelView.hoverButton = GF_BUTTON_NONE;
-            // Drop the frozen layout so the next show recomputes from scratch.
-            gPanelView.hasBaseLayout = NO;
             [gPanelView setNeedsDisplay:YES];
         }
         if (gPanel) [gPanel orderOut:nil];
@@ -3244,15 +3249,14 @@ void gf_focusApp(int pid, gf_arrange_t arrange) {
 // Thumbnail cache
 // =========================================================================
 
-// Downscale a captured CGImage into a max-600px NSImage with the same alpha
-// + downsample logic the inline capture path used to do.
+// Downscale a captured CGImage into an NSImage no longer than gThumbMaxPx on
+// either side, the largest a tile is ever drawn on the attached displays.
+// Anything larger would just waste cache memory.
 static NSImage *gf_makeThumbFromCG(CGImageRef src) {
     if (!src) return nil;
     size_t sw = CGImageGetWidth(src), sh = CGImageGetHeight(src);
-    // Matches the largest a tile is ever drawn: tileW caps at 240pt, i.e. 480px
-    // on a 2x Retina display. Capturing larger just wastes cache memory.
-    const size_t kMaxDim = 480;
-    CGFloat scale = MIN((CGFloat)kMaxDim / sw, (CGFloat)kMaxDim / sh);
+    CGFloat maxPx = atomic_load(&gThumbMaxPx);
+    CGFloat scale = MIN(maxPx / sw, maxPx / sh);
     CGImageRef thumb = NULL;
     if (scale >= 1.0) {
         thumb = CGImageRetain(src);
@@ -3650,6 +3654,7 @@ static void gf_setupMRUTracking(void) {
     gf_seedMRUTail(gf_onScreenWindows(NULL));
 
     // Pre-warm the thumbnail cache for the windows visible at launch.
+    gf_fitThumbsToScreens();
     gf_bootstrapCapture();
 }
 

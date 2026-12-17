@@ -38,6 +38,7 @@ the same app.
 - **Thumbnail caching** so the grid opens instantly for recently-focused
   windows
 - **Auto-sized panel** that adapts to the number of open windows
+  and to the size of the display it opens on
 - **Parallel window enumeration** — the per-app AX queries run
   concurrently via GCD, so total grid-open latency is `max(per-app
   latency)` rather than the sum across every running app
