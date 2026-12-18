@@ -50,14 +50,14 @@ static const double browser_look_zoom_step      = 10.0;    /* percent per Zoom I
 static const double browser_look_zoom_min       = 30.0;
 static const double browser_look_zoom_max       = 300.0;
 
-/* ── MacPass's suggestions under a sign-in field ──────────────────────────── */
+/* ── Vault's suggestions under a sign-in field ────────────────────────────── */
 
-static const unsigned long browser_look_macpass_rows = 6;  /* entries shown, at most                */
-static const double browser_look_macpass_max_w  = 420.0;   /* a row, before its text is cut         */
-static const double browser_look_macpass_pad    = 8.0;     /* around the rows ...                   */
-static const double browser_look_macpass_gap    = 6.0;     /* ... and between them                  */
-static const double browser_look_macpass_radius = 8.0;
-static const double browser_look_macpass_drop   = 4.0;     /* from the field to the panel           */
+static const unsigned long browser_look_vault_rows = 6;  /* entries shown, at most                */
+static const double browser_look_vault_max_w  = 420.0;   /* a row, before its text is cut         */
+static const double browser_look_vault_pad    = 8.0;     /* around the rows ...                   */
+static const double browser_look_vault_gap    = 6.0;     /* ... and between them                  */
+static const double browser_look_vault_radius = 8.0;
+static const double browser_look_vault_drop   = 4.0;     /* from the field to the panel           */
 
 /* ── The Library window ───────────────────────────────────────────────────── */
 

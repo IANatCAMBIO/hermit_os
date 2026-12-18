@@ -1,6 +1,6 @@
 /*
- * macpass_test — filling from MacPass, through a real browser window and a
- * stand-in for the plugin: a thread answering macpass_protocol.h on a
+ * vault_test — filling from Vault, through a real browser window and a
+ * stand-in for the plugin: a thread answering vault_protocol.h on a
  * scratch socket.  Which fields are offered, that nothing is asked while
  * the setting is off or the page is not HTTPS, that the panel leaves the
  * keyboard alone, and that choosing an entry fills the form and submits
@@ -18,7 +18,7 @@
 #include <sys/un.h>
 
 #include "check.h"
-#include "macpass_protocol.h"
+#include "vault_protocol.h"
 
 static NSMutableArray<NSDictionary *> *asked;    /* the requests served; guarded by itself */
 static BOOL                            locked;   /* what the stand-in says of the database */
@@ -110,7 +110,7 @@ run_js(WKWebView *view, NSString *script)
 static NSPanel *
 panel_of(browser_window *tab)
 {
-    return [tab valueForKeyPath:@"macpass.panel"];
+    return [tab valueForKeyPath:@"vault.panel"];
 }
 
 /*
@@ -171,10 +171,10 @@ main(void)
 
         /* The socket's path must fit sun_path, which a deep checkout's
          * scratch folder may not. */
-        char path[] = "/tmp/macpass_test.XXXXXX";
+        char path[] = "/tmp/vault_test.XXXXXX";
         struct sockaddr_un address = { .sun_family = AF_UNIX };
         snprintf(address.sun_path, sizeof address.sun_path, "%s/s", mkdtemp(path));
-        setenv(MACPASS_SOCKET_ENV, address.sun_path, 1);
+        setenv(VAULT_SOCKET_ENV, address.sun_path, 1);
         int fd = socket(AF_UNIX, SOCK_STREAM, 0);
         check(bind(fd, (struct sockaddr *)&address, sizeof address) == 0 && listen(fd, 8) == 0, "stand-in: listening");
         asked = [NSMutableArray array];
@@ -197,11 +197,11 @@ main(void)
         NSString *both  = @"Work — ann, Home — bob";
 
         /* Off, as it starts. */
-        check(!context.macpass.enabled, "setting: off until turned on");
-        check([offered(tab, login, site, @"u") isEqualToString:@""] && asked_count() == 0, "off: a sign-in form asks MacPass nothing");
+        check(!context.vault.enabled, "setting: off until turned on");
+        check([offered(tab, login, site, @"u") isEqualToString:@""] && asked_count() == 0, "off: a sign-in form asks Vault nothing");
 
         /* Turned on with the page open. */
-        context.macpass.enabled = YES;
+        context.vault.enabled = YES;
         check(check_wait(^int { return panel_of(tab) != nil; }, 2), "on: the open page's focused field is offered at once");
 
         /* Which fields. */
@@ -220,7 +220,7 @@ main(void)
 
         /* Which pages. */
         NSUInteger before = asked_count();
-        check([offered(tab, login, @"http://login.example.com/", @"u") isEqualToString:@""] && asked_count() == before, "pages: HTTP asks MacPass nothing");
+        check([offered(tab, login, @"http://login.example.com/", @"u") isEqualToString:@""] && asked_count() == before, "pages: HTTP asks Vault nothing");
         offered(tab, login, @"https://login.example.com:8443/", @"u");
         NSDictionary *last = asked.lastObject;
         check([last[@"host"] isEqual:@"login.example.com"] && [last[@"port"] isEqual:@8443], "pages: the site asked about is the page's, port and all");
@@ -270,7 +270,7 @@ main(void)
         check([offered(tab, login, site, @"u") isEqualToString:@""], "locked: no panel");
         locked = NO;
         offered(tab, login, site, @"u");
-        context.macpass.enabled = NO;
+        context.vault.enabled = NO;
         check(panel_of(tab) == nil, "off again: the panel goes");
         before = asked_count();
         run_js(tab.web_view, @"p.focus();1");

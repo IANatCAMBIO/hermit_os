@@ -34,7 +34,7 @@ static NSString *const kinds_card    = @"cc-number cc-name cc-exp cc-exp-month c
  * on demand for the Fill commands, and window.__browser_autofill_fill
  * writes values into the fields a request named, dispatching the input
  * and change events frameworks listen for.  Its way of setting a field and
- * of gathering a field's names are there for MacPass's script (macpass.m)
+ * of gathering a field's names are there for Vault's script (vault.m)
  * as window.__browser_autofill_set and _hint.                             */
 static NSString *const page_script =
     @"(function () {\n"

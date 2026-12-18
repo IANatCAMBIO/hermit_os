@@ -36,12 +36,12 @@ src/            the app: C core (store, url_input, filter_list, firefox_import,
                 browser_paths, downloads, user_agent, http)
                 and Objective-C UI (browser_window, library_window,
                 settings_window, bookmarks_bar, favicons, reader_mode,
-                downloads_popover, adblock, plugins, autofill, macpass, control,
+                downloads_popover, adblock, plugins, autofill, vault, control,
                 cookie_import, certificate_panel, commands, session,
                 app_delegate)
 src/plugin_api.h  the native plugin ABI (ships with the app's sources)
-src/macpass_protocol.h  what Browser and its MacPass plugin say to each other
-macpass_plugin/ the MacPass plugin (Objective-C, loaded by MacPass)
+src/vault_protocol.h  what Browser and its Vault plugin say to each other
+vault_plugin/ the Vault plugin (Objective-C, loaded by Vault)
 resources/      Info.plist, help.html
 icons/          globe.png, the app icon (a transparent 1024 px PNG)
 tools/          seed.c (sandbox data), acid3.m
@@ -69,9 +69,9 @@ app and its bundle id; every metric lives in `src/look.h`.
 | `make test` | `test-build`, `test-unit`, `test-features`, `test-ui` |
 | `make test-build` | a from-scratch build with zero warnings; `plutil -lint` on Info.plist; the executable present; `codesign --verify` |
 | `make test-unit` | `tests/unit/*_test.c` linked against the C core alone: the URL parser, the store on a scratch database, the filter-list converter, the Firefox importer on a made-up profile, the download record, the user-agent table, the core's shared helpers (trimming, list growth, paths), the control socket's HTTP subset |
-| `make test-features` | `tests/features/*_test.m` against every app object but `main.o`: the content blocker merging lists offline (a rule two lists share written once, an exception in one cancelling another's block, the rules of earlier versions cleared away, a change taken back dropping the recompile, two changes in a row compiled once more), per-site allowance and custom lists, and the user's choices on a site (a domain allowed, one blocked, a hidden element) proved in a web view holding the blocker's rule lists and kept across a restart; the plugin loader with script plugins and a native plugin built from `tests/features/test_plugin.c`; autofill, filling from MacPass against a stand-in for its plugin, the certificate panel on a minted certificate, the favicon store against a local `python3 -m http.server`, and the control socket driven with `curl --unix-socket`: tabs, the outline and its refs, actions, text, eval, screenshots, the console, a dialog answered while a click waits on it, cookies, history, bookmarks, refused routes and the switch |
-| `make plugin` | build `build/hermit_browser.mpplugin`, the MacPass plugin |
-| `make install-plugin` | copy it to `~/Library/Application Support/MacPass`; changes no MacPass setting, but prints the one needed |
+| `make test-features` | `tests/features/*_test.m` against every app object but `main.o`: the content blocker merging lists offline (a rule two lists share written once, an exception in one cancelling another's block, the rules of earlier versions cleared away, a change taken back dropping the recompile, two changes in a row compiled once more), per-site allowance and custom lists, and the user's choices on a site (a domain allowed, one blocked, a hidden element) proved in a web view holding the blocker's rule lists and kept across a restart; the plugin loader with script plugins and a native plugin built from `tests/features/test_plugin.c`; autofill, filling from Vault against a stand-in for its plugin, the certificate panel on a minted certificate, the favicon store against a local `python3 -m http.server`, and the control socket driven with `curl --unix-socket`: tabs, the outline and its refs, actions, text, eval, screenshots, the console, a dialog answered while a click waits on it, cookies, history, bookmarks, refused routes and the switch |
+| `make plugin` | build `build/hermit_browser.mpplugin`, the Vault plugin |
+| `make install-plugin` | copy it to `~/Library/Application Support/Vault`; restart Vault to load it |
 | `make test-ui` | `tests/ui/ui_check.m`: builds the real windows in-process on a scratch database, checks the chrome (titled window, expanded icon-only toolbar, every toolbar item visible, the lock in the address item, the shield, the ⋯ menu's contents, the Settings ▸ Toolbar choice reaching the toolbar with the address field kept), the bookmarks bar (its buttons, the overflow arrow and wheel scrolling, where a folder's menu drops), tab sorting against the tab bar on screen, the downloads popover, the shield's popover over a page whose image a test rule list blocks (WebKit's report of the block, the badge on macOS 26, the site switch at the top, a ticked checkbox per blocked item and an allow from one, the Eraser hiding by id, classes and an ancestor's place, Esc, and Restore Hidden), the Settings sections and their controls, the window resizing (General only wider, the Autofill tables sharing a taller window and keeping its height), the title-bar and user-agent settings reaching a window, the Library's rows, that closed windows are released, that every command is in the menu bar with no shortcut used twice, and writes light and dark PNG snapshots to `dev/snapshots` |
 | `make test-acid3` | loads http://acid3.acidtests.org/ in a WKWebView configured as the app's and prints the score and the page's own report (needs the network; not part of `make test`) |
 
@@ -203,16 +203,19 @@ signature that changes with every build costs nothing.
   folder paths become folder rows, a 210 file's sites gain the permission
   columns at the default), after which the other Hermit OS apps must be
   rebuilt against the same `shared_data` to open it.
-- **The MacPass plugin** (`make plugin`, `make install-plugin`) is a bundle
-  MacPass loads. It needs no MacPass to build: the classes it uses are
-  declared in `macpass_plugin/macpass_api.h` and found in the running app,
-  and checked before use, so a MacPass that changed leaves it idle with a
-  line in the log. Written against MacPass 0.8.2. It recognises Browser by
+- **The Vault plugin** (`make plugin`, `make install-plugin`) is a bundle
+  Vault (`apps/vault`, a fork of MacPass) loads. Vault lists its bundle
+  identifier among its own plugins, so it loads with no Vault setting
+  changed. It needs no Vault to build: it is written to MacPass's plugin
+  API, whose classes are declared in `vault_plugin/vault_api.h` and
+  found in the running app, and checked before use, so a Vault that changed
+  leaves it idle with a line in the log. Written against MacPass 0.8.2,
+  the version Vault carries on. It recognises Browser by
   bundle identifier and signing certificate, so build and install both with
   the same `CODESIGN_IDENTITY`, and again after changing it; signed ad hoc
-  it stays idle, since anyone can claim an identifier. `HERMIT_MACPASS_SOCKET`
-  moves the socket at both ends for tests; `tests/features/macpass_test.m`
-  puts a stand-in for the plugin there, so it needs no MacPass.
+  it stays idle, since anyone can claim an identifier. `HERMIT_VAULT_SOCKET`
+  moves the socket at both ends for tests; `tests/features/vault_test.m`
+  puts a stand-in for the plugin there, so it needs no Vault.
 - **Card numbers never touch the database.** `autofill.m` keeps them as
   generic-password items in the login Keychain (service
   `io.camb.hermit.browser.card`, account = the card's row id,

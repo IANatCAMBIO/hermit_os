@@ -5,11 +5,11 @@
 	<key>CFBundleExecutable</key>
 	<string>hermit_browser</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.camb.hermit.browser.macpass-plugin</string>
+	<string>io.camb.hermit.browser.vault-plugin</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Hermit OS Browser</string>
+	<string>Hermit Browser Plugin</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>MPPluginDescription</key>

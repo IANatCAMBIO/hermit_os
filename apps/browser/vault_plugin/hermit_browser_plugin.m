@@ -1,18 +1,19 @@
 /*
- * hermit_browser_plugin — a MacPass plugin that lets Hermit OS Browser fill
- * sign-in forms and one-time codes from the open, unlocked database.  It
- * serves the socket and messages macpass_protocol.h describes.
+ * hermit_browser_plugin — a Vault plugin that lets Hermit OS Browser fill
+ * sign-in forms and one-time codes from the open, unlocked database.  It is
+ * written to MacPass's plugin API (vault_api.h), which Vault keeps.  It
+ * serves the socket and messages vault_protocol.h describes.
  *
  * It hands out nothing unless the caller is Browser (peer_is_browser), the
  * database is unlocked, and the entry's URL is the site asked about.  It
- * never writes to the database and never logs a value.  MacPass's objects
+ * never writes to the database and never logs a value.  Vault's objects
  * are used on the main thread only; sockets are read and written off it.
  */
 
-#import "macpass_api.h"
+#import "vault_api.h"
 
 #include "identity.h"
-#include "macpass_protocol.h"
+#include "vault_protocol.h"
 #include "shared_db.h"
 
 #import <CommonCrypto/CommonDigest.h>
@@ -117,15 +118,15 @@ peer_is_browser(int client, id requirement)
 /* ── The database ───────────────────────────────────────────────────────── */
 
 /*
- * macpass_api_present — does this MacPass still have everything
- * macpass_api.h declares and the plugin calls?
+ * vault_api_present — does this Vault still have everything
+ * vault_api.h declares and the plugin calls?
  *
  * Output:
  *   YES when it does; NO leaves the plugin idle rather than crashing
- *   MacPass.
+ *   Vault.
  */
 static BOOL
-macpass_api_present(void)
+vault_api_present(void)
 {
     Class document = NSClassFromString(@"MPDocument"), entry = NSClassFromString(@"KPKEntry");
     for (NSString *name in @[@"encrypted", @"allEntries"]) {
@@ -281,7 +282,7 @@ refusal(NSString *why)
 }
 
 /*
- * answer_request — what to say to one request (macpass_protocol.h).  Main
+ * answer_request — what to say to one request (vault_protocol.h).  Main
  * thread only.
  *
  * Inputs:
@@ -320,7 +321,7 @@ answer_request(id request)
         return refusal(@"not a request");
     }
     if (locked) {
-        return refusal(@"MacPass is locked");
+        return refusal(@"Vault is locked");
     }
     for (KPKEntry *entry in entries) {
         if (![entry.uuid.UUIDString isEqual:request[@"id"]]) {
@@ -336,7 +337,7 @@ answer_request(id request)
         }
         return refusal(@"not a request");
     }
-    return refusal(@"MacPass has no such entry for this site");
+    return refusal(@"Vault has no such entry for this site");
 }
 
 /* ── The socket ─────────────────────────────────────────────────────────── */
@@ -352,7 +353,7 @@ answer_request(id request)
 static void
 serve_client(int client, id requirement)
 {
-    struct timeval limit = { .tv_sec = MACPASS_TIMEOUT_S };
+    struct timeval limit = { .tv_sec = VAULT_TIMEOUT_S };
     int            on    = 1;
     setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
     setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit);
@@ -365,7 +366,7 @@ serve_client(int client, id requirement)
     NSMutableData *received = [NSMutableData data];
     uint8_t        buf[4096];
     ssize_t        n;
-    while ((n = read(client, buf, sizeof buf)) > 0 && received.length <= MACPASS_MESSAGE_MAX) {
+    while ((n = read(client, buf, sizeof buf)) > 0 && received.length <= VAULT_MESSAGE_MAX) {
         [received appendBytes:buf length:(NSUInteger)n];
     }
     if (n == 0) {
@@ -386,7 +387,7 @@ serve_client(int client, id requirement)
 }
 
 /*
- * listening_socket — the plugin's socket, replacing one a MacPass that
+ * listening_socket — the plugin's socket, replacing one a Vault that
  * crashed left behind.
  *
  * Output:
@@ -395,9 +396,9 @@ serve_client(int client, id requirement)
 static int
 listening_socket(void)
 {
-    const char *given = getenv(MACPASS_SOCKET_ENV);
+    const char *given = getenv(VAULT_SOCKET_ENV);
     NSString   *path  = given != NULL ? @(given)
-                        : [NSString pathWithComponents:@[NSHomeDirectory(), @SHARED_DB_DIR_RELATIVE, @MACPASS_SOCKET_DIR, @MACPASS_SOCKET_NAME]];
+                        : [NSString pathWithComponents:@[NSHomeDirectory(), @SHARED_DB_DIR_RELATIVE, @VAULT_SOCKET_DIR, @VAULT_SOCKET_NAME]];
     struct sockaddr_un address = { .sun_family = AF_UNIX };
     if (strlcpy(address.sun_path, path.fileSystemRepresentation, sizeof address.sun_path) >= sizeof address.sun_path) {
         NSLog(@"hermit_browser_plugin: the socket's path is too long");
@@ -420,13 +421,13 @@ listening_socket(void)
 @implementation hermit_browser_plugin
 
 /*
- * initWithPluginHost: — MacPass loaded the plugin: start serving.
+ * initWithPluginHost: — Vault loaded the plugin: start serving.
  *
  * Inputs:
- *   host — MacPass's plugin host
+ *   host — Vault's plugin host
  *
  * Output:
- *   the plugin; idle, with the reason logged, when this MacPass lacks what
+ *   the plugin; idle, with the reason logged, when this Vault lacks what
  *   it needs, it is not signed with a certificate, or the socket cannot be
  *   made.
  */
@@ -441,15 +442,15 @@ initWithPluginHost:(MPPluginHost *)host
         NSLog(@"hermit_browser_plugin: idle: not signed with a certificate, so %s cannot be recognised", BROWSER_APP_NAME);
         return self;
     }
-    if (!macpass_api_present()) {
-        NSLog(@"hermit_browser_plugin: idle: this version of MacPass is not supported");
+    if (!vault_api_present()) {
+        NSLog(@"hermit_browser_plugin: idle: this version of Vault is not supported");
         return self;
     }
     int fd = listening_socket();
     if (fd < 0) {
         return self;
     }
-    _io     = dispatch_queue_create("io.camb.hermit.browser.macpass", DISPATCH_QUEUE_SERIAL);
+    _io     = dispatch_queue_create("io.camb.hermit.browser.vault", DISPATCH_QUEUE_SERIAL);
     _source = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, (uintptr_t)fd, 0, _io);
     id requirement = _requirement;
     dispatch_source_set_event_handler(_source, ^{

@@ -1,10 +1,10 @@
 /*
- * macpass_api — the parts of MacPass 0.8 and its KeePassKit the plugin
+ * vault_api — the parts of MacPass 0.8 and its KeePassKit the plugin
  * uses, declared here because neither ships headers with the app.  The
- * classes are MacPass's own, found in the running app when the plugin
- * loads, so the names are Apple-style.  MPPlugin is its published plugin
+ * classes are MacPass's own, kept by Vault and found in the running app
+ * when the plugin loads, so the names are Apple-style.  MPPlugin is its published plugin
  * interface; the rest is internal, so every class and selector is checked
- * before use (macpass_api_present in the plugin).
+ * before use (vault_api_present in the plugin).
  */
 
 #import <Cocoa/Cocoa.h>
