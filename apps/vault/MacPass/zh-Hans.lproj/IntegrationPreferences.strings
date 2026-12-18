@@ -1,0 +1,59 @@
+/* Class = "NSButtonCell"; title = "Enable global Autotype"; ObjectID = "1qb-Rd-jYu"; */
+"1qb-Rd-jYu.title" = "使用全局自动键入";
+
+/* Class = "NSTextFieldCell"; title = "Shortcut"; ObjectID = "6oN-CH-T0O"; */
+"6oN-CH-T0O.title" = "快捷键";
+
+/* Class = "NSButtonCell"; title = "Include Entry URL Host for matches"; ObjectID = "B1D-j9-L8x"; */
+"B1D-j9-L8x.title" = "匹配包含 Host";
+
+/* Class = "NSButtonCell"; title = "Enable Quicklook Preview"; ObjectID = "ERs-ct-Eyx"; */
+"ERs-ct-Eyx.title" = "使用 Quicklook 预览";
+
+/* Class = "NSTextFieldCell"; title = "Autotype might not work properly. Some issues were found that prevent Autotype or Global Autotype to work. Please run the Autotype Doctor to fix those issues."; ObjectID = "H37-ku-aTc"; */
+"H37-ku-aTc.title" = "自动键入没有正确工作，某些问题阻止了它的使用。请执行自动键入诊断来查看这些问题。";
+
+/* Class = "NSTextFieldCell"; title = "Shortcut is missing Key"; ObjectID = "Lxp-wI-yQy"; */
+"Lxp-wI-yQy.title" = "快捷键不完全";
+
+/* Class = "NSButtonCell"; title = "Run Autotype Doctor…"; ObjectID = "NP0-R3-m6n"; */
+"NP0-R3-m6n.title" = "自动键入诊断...";
+
+/* Class = "NSBox"; title = "Autotype"; ObjectID = "P9N-HM-wER"; */
+"P9N-HM-wER.title" = "自动键入";
+
+/* Class = "NSButtonCell"; title = "Interpret ⌃ as ⌘"; ObjectID = "QfO-yG-l3F"; */
+"QfO-yG-l3F.title" = "将 ⌃ 当作 ⌘";
+
+/* Class = "NSTextFieldCell"; title = "If enabled, every {CONTROL} command will be sent as ⌘. Only disable this if you are sure you need to."; ObjectID = "QRy-CY-ENC"; */
+"QRy-CY-ENC.title" = "若使用此功能，所有 {CONTROL} 命令将被发送为 ⌘。请确认需要时再禁止此功能。";
+
+/* Class = "NSButtonCell"; title = "Include Entry Tags for matches"; ObjectID = "rbu-G7-MT8"; */
+"rbu-G7-MT8.title" = "匹配包含 Tags";
+
+/* Class = "NSButtonCell"; title = "Always show confirmation before executing Autotype"; ObjectID = "rrU-70-Ara"; */
+"rrU-70-Ara.title" = "在执行自动键入之前进行确认";
+
+/* Class = "NSButtonCell"; title = "Include Entry Title for matches"; ObjectID = "tmL-dT-D0G"; */
+"tmL-dT-D0G.title" = "匹配包含 Title";
+
+/* Class = "NSButtonCell"; title = "Include Entry URL for matches"; ObjectID = "TzR-00-Vp3"; */
+"TzR-00-Vp3.title" = "匹配包含 URL";
+
+/* Class = "NSTextFieldCell"; title = "If enabled, a dialog will show up before Autotype is executed even if only a single match was found to prevent accidental input and wrong matches"; ObjectID = "VjU-Hz-cu4"; */
+"VjU-Hz-cu4.title" = "当开启时，即使当前只有唯一的匹配操作，执行自动键入前也将弹出确认对话框，从而避免意外的错误输入。";
+
+/* Class = "NSBox"; title = "Preview"; ObjectID = "VVs-b5-cX9"; */
+"VVs-b5-cX9.title" = "预览";
+
+/* Class = "NSTextFieldCell"; title = "If enabled attached files will be copied to a temporary location for preview and deleted after the preview is closed."; ObjectID = "WmI-IB-Aso"; */
+"WmI-IB-Aso.title" = "若打开此功能，预览时附件文件将被拷贝到临时文件夹，并且在预览后将被删除。";
+
+/* Class = "NSBox"; title = "Keychain"; ObjectID = "ChZ-ku-FOP"; */
+"ChZ-ku-FOP.title" = "钥匙串";
+
+/* Class = "NSButtonCell"; title = "Renew TouchID Key"; ObjectID = "b4n-g4-CtW"; */
+"b4n-g4-CtW.title" = "重置 Touch ID 密钥";
+
+/* Class = "NSTextFieldCell"; Touch ID key renewal explanation; ObjectID = "LyC-Hd-ecK"; */
+"LyC-Hd-ecK.title" = "重置后，在使用密码和/或密钥文件成功解锁数据库之前，MacPass 将无法再使用 Touch ID 解锁任何数据库。";

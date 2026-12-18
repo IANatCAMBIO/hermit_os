@@ -20,6 +20,7 @@ Mac that you can read, back up and move.
 | Markdown Preview | Quick Look for Markdown | [apps/markdown_preview](apps/markdown_preview) |
 | go_fish | the Cmd-Tab app switcher (it switches windows) | [apps/go_fish](apps/go_fish) |
 | AppCleaner | dragging apps to the Trash (it also removes the files they leave behind) | [apps/appcleaner](apps/appcleaner) |
+| Vault | Passwords (a KeePass-compatible fork of MacPass) | [apps/vault](apps/vault) |
 | Solitaire | — | [apps/solitaire](apps/solitaire) |
 | Hermit OS Database Manager | — (the menu bar app that owns the database Notes, Tasks and Browser share) | [apps/hermit_db](apps/hermit_db) |
 
@@ -118,7 +119,9 @@ authored or committed by anyone other than IANatCAMBIO.
 ## License
 
 The apps, libraries and the classic_cursor and DesktopTweaks mods are
-under the BSD 3-Clause license ([LICENSE](LICENSE)), except go_fish, which
-is GPL 3.0 ([apps/go_fish/LICENSE](apps/go_fish/LICENSE)). Ammonia, in
+under the BSD 3-Clause license ([LICENSE](LICENSE)), except go_fish and
+Vault, which are GPL 3.0 ([apps/go_fish/LICENSE](apps/go_fish/LICENSE),
+[apps/vault/LICENSE.txt](apps/vault/LICENSE.txt)); Vault is a fork of
+MacPass and keeps its license. Ammonia, in
 [mods/ammonia](mods/ammonia), is a modified copy of a project that publishes
 no license; see its [NOTICE](mods/ammonia/NOTICE.md).
