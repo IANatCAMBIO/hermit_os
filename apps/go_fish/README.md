@@ -17,7 +17,7 @@ the same app.
   below, and an **X** button to close the window without leaving the grid
 - **Parent window marked** — in an app with several windows, a **★** before
   the title marks its main window: the one its Window menu's Cmd+0 item
-  names, or else its oldest window
+  names. Apps without that item (Terminal) get no star
 - **Focus on one app** — **⧉** cascades and **⊞** tiles an app's windows,
   minimizing every other app's
 - **Includes minimized windows** (shown with the app icon); selecting one

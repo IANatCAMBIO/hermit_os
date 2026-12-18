@@ -714,7 +714,8 @@ typedef struct {
     int            onScreen;
     int            unresponsive;
     int            windowless;  // running regular app with no windows
-    int            parent;      // oldest of the app's windows; see gf_markParentWindow
+    int            names_main;  // title or identifier names the app's Cmd+0 window
+    int            parent;      // set by gf_markParentWindow
     NSInteger      mruPos;      // NSNotFound if not in MRU
 } gf_pending_t;
 
@@ -910,88 +911,109 @@ gf_forgetMainWindowName(pid_t pid)
 }
 
 /*
- * gf_titleNamesMain — does a window title name the app's main window?
- *
- * True when the title is the name itself, or has it as one part of a title
- * split by " - ", " – " or " — " ("Notes - Library" for "Library"). A plain
- * substring is not enough: a note called "Library books" is not the library.
+ * gf_squash — lowercase letters and digits of a string, nothing else, so that
+ * "Message Viewer" and "Mail.messageViewer.window.7" can be compared.
  *
  * Inputs:
- *   title — window title; name — the Window-menu Cmd+0 title, non-empty
+ *   str — any string, or nil
  *
  * Output:
- *   1 if it names the main window, 0 otherwise.
+ *   the squashed string; @"" for nil.
  */
-static int
-gf_titleNamesMain(const char *title, const char *name)
+static NSString *
+gf_squash(NSString *str)
 {
-    static const char *const seps[] = { " - ", " \u2013 ", " \u2014 " };
-    size_t tlen = strlen(title), nlen = strlen(name);
+    NSMutableString *out = [NSMutableString stringWithCapacity:str.length];
+    NSCharacterSet *keep = [NSCharacterSet alphanumericCharacterSet];
 
-    if (strcmp(title, name) == 0) {
-        return 1;
-    }
-    for (const char *at = strstr(title, name); at; at = strstr(at + 1, name)) {
-        const char *after = at + nlen;
-        int starts = (at == title), ends = (after == title + tlen);
-        for (size_t i = 0; i < sizeof(seps) / sizeof(seps[0]); i++) {
-            size_t slen = strlen(seps[i]);
-            if (!starts && (size_t)(at - title) >= slen &&
-                strncmp(at - slen, seps[i], slen) == 0) {
-                starts = 1;
-            }
-            if (!ends && strncmp(after, seps[i], slen) == 0) {
-                ends = 1;
-            }
-        }
-        if (starts && ends) {
-            return 1;
+    for (NSUInteger i = 0; i < str.length; i++) {
+        unichar c = [str characterAtIndex:i];
+        if ([keep characterIsMember:c]) {
+            [out appendString:[[NSString stringWithCharacters:&c length:1] lowercaseString]];
         }
     }
-    return 0;
+    return out;
+}
+
+/*
+ * gf_windowNamesMain — is this the window the app's Cmd+0 item brings back?
+ *
+ * Two ways a window can name it:
+ *   - its title is the item's name, or has it as one part of a title split
+ *     by " - ", " – " or " — " ("Notes - Library" for "Library"); a plain
+ *     substring is not enough, since a note called "Library books" is not
+ *     the library;
+ *   - its accessibility identifier contains the name once case, spaces and
+ *     punctuation are dropped. Mail titles its viewer after the mailbox
+ *     ("Inbox — …") but identifies it as "Mail.messageViewer.window.7",
+ *     which names "Message Viewer"; its compose windows do not.
+ *
+ * Inputs:
+ *   title      — window title, or nil
+ *   identifier — window AXIdentifier, or nil
+ *   name       — the app's Window-menu Cmd+0 title; nil or @"" for none
+ *
+ * Output:
+ *   YES if the window names the main window, NO otherwise (always NO when
+ *   name is empty).
+ */
+static BOOL
+gf_windowNamesMain(NSString *title, NSString *identifier, NSString *name)
+{
+    if (name.length == 0) {
+        return NO;
+    }
+    NSString *split = title ?: @"";
+    for (NSString *sep in @[@" \u2013 ", @" \u2014 "]) {
+        split = [split stringByReplacingOccurrencesOfString:sep withString:@" - "];
+    }
+    if ([[split componentsSeparatedByString:@" - "] containsObject:name]) {
+        return YES;
+    }
+    NSString *squashed = gf_squash(name);
+    return squashed.length > 0 && [gf_squash(identifier) containsString:squashed];
 }
 
 /*
  * gf_markParentWindow — flag the parent window of a multi-window app.
  *
- * macOS keeps no parent link between an app's top-level windows. When the
- * app's Window menu has a Cmd+0 item (its "show main window" command), the
- * window whose title names that item is the parent. Otherwise, or when no
- * title names it, this goes by age: the window server numbers windows in
- * creation order, and an app's first window is usually its main one. Either
- * way the lowest nonzero CGWindowID among the candidates wins. Nothing is
- * marked when the app has fewer than two windows with a known ID, since a
- * lone window needs no marker.
+ * macOS keeps no parent link between an app's top-level windows. An app
+ * that has one offers a command to bring it back: a Cmd+0 item in its Window
+ * menu. Only such apps get a parent, and only a window that names that item
+ * (gf_windowNamesMain, recorded per window as names_main) can be it. Apps
+ * like Terminal, whose windows are all peers, get none. When several windows
+ * name it (two Mail viewers), the oldest wins: the window server numbers
+ * windows in creation order, so that is the lowest nonzero CGWindowID.
+ * Nothing is marked when the app shows fewer than two windows, since a lone
+ * window needs no marker, unless lone_ok says otherwise.
  *
  * Inputs:
- *   s         — one app's slot, fully populated by the enumeration worker
- *   main_name — the app's Window-menu Cmd+0 title, or nil / @"" if none
+ *   s       — one app's slot, fully populated by the enumeration worker
+ *   lone_ok — nonzero to mark a window even when it is the app's only one
+ *             (Mail, whose Inbox is always starred)
  *
  * Output:
  *   none; sets parent = 1 on at most one entry of s->items.
  */
 static void
-gf_markParentWindow(gf_slot_t *s, NSString *main_name)
+gf_markParentWindow(gf_slot_t *s, int lone_ok)
 {
-    const char *name = main_name.length > 0 ? main_name.UTF8String : NULL;
-    int known = 0, oldest = -1, named = -1;
+    int named = -1;
 
+    if (s->count < 2 && !lone_ok) {
+        return;
+    }
     for (int i = 0; i < s->count; i++) {
         gf_pending_t *p = &s->items[i];
-        if (p->windowID == 0) {
+        if (p->windowID == 0 || !p->names_main) {
             continue;
         }
-        known++;
-        if (oldest < 0 || p->windowID < s->items[oldest].windowID) {
-            oldest = i;
-        }
-        if (name && gf_titleNamesMain(p->title, name) &&
-            (named < 0 || p->windowID < s->items[named].windowID)) {
+        if (named < 0 || p->windowID < s->items[named].windowID) {
             named = i;
         }
     }
-    if (known >= 2) {
-        s->items[named >= 0 ? named : oldest].parent = 1;
+    if (named >= 0) {
+        s->items[named].parent = 1;
     }
 }
 
@@ -1093,6 +1115,7 @@ enum {
     kWinAttrMinimized = 0,
     kWinAttrSubrole   = 1,
     kWinAttrTitle     = 2,
+    kWinAttrIdentifier = 3,
 };
 
 /*
@@ -1203,7 +1226,8 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
         // shared read is safe. Order matches the kWinAttr* indices.
         NSArray *winAttrs = @[(__bridge id)kAXMinimizedAttribute,
                               (__bridge id)kAXSubroleAttribute,
-                              (__bridge id)kAXTitleAttribute];
+                              (__bridge id)kAXTitleAttribute,
+                              (__bridge id)kAXIdentifierAttribute];
 
         // Parallelize the per-app AX queries. AX calls on distinct
         // AXUIElementRefs are safe to call concurrently, and each worker
@@ -1271,6 +1295,16 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
                 s->items = (gf_pending_t *)calloc((size_t)wc, sizeof(gf_pending_t));
                 s->cap   = (int)wc;
 
+                // Mail's parent is its Inbox viewer. Its Cmd+0 item ("Message
+                // Viewer") names every viewer window, Inbox or not, so Mail is
+                // matched by title instead and needs no menu read.
+                BOOL isMail = [app.bundleIdentifier isEqualToString:@"com.apple.mail"];
+
+                // Otherwise only a multi-window app can have a parent to mark.
+                // A cache miss returns nil and starts the menu read in the
+                // background.
+                NSString *mainName = (!isMail && wc >= 2) ? gf_mainWindowName(pid) : nil;
+
                 for (CFIndex j = 0; j < wc; j++) {
                     AXUIElementRef w = (AXUIElementRef)CFArrayGetValueAtIndex(axWins, j);
 
@@ -1302,6 +1336,7 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
                     // regardless of which filter below skips the window.
                     NSString *subrole = (__bridge NSString *)gf_batchValue(vals, kWinAttrSubrole);
                     NSString *title   = (__bridge NSString *)gf_batchValue(vals, kWinAttrTitle);
+                    NSString *ident   = (__bridge NSString *)gf_batchValue(vals, kWinAttrIdentifier);
                     if (vals) CFRelease(vals);
 
                     if (!minimized && subrole &&
@@ -1330,13 +1365,15 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
                     p->onScreen     = onScreen  ? 1 : 0;
                     p->unresponsive = 0;
                     p->windowless   = 0;
+                    p->names_main   = (isMail ? [title hasPrefix:@"Inbox"]
+                                         : gf_windowNamesMain(title,
+                                               [ident isKindOfClass:[NSString class]] ? ident : nil,
+                                               mainName)) ? 1 : 0;
                     p->mruPos       = mruIdx ? (NSInteger)mruIdx.unsignedIntegerValue : NSNotFound;
                     s->count++;
                 }
                 CFRelease(axWins);
-                if (s->count >= 2) {
-                    gf_markParentWindow(s, gf_mainWindowName(pid));
-                }
+                gf_markParentWindow(s, isMail);
                 // Had a windows attribute, but every window was filtered out
                 // (non-standard subrole, no title). Treat as windowless.
                 if (s->count == 0 && wantWindowless)

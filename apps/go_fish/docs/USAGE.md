@@ -150,17 +150,19 @@ Each tile shows, top to bottom:
   has no title), centered across the full width of the thumbnail.
   A title that is too long keeps its beginning and end, with the middle
   shortened to "…". When an app has two or more windows, its **parent
-  window** is marked with a **★** before the title. Many apps put a
-  "show the main window" command on **Cmd+0** in their Window menu (Mail's
-  Message Viewer, Calendar, Messages, Notes' Library). go_fish reads that
-  item's name and stars the window whose title is that name, or has it as
-  one part of a title split by a dash ("Notes - Library"). Cmd+0 elsewhere
-  (Actual Size, Default Font Size) is ignored. When the app has no such
-  item, or no window's title names it (Mail's viewer is titled after the
-  mailbox), go_fish stars the app's oldest open window instead, which is
-  usually the first one it opened. The menu is read in the background the
-  first time go_fish sees an app with several windows, so on that very
-  first grid the star can come from the oldest-window rule.
+  window** is marked with a **★** before the title. An app with a parent
+  window puts a "show the main window" command on **Cmd+0** in its Window
+  menu (Mail's Message Viewer, Calendar, Messages, Notes' Library); Cmd+0
+  elsewhere (Actual Size, Default Font Size) is ignored. go_fish stars the
+  window that names that command: its title is the name, or has it as one
+  part of a title split by a dash ("Notes - Library"), or its internal
+  window identifier carries it. If several windows qualify, the oldest one
+  gets the star. Mail is the exception: its Cmd+0 names every message
+  viewer, so in Mail the star always goes on the window whose title starts
+  with "Inbox", even when it is Mail's only window. Apps without that command, such as Terminal, whose windows are
+  all equals, get no star. The menu is read in the background the first
+  time go_fish sees an app with several windows, so the star appears from
+  the next grid on.
 - The **thumbnail** (live capture for visible windows; app icon for
   minimized or just-snapshotted ones). A "minimized" or "not responding"
   badge overlays the top-left when applicable.
