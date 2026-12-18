@@ -55,6 +55,7 @@ init_with_store:(browser_store *)store
     _adblock = [[browser_adblock alloc] init_with_store:store];
     _plugins = [[browser_plugins alloc] init_with_store:store];
     _autofill = [[browser_autofill alloc] init_with_store:store];
+    _macpass  = [[browser_macpass alloc] init_with_store:store];
     char *dir = browser_data_subdir("favicons");
     _favicons = [[browser_favicons alloc] init_with_directory:browser_string(dir)];
     free(dir);

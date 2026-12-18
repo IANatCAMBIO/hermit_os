@@ -851,6 +851,7 @@ build_menu_bar
     [edit_menu addItem:NSMenuItem.separatorItem];
     [edit_menu addItem:command(@"fill-address")];
     [edit_menu addItem:command(@"fill-card")];
+    [edit_menu addItem:command(@"fill-macpass")];
 
     /* ── View ── */
     NSMenu *view_menu = add_menu(bar, @"View");

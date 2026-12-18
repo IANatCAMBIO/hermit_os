@@ -10,6 +10,7 @@
 
 #import "adblock.h"
 #import "autofill.h"
+#import "macpass.h"
 #import "control.h"
 #import "favicons.h"
 #import "plugins.h"
@@ -41,6 +42,7 @@ void browser_store_touched(void);
 @property (nonatomic, strong, readonly) browser_adblock *adblock;
 @property (nonatomic, strong, readonly) browser_plugins *plugins;
 @property (nonatomic, strong, readonly) browser_autofill *autofill;
+@property (nonatomic, strong, readonly) browser_macpass  *macpass;
 @property (nonatomic, strong, readonly) browser_favicons *favicons;
 @property (nonatomic, strong, readonly) browser_control  *control;    /* automation; listens after start */
 

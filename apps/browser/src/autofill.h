@@ -33,6 +33,22 @@ typedef NS_ENUM(NSInteger, browser_autofill_kind) {
 /* Posted when the saved addresses or cards changed.                         */
 extern NSString *const browser_autofill_changed;
 
+/*
+ * browser_autofill_point — where to drop a menu or panel for a field a page
+ * script reported.  The script gives the field's rectangle in the page's
+ * viewport, in CSS pixels; the web view is flipped and scaled by the zoom.
+ *
+ * Inputs:
+ *   view — the web view
+ *   body — the script's message, with "x", "y" and "h"; nil when the place
+ *          is not known
+ *
+ * Output:
+ *   the field's lower-left corner in the view, or the middle of the view's
+ *   top edge when that is not known or out of sight.
+ */
+NSPoint browser_autofill_point(WKWebView *view, NSDictionary *body);
+
 @interface browser_autofill : NSObject
 
 /*

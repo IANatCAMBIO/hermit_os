@@ -202,6 +202,7 @@ drawRect:(NSRect)dirty
 @property (nonatomic, strong) SharedTable *plugins_table;
 @property (nonatomic, strong) NSTextField *plugins_note;
 @property (nonatomic, strong) NSButton *autofill_switch;
+@property (nonatomic, strong) NSButton *macpass_switch;     /* sign-in forms from MacPass */
 @property (nonatomic, strong) SharedTable *addresses_table;
 @property (nonatomic, strong) SharedTable *cards_table;
 @property (nonatomic, strong) NSButton *edit_address_button;
@@ -502,7 +503,8 @@ plugins_rows
 }
 
 /*
- * autofill_rows — the autofill switch, the addresses and the cards.
+ * autofill_rows — the MacPass switch, the autofill switch, the addresses
+ * and the cards.
  *
  * Output:
  *   the rows.
@@ -513,6 +515,8 @@ autofill_rows
     CGFloat content_w = browser_look_settings_w - 2 * browser_look_settings_margin;
     self.autofill_switch = [NSButton checkboxWithTitle:@"Offer to fill forms when a field takes focus" target:self action:@selector(autofill_changed:)];
     self.autofill_switch.translatesAutoresizingMaskIntoConstraints = NO;
+    self.macpass_switch = [NSButton checkboxWithTitle:@"Fill sign-in forms and one-time codes from MacPass" target:self action:@selector(macpass_changed:)];
+    self.macpass_switch.translatesAutoresizingMaskIntoConstraints = NO;
     self.addresses_table = browser_settings_table(self, NO, @[col_name, @"Address", col_status, @"Email", col_updated, @"Phone"]);
     self.edit_address_button   = browser_small_button(@"Edit…", self, @selector(edit_address:));
     self.remove_address_button = browser_small_button(@"Remove", self, @selector(remove_address:));
@@ -526,6 +530,9 @@ autofill_rows
         browser_small_button(@"Add Card…", self, @selector(add_card:)), self.edit_card_button, self.remove_card_button]];
     card_buttons.translatesAutoresizingMaskIntoConstraints = NO;
     return @[
+        self.macpass_switch,
+        shared_ui_note(@"Needs MacPass with Browser’s plugin, and an unlocked database. Entries whose URL is the site, or a domain it is under, are offered "
+                       @"under a sign-in or code field, and by Edit ▸ Fill from MacPass. Off, Browser never contacts MacPass.", content_w),
         self.autofill_switch,
         shared_ui_note(@"Edit ▸ Fill Address and Fill Payment Card fill the form around the focused field at any time. "
                        @"Addresses are kept in the shared Hermit OS database; a card’s number is kept in your macOS "
@@ -783,6 +790,7 @@ refresh:(NSNotification *)note
         self.url_title_switch.state = self.context.url_in_title ? NSControlStateValueOn : NSControlStateValueOff;
         self.back_cache_switch.state = self.context.back_cache ? NSControlStateValueOn : NSControlStateValueOff;
         self.control_switch.state   = self.context.control.enabled ? NSControlStateValueOn : NSControlStateValueOff;
+        self.macpass_switch.state   = self.context.macpass.enabled ? NSControlStateValueOn : NSControlStateValueOff;
         [self.toolbar_table reloadData];
         [self.websites refresh];
     }
@@ -1362,6 +1370,18 @@ row_activated:(id)sender
 }
 
 /* ── Autofill ───────────────────────────────────────────────────────────── */
+
+/*
+ * macpass_changed: — the MacPass switch.
+ *
+ * Inputs:
+ *   sender — the checkbox
+ */
+- (void)
+macpass_changed:(NSButton *)sender
+{
+    self.context.macpass.enabled = sender.state == NSControlStateValueOn;
+}
 
 /*
  * autofill_changed: — the switch.

@@ -30,6 +30,7 @@
 #define BROWSER_SETTING_PLUGINS_OFF "browser_plugins_off"  /* disabled plugin names, ','-separated */
 #define BROWSER_SETTING_WINDOW      "browser_window"       /* "w,h": the last window size */
 #define BROWSER_SETTING_AUTOFILL    "browser_autofill"     /* "1" / "0": offer to fill forms */
+#define BROWSER_SETTING_MACPASS     "browser_macpass"      /* "1" / "0": fill sign-in forms from MacPass (macpass.h) */
 #define BROWSER_SETTING_BOOKMARKS_BAR "browser_bookmarks_bar" /* "1" / "0": the bar under the toolbar */
 #define BROWSER_SETTING_URL_IN_TITLE "browser_url_in_title"  /* "1" / "0": the page's address after its title in the title bar */
 #define BROWSER_SETTING_BACK_CACHE  "browser_back_cache"    /* "1" / "0": keep the page left suspended so Back is instant */

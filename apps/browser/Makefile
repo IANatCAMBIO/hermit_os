@@ -9,6 +9,8 @@
 #   make clean-dev    remove dev/ (the sandbox and test data)
 #   make test         the release checks: test-build test-unit test-features
 #                     test-ui (never part of all/run/install)
+#   make plugin       build the MacPass plugin (build/hermit_browser.mpplugin)
+#   make install-plugin  install it for MacPass (restart MacPass after)
 #   make test-acid3   load http://acid3.acidtests.org/ in a WKWebView and
 #                     report the score (needs the network)
 #   make seed         (re)create the sandbox database with a few bookmarks
@@ -126,7 +128,7 @@ UI_OBJS   = $(patsubst src/%.m,build/%.o,$(UI_M_SRCS)) \
 APP_OBJS  = $(CORE_OBJS) $(filter-out build/main.o,$(UI_OBJS))
 DEPS      = $(CORE_OBJS:.o=.d) $(UI_OBJS:.o=.d)
 
-.PHONY: all run seed install install-skill clean clean-dev test test-build test-unit test-features test-ui test-acid3
+.PHONY: all run seed plugin install-plugin install install-skill clean clean-dev test test-build test-unit test-features test-ui test-acid3
 
 all: $(BUNDLE)
 
@@ -243,6 +245,35 @@ install: all install-skill
 	cp -R $(BUNDLE) "$(INSTALL_DIR)/$(BUNDLE)" && \
 	echo "Installed to $(INSTALL_DIR)/$(BUNDLE)" && \
 	if [ $$running = 1 ]; then open "$(INSTALL_DIR)/$(BUNDLE)" && echo "Reopened $(APP_NAME)"; fi
+
+# ── The MacPass plugin ───────────────────────────────────────────────────
+# macpass_plugin/ runs inside MacPass and answers Browser (macpass_protocol.h).
+# Its MacPass classes are looked up in the running app, so no MacPass is
+# needed to build it.  It trusts only a Browser signed with its own
+# certificate: build and install both with the same CODESIGN_IDENTITY.
+# MacPass loads plugins missing from its online list only while
+# LoadIncompatiblePlugins is set; install-plugin says how and changes no
+# MacPass setting itself.
+PLUGIN        = build/hermit_browser.mpplugin
+PLUGIN_BIN    = $(PLUGIN)/Contents/MacOS/hermit_browser
+MACPASS_DIR   = $(HOME)/Library/Application Support/MacPass
+
+plugin: $(PLUGIN)
+
+$(PLUGIN): macpass_plugin/hermit_browser_plugin.m macpass_plugin/macpass_api.h macpass_plugin/Info.plist src/macpass_protocol.h src/identity.h VERSION Makefile | build
+	@rm -rf $@ && mkdir -p $(dir $(PLUGIN_BIN))
+	$(CC) $(filter-out -MMD -MP,$(MFLAGS)) -bundle $(LDFLAGS) -Wl,-U,'_OBJC_CLASS_$$_MPPlugin' -Wl,-U,'_OBJC_METACLASS_$$_MPPlugin' \
+	    -o $(PLUGIN_BIN) $< -framework Cocoa -framework Security
+	@cp macpass_plugin/Info.plist $@/Contents/Info.plist
+	@plutil -replace CFBundleShortVersionString -string "$(VERSION)" $@/Contents/Info.plist
+	@plutil -replace CFBundleVersion -string "$(VERSION)" $@/Contents/Info.plist
+	@$(call sign,$@)
+
+install-plugin: plugin
+	@mkdir -p "$(MACPASS_DIR)" && rm -rf "$(MACPASS_DIR)/$(notdir $(PLUGIN))" && cp -R $(PLUGIN) "$(MACPASS_DIR)/" && \
+	echo "Installed to $(MACPASS_DIR)/$(notdir $(PLUGIN)); quit and reopen MacPass to load it."
+	@[ "$$(defaults read com.hicknhacksoftware.MacPass LoadIncompatiblePlugins 2>/dev/null)" = 1 ] || \
+	echo "MacPass must first be allowed to load plugins outside its own list: defaults write com.hicknhacksoftware.MacPass LoadIncompatiblePlugins -bool YES"
 
 clean:
 	@rm -rf build $(BUNDLE)

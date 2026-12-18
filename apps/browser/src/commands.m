@@ -78,6 +78,8 @@ static const shared_command_t commands[] = {
       @"Fill the form around the focused field with a saved address" },
     { @"fill-card",           @"Fill Payment Card",         @"c", cmd_opt,   win, nil,
       @"Fill the form around the focused field with a saved card" },
+    { @"fill-macpass",        @"Fill from MacPass",         @"p", cmd_opt,   win, nil,
+      @"Fill the sign-in form or one-time code field with a MacPass entry" },
     { @"next-tab",            @"Show Next Tab",             @"\t", cmd_ctrl, win, nil, nil },
     { @"previous-tab",        @"Show Previous Tab",         @"\t", cmd_ctrl | NSEventModifierFlagShift, win, nil, nil },
     { @"open-url",            @"Open",                      @"",  0,         app, nil, nil },   /* a bookmark or history item: the URL is its parameter */

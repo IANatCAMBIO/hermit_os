@@ -188,6 +188,9 @@ static NSString *const status_handler = @"browser_status";
 /* The name the autofill script posts form requests under (autofill.h).    */
 static NSString *const autofill_handler = @AUTOFILL_HANDLER;
 
+/* The name MacPass's script posts sign-in fields under (macpass.h).       */
+static NSString *const macpass_handler = @MACPASS_HANDLER;
+
 /* The name the element picker posts under, in the client world.            */
 static NSString *const picker_handler = @"browser_picker";
 
@@ -440,6 +443,8 @@ open_link:(NSMenuItem *)sender
 - (void)picker_message:(NSDictionary *)body;
 @property (nonatomic, assign) BOOL observing;
 @property (nonatomic, assign) BOOL automation_scripts;   /* install_user_scripts: put browser_control's in */
+@property (nonatomic, assign) BOOL macpass_script;       /* ... and browser_macpass's */
+@property (nonatomic, strong) browser_macpass_tab *macpass;
 @property (nonatomic, assign) NSUInteger tab_id;
 @property (nonatomic, strong) NSMutableArray<NSDictionary<NSString *, id> *> *console_log;   /* console_entries */
 @property (nonatomic, strong) NSMutableArray<void (^)(BOOL)> *load_waiters;                 /* when_loaded: blocks */
@@ -489,8 +494,8 @@ static NSUInteger last_tab_id;
 
 /*
  * userContentController:didReceiveScriptMessage: — a link hover from the
- * status script, the element picker's pick, a
- * form from autofill's or a console line.
+ * status script, the element picker's pick, a form from autofill's, a
+ * sign-in field from MacPass's or a console line.
  *
  * Inputs:
  *   controller — the page's controller (unused)
@@ -505,6 +510,8 @@ userContentController:(WKUserContentController *)controller didReceiveScriptMess
         [self.window picker_message:(NSDictionary *)message.body];
     } else if ([message.name isEqualToString:autofill_handler] && [message.body isKindOfClass:NSDictionary.class]) {
         [self.window autofill_request:(NSDictionary *)message.body frame:message.frameInfo];
+    } else if ([message.name isEqualToString:macpass_handler] && [message.body isKindOfClass:NSDictionary.class]) {
+        [self.window.macpass message:(NSDictionary *)message.body frame:message.frameInfo];
     } else if ([message.name isEqualToString:browser_console_handler] && [message.body isKindOfClass:NSDictionary.class]) {
         [self.window console_message:(NSDictionary *)message.body];
     }
@@ -728,6 +735,7 @@ build_web_view:(WKWebViewConfiguration *)given
      * can neither define the script's names first nor post to its
      * handler. */
     [content addScriptMessageHandler:self.proxy contentWorld:WKContentWorld.defaultClientWorld name:autofill_handler];
+    [content addScriptMessageHandler:self.proxy contentWorld:WKContentWorld.defaultClientWorld name:macpass_handler];
     [content addScriptMessageHandler:self.proxy contentWorld:WKContentWorld.defaultClientWorld name:picker_handler];
     [content addScriptMessageHandler:self.proxy name:browser_console_handler];
     [self install_user_scripts:content];
@@ -741,11 +749,12 @@ build_web_view:(WKWebViewConfiguration *)given
     view.inspectable                         = YES;
     view.translatesAutoresizingMaskIntoConstraints = NO;
     self.web_view = view;
+    self.macpass  = [[browser_macpass_tab alloc] init_with_macpass:self.context.macpass web_view:view];
 }
 
 /*
  * install_user_scripts: — the status script, the autofill
- * script, reader mode, the automation scripts while automation is on and
+ * script, MacPass's while that is on, reader mode, the automation scripts while automation is on and
  * every enabled plugin's, replacing what was there.  The status script is
  * the main frame's alone: a link hovered inside an iframe shows no
  * address, and the ad and embed frames do not each run a listener.
@@ -761,6 +770,10 @@ install_user_scripts:(WKUserContentController *)content
                                                   injectionTime:WKUserScriptInjectionTimeAtDocumentStart
                                                forMainFrameOnly:YES]];
     [content addUserScript:[browser_autofill user_script]];
+    self.macpass_script = self.context.macpass.enabled;
+    if (self.macpass_script) {
+        [content addUserScript:[browser_macpass user_script]];
+    }
     [content addUserScript:browser_reader_user_script()];
     self.automation_scripts = self.context.control.enabled;
     if (self.automation_scripts) {
@@ -2032,8 +2045,8 @@ user_agent
 /*
  * store_changed: — bookmarks or settings changed, here or elsewhere: the
  * star may be wrong (the bookmarks bar rereads on the same notice), the
- * bar's, the title's, the user agent's, the Back cache's, automation's and
- * the toolbar's settings may have moved.
+ * bar's, the title's, the user agent's, the Back cache's, automation's,
+ * MacPass's and the toolbar's settings may have moved.
  *
  * Inputs:
  *   note — browser_store_changed_note
@@ -2058,6 +2071,16 @@ store_changed:(NSNotification *)note
         [self install_user_scripts:self.web_view.configuration.userContentController];
         if (self.automation_scripts) {
             [browser_control inject_into:self.web_view];
+        }
+    }
+    if (self.context.macpass.enabled != self.macpass_script) {
+        /* MacPass was switched: as above.  Off, a script already in the
+         * page stays until it goes, and its messages are ignored. */
+        [self install_user_scripts:self.web_view.configuration.userContentController];
+        [self.macpass dismiss];
+        if (self.macpass_script) {
+            [self.web_view evaluateJavaScript:[browser_macpass user_script].source inFrame:nil
+                               inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
         }
     }
     [self apply_toolbar];
@@ -2285,6 +2308,7 @@ webView:(WKWebView *)view didStartProvisionalNavigation:(WKNavigation *)navigati
 webView:(WKWebView *)view didCommitNavigation:(WKNavigation *)navigation
 {
     prewarm_web_process(view);
+    [self.macpass dismiss];
     [self apply_site_zoom];
     self.reader_on = NO;
     [self clear_console];
@@ -3122,6 +3146,7 @@ windowWillClose:(NSNotification *)note
         [self write_title:nil];
     }
     [self finish_load:NO];
+    [self.macpass dismiss];
     [self.web_view stopLoading];
     /* A download this tab was following would finish unseen (the delegate
      * goes with the tab) and never reach the record: stop it. */
@@ -3576,13 +3601,9 @@ autofill_request:(NSDictionary *)body frame:(WKFrameInfo *)frame
     if (menu == nil) {
         return;
     }
-    /* The field's rectangle is in the page's viewport, CSS pixels; the web
-     * view is flipped and scaled by the page zoom. */
-    CGFloat scale = self.web_view.pageZoom * self.web_view.magnification;
-    NSPoint at = NSMakePoint([body[@"x"] doubleValue] * scale, ([body[@"y"] doubleValue] + [body[@"h"] doubleValue]) * scale);
-    if (!frame.isMainFrame || !NSPointInRect(at, self.web_view.bounds)) {
-        at = NSMakePoint(NSMidX(self.web_view.bounds), NSMinY(self.web_view.bounds) + 2);
-    }
+    /* A field in a frame is placed in the frame's coordinates, which say
+     * nothing of where it is in the view. */
+    NSPoint at = browser_autofill_point(self.web_view, frame.isMainFrame ? body : nil);
     [menu popUpMenuPositioningItem:nil atLocation:at inView:self.web_view];
 }
 
@@ -3607,6 +3628,30 @@ run_fill_card(id target, id sender)
     browser_window *self = target;
     [self.web_view evaluateJavaScript:[browser_autofill request_script:browser_autofill_card] inFrame:nil
                        inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
+}
+
+/*
+ * run_fill_macpass — Fill from MacPass.
+ */
+static void
+run_fill_macpass(id target, id sender)
+{
+    [((browser_window *)target).macpass fill];
+}
+
+/*
+ * validate_fill_macpass — there while the integration is on in Settings:
+ * off, the menu does not mention MacPass.  Needs a page.
+ */
+static BOOL
+validate_fill_macpass(id target, id item, SharedCommandState *state)
+{
+    browser_window *window = target;
+    BOOL on = window.context.macpass.enabled;
+    if ([item isKindOfClass:NSMenuItem.class]) {
+        ((NSMenuItem *)item).hidden = !on;
+    }
+    return on && window.current_url.length > 0;
 }
 
 /*
@@ -3903,6 +3948,7 @@ static const shared_command_handler_t handlers[] = {
     { @"copy-url",            run_copy_url,            validate_has_page },
     { @"fill-address",        run_fill_address,        validate_has_page },
     { @"fill-card",           run_fill_card,           validate_has_page },
+    { @"fill-macpass",        run_fill_macpass,        validate_fill_macpass },
     { @"next-tab",            run_next_tab,            validate_tabs },
     { @"previous-tab",        run_previous_tab,        validate_tabs },
     { @"sort-tabs",           run_sort_tabs,           validate_tabs },

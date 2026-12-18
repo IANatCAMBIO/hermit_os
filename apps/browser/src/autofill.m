@@ -33,7 +33,9 @@ static NSString *const kinds_card    = @"cc-number cc-name cc-exp cc-exp-month c
  * until the next load); window.__browser_autofill_request(kind) posts one
  * on demand for the Fill commands, and window.__browser_autofill_fill
  * writes values into the fields a request named, dispatching the input
- * and change events frameworks listen for.                                */
+ * and change events frameworks listen for.  Its way of setting a field and
+ * of gathering a field's names are there for MacPass's script (macpass.m)
+ * as window.__browser_autofill_set and _hint.                             */
 static NSString *const page_script =
     @"(function () {\n"
     @"  if (window.__browser_autofill_fill) { return; }\n"
@@ -64,6 +66,9 @@ static NSString *const page_script =
     @"    if (el.labels) { for (var i = 0; i < el.labels.length; i++) { t += ' ' + el.labels[i].textContent; } }\n"
     @"    return t;\n"
     @"  }\n"
+    @"  function hintOf(el) {\n"
+    @"    return [el.name, el.id, el.placeholder, el.getAttribute('aria-label'), labelOf(el)].join(' | ');\n"
+    @"  }\n"
     @"  var NOT_TEXT = ['hidden', 'password', 'submit', 'button', 'checkbox', 'radio', 'file', 'image', 'reset', 'search'];\n"
     @"  var LOGIN = ['username', 'current-password', 'new-password', 'one-time-code', 'webauthn'];\n"
     @"  function signInForm(form) {\n"
@@ -87,7 +92,7 @@ static NSString *const page_script =
     @"    if (ADDRESS.indexOf(ac) >= 0 || CARD.indexOf(ac) >= 0) { return ac; }\n"
     @"    if (type === 'email') { return 'email'; }\n"
     @"    if (type === 'tel') { return 'tel'; }\n"
-    @"    var hint = [el.name, el.id, el.placeholder, el.getAttribute('aria-label'), labelOf(el)].join(' | ');\n"
+    @"    var hint = hintOf(el);\n"
     @"    for (var i = 0; i < PATTERNS.length; i++) { if (PATTERNS[i][1].test(hint)) { return PATTERNS[i][0]; } }\n"
     @"    return null;\n"
     @"  }\n"
@@ -161,7 +166,18 @@ static NSString *const page_script =
     @"    }\n"
     @"    return filled;\n"
     @"  };\n"
+    @"  window.__browser_autofill_set = setValue;\n"
+    @"  window.__browser_autofill_hint = hintOf;\n"
     @"})();\n";
+
+/* browser_autofill_point — see autofill.h.                                 */
+NSPoint
+browser_autofill_point(WKWebView *view, NSDictionary *body)
+{
+    CGFloat scale = view.pageZoom * view.magnification;
+    NSPoint at    = NSMakePoint([body[@"x"] doubleValue] * scale, ([body[@"y"] doubleValue] + [body[@"h"] doubleValue]) * scale);
+    return body != nil && NSPointInRect(at, view.bounds) ? at : NSMakePoint(NSMidX(view.bounds), NSMinY(view.bounds) + 2);
+}
 
 @interface browser_autofill ()
 @property (nonatomic, assign) browser_store *store;

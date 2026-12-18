@@ -76,6 +76,11 @@ is on, programs running as your user (Claude Code, through the skill
 on every tab, cookie and history row through a socket only your account
 can open. A tab's status bar shows each request made of it.
 
+**MacPass.** Only if you use it: `make install-plugin` puts Browser's
+plugin in MacPass's folder and prints the one MacPass setting it needs;
+then tick Settings ▸ Autofill ▸ "Fill sign-in forms and one-time codes
+from MacPass". See the [user guide](USER_GUIDE.md#macpass).
+
 ## Uninstalling
 
 Everything is reversible:
@@ -84,7 +89,11 @@ Everything is reversible:
    Desktop & Dock ▸ Default web browser.
 2. Quit Browser and delete `~/Applications/Browser.app`.
 3. Delete `~/.claude/skills/hermit-browser` (the Claude Code skill).
-4. To remove its data, delete `~/Library/Application Support/Hermit OS/browser`
+4. If you installed the MacPass plugin, delete
+   `~/Library/Application Support/MacPass/hermit_browser.mpplugin` and run
+   `defaults delete com.hicknhacksoftware.MacPass LoadIncompatiblePlugins`
+   (unless another plugin needs it), then reopen MacPass.
+5. To remove its data, delete `~/Library/Application Support/Hermit OS/browser`
    (filter lists, compiled rules, plugins) and, in Database Manager, drop
    the `browser_bookmark`, `browser_history` and `browser_site` tables or
    leave them: the other apps ignore them.
@@ -130,6 +139,10 @@ Everything is reversible:
   payment cards fill forms from a menu under the field, or on demand with
   ⌥⌘A and ⌥⌘C. Card numbers live in the macOS Keychain, not in the
   database; passwords are left to the password manager you already use.
+- **MacPass, without auto-type.** With the optional plugin, MacPass entries
+  for the site you are on are offered under a sign-in form or a one-time
+  code field and filled straight into it: no keystrokes to go astray. Off
+  unless you turn it on.
 - **Native tabs, private windows.** Tabs are macOS window tabs (drag them
   between windows, ⌃⌘Tab cycles). A private window keeps no history and
   forgets its cookies when its last tab closes.

@@ -8,6 +8,7 @@ The full reference for Browser once it is installed. For installation see
 - [Bookmarks and history](#bookmarks-and-history)
 - [Importing from Firefox](#importing-from-firefox)
 - [Autofill](#autofill)
+- [MacPass](#macpass)
 - [Content blocking](#content-blocking)
 - [Plugins](#plugins)
 - [Settings](#settings)
@@ -274,7 +275,7 @@ with a key only it holds, so add cards in Settings instead.
 
 Browser fills address and payment-card forms from data you save in
 Settings ▸ Autofill. Passwords are not part of it: use your password
-manager.
+manager, which can be [MacPass](#macpass).
 
 - **Offering to fill.** When a field of an address form or a card form
   takes focus and the switch "Offer to fill forms when a field takes
@@ -309,6 +310,57 @@ manager.
   the menu. Removing a card removes its Keychain item. Because the Keychain
   item belongs to this Mac, a card record that reaches another Mac through
   the shared database fills everything but the number there.
+
+## MacPass
+
+Browser can fill sign-in forms and one-time codes from
+[MacPass](https://macpass.github.io). The values go from MacPass into the
+page's fields directly, with no simulated typing. It is off until you turn
+it on; off, Browser never contacts MacPass, and Edit ▸ Fill from MacPass is
+not shown.
+
+**Setting it up.**
+
+1. In the source folder, run `make install` and `make install-plugin` (both
+   signed with the same certificate, see [BUILD.md](BUILD.md)).
+2. MacPass loads a plugin that is not in its own online list only when told
+   to: `defaults write com.hicknhacksoftware.MacPass LoadIncompatiblePlugins -bool YES`.
+   This allows every such plugin in MacPass's folder, not just this one.
+3. Quit and reopen MacPass, and unlock your database.
+4. Tick Settings ▸ Autofill ▸ "Fill sign-in forms and one-time codes from
+   MacPass".
+
+**Using it.** Click in a sign-in field, or a field asking for a one-time
+code: entries for the site appear in a small panel under it. Click one to
+fill the user name and password, or the code. The panel never takes the
+keyboard, so you can ignore it and type. Edit ▸ Fill from MacPass (⌥⌘P)
+offers the same entries in a menu, and says why when there are none. You
+press Sign In yourself: Browser never submits the form.
+
+- **Which entries.** Those whose URL in MacPass has the page's host, or a
+  domain the page is under, and the same port. On
+  `https://login.example.com`, that is `https://login.example.com/anything`,
+  `login.example.com` and `example.com`, the closest match first; not
+  `www.example.com`. An entry for `example.com` is offered on every site
+  under it, so where a company gives each customer a name of their own
+  (`yours.example.com`), the full host is the safer URL. Endings anyone can
+  register under, such as `co.uk`, match nothing but themselves. Entries in
+  the trash and templates are left out.
+- **One-time codes** are those MacPass itself shows for the entry (TOTP and
+  Steam). Only entries that have one are offered for a code field, and a
+  code split over several boxes is filled a digit to a box.
+- **Two-page sign-ins** (the user name first, the password on the next page)
+  take one pick on each page.
+- **Not filled:** pages without HTTPS, forms inside frames, sign-up and
+  change-password forms.
+
+**What protects it.** The plugin answers only a program signed as Browser
+and with the same certificate as the plugin, over a socket only your
+account can open, and only while the database is unlocked. Browser asks for
+a password only when you choose its entry, and keeps it nowhere. Once
+filled, a value is in the page like one you typed: the page, Browser's own
+plugins and, while automation is on, programs using the control socket can
+read it.
 
 ## Content blocking
 
@@ -513,7 +565,7 @@ height you gave it until Browser quits:
 - **Content Blocking** — the on/off switch, the list table with its
   checkboxes, Add List…, Remove (custom lists only) and Update Now.
 - **Plugins** — the plugin table, Open Plugins Folder, Reload.
-- **Autofill** — the "Offer to fill forms" switch, the address table and
+- **Autofill** — the [MacPass](#macpass) switch, the "Offer to fill forms" switch, the address table and
   the card table, each with Add…, Edit… and Remove.
 - **Websites** — what each site may use, as in Safari. "Show" picks
   Camera, Microphone, Screen Sharing, Pop-up Windows, Page Zoom or
@@ -656,6 +708,7 @@ uploads) do so through the Hermit OS tool panels or the system file picker.
 | ⌘O / ⌘S / ⌘P | Open file / save page / print |
 | ⌥⌘U / ⇧⌘C | View source / copy address |
 | ⌥⌘A / ⌥⌘C | Fill the form around the focused field with an address / a card |
+| ⌥⌘P | Fill the sign-in form or code field from MacPass (while that is on) |
 | ⌥⌘N | New bookmark folder (in the Library) |
 | ⌃⌘B | Show or hide the bookmarks bar |
 | ⌥⌘J | Show the recent downloads |
@@ -672,8 +725,9 @@ they are in the File, History, Tools and Window menus.
 | Bookmarks, history, per-site choices (ads allowed, zoom, camera, microphone, screen sharing, pop-ups) | `browser_bookmark`, `browser_history`, `browser_site` tables in `~/Library/Application Support/Hermit OS/shared_data.db` |
 | Autofill addresses; cards without their numbers (name, last four digits, expiry) | `browser_address`, `browser_card` in the same database |
 | Card numbers | the login Keychain, service `io.camb.hermit.browser.card`, one item per card (Keychain Access shows them) |
-| Settings (home page, engine and custom search URL, blocker switch, enabled lists, custom lists, disabled plugins, autofill switch, bookmarks bar, address in title, user agent, toolbar buttons, automation switch, the permissions' defaults for every site, window size, plugin settings) | `shared_settings` in the same database, keys `browser_*` |
+| Settings (home page, engine and custom search URL, blocker switch, enabled lists, custom lists, disabled plugins, autofill switch, MacPass switch, bookmarks bar, address in title, user agent, toolbar buttons, automation switch, the permissions' defaults for every site, window size, plugin settings) | `shared_settings` in the same database, keys `browser_*` |
 | The control socket (while automation is on) | `~/Library/Application Support/Hermit OS/browser/control.sock`, mode 0600 |
+| The MacPass plugin, and its socket while MacPass runs | `~/Library/Application Support/MacPass/hermit_browser.mpplugin`; `~/Library/Application Support/Hermit OS/macpass/fill.sock`, mode 0600 |
 | The Claude Code skill | `~/.claude/skills/hermit-browser/SKILL.md` (from `make install`) |
 | Downloaded filter lists and the compiled set's stamp (`merged.stamp`) | `~/Library/Application Support/Hermit OS/browser/filters` |
 | Compiled WebKit rules | `~/Library/Application Support/Hermit OS/browser/rules` |
