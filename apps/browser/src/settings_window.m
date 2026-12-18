@@ -47,146 +47,8 @@ static const settings_section sections[] = {
     { @"cookies",  @"Cookies",          @"list.bullet.rectangle",  brown,  "cookies_rows"  },
 };
 
-/*
- * browser_settings_tab — one section in the row under the title: its tile
- * icon over its label, on a rounded highlight when it is the chosen
- * section or the mouse is over it (pressed, darker), as Mail's settings.
- * The spacing is the look's, not a toolbar's.  Every tab is as wide as
- * the others, so the icons are evenly spaced; a label wider than that
- * wraps between its words.
- */
-@interface browser_settings_tab : NSView
-@property (nonatomic, copy)   NSString *ident;
-@property (nonatomic, assign) BOOL selected;
-@property (nonatomic, assign) BOOL hovered;
-@property (nonatomic, assign) BOOL pressed;
-@property (nonatomic, weak)   id   target;
-@property (nonatomic, assign) SEL  action;
-@property (nonatomic, strong) NSImageView  *icon;
-@property (nonatomic, strong) NSTextField  *label;
-@end
-
-@implementation browser_settings_tab
-
-/*
- * init_with_ident:label:image:width: — build the tab.
- *
- * Inputs:
- *   ident — the section's identifier
- *   label — the text under the icon
- *   image — the tile icon
- *   width — the label's width, every tab's (tab_label_width)
- *
- * Output:
- *   the tab, the label's width plus the highlight's padding wide.
- */
-- (instancetype)
-init_with_ident:(NSString *)ident label:(NSString *)label image:(NSImage *)image width:(CGFloat)width
-{
-    if ((self = [super initWithFrame:NSZeroRect]) == nil) {
-        return nil;
-    }
-    _ident = [ident copy];
-    _icon  = [NSImageView imageViewWithImage:image];
-    _icon.translatesAutoresizingMaskIntoConstraints = NO;
-    _label = [NSTextField wrappingLabelWithString:label];
-    _label.font      = [NSFont systemFontOfSize:NSFont.systemFontSize];
-    _label.alignment = NSTextAlignmentCenter;
-    _label.preferredMaxLayoutWidth = width;
-    _label.translatesAutoresizingMaskIntoConstraints = NO;
-    self.translatesAutoresizingMaskIntoConstraints = NO;
-    [self addSubview:_icon];
-    [self addSubview:_label];
-    [NSLayoutConstraint activateConstraints:@[
-        [_icon.topAnchor constraintEqualToAnchor:self.topAnchor constant:browser_look_settings_tab_pad_top],
-        [_icon.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
-        [_icon.widthAnchor constraintEqualToConstant:browser_look_settings_icon],
-        [_icon.heightAnchor constraintEqualToConstant:browser_look_settings_icon],
-        [_label.topAnchor constraintEqualToAnchor:_icon.bottomAnchor constant:browser_look_settings_tab_gap],
-        [_label.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
-        [_label.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:browser_look_settings_tab_pad_x],
-        [_label.widthAnchor constraintEqualToConstant:width],
-        [self.bottomAnchor constraintEqualToAnchor:_label.bottomAnchor constant:browser_look_settings_tab_pad_bottom],
-    ]];
-    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
-                                                       options:NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect
-                                                         owner:self userInfo:nil]];
-    return self;
-}
-
-/*
- * setSelected: — the chosen look: the highlight and the accent-coloured
- * label.
- */
-- (void)
-setSelected:(BOOL)selected
-{
-    _selected = selected;
-    self.label.textColor = selected ? NSColor.controlAccentColor : NSColor.labelColor;
-    self.needsDisplay = YES;
-}
-
-/*
- * mouseEntered: — the hover look.
- */
-- (void)
-mouseEntered:(NSEvent *)event
-{
-    self.hovered = YES;
-    self.needsDisplay = YES;
-}
-
-/*
- * mouseExited: — back to plain.
- */
-- (void)
-mouseExited:(NSEvent *)event
-{
-    self.hovered = NO;
-    self.needsDisplay = YES;
-}
-
-/*
- * mouseDown: — press, and choose the section when the mouse comes up
- * inside, as a button does.
- */
-- (void)
-mouseDown:(NSEvent *)event
-{
-    self.pressed = YES;
-    self.needsDisplay = YES;
-    NSEvent *up = [self.window nextEventMatchingMask:NSEventMaskLeftMouseUp];
-    self.pressed = NO;
-    self.needsDisplay = YES;
-    if (up != nil && NSPointInRect([self convertPoint:up.locationInWindow fromView:nil], self.bounds)) {
-        [NSApp sendAction:self.action to:self.target from:self];
-    }
-}
-
-/*
- * drawRect: — the highlight: faint for the chosen section, stronger under
- * the mouse, strongest pressed; in the label colour, so it suits light and
- * dark.
- */
-- (void)
-drawRect:(NSRect)dirty
-{
-    CGFloat alpha = self.pressed ? 0.16 : self.hovered ? 0.1 : self.selected ? 0.07 : 0;
-    if (alpha > 0) {
-        [[NSColor.labelColor colorWithAlphaComponent:alpha] set];
-        [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:browser_look_settings_tab_r yRadius:browser_look_settings_tab_r] fill];
-    }
-}
-
-@end
-
-@interface browser_settings_window () <NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate>
+@interface browser_settings_window () <NSTableViewDataSource, NSTableViewDelegate>
 @property (nonatomic, strong) browser_context *context;
-@property (nonatomic, strong) NSArray<browser_settings_tab *> *tabs;   /* the row under the title */
-@property (nonatomic, strong) NSView *header;                /* the row and the line under it, at the top of the content */
-@property (nonatomic, strong) NSArray<NSView *> *panes;      /* one per section, built once, shown one at a time */
-@property (nonatomic, strong) NSView *pane;                  /* the one in the window */
-@property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *pane_heights;   /* a section's content height, as the user last sized it */
 @property (nonatomic, strong) SharedTable *toolbar_table;    /* Settings ▸ Toolbar's buttons */
 @property (nonatomic, strong) NSTextField *home_field;
 @property (nonatomic, strong) NSPopUpButton *engine_popup;
@@ -223,23 +85,19 @@ drawRect:(NSRect)dirty
 - (instancetype)
 init_with_context:(browser_context *)context
 {
-    NSWindow *window = [[NSWindow alloc]
-        initWithContentRect:NSMakeRect(0, 0, browser_look_settings_w, 100)
-                  styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
-                    backing:NSBackingStoreBuffered
-                      defer:NO];
-    if ((self = [super initWithWindow:window]) == nil) {
+    if ((self = [super init]) == nil) {
         return nil;
     }
     _context = context;
-    _pane_heights = [NSMutableDictionary dictionary];
-    window.delegate           = self;
-    window.tabbingMode        = NSWindowTabbingModeDisallowed;
-    window.releasedWhenClosed = NO;
-    [self build_form];
-    [self build_section_row];
-    [self show_section:sections[0].ident animate:NO];
-    [window center];
+    NSMutableArray<shared_settings_section *> *built = [NSMutableArray array];
+    for (size_t i = 0; i < sizeof sections / sizeof *sections; i++) {
+        SEL selector = sel_registerName(sections[i].rows);
+        NSArray<NSView *> *(*rows)(id, SEL) = (NSArray<NSView *> *(*)(id, SEL))[self methodForSelector:selector];
+        [built addObject:[[shared_settings_section alloc] init_with_ident:sections[i].ident label:sections[i].label
+                                                                   symbol:sections[i].symbol colour:sections[i].colour()
+                                                                     rows:rows(self, selector)]];
+    }
+    [self install_sections:built];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh:)
                                                name:browser_adblock_changed object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh:)
@@ -266,95 +124,6 @@ dealloc
 }
 
 /*
- * tile_icon — a full-colour settings icon: a white SF Symbol on a rounded
- * square of one colour, the look of System Settings' icons.
- *
- * Inputs:
- *   symbol — the SF Symbol's name
- *   colour — the square's colour
- *
- * Output:
- *   the image, browser_look_settings_icon square.
- */
-static NSImage *
-tile_icon(NSString *symbol, NSColor *colour)
-{
-    CGFloat size = browser_look_settings_icon;
-    NSImageSymbolConfiguration *config = [NSImageSymbolConfiguration configurationWithPointSize:browser_look_settings_icon_pt
-                                                                                         weight:NSFontWeightMedium];
-    NSImage *glyph = [[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil] imageWithSymbolConfiguration:config];
-    NSSize   glyph_size = glyph.size;
-    /* The glyph in white: drawn alone, then filled through its own alpha. */
-    NSImage *white = [NSImage imageWithSize:glyph_size flipped:NO drawingHandler:^BOOL(NSRect rect) {
-        [glyph drawInRect:rect];
-        [NSColor.whiteColor set];
-        NSRectFillUsingOperation(rect, NSCompositingOperationSourceAtop);
-        return YES;
-    }];
-    return [NSImage imageWithSize:NSMakeSize(size, size) flipped:NO drawingHandler:^BOOL(NSRect rect) {
-        [colour set];
-        [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:browser_look_settings_icon_r yRadius:browser_look_settings_icon_r] fill];
-        [white drawInRect:NSMakeRect((size - glyph_size.width) / 2, (size - glyph_size.height) / 2, glyph_size.width, glyph_size.height)];
-        return YES;
-    }];
-}
-
-/*
- * build_form — one pane per section: its rows in a vertical stack with
- * the settings margin around them.  show_section: puts one in the window.
- * The pane is as wide as the window, never narrower than the settings'
- * width; its tables (scroll views) span it, and in a pane with tables they
- * share whatever height the window has beyond the pane's own (the stack
- * fills, and the tables hug loosest: browser_settings_table), equally.
- */
-- (void)
-build_form
-{
-    NSMutableArray<NSView *> *panes = [NSMutableArray array];
-    for (size_t i = 0; i < sizeof sections / sizeof *sections; i++) {
-        SEL selector = sel_registerName(sections[i].rows);
-        NSArray<NSView *> *(*rows)(id, SEL) = (NSArray<NSView *> *(*)(id, SEL))[self methodForSelector:selector];
-        NSStackView *stack = shared_ui_vstack(rows(self, selector), shared_look_settings_row_gap);
-        stack.edgeInsets  = NSEdgeInsetsMake(browser_look_settings_margin, browser_look_settings_margin,
-                                             browser_look_settings_margin, browser_look_settings_margin);
-        stack.translatesAutoresizingMaskIntoConstraints = NO;
-        [stack.widthAnchor constraintGreaterThanOrEqualToConstant:browser_look_settings_w].active = YES;
-        NSView *first_table = nil;
-        for (NSView *row in stack.arrangedSubviews) {
-            if (![row isKindOfClass:NSScrollView.class]) {
-                continue;
-            }
-            [row.widthAnchor constraintEqualToAnchor:stack.widthAnchor constant:-2 * browser_look_settings_margin].active = YES;
-            if (first_table != nil) {
-                [row.heightAnchor constraintEqualToAnchor:first_table.heightAnchor].active = YES;
-            }
-            first_table = first_table ?: row;
-        }
-        if (first_table != nil) {
-            stack.distribution = NSStackViewDistributionFill;
-        }
-        shared_ui_use_ui_font(stack);
-        [panes addObject:stack];
-    }
-    self.panes = panes;
-}
-
-/*
- * pane_stretches — does a pane have tables to give a taller window to?
- *
- * Inputs:
- *   pane — one of the panes
- *
- * Output:
- *   YES when it does; a pane without keeps its own height.
- */
-static BOOL
-pane_stretches(NSView *pane)
-{
-    return ((NSStackView *)pane).distribution == NSStackViewDistributionFill;
-}
-
-/*
  * general_rows — the home page, the search engine, the title-bar switch,
  * the Back cache switch, the identity sites see and the automation switch.
  *
@@ -364,7 +133,7 @@ pane_stretches(NSView *pane)
 - (NSArray<NSView *> *)
 general_rows
 {
-    CGFloat content_w = browser_look_settings_w - 2 * browser_look_settings_margin;
+    CGFloat content_w = shared_settings_text_w();
     self.home_field = browser_text_field(@"", @"https://example.com, or empty for a blank page", browser_look_settings_field_w);
     self.home_field.target = self;
     self.home_field.action = @selector(home_changed:);
@@ -430,7 +199,7 @@ general_rows
 - (NSArray<NSView *> *)
 toolbar_rows
 {
-    CGFloat content_w = browser_look_settings_w - 2 * browser_look_settings_margin;
+    CGFloat content_w = shared_settings_text_w();
     self.toolbar_table = browser_settings_table(self, YES, @[col_name, @"Button", col_status, @"What it does"]);
     /* The names are short and the descriptions long: the last column takes
      * the slack.  The table is never too short to show every button. */
@@ -464,7 +233,7 @@ toolbar_rows
 - (NSArray<NSView *> *)
 blocking_rows
 {
-    CGFloat content_w = browser_look_settings_w - 2 * browser_look_settings_margin;
+    CGFloat content_w = shared_settings_text_w();
     self.adblock_switch = [NSButton checkboxWithTitle:@"Block ads and trackers" target:self action:@selector(adblock_changed:)];
     self.adblock_switch.translatesAutoresizingMaskIntoConstraints = NO;
     self.lists_table = browser_settings_table(self, YES, @[col_name, @"Filter list", col_status, @"Status", col_updated, @"Updated"]);
@@ -492,7 +261,7 @@ blocking_rows
 - (NSArray<NSView *> *)
 plugins_rows
 {
-    CGFloat content_w = browser_look_settings_w - 2 * browser_look_settings_margin;
+    CGFloat content_w = shared_settings_text_w();
     self.plugins_note  = shared_ui_note(@"", content_w);
     self.plugins_table = browser_settings_table(self, YES, @[col_name, @"Plugin", col_status, @"Status", col_updated, @"Version"]);
     NSStackView *plugin_buttons = [NSStackView stackViewWithViews:@[
@@ -512,7 +281,7 @@ plugins_rows
 - (NSArray<NSView *> *)
 autofill_rows
 {
-    CGFloat content_w = browser_look_settings_w - 2 * browser_look_settings_margin;
+    CGFloat content_w = shared_settings_text_w();
     self.autofill_switch = [NSButton checkboxWithTitle:@"Offer to fill forms when a field takes focus" target:self action:@selector(autofill_changed:)];
     self.autofill_switch.translatesAutoresizingMaskIntoConstraints = NO;
     self.vault_switch = [NSButton checkboxWithTitle:@"Fill sign-in forms and one-time codes from Vault" target:self action:@selector(vault_changed:)];
@@ -571,164 +340,16 @@ cookies_rows
     return [self.cookies rows];
 }
 
-/* ── The row of sections ────────────────────────────────────────────────── */
-
 /*
- * section_index — which section an identifier names.
+ * section_shown: — the cookies are read only while their pane is in the
+ * window.
  *
  * Inputs:
- *   ident — the identifier
- *
- * Output:
- *   its index, or NSNotFound.
- */
-static NSUInteger
-section_index(NSString *ident)
-{
-    for (size_t i = 0; i < sizeof sections / sizeof *sections; i++) {
-        if ([sections[i].ident isEqualToString:ident]) {
-            return i;
-        }
-    }
-    return NSNotFound;
-}
-
-/*
- * tab_label_width — every tab's label width: its widest word, so a label
- * wraps only between words, and never narrower than the tile.  Measured
- * as a label (with its own inset), in the tabs' font.
- *
- * Output:
- *   the width in points.
- */
-static CGFloat
-tab_label_width(void)
-{
-    CGFloat width = browser_look_settings_icon;
-    for (size_t i = 0; i < sizeof sections / sizeof *sections; i++) {
-        for (NSString *word in [sections[i].label componentsSeparatedByString:@" "]) {
-            NSTextField *probe = [NSTextField labelWithString:word];
-            probe.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
-            width = MAX(width, ceil(probe.fittingSize.width));
-        }
-    }
-    return width;
-}
-
-/*
- * build_section_row — the tabs, centred in a row under the title with a
- * separator beneath, as Mail's settings row is.  NSToolbar's preference
- * style lays its items out from a 32 pt image box with the label
- * overlapping it and a 5 pt highlight, which no API changes, and a
- * title-bar accessory is capped at 36 pt (measured); so the row is the
- * top of the content view, laid out from the look's own metrics.
+ *   ident — the section shown (unused: refresh reads only when shown)
  */
 - (void)
-build_section_row
+section_shown:(NSString *)ident
 {
-    NSMutableArray<browser_settings_tab *> *tabs = [NSMutableArray array];
-    CGFloat label_w = tab_label_width();
-    for (size_t i = 0; i < sizeof sections / sizeof *sections; i++) {
-        browser_settings_tab *tab = [[browser_settings_tab alloc] init_with_ident:sections[i].ident label:sections[i].label
-                                                                            image:tile_icon(sections[i].symbol, sections[i].colour())
-                                                                            width:label_w];
-        tab.target = self;
-        tab.action = @selector(section_chosen:);
-        [tabs addObject:tab];
-    }
-    self.tabs = tabs;
-    NSStackView *row = [NSStackView stackViewWithViews:tabs];
-    row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    row.alignment   = NSLayoutAttributeTop;
-    row.spacing     = browser_look_settings_tabs_gap;
-    row.translatesAutoresizingMaskIntoConstraints = NO;
-    NSBox *line = [[NSBox alloc] initWithFrame:NSZeroRect];
-    line.boxType = NSBoxSeparator;
-    line.translatesAutoresizingMaskIntoConstraints = NO;
-    NSView *header = [[NSView alloc] initWithFrame:NSZeroRect];
-    header.translatesAutoresizingMaskIntoConstraints = NO;
-    [header addSubview:row];
-    [header addSubview:line];
-    NSView *root = self.window.contentView;
-    [root addSubview:header];
-    [NSLayoutConstraint activateConstraints:@[
-        [header.topAnchor constraintEqualToAnchor:root.topAnchor],
-        [header.leadingAnchor constraintEqualToAnchor:root.leadingAnchor],
-        [header.trailingAnchor constraintEqualToAnchor:root.trailingAnchor],
-        [row.topAnchor constraintEqualToAnchor:header.topAnchor constant:browser_look_settings_bar_pad],
-        [row.centerXAnchor constraintEqualToAnchor:header.centerXAnchor],
-        [line.topAnchor constraintEqualToAnchor:row.bottomAnchor constant:browser_look_settings_bar_pad],
-        [line.leadingAnchor constraintEqualToAnchor:header.leadingAnchor],
-        [line.trailingAnchor constraintEqualToAnchor:header.trailingAnchor],
-        [header.bottomAnchor constraintEqualToAnchor:line.bottomAnchor],
-    ]];
-    self.header = header;
-}
-
-/*
- * section_chosen: — a tab was clicked: show its section.
- *
- * Inputs:
- *   sender — the tab
- */
-- (void)
-section_chosen:(browser_settings_tab *)sender
-{
-    [self show_section:sender.ident animate:YES];
-}
-
-/*
- * show_section:animate: — put a section's pane in the window, in place of
- * the one there, and size the window to it, its top edge staying put, as
- * Mail's settings do; the title names the section and its tab is the
- * chosen one.  The width stays as the user left it.  A pane with tables
- * gets the height the user last gave it (pane_heights), never less than
- * it needs, and can be made taller; a pane without tables gets just its
- * own height, and only the window's width can change.
- *
- * Inputs:
- *   ident   — the section
- *   animate — whether the window glides to its new size
- */
-- (void)
-show_section:(NSString *)ident animate:(BOOL)animate
-{
-    NSUInteger i = section_index(ident);
-    if (i == NSNotFound) {
-        return;
-    }
-    NSView *pane = self.panes[i];
-    if (pane == self.pane) {
-        return;
-    }
-    [self.pane removeFromSuperview];
-    self.pane = pane;
-    self.window.title = sections[i].label;
-    for (browser_settings_tab *tab in self.tabs) {
-        tab.selected = [tab.ident isEqualToString:ident];
-    }
-
-    CGFloat least  = self.header.fittingSize.height + pane.fittingSize.height;
-    BOOL stretches = pane_stretches(pane);
-    self.window.contentMinSize = NSMakeSize(browser_look_settings_w, least);
-    self.window.contentMaxSize = NSMakeSize(CGFLOAT_MAX, stretches ? CGFLOAT_MAX : least);
-    NSRect frame   = self.window.frame;
-    NSRect content = [self.window contentRectForFrameRect:frame];
-    content.size.height = stretches ? MAX(least, self.pane_heights[ident].doubleValue) : least;
-    NSRect target = [self.window frameRectForContentRect:content];
-    target.origin.y = NSMaxY(frame) - target.size.height;
-    [self.window setFrame:target display:YES animate:animate && self.window.visible];
-
-    NSView *root = self.window.contentView;
-    [root addSubview:pane];
-    [NSLayoutConstraint activateConstraints:@[
-        [pane.topAnchor constraintEqualToAnchor:self.header.bottomAnchor],
-        [pane.leadingAnchor constraintEqualToAnchor:root.leadingAnchor],
-        [pane.trailingAnchor constraintEqualToAnchor:root.trailingAnchor],
-        stretches ? [pane.bottomAnchor constraintEqualToAnchor:root.bottomAnchor]
-                  : [pane.bottomAnchor constraintLessThanOrEqualToAnchor:root.bottomAnchor],
-    ]];
-    /* The cookies are read only while their pane is in the window. */
     [self.cookies refresh];
 }
 
@@ -1172,24 +793,6 @@ toolbar_toggled:(NSButton *)sender
 restore_toolbar:(id)sender
 {
     self.context.toolbar_buttons = nil;
-}
-
-/* ── Resizing ───────────────────────────────────────────────────────────── */
-
-/*
- * windowDidEndLiveResize: — the user sized the window: a pane with tables
- * keeps that height for the next time it is shown.
- *
- * Inputs:
- *   note — the window's notification
- */
-- (void)
-windowDidEndLiveResize:(NSNotification *)note
-{
-    NSUInteger i = [self.panes indexOfObject:self.pane];
-    if (i != NSNotFound && pane_stretches(self.pane)) {
-        self.pane_heights[sections[i].ident] = @([self.window contentRectForFrameRect:self.window.frame].size.height);
-    }
 }
 
 /* ── The tables ─────────────────────────────────────────────────────────── */

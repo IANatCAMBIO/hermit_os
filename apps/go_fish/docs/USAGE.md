@@ -190,8 +190,12 @@ in-app Cmd+\`, etc.) also register.
 
 ## Configuration
 
-The hotkey modifier (Cmd or Ctrl) is in **Settings…**. Other configuration
-points live in the source:
+**Settings…** shows a row of three sections at the top of its window, as
+every Hermit OS app's Settings does: **General** (Start at boot),
+**Behavior** (what the grid shows, the hotkey modifier — Cmd or Ctrl — and
+the quick-switch delay) and **Overrides** (window title overrides; drag the
+window taller for more of the table). Other configuration points live in
+the source:
 
 | Setting              | Where to change in source                  | Default                  |
 | -------------------- | ------------------------------------------ | ------------------------ |

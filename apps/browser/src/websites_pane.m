@@ -4,6 +4,7 @@
 
 #import "websites_pane.h"
 #import "look.h"
+#import "shared_settings.h"
 
 /* The table's columns.                                                     */
 static NSString *const col_site    = @"site";
@@ -144,7 +145,7 @@ dealloc
 - (NSArray<NSView *> *)
 rows
 {
-    CGFloat content_w = browser_look_settings_w - 2 * browser_look_settings_margin;
+    CGFloat content_w = shared_settings_text_w();
     NSTextField *kind_label = [NSTextField labelWithString:@"Show:"];
     kind_label.translatesAutoresizingMaskIntoConstraints = NO;
     NSStackView *kind_row = [NSStackView stackViewWithViews:@[kind_label, self.kind_popup]];

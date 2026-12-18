@@ -259,6 +259,12 @@ built-in list is used.
 
 ## Preferences
 
+Vault ▸ Preferences…, ⌘,. The window is the Settings window every Hermit OS
+app shares: a row of tabs at the top (General, Security, Integration,
+Workflow, Plugins), each an icon over its name. Click one to show its
+settings; the window takes the tab's height and names it in its title.
+Plugins' list grows when you make the window taller.
+
 **General**
 - Reopen last Database after Launch.
 - Enable Autosave (takes effect once documents are closed and reopened).

@@ -25,6 +25,14 @@ exists once and the apps cannot drift apart:
   tooltip); menu items, toolbar items and bar buttons are made from it,
   and modules run and validate commands through handler tables
   (`shared_command_run`, `shared_command_validate`, `SharedCommandState`).
+- `src/shared_settings.[hm]` — `shared_settings_window`, THE Settings
+  window of every Hermit OS app (Browser, Files, Notes, Tasks, go_fish,
+  Vault): a row of sections under the title, each a full-colour tile icon
+  over its label as in Mail's settings, that puts the section's pane in the
+  window and sizes the window to it; sections with tables stretch.  An app
+  subclasses it, builds `shared_settings_section`s (most from a list of
+  rows) and calls `install_sections:`.  Its sizes are the
+  `shared_look_settings_*` values in `shared_look.h`.
 - `src/shared_tool_panel.[hm]` — `SharedToolPanel`, the apps' only dialog,
   and `SharedHero`, the blue strip of Tasks' reminders window.
 - `src/shared_day_planner.[hm]` — `SharedDayPlanner`, the day planner

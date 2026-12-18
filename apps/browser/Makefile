@@ -71,7 +71,7 @@ $(error $(SHARED_SRC) not found: expected under lib/ in the Hermit OS repository
 endif
 SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui
 SHARED_UI_SRCS = $(SHARED_UI_DIR)/src/shared_ui.m $(SHARED_UI_DIR)/src/shared_tool_panel.m \
-                 $(SHARED_UI_DIR)/src/shared_commands.m
+                 $(SHARED_UI_DIR)/src/shared_commands.m $(SHARED_UI_DIR)/src/shared_settings.m
 ifneq ($(words $(wildcard $(SHARED_UI_SRCS))),$(words $(SHARED_UI_SRCS)))
 $(error $(SHARED_UI_DIR)/src is missing sources: expected under lib/ in the Hermit OS repository, or set SHARED_UI_DIR)
 endif

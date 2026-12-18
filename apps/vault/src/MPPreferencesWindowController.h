@@ -22,7 +22,7 @@
 
 #import <Cocoa/Cocoa.h>
 
-@protocol MPPreferencesTab;
+#import "shared_settings.h"
 
 typedef NS_ENUM(NSUInteger, MPPreferencesTab) {
   MPPreferencesTabGeneral,
@@ -32,9 +32,18 @@ typedef NS_ENUM(NSUInteger, MPPreferencesTab) {
   MPPreferencesTabPlugins
 };
 
-@interface MPPreferencesWindowController : NSWindowController
+/*
+ * MPPreferencesWindowController — Vault's Preferences: the apps' Settings
+ * window (shared_settings.h), with a section for each MPPreferencesTab.
+ */
+@interface MPPreferencesWindowController : shared_settings_window
 
-- (void)showPreferences;
+/*
+ * showPreferencesTab: — bring the window up on one tab.
+ *
+ * Inputs:
+ *   tab — the tab
+ */
 - (void)showPreferencesTab:(MPPreferencesTab)tab;
 
 @end

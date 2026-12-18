@@ -1,11 +1,9 @@
 #import "prefs_window.h"
+#import "shared_settings.h"
 #import "browser_view.h"
 #import "shared_ui.h"
 #import "default_viewer.h"
 #import "util.h"
-
-/* Width of wrapped explanatory text under a control. */
-static const CGFloat note_width = 320.0;
 
 /*
  * files_view_pref_groups — the View menu's preference items.
@@ -29,43 +27,8 @@ files_view_pref_groups(void)
 }
 
 /*
- * section_label — a bold section heading.
- *
- * Inputs:
- *   title — heading text
- *
- * Output: configured label.
- */
-static NSTextField *
-section_label(NSString *title)
-{
-    NSTextField *label = [NSTextField labelWithString:title];
-    label.font = [NSFont boldSystemFontOfSize:NSFont.systemFontSize];
-    return label;
-}
-
-/*
- * note_label — small secondary text explaining the control above it,
- * wrapped to note_width.
- *
- * Inputs:
- *   text — explanation
- *
- * Output: configured label.
- */
-static NSTextField *
-note_label(NSString *text)
-{
-    NSTextField *label = [NSTextField wrappingLabelWithString:text];
-    label.font      = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-    label.textColor = NSColor.secondaryLabelColor;
-    label.preferredMaxLayoutWidth = note_width;
-    return label;
-}
-
-/*
- * info_glyph — the ⓘ that carries a section's explanation in its tooltip,
- * so the window stays short.
+ * info_glyph — the ⓘ that carries a setting's explanation in its tooltip,
+ * so the section stays short.
  *
  * Inputs:
  *   tip — tooltip text, one line per point
@@ -113,31 +76,27 @@ shared
 }
 
 /*
- * init — builds the tool window and its controls, sized to fit them, and
- * redraws them whenever a preference changes (on the main queue, since
- * defaults can change on any thread).
+ * init — builds the window and its sections, and redraws the controls
+ * whenever a preference changes (on the main queue, since defaults can
+ * change on any thread).
  *
  * Output: self or nil.
  */
 - (instancetype)
 init
 {
-    NSPanel *panel = [[NSPanel alloc]
-        initWithContentRect:NSMakeRect(0, 0, 360, 300)
-                  styleMask:NSWindowStyleMaskTitled |
-                            NSWindowStyleMaskClosable |
-                            NSWindowStyleMaskUtilityWindow
-                    backing:NSBackingStoreBuffered
-                      defer:NO];
-    panel.title             = @"Preferences";
-    panel.hidesOnDeactivate = NO;
-
-    self = [super initWithWindow:panel];
+    self = [super init];
     if (!self) return nil;
 
     self.pref_boxes = [NSMutableArray array];
-    [self build_content];
-    [panel center];
+    [self install_sections:@[
+        [[shared_settings_section alloc] init_with_ident:@"view" label:@"View" symbol:@"eye"
+                                                  colour:NSColor.systemBlueColor rows:[self view_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"transfers" label:@"Move/Copy" symbol:@"doc.on.doc"
+                                                  colour:NSColor.systemOrangeColor rows:[self transfer_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"integration" label:@"Integration" symbol:@"folder"
+                                                  colour:NSColor.systemPurpleColor rows:[self integration_rows]],
+    ]];
     [self refresh];
 
     __weak FilesPrefsWindow *ws = self;
@@ -205,50 +164,57 @@ sort_row
 }
 
 /*
- * build_content — lays out the View, Move/Copy and Integration sections in
- * a vertical stack and sizes the window to fit. Each section heading gets
- * the same space above and below it, so a new section needs no extra
- * spacing rules.
+ * view_rows — the View section: the order new lists start in, the View
+ * menu's first group of preferences, and Show Hashes in Get Info.
+ *
+ * Output: the rows.
  */
-- (void)
-build_content
+- (NSArray<NSView *> *)
+view_rows
 {
-    NSMutableArray<NSView *> *rows        = [NSMutableArray array];
-    NSMutableArray<NSView *> *headings    = [NSMutableArray array];
-    NSArray<NSArray<NSArray<NSString *> *> *> *groups = files_view_pref_groups();
-
-    /* View: the order new lists start in, the View menu's first group of
-     * preferences, and Show Hashes in Get Info. */
-    NSTextField *view_heading = section_label(@"View");
-    [rows addObject:view_heading];
-    [headings addObject:view_heading];
-    NSView *sort_row = [self sort_row];
-    [rows addObject:sort_row];
-    for (NSArray<NSString *> *item in groups.firstObject) {
+    NSMutableArray<NSView *> *rows = [NSMutableArray arrayWithObject:[self sort_row]];
+    for (NSArray<NSString *> *item in files_view_pref_groups().firstObject) {
         [rows addObject:[self pref_box:item[0] key:item[1]]];
     }
     [rows addObject:[self pref_box:@"Show Hashes in Get Info (SHA-256 / MD5) *"
                                key:files_pref_show_hashes]];
-    [rows addObject:note_label(@"* When Show Hashes is enabled, Get Info will have to read the "
-                                "entire file to compute the hash. For large files, this may "
-                                "take a while.")];
+    [rows addObject:shared_ui_note(@"* When Show Hashes is enabled, Get Info will have to read the "
+                                    "entire file to compute the hash. For large files, this may "
+                                    "take a while.", shared_settings_text_w())];
+    return rows;
+}
 
-    /* Move/Copy: the View menu's remaining preference groups, which all
-     * govern how transfers run. */
-    NSTextField *transfer_heading = section_label(@"Move/Copy");
-    [rows addObject:transfer_heading];
-    [headings addObject:transfer_heading];
+/*
+ * transfer_rows — the Move/Copy section: the View menu's remaining
+ * preference groups, which all govern how transfers run.
+ *
+ * Output: the rows.
+ */
+- (NSArray<NSView *> *)
+transfer_rows
+{
+    NSMutableArray<NSView *> *rows = [NSMutableArray array];
+    NSArray<NSArray<NSArray<NSString *> *> *> *groups = files_view_pref_groups();
     for (NSArray<NSArray<NSString *> *> *group in groups) {
         if (group == groups.firstObject) continue;
         for (NSArray<NSString *> *item in group) {
             [rows addObject:[self pref_box:item[0] key:item[1]]];
         }
     }
+    return rows;
+}
 
-    NSTextField *integration_heading = section_label(@"Integration");
-    [rows addObject:integration_heading];
-    [headings addObject:integration_heading];
-    NSImageView *integration_info = info_glyph(
+/*
+ * integration_rows — the Integration section: the default file browser,
+ * with the ⓘ explaining what follows it beside the current choice, the
+ * two buttons that change it, and Keep Files running.
+ *
+ * Output: the rows.
+ */
+- (NSArray<NSView *> *)
+integration_rows
+{
+    NSImageView *info = info_glyph(
         @"• \"Show in Finder\" and other reveal requests from other apps go to the "
          "default file browser\n"
          "• Archive Utility will reveal expanded files in Files\n"
@@ -264,36 +230,11 @@ build_content
     self.finder_button = [NSButton buttonWithTitle:@"Set Finder as default"
                                             target:self
                                             action:@selector(choose_browser:)];
-    [rows addObject:self.browser_label];
-    [rows addObject:self.files_button];
-    [rows addObject:self.finder_button];
-    [rows addObject:[self pref_box:@"Keep Files running for faster startup"
-                               key:files_pref_keep_running]];
-    NSStackView *stack = [NSStackView stackViewWithViews:rows];
-    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
-    stack.alignment   = NSLayoutAttributeLeading;
-    stack.spacing     = 6.0;
-    stack.edgeInsets  = NSEdgeInsetsMake(16, 20, 20, 20);
-    /* Space under the Default sort row, and around every section heading. */
-    [stack setCustomSpacing:10.0 afterView:sort_row];
-    for (NSView *heading in headings) {
-        [stack setCustomSpacing:8.0 afterView:heading];
-        NSUInteger index = [rows indexOfObject:heading];
-        if (index > 0) [stack setCustomSpacing:18.0 afterView:rows[index - 1]];
-    }
-
-    /* The glyph sits on the heading's line at the window's right edge, so
-     * it is a subview of the stack rather than one of its rows. */
-    integration_info.translatesAutoresizingMaskIntoConstraints = NO;
-    [stack addSubview:integration_info];
-    [NSLayoutConstraint activateConstraints:@[
-        [integration_info.trailingAnchor constraintEqualToAnchor:stack.trailingAnchor
-                                                        constant:-stack.edgeInsets.right],
-        [integration_info.centerYAnchor constraintEqualToAnchor:integration_heading.centerYAnchor],
-    ]];
-
-    self.window.contentView = stack;
-    [self.window setContentSize:stack.fittingSize];
+    NSStackView *choice = [NSStackView stackViewWithViews:@[self.browser_label, info]];
+    choice.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    choice.spacing     = 6.0;
+    return @[choice, self.files_button, self.finder_button,
+             [self pref_box:@"Keep Files running for faster startup" key:files_pref_keep_running]];
 }
 
 /*

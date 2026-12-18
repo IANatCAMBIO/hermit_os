@@ -75,13 +75,10 @@ static const CGFloat tasks_look_badge_radius     = 8.0;    /* multi-drag count  
 static const NSInteger tasks_look_done_cap       = 10;     /* Done lane shows this
                                                              * many until expanded */
 
-/* ── Editor, Settings and Reminders windows ─────────────────────────── */
-
+/* ── Editor and Reminders windows ───────────────────────────────────── */
 
 static const CGFloat tasks_look_editor_w         = 490.0;  /* height fits content */
 static const NSInteger tasks_look_editor_notes_lines = 8;
-static const CGFloat tasks_look_settings_w       = 470.0;
-static const CGFloat tasks_look_settings_max_h   = 600.0;  /* then it scrolls     */
 static const CGFloat tasks_look_form_margin      = 16.0;   /* window edge to form */
 static const CGFloat tasks_look_form_spacing     = 6.0;    /* between form rows   */
 static const CGFloat tasks_look_section_gap      = 18.0;   /* between sections    */

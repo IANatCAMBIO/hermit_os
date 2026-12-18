@@ -139,10 +139,6 @@
   return @"GeneralPreferences";
 }
 
-- (NSImage *)image {
-  return [NSImage imageNamed:NSImageNamePreferencesGeneral];
-}
-
 - (NSString *)label {
   return NSLocalizedString(@"GENERAL_PREFERENCES", @"General Settings Label");
 }

@@ -239,10 +239,6 @@ typedef NS_ENUM(NSUInteger, MPPluginSegmentType) {
   return @"Plugins";
 }
 
-- (NSImage *)image {
-  return [NSWorkspace.sharedWorkspace iconForContentType:UTTypeBundle];
-}
-
 - (NSString *)label {
   return NSLocalizedString(@"PLUGIN_SETTINGS", "Label for plugin settings tab");
 }

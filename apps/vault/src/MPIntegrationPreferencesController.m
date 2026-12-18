@@ -46,10 +46,6 @@
   return @"Integration";
 }
 
-- (NSImage *)image {
-  return [NSImage imageNamed:NSImageNameComputer];
-}
-
 - (NSString *)label {
   return NSLocalizedString(@"INTEGRATION_SETTINGS", "Label for the integration settings tab");
 }

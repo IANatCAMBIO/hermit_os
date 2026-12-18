@@ -5,6 +5,7 @@
 #import "ui_util.h"
 #import "task_notify.h"
 #import "shared_hotkey.h"
+#import "shared_settings.h"
 
 #import "cal_eventkit.h"
 
@@ -15,10 +16,6 @@
 #include "task_ops.h"
 
 /* ── Metrics and limits ─────────────────────────────────────────────── */
-
-/* Space under a section heading (the gap BETWEEN sections is
- * tasks_look_section_gap). */
-static const CGFloat heading_gap = 8.0;
 
 /* The Cleanup retention's number field and its stepper. */
 static const CGFloat   number_field_w       = 52.0;  /* a number field, as Notes' */
@@ -50,19 +47,6 @@ static const option_spec_t appearance_options[] = {
 #define APPEARANCE_OPTION_COUNT (sizeof(appearance_options) / sizeof(appearance_options[0]))
 
 /* ── View factories ─────────────────────────────────────────────────── */
-
-/*
- * form_content_w — the width a full-width row of the form has: the window's
- * width less the margin on each side.
- *
- * Output:
- *   the width in points.
- */
-static CGFloat
-form_content_w(void)
-{
-    return tasks_look_settings_w - 2 * tasks_look_form_margin;
-}
 
 /*
  * number_field — a right-aligned field for a small whole number.  Its
@@ -133,7 +117,7 @@ button_row(NSArray<NSButton *> *buttons)
     NSStackView *row =
         [NSStackView stackViewWithViews:[@[shared_ui_spacer()] arrayByAddingObjectsFromArray:buttons]];
     row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    [row.widthAnchor constraintEqualToConstant:form_content_w()].active = YES;
+    [row.widthAnchor constraintEqualToConstant:shared_settings_text_w()].active = YES;
     return row;
 }
 
@@ -172,10 +156,8 @@ store_default_tags(NSArray<NSString *> *names)
 
 /* ── The window ─────────────────────────────────────────────────────── */
 
-@interface TasksSettingsWindow : NSWindowController <NSWindowDelegate, NSTokenFieldDelegate>
+@interface TasksSettingsWindow : shared_settings_window <NSTokenFieldDelegate>
 @property (nonatomic, assign) TaskApp *app;              /* borrowed; outlives the window */
-@property (nonatomic, strong) NSScrollView *scroll;      /* the window's content          */
-@property (nonatomic, strong) NSStackView *form;         /* every row, top to bottom      */
 
 /* Cleanup. */
 @property (nonatomic, strong) NSButton *cleanup_box;         /* the master switch        */
@@ -220,7 +202,7 @@ static TasksSettingsWindow *settings_window;
 /* ── Construction ────────────────────────────────────────────────────── */
 
 /*
- * init_with_app: — build the Settings window, sized to its content.
+ * init_with_app: — build the Settings window and its five sections.
  *
  * Inputs:
  *   app — the application context (its open database is described)
@@ -231,41 +213,37 @@ static TasksSettingsWindow *settings_window;
 - (instancetype)
 init_with_app:(TaskApp *)app
 {
-    /* A utility panel with the apps' text size, as Notes' Settings. */
-    NSPanel *window = [[NSPanel alloc]
-        initWithContentRect:NSMakeRect(0, 0, tasks_look_settings_w, tasks_look_settings_max_h)
-                  styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-                            NSWindowStyleMaskUtilityWindow
-                    backing:NSBackingStoreBuffered
-                      defer:YES];
-
-    self = [super initWithWindow:window];
+    self = [super init];
     if (!self) return nil;
 
-    _app                     = app;
-    window.title             = @"Settings";
-    window.hidesOnDeactivate = NO;
-    window.delegate          = self;
-
-    [self build_form];
-    shared_ui_use_ui_font(self.form);
+    _app = app;
+    [self install_sections:@[
+        [[shared_settings_section alloc] init_with_ident:@"appearance" label:@"Appearance" symbol:@"paintbrush"
+                                                  colour:NSColor.systemBlueColor rows:[self appearance_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"new-tasks" label:@"New Tasks" symbol:@"plus.square"
+                                                  colour:NSColor.systemGreenColor rows:[self new_task_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"notifications" label:@"Notifications" symbol:@"bell"
+                                                  colour:NSColor.systemOrangeColor rows:[self notification_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"cleanup" label:@"Cleanup" symbol:@"trash"
+                                                  colour:NSColor.systemGrayColor rows:[self cleanup_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"calendar" label:@"Calendar" symbol:@"calendar"
+                                                  colour:NSColor.systemRedColor rows:[self calendar_rows]],
+    ]];
     [self refresh_cleanup];
-    [self fit_window];
-    [window center];
+    [self fit];
     return self;
 }
 
 /*
- * appearance_rows — the Appearance section: its heading and one checkbox
- * per entry of appearance_options, each showing its setting.
+ * appearance_rows — the Appearance section: one checkbox per entry of appearance_options, each showing its setting.
  *
  * Output:
- *   the section's rows, heading first.
+ *   the section's rows.
  */
 - (NSArray<NSView *> *)
 appearance_rows
 {
-    NSMutableArray<NSView *> *rows = [NSMutableArray arrayWithObject:shared_ui_heading(@"Appearance")];
+    NSMutableArray<NSView *> *rows = [NSMutableArray array];
 
     for (NSUInteger i = 0; i < APPEARANCE_OPTION_COUNT; i++) {
         NSButton *box = [NSButton checkboxWithTitle:appearance_options[i].title
@@ -335,12 +313,12 @@ retention_row
  * governs the daily pass alone.
  *
  * Output:
- *   the section's rows, heading first.
+ *   the section's rows.
  */
 - (NSArray<NSView *> *)
 cleanup_rows
 {
-    CGFloat text_w = form_content_w();
+    CGFloat text_w = shared_settings_text_w();
 
     self.cleanup_box = [NSButton checkboxWithTitle:@"Delete completed tasks once they are old"
                                             target:self
@@ -365,7 +343,7 @@ cleanup_rows
                                              target:self
                                              action:@selector(clean_up_now:)];
 
-    return @[shared_ui_heading(@"Cleanup"), self.cleanup_box, [self retention_row],
+    return @[self.cleanup_box, [self retention_row],
              self.cleanup_count, note, button_row(@[self.cleanup_button]),
              self.cleanup_status];
 }
@@ -375,7 +353,7 @@ cleanup_rows
  * Quick Task's shortcut works from any app.
  *
  * Output:
- *   the section's rows, heading first.
+ *   the section's rows.
  */
 - (NSArray<NSView *> *)
 new_task_rows
@@ -390,7 +368,7 @@ new_task_rows
     NSTextField *note = shared_ui_note(
         @"Every new task gets the default tags; New Task adds the tag selected in the sidebar. "
         @"A subtask gets its parent's tags instead. Quick Task opens its editor in the "
-        @"lower-right corner of the screen.", form_content_w());
+        @"lower-right corner of the screen.", shared_settings_text_w());
 
     self.default_tags              = [[tasks_tag_field alloc] init_with_app:self.app];
     self.default_tags.names_in_use = ^{ return default_tag_names(); };
@@ -405,9 +383,9 @@ new_task_rows
     ]];
     tags_row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     tags_row.alignment   = NSLayoutAttributeFirstBaseline;
-    [tags_row.widthAnchor constraintEqualToConstant:form_content_w()].active = YES;
+    [tags_row.widthAnchor constraintEqualToConstant:shared_settings_text_w()].active = YES;
 
-    return @[shared_ui_heading(@"New Tasks"), tags_row, hotkey, note];
+    return @[tags_row, hotkey, note];
 }
 
 /*
@@ -533,11 +511,11 @@ hotkey_toggled:(NSButton *)sender
 }
 
 /*
- * notification_rows — the Notifications section: a heading and two radio
- * buttons for the delivery mode.
+ * notification_rows — the Notifications section: two radio buttons for
+ * the delivery mode.
  *
  * Output:
- *   the section's rows, heading first.
+ *   the section's rows.
  */
 - (NSArray<NSView *> *)
 notification_rows
@@ -562,10 +540,9 @@ notification_rows
 
     NSTextField *note = shared_ui_note(
         @"Tasks notifications appear in the lower-right corner. "
-        @"macOS Notification Center alerts require permission from macOS.", form_content_w());
+        @"macOS Notification Center alerts require permission from macOS.", shared_settings_text_w());
 
-    return @[shared_ui_heading(@"Notifications"),
-             self.notif_tasks_btn, self.notif_native_btn, note];
+    return @[self.notif_tasks_btn, self.notif_native_btn, note];
 }
 
 /*
@@ -594,106 +571,26 @@ notif_mode_changed:(NSButton *)sender
 /* ── Calendar ────────────────────────────────────────────────────────── */
 
 /*
- * calendar_rows — the Calendar section: its heading and the shared
- * section (shared_calendar.h), with the calendar sessions go to.  A
+ * calendar_rows — the Calendar section: the shared section
+ * (shared_calendar.h), with the calendar sessions go to.  A
  * change runs the sync at once, lets the library's planner and toolbar
  * follow the switch, and refits the window to the section.
  *
  * Output:
- *   the section's rows, heading first.
+ *   the section's rows.
  */
 - (NSArray<NSView *> *)
 calendar_rows
 {
     __weak TasksSettingsWindow *ws = self;
     self.calendar = [[SharedCalendarSection alloc]
-        init_with_settings:tasks_calendar_settings() tasks:YES width:form_content_w()
+        init_with_settings:tasks_calendar_settings() tasks:YES width:shared_settings_text_w()
                    changed:^{
         cal_sync_settings_changed();
         tasks_library_calendar_sync_changed();   /* the planner and its button follow */
-        [ws fit_window];
+        [ws fit];
     }];
-    return @[shared_ui_heading(@"Calendar"), self.calendar.view];
-}
-
-/*
- * build_form — lay the five sections out in one vertical stack, in the
- * style of Files' Preferences, inside a scroll view that only comes into
- * play when the form is taller than tasks_look_settings_max_h.
- */
-- (void)
-build_form
-{
-    NSArray<NSArray<NSView *> *> *sections =
-        @[[self appearance_rows], [self new_task_rows], [self notification_rows],
-          [self cleanup_rows], [self calendar_rows]];
-    NSMutableArray<NSView *> *rows = [NSMutableArray array];
-    for (NSArray<NSView *> *section in sections) [rows addObjectsFromArray:section];
-
-    NSStackView *form = [NSStackView stackViewWithViews:rows];
-    form.orientation  = NSUserInterfaceLayoutOrientationVertical;
-    form.alignment    = NSLayoutAttributeLeading;
-    form.spacing      = tasks_look_form_spacing;
-    form.edgeInsets   = NSEdgeInsetsMake(tasks_look_form_margin, tasks_look_form_margin,
-                                         tasks_look_form_margin, tasks_look_form_margin);
-    for (NSArray<NSView *> *section in sections) {
-        [form setCustomSpacing:heading_gap afterView:section.firstObject];
-        if (section != sections.lastObject) {
-            [form setCustomSpacing:tasks_look_section_gap afterView:section.lastObject];
-        }
-    }
-
-    /* The form has one width, the window's, and is pinned by its top-left
-     * corner only: its height is its content's, and fit_window sizes the
-     * document and the window to that. */
-    [form.widthAnchor constraintEqualToConstant:tasks_look_settings_w].active = YES;
-    SharedFlippedView *document = [[SharedFlippedView alloc] initWithFrame:NSZeroRect];
-    form.translatesAutoresizingMaskIntoConstraints = NO;
-    [document addSubview:form];
-    [form.leadingAnchor constraintEqualToAnchor:document.leadingAnchor].active = YES;
-    [form.topAnchor constraintEqualToAnchor:document.topAnchor].active         = YES;
-
-    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
-    scroll.drawsBackground     = NO;
-    scroll.hasVerticalScroller = YES;
-    scroll.autohidesScrollers  = YES;
-    scroll.documentView        = document;
-
-    self.form               = form;
-    self.scroll             = scroll;
-    self.window.contentView = scroll;
-}
-
-/*
- * fit_window — size the window to the form: its full height up to
- * tasks_look_settings_max_h, beyond which the form scrolls and the window
- * is widened by the scroller so that nothing runs under it.  The top edge
- * stays where it is, so the window grows and shrinks away from its title
- * bar.  Called after anything that changes how many lines the form has.
- */
-- (void)
-fit_window
-{
-    [self.form layoutSubtreeIfNeeded];
-    NSSize fit     = self.form.fittingSize;
-    BOOL   scrolls = fit.height > tasks_look_settings_max_h;
-    NSSize visible = NSMakeSize(tasks_look_settings_w,
-                                scrolls ? tasks_look_settings_max_h : fit.height);
-    NSSize content = [NSScrollView frameSizeForContentSize:visible
-                                   horizontalScrollerClass:Nil
-                                     verticalScrollerClass:scrolls ? NSScroller.class : Nil
-                                                borderType:self.scroll.borderType
-                                               controlSize:NSControlSizeRegular
-                                             scrollerStyle:self.scroll.scrollerStyle];
-
-    self.scroll.documentView.frame = NSMakeRect(0, 0, tasks_look_settings_w, fit.height);
-
-    NSWindow *window = self.window;
-    NSRect    rect   = [window contentRectForFrameRect:window.frame];
-    CGFloat   top    = NSMaxY(rect);
-    rect.size        = content;
-    rect.origin.y    = top - content.height;
-    [window setFrame:[window frameRectForContentRect:rect] display:YES];
+    return @[self.calendar.view];
 }
 
 /* ── Appearance ──────────────────────────────────────────────────────── */
@@ -933,7 +830,7 @@ show_cleanup_status:(NSString *)text
 {
     self.cleanup_status.stringValue = text;
     self.cleanup_status.hidden      = NO;
-    [self fit_window];
+    [self fit];
 }
 
 /* ── Teardown ────────────────────────────────────────────────────────── */

@@ -28,6 +28,8 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <Carbon/Carbon.h>              // RegisterEventHotKey
 #import <CoreGraphics/CoreGraphics.h>
+#import "shared_settings.h"
+#import "shared_ui.h"
 #import <CoreServices/CoreServices.h>  // LSSharedFileList (Login Items)
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include "cocoa.h"
@@ -183,9 +185,8 @@ static atomic_int                                  gOverridesEnabled  = 0;
 static NSArray<NSDictionary *>                    *gOverrideRules     = nil;
 static NSMutableDictionary<NSString *, NSImage *> *gOverrideIconCache = nil;
 
-@interface GFSettingsWindowController : NSObject
-    <NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate>
-@property (nonatomic, strong) NSWindow      *settingsWindow;
+@interface GFSettingsWindowController : shared_settings_window
+    <NSTableViewDataSource, NSTableViewDelegate>
 @property (nonatomic, strong) NSButton      *bootCheck;
 @property (nonatomic, strong) NSButton      *windowlessCheck;
 @property (nonatomic, strong) NSButton      *minimizedLastCheck;
@@ -4465,11 +4466,33 @@ static NSImage *gf_makeMenuIcon(const void *bytes, int len) {
     gf_reloadOverrideRules();
 }
 
-// ---- Public entry point ----
+// ---- Construction and the public entry point ----
+
+/*
+ * init — the Settings window, the apps' one (shared_settings.h), with its
+ * three sections: General, Behavior and Overrides.  Its controls are set
+ * from the preferences each time it is shown (showSettings:).
+ *
+ * Output: the controller.
+ */
+- (instancetype)
+init
+{
+    if ((self = [super init]) == nil) {
+        return nil;
+    }
+    [self install_sections:@[
+        [[shared_settings_section alloc] init_with_ident:@"general" label:@"General" symbol:@"gearshape"
+                                                  colour:NSColor.systemBlueColor rows:[self general_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"behavior" label:@"Behavior" symbol:@"square.grid.2x2"
+                                                  colour:NSColor.systemGreenColor rows:[self behavior_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"overrides" label:@"Overrides" symbol:@"character.cursor.ibeam"
+                                                  colour:NSColor.systemPurpleColor rows:[self override_rows]],
+    ]];
+    return self;
+}
 
 - (void)showSettings:(id)sender {
-    if (!self.settingsWindow) [self buildWindow];
-
     self.bootCheck.state = gf_isLoginItemInstalled()
         ? NSControlStateValueOn : NSControlStateValueOff;
     self.windowlessCheck.state = atomic_load(&gShowWindowlessApps)
@@ -4495,127 +4518,94 @@ static NSImage *gf_makeMenuIcon(const void *bytes, int len) {
     [self.overrideTable reloadData];
     [self syncOverrideUIEnabled];
 
-    [self.settingsWindow makeKeyAndOrderFront:nil];
+    [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
 }
 
-// ---- Window construction ----
+// ---- Sections ----
 
-- (void)buildWindow {
-    const CGFloat W      = 620;
-    const CGFloat margin = 20;
-    const CGFloat checkW = W - 2 * margin;
-    const CGFloat labelW = 148;
-    const CGFloat popupX = margin + labelW + 8;
-    const CGFloat popupW = W - popupX - margin;
+/*
+ * popup_row — a label and a pop-up menu side by side.
+ *
+ * Inputs:
+ *   label   — the text at the left
+ *   options — the menu's items
+ *   target  — the receiver of the menu's action
+ *   action  — sent when an item is chosen
+ *   popup   — set to the menu
+ *
+ * Output: the row.
+ */
+static NSView *
+popup_row(NSString *label, NSArray<NSString *> *options, id target, SEL action, NSPopUpButton **popup)
+{
+    NSPopUpButton *menu = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    [menu addItemsWithTitles:options];
+    menu.target = target;
+    menu.action = action;
+    *popup = menu;
+    NSStackView *row = [NSStackView stackViewWithViews:@[[NSTextField labelWithString:label], menu]];
+    row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    return row;
+}
 
-    CGFloat y = margin;
+/*
+ * general_rows — the General section: Start at boot.
+ *
+ * Output: the rows.
+ */
+- (NSArray<NSView *> *)
+general_rows
+{
+    self.bootCheck = [NSButton checkboxWithTitle:@"Start at boot" target:self action:@selector(toggleBoot:)];
+    return @[self.bootCheck,
+             shared_ui_note(@"Adds go_fish to the Login Items in System Settings; it takes effect at the next login.",
+                            shared_settings_text_w())];
+}
 
-    CGFloat btnRowY     = y; y += 24 + 4;
-    CGFloat tableY      = y; y += 140 + 6;
-    CGFloat ovEnableY   = y; y += 22 + 6;
-    CGFloat ovLabelY    = y; y += 16 + 10;
-    CGFloat sep2Y       = y; y += 1  + 12;
+/*
+ * behavior_rows — the Behavior section: what the grid shows, the hotkey
+ * and the quick-switch delay.
+ *
+ * Output: the rows.
+ */
+- (NSArray<NSView *> *)
+behavior_rows
+{
+    self.windowlessCheck = [NSButton checkboxWithTitle:@"Show apps without windows"
+                                                target:self action:@selector(toggleWindowless:)];
+    self.minimizedLastCheck = [NSButton checkboxWithTitle:@"Show minimized windows last in the grid"
+                                                   target:self action:@selector(toggleMinimizedLast:)];
+    self.focusCheck = [NSButton checkboxWithTitle:@"Show cascade button in grid"
+                                           target:self action:@selector(toggleFocusButton:)];
+    self.tileCheck = [NSButton checkboxWithTitle:@"Show tile button in grid"
+                                          target:self action:@selector(toggleTileButton:)];
+    NSPopUpButton *hotkey = nil;
+    NSPopUpButton *delay  = nil;
+    NSView *hotkey_row = popup_row(@"Hotkey:", @[@"Cmd+Tab (default)", @"Ctrl+Tab"],
+                                   self, @selector(changeHotkey:), &hotkey);
+    NSView *delay_row  = popup_row(@"Quick switch delay:", @[@"75 ms", @"100 ms (default)", @"150 ms"],
+                                   self, @selector(changeDelay:), &delay);
+    self.hotkeyPopup = hotkey;
+    self.delayPopup  = delay;
+    return @[self.windowlessCheck, self.minimizedLastCheck, self.focusCheck, self.tileCheck,
+             hotkey_row, delay_row];
+}
 
-    CGFloat delayY      = y; y += 24 + 8;
-    CGFloat hotkeyY     = y; y += 24 + 8;
-    CGFloat focusY      = y; y += 22 + 8;
-    CGFloat tileY       = y; y += 22 + 8;
-    CGFloat minLastY    = y; y += 22 + 8;
-    CGFloat windowlessY = y; y += 22 + 8;
-    CGFloat behLabelY   = y; y += 16 + 10;
-    CGFloat sep1Y       = y; y += 1  + 12;
+/*
+ * override_rows — the Overrides section: the switch, the rules' table
+ * (which takes the height the window is given), and the + and − buttons
+ * under it.
+ *
+ * Output: the rows.
+ */
+- (NSArray<NSView *> *)
+override_rows
+{
+    self.overrideEnableCheck = [NSButton checkboxWithTitle:@"Enable window title overrides"
+                                                    target:self action:@selector(toggleOverridesEnabled:)];
 
-    CGFloat bootY       = y; y += 22 + 8;
-    CGFloat genLabelY   = y; y += 16 + margin;
-
-    const CGFloat H = y;
-
-    NSWindow *win = [[NSWindow alloc]
-        initWithContentRect:NSMakeRect(0, 0, W, H)
-                  styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
-                    backing:NSBackingStoreBuffered
-                      defer:NO];
-    win.title = @"go_fish Settings";
-    win.delegate = self;
-    [win center];
-    win.releasedWhenClosed = NO;
-    [[win standardWindowButton:NSWindowZoomButton] setHidden:YES];
-    [[win standardWindowButton:NSWindowMiniaturizeButton] setHidden:YES];
-    NSView *cv = win.contentView;
-
-    void (^addSectionLabel)(NSString *, CGFloat) = ^(NSString *t, CGFloat ly) {
-        NSTextField *f = [NSTextField labelWithString:t];
-        f.font = [NSFont boldSystemFontOfSize:[NSFont smallSystemFontSize]];
-        f.textColor = [NSColor secondaryLabelColor];
-        f.frame = NSMakeRect(margin, ly, checkW, 16);
-        [cv addSubview:f];
-    };
-
-    void (^addSeparator)(CGFloat) = ^(CGFloat sy) {
-        NSBox *sep = [[NSBox alloc] initWithFrame:NSMakeRect(margin, sy, checkW, 1)];
-        sep.boxType = NSBoxSeparator;
-        [cv addSubview:sep];
-    };
-
-    NSButton *(^addCheck)(NSString *, CGFloat, SEL) =
-        ^NSButton *(NSString *t, CGFloat cy, SEL sel) {
-            NSButton *b = [NSButton checkboxWithTitle:t target:self action:sel];
-            b.frame = NSMakeRect(margin, cy, checkW, 22);
-            [cv addSubview:b];
-            return b;
-        };
-
-    NSPopUpButton *(^addPopupRow)(NSString *, NSArray<NSString *> *, CGFloat, SEL) =
-        ^NSPopUpButton *(NSString *lbl, NSArray<NSString *> *opts, CGFloat ry, SEL sel) {
-            NSTextField *lf = [NSTextField labelWithString:lbl];
-            lf.alignment = NSTextAlignmentRight;
-            lf.frame = NSMakeRect(margin, ry + 4, labelW, 16);
-            [cv addSubview:lf];
-            NSPopUpButton *pb = [[NSPopUpButton alloc]
-                initWithFrame:NSMakeRect(popupX, ry, popupW, 24) pullsDown:NO];
-            for (NSString *s in opts) [pb addItemWithTitle:s];
-            pb.target = self;
-            pb.action = sel;
-            [cv addSubview:pb];
-            return pb;
-        };
-
-    // ---- GENERAL ----
-    addSectionLabel(@"GENERAL", genLabelY);
-    self.bootCheck = addCheck(@"Start at boot", bootY, @selector(toggleBoot:));
-    addSeparator(sep1Y);
-
-    // ---- BEHAVIOR ----
-    addSectionLabel(@"BEHAVIOR", behLabelY);
-    self.windowlessCheck = addCheck(@"Show apps without windows",
-                                    windowlessY, @selector(toggleWindowless:));
-    self.minimizedLastCheck = addCheck(@"Show minimized windows last in the grid",
-                                       minLastY, @selector(toggleMinimizedLast:));
-    self.focusCheck = addCheck(@"Show cascade button in grid",
-                               focusY, @selector(toggleFocusButton:));
-    self.tileCheck = addCheck(@"Show tile button in grid",
-                              tileY, @selector(toggleTileButton:));
-    self.hotkeyPopup = addPopupRow(@"Hotkey:",
-        @[@"Cmd+Tab (default)", @"Ctrl+Tab"],
-        hotkeyY, @selector(changeHotkey:));
-    self.delayPopup = addPopupRow(@"Quick switch delay:",
-        @[@"75 ms", @"100 ms (default)", @"150 ms"],
-        delayY, @selector(changeDelay:));
-    addSeparator(sep2Y);
-
-    // ---- OVERRIDES ----
-    addSectionLabel(@"OVERRIDES", ovLabelY);
-    self.overrideEnableCheck = addCheck(@"Enable window title overrides",
-                                        ovEnableY, @selector(toggleOverridesEnabled:));
-
-    NSScrollView *sv = [[NSScrollView alloc]
-        initWithFrame:NSMakeRect(margin, tableY, checkW, 140)];
-    sv.hasVerticalScroller = YES;
-    sv.autohidesScrollers  = YES;
-    sv.borderType          = NSBezelBorder;
-
-    NSTableView *tv = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, checkW, 140)];
+    NSTableView *tv = [[NSTableView alloc] initWithFrame:NSZeroRect];
     tv.usesAlternatingRowBackgroundColors = YES;
     tv.rowHeight  = 20;
     tv.dataSource = self;
@@ -4624,14 +4614,11 @@ static NSImage *gf_makeMenuIcon(const void *bytes, int len) {
     tv.target       = self;
     // Last column auto-fills remaining width so the vertical scrollbar never clips columns.
     tv.columnAutoresizingStyle = NSTableViewLastColumnOnlyAutoresizingStyle;
-    tv.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 
     CGFloat colWidths[] = {160, 90, 140, 0};
     NSString *colIDs[]    = {@"matchString", @"matchType", @"displayName", @"iconPath"};
     NSString *colTitles[] = {@"Match String", @"Match Type", @"New Process Name", @"New Icon (double-click)"};
-    CGFloat usedW = colWidths[0] + colWidths[1] + colWidths[2];
-    colWidths[3] = checkW - usedW - 3;
-    if (colWidths[3] < 40) colWidths[3] = 40;
+    colWidths[3] = MAX(40, shared_settings_text_w() - colWidths[0] - colWidths[1] - colWidths[2] - 3);
 
     for (int c = 0; c < 4; c++) {
         NSTableColumn *col = [[NSTableColumn alloc] initWithIdentifier:colIDs[c]];
@@ -4661,27 +4648,27 @@ static NSImage *gf_makeMenuIcon(const void *bytes, int len) {
         [tv addTableColumn:col];
     }
 
-    sv.documentView = tv;
-    [cv addSubview:sv];
+    NSScrollView *sv = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+    sv.hasVerticalScroller = YES;
+    sv.autohidesScrollers  = YES;
+    sv.borderType          = NSBezelBorder;
+    sv.documentView        = tv;
+    sv.translatesAutoresizingMaskIntoConstraints = NO;
+    [sv.heightAnchor constraintGreaterThanOrEqualToConstant:shared_look_settings_table_h].active = YES;
+    [sv setContentHuggingPriority:NSLayoutPriorityFittingSizeCompression + 1
+                   forOrientation:NSLayoutConstraintOrientationVertical];
     self.overrideScrollView = sv;
     self.overrideTable      = tv;
 
-    CGFloat bx = margin;
-    NSButton *addBtn = [[NSButton alloc] initWithFrame:NSMakeRect(bx, btnRowY, 24, 24)];
+    NSButton *addBtn = [NSButton buttonWithTitle:@"+" target:self action:@selector(addOverrideRule:)];
     addBtn.bezelStyle = NSBezelStyleSmallSquare;
-    addBtn.title      = @"+";
-    addBtn.target     = self;
-    addBtn.action     = @selector(addOverrideRule:);
-    [cv addSubview:addBtn]; bx += 24 + 4;
-
-    self.overrideRemoveBtn = [[NSButton alloc] initWithFrame:NSMakeRect(bx, btnRowY, 24, 24)];
+    self.overrideRemoveBtn = [NSButton buttonWithTitle:@"\u2212" target:self action:@selector(removeOverrideRule:)];
     self.overrideRemoveBtn.bezelStyle = NSBezelStyleSmallSquare;
-    self.overrideRemoveBtn.title      = @"−";
-    self.overrideRemoveBtn.target     = self;
-    self.overrideRemoveBtn.action     = @selector(removeOverrideRule:);
-    [cv addSubview:self.overrideRemoveBtn];
+    NSStackView *buttons = [NSStackView stackViewWithViews:@[addBtn, self.overrideRemoveBtn]];
+    buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    buttons.spacing     = 4;
 
-    self.settingsWindow = win;
+    return @[self.overrideEnableCheck, sv, buttons];
 }
 
 // ---- NSTableViewDataSource ----
@@ -4795,7 +4782,7 @@ static NSImage *gf_makeMenuIcon(const void *bytes, int len) {
     panel.allowedFileTypes = @[@"icns", @"ico", @"png"];
     panel.allowsMultipleSelection = NO;
     panel.canChooseDirectories    = NO;
-    [panel beginSheetModalForWindow:self.settingsWindow
+    [panel beginSheetModalForWindow:self.window
                   completionHandler:^(NSModalResponse r) {
         if (r != NSModalResponseOK) return;
         NSString *path = panel.URL.path;
@@ -4868,11 +4855,6 @@ static NSImage *gf_makeMenuIcon(const void *bytes, int len) {
     int ms = vals[(int)sender.indexOfSelectedItem];
     atomic_store(&gQuickSwitchDelayMs, ms);
     [[NSUserDefaults standardUserDefaults] setInteger:ms forKey:@"QuickSwitchDelayMs"];
-}
-
-- (BOOL)windowShouldClose:(NSWindow *)sender {
-    [sender orderOut:nil];
-    return NO;
 }
 
 @end

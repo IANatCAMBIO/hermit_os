@@ -36,6 +36,7 @@
 #import "MPPasswordCreatorViewController.h"
 #import "MPPasswordEditWindowController.h"
 #import "MPPreferencesWindowController.h"
+#include "shared_look.h"
 #import "MPWelcomeViewController.h"
 
 static NSString *snapshot_dir;
@@ -376,6 +377,9 @@ check_preferences(void)
             [controller showPreferencesTab:tab];
             check_spin(0.2);
             check_view(controller.window, [@"preferences-" stringByAppendingString:tabs[tab]]);
+            check(controller.window.toolbar == nil && controller.shown_section != nil &&
+                  controller.window.contentMinSize.width >= shared_look_settings_w,
+                  [@"preferences: the apps' Settings window, showing " stringByAppendingString:tabs[tab]]);
         }
         weak_window = controller.window;
         [controller close];

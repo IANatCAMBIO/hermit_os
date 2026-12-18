@@ -51,6 +51,11 @@ the same app.
 ## Quickstart
 
 ```sh
+# go_fish compiles in lib/shared_ui from the Hermit OS repository, so build
+# it from a clone of the whole repository:
+git clone https://github.com/IANatCAMBIO/hermit_os.git
+cd hermit_os/apps/go_fish
+
 # Build go_fish.app from ./src into this folder. No sudo.
 # Requires Xcode Command Line Tools (clang).
 make

@@ -65,6 +65,7 @@
 #import "notify_window.h"
 #import "row_text.h"
 #import "settings_window.h"
+#import "shared_settings.h"
 #import "favorites_bar.h"
 #import "sidebar.h"
 #import "tag_field.h"
@@ -2635,9 +2636,13 @@ check_settings(TaskApp *app, NSString *dir)
         check_spin(0.2);
         NSWindow *window = nil;
         for (NSWindow *open in NSApp.windows) {
-            if (open.visible && [open.title isEqualToString:@"Settings"]) window = open;
+            if (open.visible && [open.windowController isKindOfClass:shared_settings_window.class]) window = open;
         }
         weak_window = window;
+        shared_settings_window *settings = window.windowController;
+        check([window.title isEqualToString:@"Appearance"] && window.toolbar == nil &&
+              NSWidth(window.contentView.frame) >= shared_look_settings_w,
+              "settings: the apps' Settings window, opening on Appearance");
 
         /* The first view, breadth first, that a test accepts. */
         NSView *(^find)(BOOL (^)(NSView *)) = ^NSView *(BOOL (^wanted)(NSView *)) {
@@ -2684,6 +2689,9 @@ check_settings(TaskApp *app, NSString *dir)
 
         /* New Tasks: a default tag is stored as its token is made, once
          * whatever its case, and goes with its token. */
+        [settings show_section:@"new-tasks"];
+        check([window.title isEqualToString:@"New Tasks"] && button(@"Show task titles in bold") == nil,
+              "settings: choosing New Tasks puts its pane in place of Appearance's");
         NSTokenField *tags = (NSTokenField *)find_view(window.contentView, NSTokenField.class);
         id<NSTokenFieldDelegate> owner = tags.delegate;
         NSArray *made = [owner tokenField:tags shouldAddObjects:@[@" ui-default ", @"UI-Default", @""]
@@ -2719,6 +2727,7 @@ check_settings(TaskApp *app, NSString *dir)
          * Now asks before it takes anything.  A task completed longer ago
          * than the retention is made here, and the pass is what removes
          * it. */
+        [settings show_section:@"cleanup"];
         gint was_after = task_config_get_int(TASK_CFG_CLEANUP_AFTER);
         gint was_unit  = task_config_get_int(TASK_CFG_CLEANUP_UNIT);
         gint64 ancient = task_db_task_create(app->db, 0, "ui-check finished long ago", NULL);

@@ -285,7 +285,7 @@ browser_settings_table(id<NSTableViewDataSource, NSTableViewDelegate> owner, BOO
     }
     NSScrollView *scroll = table.enclosingScrollView;
     scroll.borderType = NSBezelBorder;
-    [scroll.heightAnchor constraintGreaterThanOrEqualToConstant:browser_look_settings_table_h].active = YES;
+    [scroll.heightAnchor constraintGreaterThanOrEqualToConstant:shared_look_settings_table_h].active = YES;
     [scroll setContentHuggingPriority:NSLayoutPriorityFittingSizeCompression + 1 forOrientation:NSLayoutConstraintOrientationVertical];
     return table;
 }

@@ -216,10 +216,6 @@ box_with_checkbox(NSString *title, NSButton *checkbox)
   return @"WorkflowSettings";
 }
 
-- (NSImage *)image {
-  return [NSImage imageNamed:NSImageNameAdvanced];
-}
-
 - (NSString *)label {
   return NSLocalizedString(@"WORKFLOW_SETTINGS", "Label for the workflow settings tab");
 }

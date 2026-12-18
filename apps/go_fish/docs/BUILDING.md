@@ -8,6 +8,10 @@
   `sips`, `iconutil`, `codesign`, and the macOS SDK
 - No third-party dependencies: the build is pure Objective-C against system
   frameworks
+- `lib/shared_ui` from the Hermit OS repository (`../../lib/shared_ui` from
+  this folder, or set `SHARED_UI_DIR`): the Settings window every Hermit OS
+  app shares (`shared_settings.m`) and the helpers it is built with
+  (`shared_ui.m`, `shared_tool_panel.m`) are compiled in from source
 
 ## Build
 
@@ -53,8 +57,9 @@ Item with no Terminal window; see
 
 The build is incremental against real prerequisites: touching any source
 recompiles the executable and re-signs, but skips the icon and plist steps.
-Since all three translation units go through one clang call, editing any one of
-them recompiles all three. `hook_png.h` and `maui_png.h` are generated into
+Since go_fish's three translation units and the three shared ones go through
+one clang call, editing any one of them (or a shared header) recompiles all
+six. `hook_png.h` and `maui_png.h` are generated into
 `src/` and are gitignored. Use `make clean` for a from-scratch rebuild.
 
 For console logs, run the executable inside the bundle directly instead of
@@ -237,9 +242,10 @@ go_fish/
     │                      #   panel UI, status item + menu (Show Window Grid /
     │                      #   Minimize All / Cascade All / About… /
     │                      #   Settings… / Quit), About window,
-    │                      #   settings window (hotkey, quick-switch delay,
-    │                      #   Start at boot, grid toggles,
-    │                      #   title overrides), MRU,
+    │                      #   Settings window (lib/shared_ui's, with
+    │                      #   General: Start at boot; Behavior: grid
+    │                      #   toggles, hotkey, quick-switch delay;
+    │                      #   Overrides: title overrides), MRU,
     │                      #   thumbnail cache, activation, close, bulk minimize /
     │                      #   cascade, Login Items install/uninstall
     ├── hook.png           # menu-bar icon, embedded via xxd-generated hook_png.h

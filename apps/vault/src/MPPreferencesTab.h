@@ -31,12 +31,11 @@
 @required
 @property (readonly, copy) NSString *identifier;
 
-@optional
+/* The tab's label, under its tile and in the window's title */
 - (NSString *)label;
-- (NSImage *)image;
-/* Called when the tab is about to be selected and displayed */
+
+@optional
+/* Called when the tab's pane has gone into the window */
 - (void)willShowTab;
-/* Called when the tab was selected and is being displayed */
-- (void)didShowTab;
 
 @end

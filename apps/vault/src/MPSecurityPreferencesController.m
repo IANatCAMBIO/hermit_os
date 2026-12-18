@@ -23,10 +23,6 @@
   return @"SecurityPreferences";
 }
 
-- (NSImage *)image {
-  return [NSImage imageNamed:NSImageNameCaution];
-}
-
 - (NSString *)label {
   return NSLocalizedString(@"SECURITY_PREFERENCES", @"Security Settings Label");
 }

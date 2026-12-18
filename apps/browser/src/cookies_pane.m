@@ -4,6 +4,7 @@
 
 #import "cookies_pane.h"
 #import "look.h"
+#import "shared_settings.h"
 #import "shared_tool_panel.h"
 
 /* The table's columns.                                                     */
@@ -111,7 +112,7 @@ dealloc
 - (NSArray<NSView *> *)
 rows
 {
-    CGFloat content_w = browser_look_settings_w - 2 * browser_look_settings_margin;
+    CGFloat content_w = shared_settings_text_w();
     NSStackView *search_row = [NSStackView stackViewWithViews:@[self.search, self.count_label]];
     search_row.translatesAutoresizingMaskIntoConstraints = NO;
     NSStackView *buttons = [NSStackView stackViewWithViews:@[self.remove_button, self.remove_shown_button]];

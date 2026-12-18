@@ -6,9 +6,20 @@ EMBED_H   := src/hook_png.h src/maui_png.h
 CERT_NAME := go_fish Dev
 INSTALL_DIR := $(HOME)/Applications
 
+# The Settings window and the helpers it is built with are lib/shared_ui's,
+# compiled in from source like every Hermit OS app's (shared_settings.h).
+HERMIT_ROOT   ?= $(abspath $(CURDIR)/../..)
+SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui
+SHARED_UI_SRCS := $(SHARED_UI_DIR)/src/shared_ui.m $(SHARED_UI_DIR)/src/shared_tool_panel.m \
+                  $(SHARED_UI_DIR)/src/shared_settings.m
+ifneq ($(words $(wildcard $(SHARED_UI_SRCS))),$(words $(SHARED_UI_SRCS)))
+$(error $(SHARED_UI_DIR)/src is missing sources: expected under lib/ in the Hermit OS repository, or set SHARED_UI_DIR)
+endif
+
 SRCS    := src/main.m src/cocoa.m src/switcher.m
-CFLAGS  := -fobjc-arc -Wall -Wno-deprecated-declarations -O2
+CFLAGS  := -fobjc-arc -Wall -Wno-deprecated-declarations -O2 -I $(SHARED_UI_DIR)/src
 FWORKS  := -framework Cocoa \
+           -framework UniformTypeIdentifiers \
            -framework Carbon \
            -framework ApplicationServices \
            -framework CoreGraphics \
@@ -59,10 +70,10 @@ $(APP): $(BIN) $(PLIST) $(ICNS)
 	@echo "Built $@"
 	@echo "Run with: open $@   (or: ./$(BIN) for console logs)"
 
-# Compile all three translation units in one clang invocation.
-# Depends on generated hook_png.h and all ObjC sources.
-$(BIN): $(SRCS) $(EMBED_H) | $(APP)/Contents/MacOS
-	clang $(CFLAGS) $(FWORKS) $(SRCS) -o $@
+# Compile go_fish's three translation units and the shared ones in one clang
+# invocation.  Depends on generated hook_png.h and all ObjC sources.
+$(BIN): $(SRCS) $(SHARED_UI_SRCS) $(wildcard $(SHARED_UI_DIR)/src/*.h) $(EMBED_H) Makefile | $(APP)/Contents/MacOS
+	clang $(CFLAGS) $(FWORKS) $(SRCS) $(SHARED_UI_SRCS) -o $@
 
 # Bundle directories are created as order-only prerequisites.
 $(APP)/Contents/MacOS $(APP)/Contents/Resources:

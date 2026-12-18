@@ -1,12 +1,14 @@
 /*
  * shared_ui_test.m — the helpers that need no window: colours, glyphs,
  * image views, tag labels, formatting, the picker kinds, the table's
- * activation rule, the split controller's width report and the command
- * table (items, dispatch, validation).  The apps' own UI probes exercise
+ * activation rule, the split controller's width report, the command
+ * table (items, dispatch, validation) and the Settings window's sections
+ * (built off screen).  The apps' own UI probes exercise
  * the panels and tables on screen.
  */
 
 #import "shared_commands.h"
+#import "shared_settings.h"
 #import "shared_ui.h"
 #import "shared_tool_panel.h"
 
@@ -136,6 +138,38 @@ main(void)
 {
     @autoreleasepool {
         [NSApplication sharedApplication];
+
+        /* The Settings window: a row of tabs over the shown section's
+         * pane; choosing a section swaps the pane and the title, and only
+         * a section with a table lets the window grow taller. */
+        @autoreleasepool {
+            NSScrollView *table = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+            table.translatesAutoresizingMaskIntoConstraints = NO;
+            [table.heightAnchor constraintGreaterThanOrEqualToConstant:shared_look_settings_table_h].active = YES;
+            NSButton *box = [NSButton checkboxWithTitle:@"A setting" target:nil action:NULL];
+            shared_settings_section *plain = [[shared_settings_section alloc]
+                init_with_ident:@"plain" label:@"Plain" symbol:@"gearshape" colour:NSColor.systemBlueColor rows:@[box]];
+            shared_settings_section *tables = [[shared_settings_section alloc]
+                init_with_ident:@"tables" label:@"Two Words" symbol:@"globe" colour:NSColor.systemRedColor rows:@[table]];
+            check(!plain.stretches && tables.stretches && plain.tile.size.width == shared_look_settings_icon,
+                  "settings: a section with a table stretches, one without does not; tiles are the look's size");
+            shared_settings_window *settings = [[shared_settings_window alloc] init];
+            [settings install_sections:@[plain, tables]];
+            NSWindow *window = settings.window;
+            check([settings.shown_section isEqualToString:@"plain"] && [window.title isEqualToString:@"Plain"] &&
+                  box.superview != nil && table.superview == nil,
+                  "settings: the first section is shown and named in the title");
+            check(window.contentMinSize.width >= shared_look_settings_w &&
+                  window.contentMaxSize.height == window.contentMinSize.height,
+                  "settings: at least the settings width; a plain section fixes the height");
+            [settings show_section:@"tables"];
+            check([window.title isEqualToString:@"Two Words"] && table.superview != nil && box.superview == nil &&
+                  window.contentMaxSize.height > window.contentMinSize.height,
+                  "settings: choosing a section swaps the pane; a table lets the window grow");
+            [settings show_section:@"no such section"];
+            check([settings.shown_section isEqualToString:@"tables"], "settings: an unknown section is ignored");
+            [window close];
+        }
 
         /* Colours: one object per value, resolving per appearance. */
         NSColor *hero = shared_ui_color(shared_look_hero);

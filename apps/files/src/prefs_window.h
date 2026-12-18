@@ -1,7 +1,10 @@
 #import <Cocoa/Cocoa.h>
 
+#import "shared_settings.h"
+
 /*
- * prefs_window — the Preferences tool window (Files ▸ Preferences…, ⌘,).
+ * prefs_window — the Preferences window (Files ▸ Preferences…, ⌘,): the
+ * apps' Settings window (shared_settings.h), with three sections.
  *
  * View: the order new file lists start in (files_pref_sort_column,
  * files_pref_sort_ascending; every browser follows it), the View menu's
@@ -31,7 +34,7 @@
  */
 NSArray<NSArray<NSArray<NSString *> *> *> *files_view_pref_groups(void);
 
-@interface FilesPrefsWindow : NSWindowController
+@interface FilesPrefsWindow : shared_settings_window
 
 /*
  * shared — returns the process-wide singleton, creating it on first call.

@@ -1,10 +1,10 @@
 /*
- * settings_window.m — the Settings tool window (⌘,).
+ * settings_window.m — the Settings window (⌘,).
  *
- * Specification: the GTK build's src/settings_window.c.  One column,
- * as the GTK window and the Files app's Preferences have it: Appearance,
- * Editor, Apple Calendar and Apple Notes, scrolling once it is taller
- * than on_look_settings_max_h.  The database's health and its backups are
+ * Specification: the GTK build's src/settings_window.c.  The apps' one
+ * Settings window (shared_settings.h), with the GTK window's groups as its
+ * sections: Appearance, Editor, Apple Calendar and Apple Notes.  The
+ * database's health and its backups are
  * Hermit OS Database Manager's (hermit_db.app), not a section here.
  *
  * Every control writes through at once — on_app_config_set, then
@@ -19,6 +19,7 @@
 #import "settings_window.h"
 
 #import "apple_notes.h"
+#import "shared_settings.h"
 #include "identity.h"
 
 #import "editor_window.h"
@@ -32,17 +33,6 @@
 #include "app_core.h"
 #include "commands.h"
 #include "config.h"
-
-/* ── Layout ─────────────────────────────────────────────────────────────── */
-
-/* Width of wrapped text (descriptions, hints). */
-static const CGFloat text_w = 340.0;
-
-/* Indent of a section's controls under its heading, and of AI's sub-group. */
-static const CGFloat indent    = 12.0;
-
-/* How much wider than its content the window opens, for breathing room. */
-static const CGFloat extra_w = 20.0;
 
 /* ── The on/off settings ────────────────────────────────────────────────── */
 
@@ -156,26 +146,9 @@ row(NSArray<NSView *> *views)
     return stack;
 }
 
-/*
- * indented — a view moved right under its heading.
- *
- * Inputs:
- *   view  — the view
- *   inset — how far
- *
- * Output: a stack holding it.
- */
-static NSStackView *
-indented(NSView *view, CGFloat inset)
-{
-    NSStackView *stack = [NSStackView stackViewWithViews:@[view]];
-    stack.edgeInsets = NSEdgeInsetsMake(0, inset, 0, 0);
-    return stack;
-}
-
 /* ── The window ─────────────────────────────────────────────────────────── */
 
-@interface NotesSettingsWindow : NSWindowController <NSWindowDelegate, NSTextFieldDelegate>
+@interface NotesSettingsWindow : shared_settings_window <NSTextFieldDelegate>
 @property (nonatomic, weak)   NotesLibrary *lib;
 @property (nonatomic, strong) NSTextField  *viewer;
 @property (nonatomic, strong) SharedCalendarSection *calendar; /* shared with Tasks' Settings */
@@ -188,8 +161,8 @@ static NotesSettingsWindow *settings_window;
 @implementation NotesSettingsWindow
 
 /*
- * init_with_lib: — build the window: one column of sections in a scroll
- * view, the window sized to it up to on_look_settings_max_h.
+ * init_with_lib: — build the window and its four sections.  The window is
+ * released when it closes (windowWillClose:).
  *
  * Inputs:
  *   lib — the library
@@ -199,58 +172,18 @@ static NotesSettingsWindow *settings_window;
 - (instancetype)
 init_with_lib:(NotesLibrary *)lib
 {
-    NSWindow *win = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 400)
-                                              styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-                                                        NSWindowStyleMaskMiniaturizable
-                                                backing:NSBackingStoreBuffered defer:NO];
-    win.title              = @"Settings";
-    win.releasedWhenClosed = NO;
-    if (!(self = [super initWithWindow:win])) return nil;
+    if (!(self = [super init])) return nil;
     _lib = lib;
-    win.delegate = self;
-
-    NSMutableArray<NSView *> *rows     = [NSMutableArray array];
-    NSMutableArray<NSView *> *headings = [NSMutableArray array];
-    NSMutableArray<NSView *> *ends     = [NSMutableArray array];   /* last row of a section */
-    [headings addObject:[self add_appearance:rows]];
-    [ends addObject:rows.lastObject];
-    [headings addObject:[self add_editor:rows]];
-    [ends addObject:rows.lastObject];
-    [headings addObject:[self add_calendar:rows]];
-    [ends addObject:rows.lastObject];
-    [headings addObject:[self add_apple_notes:rows]];
-
-    NSStackView *stack = [NSStackView stackViewWithViews:rows];
-    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
-    stack.alignment   = NSLayoutAttributeLeading;
-    stack.spacing     = 6;
-    stack.edgeInsets  = NSEdgeInsetsMake(16, 20, 20, 20);
-    for (NSView *v in headings) [stack setCustomSpacing:8 afterView:v];
-    for (NSView *v in ends)     [stack setCustomSpacing:18 afterView:v];
-
-    shared_ui_use_ui_font(stack);
-    [stack layoutSubtreeIfNeeded];
-    NSSize fit = stack.fittingSize;
-    SharedFlippedView *doc = [[SharedFlippedView alloc] initWithFrame:NSZeroRect];
-    doc.translatesAutoresizingMaskIntoConstraints   = NO;
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-    [doc addSubview:stack];
-    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
-    scroll.documentView        = doc;
-    scroll.hasVerticalScroller = YES;
-    scroll.autohidesScrollers  = YES;
-    scroll.drawsBackground     = NO;
-    shared_ui_pin_edges(stack, doc);
-    [NSLayoutConstraint activateConstraints:@[
-        [doc.topAnchor        constraintEqualToAnchor:scroll.contentView.topAnchor],
-        [doc.leadingAnchor    constraintEqualToAnchor:scroll.contentView.leadingAnchor],
-        [doc.trailingAnchor   constraintEqualToAnchor:scroll.contentView.trailingAnchor],
+    [self install_sections:@[
+        [[shared_settings_section alloc] init_with_ident:@"appearance" label:@"Appearance" symbol:@"paintbrush"
+                                                  colour:NSColor.systemBlueColor rows:[self appearance_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"editor" label:@"Editor" symbol:@"square.and.pencil"
+                                                  colour:NSColor.systemOrangeColor rows:[self editor_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"calendar" label:@"Apple Calendar" symbol:@"calendar"
+                                                  colour:NSColor.systemRedColor rows:[self calendar_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"apple-notes" label:@"Apple Notes" symbol:@"note.text"
+                                                  colour:NSColor.systemYellowColor rows:[self apple_notes_rows]],
     ]];
-    win.contentView = scroll;
-    CGFloat bar = fit.height > on_look_settings_max_h
-                ? [NSScroller scrollerWidthForControlSize:NSControlSizeRegular scrollerStyle:NSScrollerStyleLegacy] : 0;
-    [win setContentSize:NSMakeSize(fit.width + extra_w + bar, MIN(fit.height, on_look_settings_max_h))];
-    [win center];
     return self;
 }
 
@@ -275,25 +208,21 @@ check_for:(const bool_setting_t *)s
 }
 
 /*
- * add_appearance: — List density and the appearance checkboxes.
+ * appearance_rows — List density and the appearance checkboxes.
  *
- * Inputs:
- *   rows — the column to append to
- *
- * Output: the section's heading.
+ * Output: the section's rows.
  */
-- (NSView *)
-add_appearance:(NSMutableArray<NSView *> *)rows
+- (NSArray<NSView *> *)
+appearance_rows
 {
-    NSTextField *head = shared_ui_heading(@"Appearance");
-    [rows addObject:head];
+    NSMutableArray<NSView *> *rows = [NSMutableArray array];
     NSPopUpButton *density = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [density addItemsWithTitles:@[@"Compact", @"Comfortable"]];
     [density selectItemAtIndex:self.lib.app->comfortable_list ? 1 : 0];
     density.identifier = @"density";
     density.target     = self;
     density.action     = @selector(density_changed:);
-    [rows addObject:indented(row(@[[NSTextField labelWithString:@"List density:"], density]), indent)];
+    [rows addObject:row(@[[NSTextField labelWithString:@"List density:"], density])];
     NSPopUpButton *group = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [group addItemsWithTitles:@[@"None", @"Day", @"Week", @"Month", @"Year"]];
     [group selectItemAtIndex:(NSInteger)self.lib.app->grid_group];
@@ -301,27 +230,23 @@ add_appearance:(NSMutableArray<NSView *> *)rows
     group.target     = self;
     group.action     = @selector(grid_group_changed:);
     group.toolTip    = @"Group the grid's cards into sections by the date the list is sorted by";
-    [rows addObject:indented(row(@[[NSTextField labelWithString:@"Group grid by:"], group]), indent)];
+    [rows addObject:row(@[[NSTextField labelWithString:@"Group grid by:"], group])];
     for (size_t i = 0; i < sizeof appearance_settings / sizeof *appearance_settings; i++)
-        [rows addObject:indented([self check_for:&appearance_settings[i]], indent)];
-    return head;
+        [rows addObject:[self check_for:&appearance_settings[i]]];
+    return rows;
 }
 
 /*
- * add_editor: — the editor checkboxes and the image viewer.
+ * editor_rows — the editor checkboxes and the image viewer.
  *
- * Inputs:
- *   rows — the column to append to
- *
- * Output: the section's heading.
+ * Output: the section's rows.
  */
-- (NSView *)
-add_editor:(NSMutableArray<NSView *> *)rows
+- (NSArray<NSView *> *)
+editor_rows
 {
-    NSTextField *head = shared_ui_heading(@"Editor");
-    [rows addObject:head];
+    NSMutableArray<NSView *> *rows = [NSMutableArray array];
     for (size_t i = 0; i < sizeof editor_settings / sizeof *editor_settings; i++)
-        [rows addObject:indented([self check_for:&editor_settings[i]], indent)];
+        [rows addObject:[self check_for:&editor_settings[i]]];
 
     self.viewer = [NSTextField textFieldWithString:@""];
     self.viewer.identifier        = @"image-viewer";
@@ -332,63 +257,60 @@ add_editor:(NSMutableArray<NSView *> *)rows
     g_free(viewer);
     [self.viewer.widthAnchor constraintEqualToConstant:200].active = YES;
     NSButton *browse = [NSButton buttonWithTitle:@"Browse…" target:self action:@selector(browse_viewer:)];
-    [rows addObject:indented(row(@[[NSTextField labelWithString:@"Image viewer:"], self.viewer, browse]), indent)];
-    return head;
+    [rows addObject:row(@[[NSTextField labelWithString:@"Image viewer:"], self.viewer, browse])];
+    return rows;
 }
 
 /*
- * add_calendar: — the Apple Calendar section (shared_calendar.h), the one Tasks'
+ * calendar_rows — the Apple Calendar section (shared_calendar.h), the one Tasks'
  * Settings shows too, without the calendar for Tasks' sessions.  A change
- * redraws the library's day planner.
+ * redraws the library's day planner and fits the window to the section,
+ * whose list of calendars comes and goes with the switch.
  *
- * Inputs:
- *   rows — the column to append to
- *
- * Output: the section's heading.
+ * Output: the section's rows.
  */
-- (NSView *)
-add_calendar:(NSMutableArray<NSView *> *)rows
+- (NSArray<NSView *> *)
+calendar_rows
 {
-    NotesLibrary *lib  = self.lib;
-    NSTextField  *head = shared_ui_heading(@"Apple Calendar");
-    [rows addObject:head];
+    NSMutableArray<NSView *> *rows = [NSMutableArray array];
+    NotesLibrary *lib = self.lib;
+    __weak NotesSettingsWindow *ws = self;
     self.calendar = [[SharedCalendarSection alloc]
-        init_with_settings:on_calendar_settings(lib) tasks:NO width:text_w - indent
-                   changed:^{ on_library_window_planner_changed(lib); }];
-    [rows addObject:indented(self.calendar.view, indent)];
-    return head;
+        init_with_settings:on_calendar_settings(lib) tasks:NO width:shared_settings_text_w()
+                   changed:^{
+        on_library_window_planner_changed(lib);
+        [ws fit];
+    }];
+    [rows addObject:self.calendar.view];
+    return rows;
 }
 
 /*
- * add_apple_notes: — the Apple Notes section (apple_notes.h): the switch,
+ * apple_notes_rows — the Apple Notes section (apple_notes.h): the switch,
  * the status line the module keeps, Push All Now, and the way to Full Disk
  * Access, which the copy needs.
  *
- * Inputs:
- *   rows — the column to append to
- *
- * Output: the section's heading.
+ * Output: the section's rows.
  */
-- (NSView *)
-add_apple_notes:(NSMutableArray<NSView *> *)rows
+- (NSArray<NSView *> *)
+apple_notes_rows
 {
-    NSTextField *head = shared_ui_heading(@"Apple Notes");
-    [rows addObject:head];
-    [rows addObject:indented([self check_for:&apple_notes_setting], indent)];
-    self.apple_status = shared_ui_note(on_apple_notes_status(), text_w - indent);
+    NSMutableArray<NSView *> *rows = [NSMutableArray array];
+    [rows addObject:[self check_for:&apple_notes_setting]];
+    self.apple_status = shared_ui_note(on_apple_notes_status(), shared_settings_text_w());
     self.apple_status.identifier = @"apple_status";
-    [rows addObject:indented(self.apple_status, indent)];
+    [rows addObject:self.apple_status];
     NSButton *push = small_button(@"Push All Now", self, @selector(push_all_apple_notes:));
     push.toolTip = @"Copy every note again, whether or not it changed.";
     NSButton *access = small_button(@"Open Full Disk Access\u2026", self, @selector(open_full_disk_access:));
     access.toolTip = @"Apple Notes keeps its notes in a protected folder: " @ON_APP_NAME
                      @" must be allowed Full Disk Access to write there.";
-    [rows addObject:indented(row(@[push, access]), indent)];
-    [rows addObject:indented(shared_ui_note(@"One way: notes are copied into Apple Notes and kept up to date there; "
-                                            @"nothing is read back. Tags become Apple Notes tags.", text_w - indent), indent)];
+    [rows addObject:row(@[push, access])];
+    [rows addObject:shared_ui_note(@"One way: notes are copied into Apple Notes and kept up to date there; "
+                                   @"nothing is read back. Tags become Apple Notes tags.", shared_settings_text_w())];
     __weak NotesSettingsWindow *ws = self;
     on_apple_notes_observe(^{ ws.apple_status.stringValue = on_apple_notes_status(); });
-    return head;
+    return rows;
 }
 
 /* ── Actions ──────────────────────────────────────────────────────────── */

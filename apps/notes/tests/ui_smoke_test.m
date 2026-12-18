@@ -47,6 +47,7 @@
 #import "note_view.h"
 #import "search_window.h"
 #import "settings_window.h"
+#import "shared_settings.h"
 #import "ui_util.h"
 
 #include "action_edit.h"
@@ -3603,10 +3604,11 @@ test_secondary_windows(NotesLibrary *lib)
         on_library_run_command(lib, pref_item);
         pump(0.3);
 
-        /* Find it among visible windows. */
+        /* Find it among visible windows: the apps' Settings window,
+         * titled after its first section. */
         NSWindow *settings_win = nil;
         for (NSWindow *w in NSApp.windows) {
-            if (w.visible && [w.title isEqualToString:@"Settings"]) {
+            if (w.visible && [w.windowController isKindOfClass:shared_settings_window.class]) {
                 settings_win = w;
                 break;
             }
@@ -3614,23 +3616,21 @@ test_secondary_windows(NotesLibrary *lib)
         check(settings_win != nil, "the settings window opens on 'preferences' command");
         check(![settings_win isKindOfClass:NSPanel.class] && !(settings_win.styleMask & NSWindowStyleMaskUtilityWindow),
               "Settings is a standard window");
+        check([settings_win.title isEqualToString:@"Appearance"] && settings_win.toolbar == nil,
+              "it opens on Appearance, named in the title, with the sections in the window rather than a toolbar");
         NSView *root = settings_win.contentView;
         check(label_with_text(root, @"Appearance") && label_with_text(root, @"Editor") &&
               label_with_text(root, @"Apple Calendar") && label_with_text(root, @"Apple Notes") &&
               !label_with_text(root, @"Database") && !label_with_text(root, @"AI Features"),
-              "it has the sections Appearance, Editor, Apple Calendar and Apple Notes; no Database (Hermit OS Database Manager's), no AI Features");
+              "its section tabs are Appearance, Editor, Apple Calendar and Apple Notes; no Database (Hermit OS Database Manager's), no AI Features");
         check(save_snapshots(settings_win, @"settings"), "settings snapshots written");
-        NSStackView *column = (NSStackView *)find_view(root, NSStackView.class, Nil);
-        check(fabs(NSWidth(root.frame) - column.fittingSize.width - 20) < 1 ||
-              NSWidth(root.frame) - column.fittingSize.width > 20,
-              "Settings opens 20 pt wider than its content");
-        NSScrollView *settings_scroll = (NSScrollView *)root;
-        check(settings_scroll.documentView.flipped && NSMinY(settings_scroll.documentVisibleRect) < 1 &&
-              label_with_text(root, @"Appearance") != nil &&
-              NSIntersectsRect(settings_scroll.documentVisibleRect,
-                               [label_with_text(root, @"Appearance") convertRect:label_with_text(root, @"Appearance").bounds
-                                                                         toView:settings_scroll.documentView]),
-              "Settings opens scrolled to the top");
+        check(NSWidth(root.frame) >= shared_look_settings_w, "Settings is at least the apps' settings width");
+        shared_settings_window *settings_ctl = settings_win.windowController;
+        [settings_ctl show_section:@"editor"];
+        check([settings_win.title isEqualToString:@"Editor"] && button_titled(root, @"Show line numbers in code blocks") != nil &&
+              button_titled(root, @"Bold titles in comfortable list density") == nil,
+              "choosing Editor shows its pane in place of Appearance's");
+        [settings_ctl show_section:@"appearance"];
 
         NSButton *bold = button_titled(root, @"Bold titles in comfortable list density");
         check(app.bold_list_titles && bold.state == NSControlStateValueOn,

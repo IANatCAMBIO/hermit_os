@@ -441,13 +441,16 @@ changed one.
 
 ## Preferences
 
-Files ▸ Preferences…, ⌘,
+Files ▸ Preferences…, ⌘,. The window is the Settings window every Hermit OS
+app shares: a row of tabs at the top, each an icon over its name; click one
+to show its settings. The window takes the tab's height and names it in its
+title.
 
 | Tab | Settings |
 |---|---|
 | View | Default sort order and direction, and the View-menu preferences (folders first, bookmarks bar, auto-fit columns, large rows, folder sizes, human readable file sizes, used disk space, full path in title), plus Show Hashes in Get Info |
 | Move/Copy | Simple Copies; Validate Copies with SHA-256 |
-| Integration | Default file browser (Set Files as default / Set Finder as default — each opens a change log, and the ⓘ beside the heading lists what follows the default); Keep Files running for faster startup |
+| Integration | Default file browser (Set Files as default / Set Finder as default — each opens a change log, and the ⓘ beside the current choice lists what follows the default); Keep Files running for faster startup |
 
 Default applications per file type are not in Preferences: they are a
 system-wide setting with a window of their own (see

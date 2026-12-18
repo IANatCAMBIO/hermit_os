@@ -90,8 +90,6 @@ static const double on_look_refresh_hold     = 0.8;    /* "Refreshing Library…
                                                        * long: a quick refresh reads, not flickers */
 static const double on_look_media_w          = 780.0;
 static const double on_look_media_h          = 560.0;
-static const double on_look_settings_max_h   = 600.0;
-
 
 /* ── Library ──────────────────────────────────────────────────────────────── */
 
