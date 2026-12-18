@@ -349,7 +349,15 @@ press Sign In yourself: Browser never submits the form.
   code split over several boxes is filled a digit to a box.
 - **Two-page sign-ins** (the user name first, the password on the next page)
   take one pick on each page.
-- **Not filled:** pages without HTTPS, forms inside frames, sign-up and
+- **Sign-in forms in frames.** Many sites put the form in a frame served
+  from another host of their own: `client.schwab.com` shows one from
+  `sws-gateway-nr.schwab.com`. Such a frame is filled as part of the page:
+  the entries offered are those for the page's address, the one in the
+  address field. A frame counts as the page's own when both hosts are under
+  one domain nobody else can register names in (`schwab.com`, but not
+  `github.io` or `co.uk`). A frame from any other site, such as an
+  advertisement or a widget, is never offered entries.
+- **Not filled:** pages without HTTPS, frames from other sites, sign-up and
   change-password forms.
 
 **What protects it.** The plugin answers only a program signed as Browser

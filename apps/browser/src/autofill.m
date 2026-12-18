@@ -170,13 +170,65 @@ static NSString *const page_script =
     @"  window.__browser_autofill_hint = hintOf;\n"
     @"})();\n";
 
-/* browser_autofill_point — see autofill.h.                                 */
-NSPoint
-browser_autofill_point(WKWebView *view, NSDictionary *body)
+/*
+ * field_point — a field's lower-left corner in the web view.
+ *
+ * Inputs:
+ *   view — the web view
+ *   body — "x", "y" and "h" in the main frame's viewport, CSS pixels; nil
+ *          when the place is not known
+ *
+ * Output:
+ *   the corner, or the middle of the view's top edge when that is not known
+ *   or out of sight.
+ */
+static NSPoint
+field_point(WKWebView *view, NSDictionary *body)
 {
     CGFloat scale = view.pageZoom * view.magnification;
     NSPoint at    = NSMakePoint([body[@"x"] doubleValue] * scale, ([body[@"y"] doubleValue] + [body[@"h"] doubleValue]) * scale);
     return body != nil && NSPointInRect(at, view.bounds) ? at : NSMakePoint(NSMidX(view.bounds), NSMinY(view.bounds) + 2);
+}
+
+/* Where a frame's content starts in the page's viewport: its element's
+ * box, inside border and padding.  Run in the main frame, client world.   */
+static NSString *const frame_offset_script =
+    @"var hits = Array.prototype.filter.call(document.querySelectorAll('iframe, frame'), function (f) {\n"
+    @"  var u;\n"
+    @"  try { u = new URL(f.src, document.baseURI); } catch (e) { return false; }\n"
+    @"  return u.protocol === protocol + ':' && u.hostname === host && Number(u.port || 0) === port\n"
+    @"    && f.getClientRects().length > 0;\n"
+    @"});\n"
+    @"if (hits.length !== 1) { return null; }\n"
+    @"var f = hits[0], r = f.getBoundingClientRect(), style = getComputedStyle(f);\n"
+    @"return { x: r.left + f.clientLeft + parseFloat(style.paddingLeft), y: r.top + f.clientTop + parseFloat(style.paddingTop) };\n";
+
+/* browser_autofill_locate — see autofill.h.                                */
+void
+browser_autofill_locate(WKWebView *view, WKFrameInfo *frame, NSDictionary *body, void (^then)(NSPoint at))
+{
+    if (frame == nil || frame.isMainFrame) {
+        then(field_point(view, body));
+        return;
+    }
+    WKSecurityOrigin *origin = frame.securityOrigin;
+    __weak WKWebView *weak_view = view;
+    [view callAsyncJavaScript:frame_offset_script
+                    arguments:@{ @"protocol": origin.protocol ?: @"", @"host": origin.host ?: @"", @"port": @(origin.port) }
+                      inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld completionHandler:^(id offset, NSError *error) {
+        WKWebView *page = weak_view;
+        if (page == nil) {
+            return;
+        }
+        if (![offset isKindOfClass:NSDictionary.class]) {
+            then(field_point(page, nil));
+            return;
+        }
+        NSMutableDictionary *moved = [body mutableCopy];
+        moved[@"x"] = @([body[@"x"] doubleValue] + [offset[@"x"] doubleValue]);
+        moved[@"y"] = @([body[@"y"] doubleValue] + [offset[@"y"] doubleValue]);
+        then(field_point(page, moved));
+    }];
 }
 
 @interface browser_autofill ()

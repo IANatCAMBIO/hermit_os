@@ -10,6 +10,7 @@
 #include "vault_protocol.h"
 #include "shared_db.h"
 
+#include <ctype.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -22,7 +23,12 @@
  * user-name field standing alone on a sign-in page (the password follows on
  * the next).  New-password fields and forms with several passwords (signing
  * up, changing a password) are left alone.  A code split over boxes of one
- * character is filled a character to a box.                               */
+ * character is filled a character to a box.  It runs in every frame: a
+ * sign-in form is often a frame of the site's own (client.schwab.com's is
+ * sws-gateway-nr.schwab.com).  A field of ours posts whenever it takes
+ * focus, saying whether it is empty, so the command knows which frame has
+ * the keyboard; the panel is offered only for an empty one.  The command's
+ * request answers 'frame' when the focus is in a frame.                  */
 static NSString *const page_script =
     @"(function () {\n"
     @"  if (window.__browser_vault_fill) { return; }\n"
@@ -70,12 +76,12 @@ static NSString *const page_script =
     @"  }\n"
     @"  function post(kind, el, forced) {\n"
     @"    var r = el ? el.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };\n"
-    @"    window.webkit.messageHandlers." VAULT_HANDLER ".postMessage({ kind: kind, forced: !!forced,\n"
+    @"    window.webkit.messageHandlers." VAULT_HANDLER ".postMessage({ kind: kind, forced: !!forced, empty: !(el && el.value),\n"
     @"      x: r.left, y: r.top, w: r.width, h: r.height });\n"
     @"  }\n"
     @"  function offer(el) {\n"
     @"    var t = el ? target_of(el) : null;\n"
-    @"    if (t && !el.value) { target = t; post(t.kind, el, false); }\n"
+    @"    if (t) { target = t; post(t.kind, el, false); }\n"
     @"  }\n"
     @"  function withdraw() { post('none', null, false); }\n"
     @"  document.addEventListener('focusin', function (e) { offer(e.target); }, true);\n"
@@ -85,6 +91,7 @@ static NSString *const page_script =
     @"  window.addEventListener('resize', withdraw, true);\n"
     @"  window.__browser_vault_request = function () {\n"
     @"    var el = document.activeElement, t = el ? target_of(el) : null;\n"
+    @"    if (el && (el.tagName === 'IFRAME' || el.tagName === 'FRAME')) { return 'frame'; }\n"
     @"    if (!t) {\n"
     @"      var all = document.querySelectorAll('input');\n"
     @"      for (var i = 0; i < all.length && !t; i++) { el = all[i]; t = target_of(el); }\n"
@@ -97,7 +104,7 @@ static NSString *const page_script =
     @"  window.__browser_vault_fill = function (origin, values) {\n"
     @"    var t = target, filled = 0;\n"
     @"    function put(el, value) { if (el && el.isConnected && usable(el) && value) { set_value(el, value); filled++; } }\n"
-    @"    if (location.origin !== origin || !t) { return 0; }\n"
+    @"    if (window.origin !== origin || !t) { return 0; }\n"
     @"    if (t.kind === 'login') {\n"
     @"      put(t.username, values.username);\n"
     @"      put(t.password, values.password);\n"
@@ -242,7 +249,7 @@ setEnabled:(BOOL)enabled
 user_script
 {
     return [[WKUserScript alloc] initWithSource:page_script injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
-                               forMainFrameOnly:YES inContentWorld:WKContentWorld.defaultClientWorld];
+                               forMainFrameOnly:NO inContentWorld:WKContentWorld.defaultClientWorld];
 }
 
 @end
@@ -254,9 +261,11 @@ user_script
  */
 @interface vault_offer : NSObject
 @property (nonatomic, copy)   NSString *kind;     /* "login" or "otp" */
-@property (nonatomic, copy)   NSString *host;     /* the site, as WebKit reported it */
+@property (nonatomic, copy)   NSString *host;     /* the site, the page's as WebKit reported it */
 @property (nonatomic, assign) NSInteger port;
 @property (nonatomic, copy)   NSString *entry_id;
+@property (nonatomic, strong) WKFrameInfo *frame; /* the frame with the field */
+@property (nonatomic, copy)   NSString *origin;   /* that frame's origin, which it must still have to be filled */
 @end
 
 @implementation vault_offer
@@ -278,6 +287,8 @@ offer_for_entry:(NSDictionary *)entry
     offer.host     = self.host;
     offer.port     = self.port;
     offer.entry_id = entry[@"id"];
+    offer.frame    = self.frame;
+    offer.origin   = self.origin;
     return offer;
 }
 
@@ -386,6 +397,57 @@ make_panel(NSArray<NSDictionary *> *entries, vault_offer *offer, id target, SEL 
     return panel;
 }
 
+/*
+ * origin_text — a frame's origin as a page script spells location.origin.
+ *
+ * Inputs:
+ *   origin — the frame's origin, as WebKit reported it
+ *
+ * Output:
+ *   "https://host", with ":port" when it is not the protocol's default.
+ */
+static NSString *
+origin_text(WKSecurityOrigin *origin)
+{
+    NSString *start = [NSString stringWithFormat:@"%@://%@", origin.protocol, origin.host];
+    return origin.port == 0 ? start : [start stringByAppendingFormat:@":%ld", (long)origin.port];
+}
+
+/*
+ * browser_vault_same_site — see vault.h.
+ */
+BOOL
+browser_vault_same_site(NSString *a, NSString *b)
+{
+    a = a.lowercaseString;
+    b = b.lowercaseString;
+    if (a.length == 0 || b.length == 0) {
+        return NO;
+    }
+    if ([a isEqualToString:b]) {
+        return YES;
+    }
+    /* An IP address has no parent domains, though "0.1" ends "10.0.0.1";
+     * WebKit gives an IPv6 one without its brackets. */
+    for (NSString *host in @[a, b]) {
+        if (isdigit([host characterAtIndex:host.length - 1]) || [host containsString:@":"]) {
+            return NO;
+        }
+    }
+    /* The longest domain both are, or are under, is the one that counts:
+     * "com" for a.com and b.com, which nobody owns. */
+    for (NSString *domain = a;;) {
+        if ([b isEqualToString:domain] || [b hasSuffix:[@"." stringByAppendingString:domain]]) {
+            return !vault_is_shared_suffix(domain.UTF8String);
+        }
+        NSRange dot = [domain rangeOfString:@"."];
+        if (dot.location == NSNotFound) {
+            return NO;
+        }
+        domain = [domain substringFromIndex:dot.location + 1];
+    }
+}
+
 /* ── One tab ────────────────────────────────────────────────────────────── */
 
 @interface browser_vault_tab ()
@@ -394,6 +456,7 @@ make_panel(NSArray<NSDictionary *> *entries, vault_offer *offer, id target, SEL 
 @property (nonatomic, strong) NSPanel         *panel;
 @property (nonatomic, assign) NSUInteger       turn;      /* counts offers: an answer to an older one is dropped */
 @property (nonatomic, assign) NSPoint          at;        /* the field's lower-left corner in the web view */
+@property (nonatomic, strong) WKFrameInfo     *focus_frame; /* the frame whose field of ours last took focus */
 @end
 
 @implementation browser_vault_tab
@@ -432,22 +495,61 @@ message:(NSDictionary *)body frame:(WKFrameInfo *)frame
 {
     [self dismiss];
     NSString *kind = body[@"kind"];
-    if (!self.vault.enabled || !frame.isMainFrame || !([kind isEqual:@"login"] || [kind isEqual:@"otp"])) {
+    if (!self.vault.enabled || !([kind isEqual:@"login"] || [kind isEqual:@"otp"])) {
         return;
     }
+    self.focus_frame = frame;
     BOOL forced = [body[@"forced"] isEqual:@YES];
-    self.at = browser_autofill_point(self.web_view, body);
-    WKSecurityOrigin *origin = frame.securityOrigin;
-    if (![origin.protocol isEqualToString:@"https"]) {
-        if (forced) {
-            [self show_menu:@[] offer:nil note:@"Vault fills only pages opened over HTTPS"];
-        }
+    if (!forced && ![body[@"empty"] isEqual:@YES]) {
         return;
+    }
+    /* The site asked about is the page's, as WebKit reports it: that is
+     * the one the user sees and what an entry's URL is written for.  A
+     * frame is served only when it is part of that site. */
+    WKSecurityOrigin *origin = frame.securityOrigin;
+    NSURL            *page   = self.web_view.URL;
+    NSString         *note   = nil;
+    if (![origin.protocol isEqualToString:@"https"] || ![page.scheme.lowercaseString isEqualToString:@"https"]) {
+        note = @"Vault fills only pages opened over HTTPS";
+    } else if (!frame.isMainFrame && !browser_vault_same_site(origin.host, page.host)) {
+        note = [NSString stringWithFormat:@"Vault does not fill a frame from %@ on %@", origin.host, page.host];
     }
     vault_offer *offer = [[vault_offer alloc] init];
-    offer.kind = kind;
-    offer.host = origin.host;
-    offer.port = origin.port != 0 ? origin.port : 443;
+    offer.kind   = kind;
+    offer.host   = frame.isMainFrame ? origin.host : page.host;
+    offer.port   = frame.isMainFrame ? (origin.port != 0 ? origin.port : 443) : (page.port != nil ? page.port.integerValue : 443);
+    offer.frame  = frame;
+    offer.origin = origin_text(origin);
+    NSUInteger turn = self.turn;
+    __weak browser_vault_tab *weak_self = self;
+    browser_autofill_locate(self.web_view, frame, body, ^(NSPoint at) {
+        browser_vault_tab *tab = weak_self;
+        if (tab == nil || tab.turn != turn) {
+            return;
+        }
+        tab.at = at;
+        if (note != nil) {
+            if (forced) {
+                [tab show_menu:@[] offer:nil note:note];
+            }
+            return;
+        }
+        [tab list_for:offer forced:forced];
+    });
+}
+
+/*
+ * list_for:forced: — ask Vault which entries are for the offer's site and
+ * show them: in the panel for a field taking focus, in a menu for the
+ * command, which also says why when there are none.
+ *
+ * Inputs:
+ *   offer  — what is being offered for, its entry not yet chosen
+ *   forced — whether the command asked
+ */
+- (void)
+list_for:(vault_offer *)offer forced:(BOOL)forced
+{
     NSUInteger turn = self.turn;
     __weak browser_vault_tab *weak_self = self;
     ask(@{ @"op": @"list", @"host": offer.host, @"port": @(offer.port) }, ^(NSDictionary *answer, NSString *error) {
@@ -455,7 +557,7 @@ message:(NSDictionary *)body frame:(WKFrameInfo *)frame
         if (tab == nil || tab.turn != turn) {
             return;
         }
-        NSString *wanted = [kind isEqualToString:@"otp"] ? @"otp" : @"password";
+        NSString *wanted = [offer.kind isEqualToString:@"otp"] ? @"otp" : @"password";
         NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
         for (NSDictionary *entry in answer[@"entries"]) {
             if ([entry[wanted] boolValue]) {
@@ -543,9 +645,9 @@ item_chosen:(NSMenuItem *)sender
 }
 
 /*
- * fill_offer: — fetch the chosen entry's values and put them in the page, if it is
- * still the same site: the script compares the page's origin with the one
- * the offer was made for at the moment it fills.
+ * fill_offer: — fetch the chosen entry's values and put them in the field's
+ * frame, if it is still the same site: the script compares the frame's
+ * origin with the one the offer was made for at the moment it fills.
  *
  * Inputs:
  *   offer — the entry and what it was offered for
@@ -554,8 +656,6 @@ item_chosen:(NSMenuItem *)sender
 fill_offer:(vault_offer *)offer
 {
     [self dismiss];
-    NSString *origin = offer.port == 443 ? [@"https://" stringByAppendingString:offer.host]
-                                        : [NSString stringWithFormat:@"https://%@:%ld", offer.host, (long)offer.port];
     __weak browser_vault_tab *weak_self = self;
     ask(@{ @"op": @"get", @"host": offer.host, @"port": @(offer.port), @"id": offer.entry_id, @"want": offer.kind },
         ^(NSDictionary *answer, NSString *error) {
@@ -565,7 +665,7 @@ fill_offer:(vault_offer *)offer
             return;
         }
         [tab.web_view callAsyncJavaScript:@"return window.__browser_vault_fill(origin, values)"
-                                arguments:@{ @"origin": origin, @"values": answer } inFrame:nil
+                                arguments:@{ @"origin": offer.origin, @"values": answer } inFrame:offer.frame
                            inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
     });
 }
@@ -576,14 +676,34 @@ fill_offer:(vault_offer *)offer
 - (void)
 fill
 {
+    [self request_in:nil];
+}
+
+/*
+ * request_in: — ask a frame's script to post its focused field, or its
+ * first one of ours; when the page's focus is in a frame, ask the frame
+ * whose field last took focus instead.  Says so when there is none.
+ *
+ * Inputs:
+ *   frame — the frame; nil for the main frame
+ */
+- (void)
+request_in:(WKFrameInfo *)frame
+{
     __weak browser_vault_tab *weak_self = self;
-    [self.web_view evaluateJavaScript:@"!!window.__browser_vault_request && window.__browser_vault_request()" inFrame:nil
+    [self.web_view evaluateJavaScript:@"window.__browser_vault_request ? window.__browser_vault_request() : false" inFrame:frame
                        inContentWorld:WKContentWorld.defaultClientWorld completionHandler:^(id found, NSError *error) {
         browser_vault_tab *tab = weak_self;
-        if (tab != nil && ![found isEqual:@YES]) {
-            tab.at = NSMakePoint(NSMidX(tab.web_view.bounds), NSMinY(tab.web_view.bounds));
-            [tab show_menu:@[] offer:nil note:@"No sign-in or one-time code field on this page"];
+        if (tab == nil || [found isEqual:@YES]) {
+            return;
         }
+        WKFrameInfo *inner = tab.focus_frame;
+        if (frame == nil && [found isEqual:@"frame"] && inner != nil && !inner.isMainFrame) {
+            [tab request_in:inner];
+            return;
+        }
+        tab.at = NSMakePoint(NSMidX(tab.web_view.bounds), NSMinY(tab.web_view.bounds));
+        [tab show_menu:@[] offer:nil note:@"No sign-in or one-time code field on this page"];
     }];
 }
 

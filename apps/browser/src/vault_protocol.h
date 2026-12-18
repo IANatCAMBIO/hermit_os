@@ -39,4 +39,38 @@
 /* How long either end waits for the other, in seconds.                     */
 #define VAULT_TIMEOUT_S 3
 
+#include <CoreFoundation/CoreFoundation.h>
+#include <dlfcn.h>
+#include <string.h>
+
+/*
+ * vault_is_shared_suffix — may anyone register names under a domain ("com",
+ * "co.uk", "github.io")?  Asks the public suffix list macOS keeps for its
+ * cookies, through the call WebKit uses; it is not in a public header, so
+ * it is looked up, and without it every domain counts as shared.  Both ends
+ * draw the line between one site and another with it: the plugin when an
+ * entry's domain may stand for a host under it, Browser when a frame is
+ * part of the page's own site.
+ *
+ * Inputs:
+ *   domain — the domain, in lower case, UTF-8
+ *
+ * Output:
+ *   1 when it is shared, or nobody can say; 0 when it is one owner's.
+ */
+static inline int
+vault_is_shared_suffix(const char *domain)
+{
+    Boolean (*top_level)(CFStringRef) = (Boolean (*)(CFStringRef))dlsym(RTLD_DEFAULT, "_CFHostIsDomainTopLevel");
+    if (top_level == NULL || domain == NULL || strchr(domain, '.') == NULL) {
+        return 1;
+    }
+    CFStringRef name   = CFStringCreateWithCString(NULL, domain, kCFStringEncodingUTF8);
+    int         shared = name == NULL || top_level(name);
+    if (name != NULL) {
+        CFRelease(name);
+    }
+    return shared;
+}
+
 #endif /* BROWSER_VAULT_PROTOCOL_H */

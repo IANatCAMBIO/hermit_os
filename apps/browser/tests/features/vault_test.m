@@ -11,6 +11,7 @@
 #import "browser_window.h"
 #import "commands.h"
 #import "ui_util.h"
+#import "vault.h"
 
 #import <objc/runtime.h>
 
@@ -224,6 +225,33 @@ main(void)
         offered(tab, login, @"https://login.example.com:8443/", @"u");
         NSDictionary *last = asked.lastObject;
         check([last[@"host"] isEqual:@"login.example.com"] && [last[@"port"] isEqual:@8443], "pages: the site asked about is the page's, port and all");
+
+        /* Frames: which are one site with the page, and a form in one. */
+        check(browser_vault_same_site(@"client.schwab.com", @"sws-gateway-nr.schwab.com"), "frames: a sibling host is the same site");
+        check(browser_vault_same_site(@"schwab.com", @"login.schwab.com"), "frames: a host under the page's is the same site");
+        check(!browser_vault_same_site(@"schwab.com", @"evilschwab.com"), "frames: a lookalike is not");
+        check(!browser_vault_same_site(@"a.github.io", @"b.github.io") && !browser_vault_same_site(@"a.com", @"b.com"),
+              "frames: nor two hosts under a shared suffix");
+        check(!browser_vault_same_site(@"10.0.0.1", @"0.0.1") && browser_vault_same_site(@"10.0.0.1", @"10.0.0.1"),
+              "frames: an IP address is only itself");
+        NSString *framed = [NSString stringWithFormat:@"<iframe id=f srcdoc=\"%@\"></iframe>",
+                            [login stringByReplacingOccurrencesOfString:@"'" withString:@"&#39;"]];
+        [tab.web_view loadHTMLString:[@"<!DOCTYPE html><title>t</title>" stringByAppendingString:framed] baseURL:[NSURL URLWithString:site]];
+        check_spin(0.1);
+        check_wait(^int { return !tab.web_view.loading && [run_js(tab.web_view, @"!!(f.contentDocument && f.contentDocument.getElementById('u'))") isEqualToString:@"1"]; }, 10);
+        check_spin(0.3);
+        run_js(tab.web_view, @"f.contentWindow.focus();f.contentDocument.getElementById('u').focus();1");
+        check(check_wait(^int { return panel_of(tab) != nil; }, 2), "frames: a sign-in form in the page's own frame is offered");
+        check([asked.lastObject[@"host"] isEqual:@"login.example.com"], "frames: the site asked about is the page's");
+        [rows_of(panel_of(tab)).firstObject performClick:nil];
+        check(check_wait(^int { return [run_js(tab.web_view, @"f.contentDocument.getElementById('p').value") length] > 0; }, 3),
+              "frames: the password goes into the frame");
+        check([run_js(tab.web_view, @"f.contentDocument.getElementById('u').value") isEqualToString:@"ann"], "frames: and the user name");
+        run_js(tab.web_view, @"f.contentDocument.getElementById('u').blur();1");
+        check_wait(^int { return panel_of(tab) == nil; }, 2);
+        run_js(tab.web_view, @"f.contentDocument.getElementById('u').focus();1");
+        check_spin(0.5);
+        check(panel_of(tab) == nil, "frames: a filled field is not offered again");
 
         /* The panel. */
         offered(tab, login, site, @"u");

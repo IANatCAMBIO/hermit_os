@@ -34,20 +34,24 @@ typedef NS_ENUM(NSInteger, browser_autofill_kind) {
 extern NSString *const browser_autofill_changed;
 
 /*
- * browser_autofill_point — where to drop a menu or panel for a field a page
- * script reported.  The script gives the field's rectangle in the page's
- * viewport, in CSS pixels; the web view is flipped and scaled by the zoom.
+ * browser_autofill_locate — where to drop a menu or panel for a field a
+ * page script reported.  The script gives the field's rectangle in its own
+ * frame's viewport, in CSS pixels; the web view is flipped and scaled by
+ * the zoom.  A field in a frame is moved by where the frame's element sits
+ * in the page, which the page is asked for: the one visible frame element
+ * whose address has the frame's origin.  A frame that cannot be told apart
+ * that way (two alike, one that went elsewhere, one inside another frame)
+ * is not placed.
  *
  * Inputs:
- *   view — the web view
- *   body — the script's message, with "x", "y" and "h"; nil when the place
- *          is not known
- *
- * Output:
- *   the field's lower-left corner in the view, or the middle of the view's
- *   top edge when that is not known or out of sight.
+ *   view  — the web view
+ *   frame — the frame the message came from
+ *   body  — the script's message, with "x", "y" and "h"
+ *   then  — called on the main thread with the field's lower-left corner in
+ *           the view, or the middle of the view's top edge when that is
+ *           not known or out of sight; at once for the main frame
  */
-NSPoint browser_autofill_point(WKWebView *view, NSDictionary *body);
+void browser_autofill_locate(WKWebView *view, WKFrameInfo *frame, NSDictionary *body, void (^then)(NSPoint at));
 
 @interface browser_autofill : NSObject
 

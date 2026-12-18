@@ -13,9 +13,13 @@
  * all).  Edit ▸ Fill from Vault offers the same entries in an ordinary
  * menu, and says why when there are none.
  *
- * Only a page's main frame is served, only over HTTPS, and the site asked
- * about is the one WebKit reports for the frame, never one the page names.
- * Values go from the socket into the page and are kept nowhere.
+ * Only HTTPS is served, and the site asked about is the page's, as WebKit
+ * reports it, never one the page names.  A field in a frame is served when
+ * the frame is HTTPS and part of the page's own site (browser_vault_same_site):
+ * many sign-in forms are, client.schwab.com's among them.  A frame from
+ * anywhere else (an advertisement, a widget) is not.  Values go from the
+ * socket into the field's frame, if it still has the origin it had when
+ * the entries were offered, and are kept nowhere.
  */
 
 #import <Cocoa/Cocoa.h>
@@ -55,6 +59,21 @@
 @end
 
 /*
+ * browser_vault_same_site — are two hosts one site: the same, or both a
+ * domain or under it, where nobody but its owner can register names
+ * (vault_is_shared_suffix)?  "client.schwab.com" and
+ * "sws-gateway-nr.schwab.com" are; "a.github.io" and "b.github.io", or two
+ * IP addresses that differ, are not.
+ *
+ * Inputs:
+ *   a, b — the hosts, as WebKit reports them
+ *
+ * Output:
+ *   YES when they are one site.
+ */
+BOOL browser_vault_same_site(NSString *a, NSString *b);
+
+/*
  * browser_vault_tab — the integration in one tab.  Main thread only.
  */
 @interface browser_vault_tab : NSObject
@@ -73,14 +92,16 @@
  * panel should go.  Ignored while the integration is off.
  *
  * Inputs:
- *   body  — {"kind": "login", "otp" or "none", "forced", "x", "y", "w", "h"}
+ *   body  — {"kind": "login", "otp" or "none", "forced", "empty", "x", "y",
+ *           "w", "h"}: the field's rectangle in its frame's viewport
  *   frame — where it came from
  */
 - (void)message:(NSDictionary *)body frame:(WKFrameInfo *)frame;
 
 /*
  * fill — the Fill from Vault command: offer a menu for the focused
- * field, or the page's first sign-in or code field.
+ * field, in the page or in the frame that has the focus, or the page's
+ * first sign-in or code field.
  */
 - (void)fill;
 

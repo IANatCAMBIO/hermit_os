@@ -471,10 +471,9 @@ open_link:(NSMenuItem *)sender
 
 /*
  * autofill_request:frame: — the autofill script found a form: offer the
- * saved addresses or cards in a menu under the focused field.  An
- * unasked-for request (a field taking focus) is honoured only when
- * autofill is on and the field is in the main frame, whose coordinates
- * the menu can be placed by.
+ * saved addresses or cards in a menu under the focused field, and fill
+ * the frame that asked.  An unasked-for request (a field taking focus) is
+ * honoured only when autofill is on and the field is in the main frame.
  *
  * Inputs:
  *   body  — the request (kind, fields, the field's rectangle, forced)
@@ -3595,16 +3594,18 @@ autofill_request:(NSDictionary *)body frame:(WKFrameInfo *)frame
     }
     __weak browser_window *weak_self = self;
     NSMenu *menu = [self.context.autofill menu_for_request:body fill:^(NSString *script) {
-        [weak_self.web_view evaluateJavaScript:script inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld
+        [weak_self.web_view evaluateJavaScript:script inFrame:frame inContentWorld:WKContentWorld.defaultClientWorld
                              completionHandler:nil];
     }];
     if (menu == nil) {
         return;
     }
-    /* A field in a frame is placed in the frame's coordinates, which say
-     * nothing of where it is in the view. */
-    NSPoint at = browser_autofill_point(self.web_view, frame.isMainFrame ? body : nil);
-    [menu popUpMenuPositioningItem:nil atLocation:at inView:self.web_view];
+    browser_autofill_locate(self.web_view, frame, body, ^(NSPoint at) {
+        browser_window *window = weak_self;
+        if (window != nil) {
+            [menu popUpMenuPositioningItem:nil atLocation:at inView:window.web_view];
+        }
+    });
 }
 
 /*

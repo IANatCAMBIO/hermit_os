@@ -19,7 +19,6 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <Security/Security.h>
 
-#include <dlfcn.h>
 #include <ctype.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -151,25 +150,6 @@ vault_api_present(void)
 }
 
 /*
- * is_shared_suffix — may anyone register names under a domain ("com",
- * "co.uk", "github.io")?  Asks the public suffix list macOS keeps for its
- * cookies, through the call WebKit uses; it is not in a public header, so
- * it is looked up, and without it every domain counts as shared.
- *
- * Inputs:
- *   domain — the domain, in lower case
- *
- * Output:
- *   YES when it is shared, or nobody can say.
- */
-static BOOL
-is_shared_suffix(NSString *domain)
-{
-    Boolean (*top_level)(CFStringRef) = (Boolean (*)(CFStringRef))dlsym(RTLD_DEFAULT, "_CFHostIsDomainTopLevel");
-    return top_level == NULL || ![domain containsString:@"."] || top_level((__bridge CFStringRef)domain);
-}
-
-/*
  * match_of_entry — how closely an entry's URL fits a site.  Its host must be
  * the page's or a domain the page's is under ("example.com" for
  * "login.example.com", never the reverse, a lookalike or a shared suffix),
@@ -207,7 +187,7 @@ match_of_entry(KPKEntry *entry, NSString *host, NSInteger port)
     }
     /* An IP address has no parent domains, though "0.1" ends "10.0.0.1". */
     BOOL is_address = isdigit([page characterAtIndex:page.length - 1]);
-    BOOL is_under   = !is_address && [page hasSuffix:[@"." stringByAppendingString:domain]] && !is_shared_suffix(domain);
+    BOOL is_under   = !is_address && [page hasSuffix:[@"." stringByAppendingString:domain]] && !vault_is_shared_suffix(domain.UTF8String);
     return is_under ? domain.length : 0;
 }
 
