@@ -35,6 +35,7 @@
 #include <dlfcn.h>
 #include <limits.h>
 #include <mach-o/dyld.h>
+#include <os/lock.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -713,6 +714,7 @@ typedef struct {
     int            onScreen;
     int            unresponsive;
     int            windowless;  // running regular app with no windows
+    int            parent;      // oldest of the app's windows; see gf_markParentWindow
     NSInteger      mruPos;      // NSNotFound if not in MRU
 } gf_pending_t;
 
@@ -721,6 +723,277 @@ typedef struct {
     int           count;
     int           cap;
 } gf_slot_t;
+
+// Per-app name of the Window menu's Cmd+0 item (Mail's "Message Viewer",
+// Calendar's "Calendar", Notes' "Library"): the command an app offers to bring
+// back its main window. Keyed by pid. A value of @"" means the app has no such
+// item; gMainNamePending marks a lookup in flight. Read by the enumeration
+// workers concurrently, so every access holds gMainNamesLock.
+static NSMutableDictionary<NSNumber *, NSString *> *gMainNames;
+static NSString *const gMainNamePending = @"\x01pending";
+static os_unfair_lock gMainNamesLock = OS_UNFAIR_LOCK_INIT;
+
+// Reading a menu bar costs 15-40 ms per app, and seconds from a busy one, so
+// lookups run here, one at a time, and never on the grid-open path.
+static const float kAXMenuTimeout = 0.5f; // seconds
+
+/*
+ * gf_copyAXChildren — an AX element's children, with a messaging timeout.
+ *
+ * Inputs:
+ *   el — element to read; its messaging timeout is set to kAXMenuTimeout
+ *
+ * Output:
+ *   the AXChildren array (autoreleased), or nil when the read fails.
+ */
+static NSArray *
+gf_copyAXChildren(AXUIElementRef el)
+{
+    CFTypeRef kids = NULL;
+
+    AXUIElementSetMessagingTimeout(el, kAXMenuTimeout);
+    if (AXUIElementCopyAttributeValue(el, kAXChildrenAttribute, &kids) != kAXErrorSuccess) {
+        return nil;
+    }
+    return CFBridgingRelease(kids);
+}
+
+/*
+ * gf_readMainWindowName — find the title of an app's Window-menu Cmd+0 item.
+ *
+ * Cmd+0 is Actual Size or Default Font Size in many apps, so only the one in
+ * the Window menu counts. That menu is found by what it holds rather than by
+ * its localized name: it is the one with Minimize on Cmd+M. It sits near the
+ * right of the menu bar, so the last three menus are checked, right to left.
+ *
+ * Inputs:
+ *   pid — the app to read
+ *
+ * Output:
+ *   the item's title; @"" when the menu bar was read and the Window menu has
+ *   no Cmd+0 item (or there is no Window menu); nil when the menu bar could
+ *   not be read, so the caller can try again later.
+ */
+static NSString *
+gf_readMainWindowName(pid_t pid)
+{
+    NSArray *attrs = @[(__bridge id)kAXMenuItemCmdCharAttribute,
+                       (__bridge id)kAXMenuItemCmdModifiersAttribute,
+                       (__bridge id)kAXTitleAttribute];
+    AXUIElementRef ax = AXUIElementCreateApplication(pid);
+    CFTypeRef bar = NULL;
+    NSArray *tops = nil;
+
+    if (!ax) {
+        return nil;
+    }
+    AXUIElementSetMessagingTimeout(ax, kAXMenuTimeout);
+    if (AXUIElementCopyAttributeValue(ax, kAXMenuBarAttribute, &bar) == kAXErrorSuccess && bar) {
+        tops = gf_copyAXChildren((AXUIElementRef)bar);
+        CFRelease(bar);
+    }
+    CFRelease(ax);
+    if (tops.count < 2) {
+        return nil;
+    }
+
+    NSInteger last = (NSInteger)tops.count - 1;
+    for (NSInteger i = last; i >= 1 && i > last - 3; i--) {
+        NSArray *menus = gf_copyAXChildren((__bridge AXUIElementRef)tops[i]);
+        if (menus.count == 0) {
+            continue;
+        }
+        BOOL has_minimize = NO;
+        NSString *name = @"";
+        for (id item in gf_copyAXChildren((__bridge AXUIElementRef)menus[0])) {
+            CFArrayRef raw = NULL;
+            AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)item, kAXMenuTimeout);
+            AXUIElementCopyMultipleAttributeValues((__bridge AXUIElementRef)item,
+                (__bridge CFArrayRef)attrs, 0, &raw);
+            NSArray *vals = CFBridgingRelease(raw);
+            if (vals.count != attrs.count) {
+                continue;
+            }
+            id key = vals[0], mods = vals[1], title = vals[2];
+            if (![key isKindOfClass:[NSString class]] ||
+                ![mods isKindOfClass:[NSNumber class]] || [mods intValue] != 0) {
+                continue;   // no shortcut, or one with more than Cmd
+            }
+            if ([key isEqualToString:@"M"]) {
+                has_minimize = YES;
+            } else if ([key isEqualToString:@"0"] && [title isKindOfClass:[NSString class]]) {
+                name = title;
+            }
+        }
+        if (has_minimize) {
+            return name;
+        }
+    }
+    return @"";
+}
+
+/*
+ * gf_mainWindowName — cached Window-menu Cmd+0 title for an app.
+ *
+ * Safe to call from the enumeration workers. Never blocks on the app: on a
+ * cache miss it starts a background lookup and returns nil, so the first
+ * grid after an app is seen falls back to the age rule and later ones use
+ * the name.
+ *
+ * Inputs:
+ *   pid — the app
+ *
+ * Output:
+ *   the item's title, @"" if the app has none, or nil if not yet known.
+ */
+static NSString *
+gf_mainWindowName(pid_t pid)
+{
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    NSNumber *key = @(pid);
+    NSString *name;
+
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("io.camb.hermit.go_fish.main_names",
+            dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,
+                                                    QOS_CLASS_UTILITY, 0));
+    });
+
+    os_unfair_lock_lock(&gMainNamesLock);
+    if (!gMainNames) {
+        gMainNames = [NSMutableDictionary dictionary];
+    }
+    name = gMainNames[key];
+    if (!name) {
+        gMainNames[key] = gMainNamePending;
+    }
+    os_unfair_lock_unlock(&gMainNamesLock);
+
+    if (name == gMainNamePending) {
+        return nil;
+    }
+    if (name) {
+        return name;
+    }
+    dispatch_async(queue, ^{
+        NSString *found = gf_readMainWindowName(pid);
+        os_unfair_lock_lock(&gMainNamesLock);
+        if (gMainNames[key] == gMainNamePending) {   // not forgotten meanwhile
+            if (found) {
+                gMainNames[key] = found;
+            } else {
+                [gMainNames removeObjectForKey:key];  // retry on a later grid
+            }
+        }
+        os_unfair_lock_unlock(&gMainNamesLock);
+    });
+    return nil;
+}
+
+/*
+ * gf_forgetMainWindowName — drop an app's cached Cmd+0 title when it quits,
+ * so a later process reusing the pid is looked up afresh.
+ *
+ * Inputs:
+ *   pid — the app that terminated
+ *
+ * Output:
+ *   none.
+ */
+static void
+gf_forgetMainWindowName(pid_t pid)
+{
+    os_unfair_lock_lock(&gMainNamesLock);
+    [gMainNames removeObjectForKey:@(pid)];
+    os_unfair_lock_unlock(&gMainNamesLock);
+}
+
+/*
+ * gf_titleNamesMain — does a window title name the app's main window?
+ *
+ * True when the title is the name itself, or has it as one part of a title
+ * split by " - ", " – " or " — " ("Notes - Library" for "Library"). A plain
+ * substring is not enough: a note called "Library books" is not the library.
+ *
+ * Inputs:
+ *   title — window title; name — the Window-menu Cmd+0 title, non-empty
+ *
+ * Output:
+ *   1 if it names the main window, 0 otherwise.
+ */
+static int
+gf_titleNamesMain(const char *title, const char *name)
+{
+    static const char *const seps[] = { " - ", " \u2013 ", " \u2014 " };
+    size_t tlen = strlen(title), nlen = strlen(name);
+
+    if (strcmp(title, name) == 0) {
+        return 1;
+    }
+    for (const char *at = strstr(title, name); at; at = strstr(at + 1, name)) {
+        const char *after = at + nlen;
+        int starts = (at == title), ends = (after == title + tlen);
+        for (size_t i = 0; i < sizeof(seps) / sizeof(seps[0]); i++) {
+            size_t slen = strlen(seps[i]);
+            if (!starts && (size_t)(at - title) >= slen &&
+                strncmp(at - slen, seps[i], slen) == 0) {
+                starts = 1;
+            }
+            if (!ends && strncmp(after, seps[i], slen) == 0) {
+                ends = 1;
+            }
+        }
+        if (starts && ends) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * gf_markParentWindow — flag the parent window of a multi-window app.
+ *
+ * macOS keeps no parent link between an app's top-level windows. When the
+ * app's Window menu has a Cmd+0 item (its "show main window" command), the
+ * window whose title names that item is the parent. Otherwise, or when no
+ * title names it, this goes by age: the window server numbers windows in
+ * creation order, and an app's first window is usually its main one. Either
+ * way the lowest nonzero CGWindowID among the candidates wins. Nothing is
+ * marked when the app has fewer than two windows with a known ID, since a
+ * lone window needs no marker.
+ *
+ * Inputs:
+ *   s         — one app's slot, fully populated by the enumeration worker
+ *   main_name — the app's Window-menu Cmd+0 title, or nil / @"" if none
+ *
+ * Output:
+ *   none; sets parent = 1 on at most one entry of s->items.
+ */
+static void
+gf_markParentWindow(gf_slot_t *s, NSString *main_name)
+{
+    const char *name = main_name.length > 0 ? main_name.UTF8String : NULL;
+    int known = 0, oldest = -1, named = -1;
+
+    for (int i = 0; i < s->count; i++) {
+        gf_pending_t *p = &s->items[i];
+        if (p->windowID == 0) {
+            continue;
+        }
+        known++;
+        if (oldest < 0 || p->windowID < s->items[oldest].windowID) {
+            oldest = i;
+        }
+        if (name && gf_titleNamesMain(p->title, name) &&
+            (named < 0 || p->windowID < s->items[named].windowID)) {
+            named = i;
+        }
+    }
+    if (known >= 2) {
+        s->items[named >= 0 ? named : oldest].parent = 1;
+    }
+}
 
 // Fill an app's (empty) slot with a single windowless placeholder. Used when
 // "Show apps without windows" is on and a responsive regular app turned up no
@@ -1061,6 +1334,9 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
                     s->count++;
                 }
                 CFRelease(axWins);
+                if (s->count >= 2) {
+                    gf_markParentWindow(s, gf_mainWindowName(pid));
+                }
                 // Had a windows attribute, but every window was filtered out
                 // (non-standard subrole, no title). Treat as windowless.
                 if (s->count == 0 && wantWindowless)
@@ -1089,6 +1365,7 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
                 e->onScreen     = p->onScreen;
                 e->unresponsive = p->unresponsive;
                 e->windowless   = p->windowless;
+                e->parent       = p->parent;
 
                 // Minimized windows are sunk as a group when the preference
                 // is on, but keep their recency order within that group.
@@ -1166,6 +1443,7 @@ void gf_release(void *axRef) {
 @property (nonatomic, assign) BOOL thumbLoaded;
 @property (nonatomic, assign) BOOL unresponsive;
 @property (nonatomic, assign) BOOL windowless;
+@property (nonatomic, assign) BOOL parent;
 @end
 @implementation GFEntry @end
 
@@ -1598,6 +1876,7 @@ static void gf_drawGlyphButton(NSString *glyph, NSRect r, NSColor *color) {
         }
 
         NSString *label = e.title.length > 0 ? e.title : e.appName;
+        if (e.parent) label = [@"★ " stringByAppendingString:label];
         [label drawInRect:titleR withAttributes:gTitleAttrs];
         if (e.appName.length > 0) {
             [e.appName drawInRect:appR withAttributes:gAppAttrs];
@@ -1811,6 +2090,7 @@ typedef struct {
     int           pid;
     int           unresponsive;
     int           windowless;
+    int           parent;
 } gf_pe_t;
 typedef struct {
     gf_pe_t *entries;
@@ -1827,7 +2107,8 @@ void *gf_newPanelData(int count) {
 void gf_setPanelEntry(void *data, int idx,
                       const char *title, const char *appName,
                       void *axRef, unsigned int windowID,
-                      int minimized, int pid, int unresponsive, int windowless) {
+                      int minimized, int pid, int unresponsive, int windowless,
+                      int parent) {
     gf_pd_t *d = (gf_pd_t *)data;
     d->entries[idx].title        = strdup(title ?: "");
     d->entries[idx].appName      = strdup(appName ?: "");
@@ -1837,6 +2118,7 @@ void gf_setPanelEntry(void *data, int idx,
     d->entries[idx].pid          = pid;
     d->entries[idx].unresponsive = unresponsive;
     d->entries[idx].windowless   = windowless;
+    d->entries[idx].parent       = parent;
 }
 
 static void freePanelData(gf_pd_t *d) {
@@ -1914,6 +2196,7 @@ static NSArray<GFEntry *> *gf_buildEntries(gf_pd_t *d) {
         ge.minimized    = e->minimized != 0;
         ge.unresponsive = e->unresponsive != 0;
         ge.windowless   = e->windowless != 0;
+        ge.parent       = e->parent != 0;
 
         NSImage *cached = nil;
         if (!ge.minimized && e->windowID != 0) {
@@ -3623,6 +3906,7 @@ static void gf_uninstallObserverForPID(pid_t pid) {
     NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
     if (!app) return;
     gf_uninstallObserverForPID(app.processIdentifier);
+    gf_forgetMainWindowName(app.processIdentifier);
 }
 
 @end

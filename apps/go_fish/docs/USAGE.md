@@ -149,7 +149,18 @@ Each tile shows, top to bottom:
 - The **window title** (or the app name as a fallback when the window
   has no title), centered across the full width of the thumbnail.
   A title that is too long keeps its beginning and end, with the middle
-  shortened to "…".
+  shortened to "…". When an app has two or more windows, its **parent
+  window** is marked with a **★** before the title. Many apps put a
+  "show the main window" command on **Cmd+0** in their Window menu (Mail's
+  Message Viewer, Calendar, Messages, Notes' Library). go_fish reads that
+  item's name and stars the window whose title is that name, or has it as
+  one part of a title split by a dash ("Notes - Library"). Cmd+0 elsewhere
+  (Actual Size, Default Font Size) is ignored. When the app has no such
+  item, or no window's title names it (Mail's viewer is titled after the
+  mailbox), go_fish stars the app's oldest open window instead, which is
+  usually the first one it opened. The menu is read in the background the
+  first time go_fish sees an app with several windows, so on that very
+  first grid the star can come from the oldest-window rule.
 - The **thumbnail** (live capture for visible windows; app icon for
   minimized or just-snapshotted ones). A "minimized" or "not responding"
   badge overlays the top-left when applicable.

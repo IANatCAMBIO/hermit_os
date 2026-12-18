@@ -99,7 +99,8 @@ static void *buildPanelData(void) {
     for (int i = 0; i < gSwCount; i++) {
         gf_window_t *w = &gSwList[i];
         gf_setPanelEntry(data, i, w->title, w->appName, w->axRef, w->windowID,
-                         w->minimized, w->pid, w->unresponsive, w->windowless);
+                         w->minimized, w->pid, w->unresponsive, w->windowless,
+                         w->parent);
     }
     return data;
 }

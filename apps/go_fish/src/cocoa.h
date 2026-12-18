@@ -21,6 +21,8 @@ typedef struct {
     int          windowless;  // 0 / 1; if 1, a running regular app with no windows.
                               // axRef is NULL and the entry is a per-app placeholder;
                               // activating just brings the app forward.
+    int          parent;      // 0 / 1; if 1, the oldest of an app's two or more
+                              // windows (lowest CGWindowID), its likely main window
 } gf_window_t;
 
 // Permissions.
@@ -60,7 +62,8 @@ void *gf_newPanelData(int count);
 void  gf_setPanelEntry(void *data, int idx,
                        const char *title, const char *appName,
                        void *axRef, unsigned int windowID,
-                       int minimized, int pid, int unresponsive, int windowless);
+                       int minimized, int pid, int unresponsive, int windowless,
+                       int parent);
 void  gf_showPanel(void *data, int selected);
 // In-place entry refresh without resizing/recentering the panel. Used after
 // closing a window so the grid updates without a visible jump.

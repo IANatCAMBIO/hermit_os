@@ -158,9 +158,9 @@ void gf_activateWindow(void *axRef, int pid, int minimized, int windowless) {
 void *gf_newPanelData(int count) { (void)count; return malloc(1); }
 void  gf_setPanelEntry(void *data, int idx, const char *title, const char *appName,
                        void *axRef, unsigned int windowID, int minimized, int pid,
-                       int unresponsive, int windowless) {
+                       int unresponsive, int windowless, int parent) {
     (void)data; (void)idx; (void)title; (void)appName; (void)axRef; (void)windowID;
-    (void)minimized; (void)pid; (void)unresponsive; (void)windowless;
+    (void)minimized; (void)pid; (void)unresponsive; (void)windowless; (void)parent;
 }
 
 int  gf_frontmostPID(void)   { return 4242; }
