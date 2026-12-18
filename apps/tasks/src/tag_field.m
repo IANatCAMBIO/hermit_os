@@ -65,6 +65,24 @@ init_with_app:(TaskApp *)app
 }
 
 /*
+ * becomeFirstResponder — take the keyboard with the caret after the last
+ * token rather than every token selected, as a text field selects all when
+ * tabbed into: the tags given stay, and typing starts the next one.
+ *
+ * Output:
+ *   YES when the field took the keyboard.
+ */
+- (BOOL)
+becomeFirstResponder
+{
+    if (![super becomeFirstResponder]) return NO;
+
+    NSText *editor = [self currentEditor];
+    if (editor != nil) editor.selectedRange = NSMakeRange(editor.string.length, 0);
+    return YES;
+}
+
+/*
  * token_names — the field's tokens as names.
  * Output is documented in tag_field.h.
  */

@@ -2514,6 +2514,12 @@ check_tags(TaskApp *app, NSString *dir)
         id<NSTokenFieldDelegate> editor = field.delegate;
         check(field != nil && [field.objectValue isEqual:@[@"UI Base"]],
               "tags: the editor's tag field shows the task's tag");
+        [editor_win makeFirstResponder:field];
+        NSText *field_text = [field currentEditor];
+        check(field_text != nil && field_text.selectedRange.length == 0 &&
+              field_text.selectedRange.location == field_text.string.length,
+              "tags: entering the tag field puts the caret after the tags, none selected");
+        [editor_win makeFirstResponder:nil];
 
         NSArray *added = [editor tokenField:field shouldAddObjects:@[@"  UI Check Tag "] atIndex:1];
         field.objectValue = [@[@"UI Base"] arrayByAddingObjectsFromArray:added];

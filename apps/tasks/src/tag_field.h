@@ -7,7 +7,8 @@
  * Settings' default tags.  Typing lists the existing tags that match
  * (SharedTagPopup); nothing in the list is preselected, so Return makes the
  * text as typed a tag, and an offered tag is chosen with the arrow keys and
- * Return, or a click.
+ * Return, or a click.  Tabbing in puts the caret after the last tag rather
+ * than selecting them all.
  *
  * The field only offers and edits names.  What a token MEANS is its
  * delegate's: tokenField:shouldAddObjects:atIndex: stores a new one, and
