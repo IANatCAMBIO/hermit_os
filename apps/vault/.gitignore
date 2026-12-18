@@ -1,27 +1,3 @@
-# Xcode
-build/*
-*.pbxuser
-!default.pbxuser
-*.mode1v3
-!default.mode1v3
-*.mode2v3
-!default.mode2v3
-*.perspectivev3
-!default.perspectivev3
-*.xcworkspace
-!default.xcworkspace
-xcuserdata
-profile
-*.moved-aside
-Assets/MacPass Icons Grayscale V3.ai
-Assets/MacPass Icons Grayscale V4.ai
-MacPass.xcodeproj/xcshareddata/xcbaselines
-Carthage
-.DS_store
-Docs/Acknowlegements/*.aux
-Docs/Acknowlegements/*.fdb_latexmk
-Docs/Acknowlegements/*.fls
-Docs/Acknowlegements/*.log
-Docs/Acknowlegements/*.synctex.gz
-docs/acknowledgement/*.lb
-MacPass/en.lproj/Localizable.strings.updated
+# Build products: make clean removes both.
+build/
+Vault.app/

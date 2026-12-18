@@ -1,0 +1,33 @@
+/* Bundle name */
+"CFBundleName" = "Vault";
+
+/* (No Comment) */
+"KDB Database" = "Base de données KDB";
+
+/* (No Comment) */
+"KDBX Database" = "Base de données KDBX";
+
+/* (No Comment) */
+"Vault Plugin" = "Plugin Vault";
+
+/* Privacy - AppleEvents Sending Usage Description */
+"NSAppleEventsUsageDescription" = "Vault pourrait utiliser AppleEvents pour permettre la fonctionnalité de saisie automatique";
+
+/* Privacy - Desktop Folder Usage Description */
+"NSDesktopFolderUsageDescription" = "Vault accède au Bureau pour charger et sauvegarder vos bases de données et/ou les fichiers clé à cet emplacement";
+
+/* Privacy - Documents Folder Usage Description */
+"NSDocumentsFolderUsageDescription" = "Vault accède au dossier Documents pour charger et sauvegarder vos bases de données et/ou les fichiers clés à cet emplacement";
+
+/* Privacy - Downloads Folder Usage Description */
+"NSDownloadsFolderUsageDescription" = "Vault accède au dossier Téléchargements pour charger et sauvegarder vos bases de données et/ou les fichiers clés à cet emplacement";
+
+/* Privacy - Network Volumes Usage Description */
+"NSNetworkVolumesUsageDescription" = "Vault nécessite l'accès aux volumes réseau pour charger et sauvegarder vos bases de données et/ou fichiers clés à cet endroit";
+
+/* Privacy - Removable Volumes Usage Description */
+"NSRemovableVolumesUsageDescription" = "Vault nécessite l'accès aux volumes amovibles pour charger et sauvegarder vos bases de données et/ou fichiers clés à cet endroit";
+
+/* (No Comment) */
+"XML" = "XML";
+

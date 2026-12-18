@@ -1,0 +1,15 @@
+/* Bundle name */
+"CFBundleName" = "Vault";
+
+/* (No Comment) */
+"KDB Database" = "Base de datos KDB";
+
+/* (No Comment) */
+"KDBX Database" = "Base de datos KDBX";
+
+/* (No Comment) */
+"Vault Plugin" = "Plugin Vault";
+
+/* (No Comment) */
+"XML" = "XML";
+
