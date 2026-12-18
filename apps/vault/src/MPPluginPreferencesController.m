@@ -81,22 +81,18 @@ typedef NS_ENUM(NSUInteger, MPPluginSegmentType) {
 
   self.allowRemoteConnectionCheckButton = preferences_checkbox(PLUGIN_STRING(@"uHR-uL-Ddm.title", @"Download current Plugin information"));
   [self.allowRemoteConnectionCheckButton setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  NSTextField *remote_note = preferences_note(PLUGIN_STRING(@"i3S-9b-Bpf.title", @"If enabled, a remote connection is established to macpass.app"), 328);
+  NSTextField *remote_note = vault_ui_note(PLUGIN_STRING(@"i3S-9b-Bpf.title", @"If enabled, a remote connection is established to macpass.app"), 328);
   remote_note.selectable = YES;
 
   self.loadInsecurePlugsinCheckButton = preferences_checkbox(PLUGIN_STRING(@"C4B-6z-ZqX.title", @"Load unsecure Plugins"));
-  NSTextField *insecure_note = preferences_note(PLUGIN_STRING(@"2bX-8S-9XM.title", @"If enabled, Plugins without proper signatures will be allowed to load. Keep in mind, that Plugins have full access to your data! Changes take affect on restart."), 567);
+  NSTextField *insecure_note = vault_ui_note(PLUGIN_STRING(@"2bX-8S-9XM.title", @"If enabled, Plugins without proper signatures will be allowed to load. Keep in mind, that Plugins have full access to your data! Changes take affect on restart."), 567);
   [insecure_note setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
   self.forceIncompatiblePluginsCheckButton = preferences_checkbox(PLUGIN_STRING(@"yak-fS-jtA.title", @"Force loading of incompatible Plugins"));
   [self.forceIncompatiblePluginsCheckButton setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
   /* The plugin list */
-  NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:plugin_column_identifier];
-  column.width = 107;
-  column.minWidth = 40;
-  column.maxWidth = 1000;
-  column.resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
+  NSTableColumn *column = vault_ui_column(plugin_column_identifier, nil, 107, 40, 1000);
   self.pluginTableView = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 148, 322)];
   [self.pluginTableView addTableColumn:column];
   self.pluginTableView.headerView = nil;
@@ -188,10 +184,9 @@ typedef NS_ENUM(NSUInteger, MPPluginSegmentType) {
     [self.addRemovePluginsControl.topAnchor constraintEqualToAnchor:table_scroll.bottomAnchor constant:8],
     [self.addRemovePluginsControl.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
     [view.bottomAnchor constraintEqualToAnchor:self.addRemovePluginsControl.bottomAnchor constant:20],
-    [browse_button.topAnchor constraintEqualToAnchor:settings_box.bottomAnchor constant:20],
+    [browse_button.centerYAnchor constraintEqualToAnchor:self.addRemovePluginsControl.centerYAnchor],
     [browse_button.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.addRemovePluginsControl.trailingAnchor constant:8],
     [view.trailingAnchor constraintEqualToAnchor:browse_button.trailingAnchor constant:20],
-    [view.bottomAnchor constraintEqualToAnchor:browse_button.bottomAnchor constant:20],
   ]];
   self.view = view;
 }

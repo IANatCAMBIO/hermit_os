@@ -84,7 +84,6 @@
 - (BOOL)isValid {
   return YES;
   /* TODO test for actual validity of the command */
-  //return ([self _transformKeyCode] != kMPUnknownKeyCode);
 }
 
 @end

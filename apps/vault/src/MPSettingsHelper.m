@@ -22,7 +22,6 @@
 
 #import "MPSettingsHelper.h"
 #import "NSString+MPPasswordCreation.h"
-#import "NSString+MPHash.h"
 #import "MPEntrySearchContext.h"
 #import "DDHotKey+MacPassAdditions.h" // Default hotkey;
 
@@ -69,9 +68,6 @@ NSString *const kMPSettingsKeyAutotypeMatchHost                                 
 NSString *const kMPSettingsKeyAutotypeMatchTags                                 = @"AutotypeMatchTags";
 NSString *const kMPSettingsKeyGloablAutotypeAlwaysShowCandidateSelection        = @"GloablAutotypeAlwaysShowCandidateSelection";
 
-NSString *const kMPSettingsKeyTouchIdEnabled                                    = @"EnableSubsequentUnlocksWithTouchID";
-NSString *const kMPSettingsKeyTouchIdEncryptedKeyStore                          = @"TouchIdEncryptedKeyStore";
-
 NSString *const kMPSettingsKeyEntrySearchFilterContext                          = @"EntrySearchFilterContext";
 
 NSString *const kMPSettingsKeyEnableQuicklookPreview                            = @"EnableQuicklookPreview";
@@ -114,7 +110,6 @@ NSString *const kMPDeprecatedSettingsKeyShowMenuItem                            
 NSString *const kMPDeprecatedSettingsKeyDefaultPasswordRounds                   = @"KeyDefaultPasswordRounds";
 NSString *const kMPDepricatedSettingsKeyLoadUnsecurePlugins                     = @"MPLoadUnsecurePlugins";
 NSString *const kMPDepricatedSettingsKeyAutotypeHideAccessibiltyWarning         = @"AutotypeHideAccessibiltyWarning";
-NSString *const kMPDepricatedSettingsKeyEntryTouchIdDatabaseEncryptedKeyFormat  = @"EncryptedDatabaseKeyForTouchID-%@";
 
 @implementation MPSettingsHelper
 
@@ -128,7 +123,6 @@ NSString *const kMPDepricatedSettingsKeyEntryTouchIdDatabaseEncryptedKeyFormat  
   [self _migrateEntrySearchFlags];
   [self _migrateRememberedKeyFiles];
   [self _migrateLoadUnsecurePlugins];
-  [self _migrateTouchIdKeyStore];
   [self _removeDeprecatedValues];
 }
 
@@ -314,27 +308,6 @@ return deprecatedSettings;
   if(oldValue != [[self _standardDefaults][kMPDepricatedSettingsKeyLoadUnsecurePlugins] boolValue]) {
     [NSUserDefaults.standardUserDefaults setBool:oldValue forKey:kMPSettingsKeyLoadUnsecurePlugins];
   }
-}
-
-+ (void)_migrateTouchIdKeyStore {
-  // Read keys stored in new format
-  NSMutableDictionary *storedKeys = [[NSUserDefaults.standardUserDefaults dictionaryForKey:kMPSettingsKeyTouchIdEncryptedKeyStore] mutableCopy];
-  NSArray *defaultKeys = [NSUserDefaults.standardUserDefaults dictionaryRepresentation].allKeys;
-  // find all keys in old format
-  for(NSString *key in defaultKeys) {
-    NSString *prefix = [NSString stringWithFormat:kMPDepricatedSettingsKeyEntryTouchIdDatabaseEncryptedKeyFormat, @""];
-    if([key hasPrefix:prefix]) {
-      // database name was added
-      NSString *databaseNameHash = [key substringFromIndex:prefix.length].sha1HexDigest;
-      NSData *encryptedKey = [NSUserDefaults.standardUserDefaults dataForKey:key];
-      if(!storedKeys[databaseNameHash] && encryptedKey) {
-        storedKeys[databaseNameHash] = encryptedKey;
-      }
-      [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
-    }
-  }
-  // Put it all back in
-  [NSUserDefaults.standardUserDefaults setObject:storedKeys forKey:kMPSettingsKeyTouchIdEncryptedKeyStore];
 }
 
 @end

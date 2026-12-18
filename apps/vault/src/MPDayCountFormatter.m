@@ -36,8 +36,20 @@
   self.valueFormat = NSLocalizedString(@"%ld_DAYS", @"Display format for days. Should contain a long decimal placeholder!");
 }
 
+/*
+ * stringForObjectValue: — the day count as text, in valueFormat.
+ *
+ * Inputs:
+ *   obj — the field's value: an NSNumber of days, or anything else while
+ *         the field is being built (an empty string) or unbound
+ *
+ * Output: the formatted text, or an empty string when obj is not a
+ * number (NSFormatter allows nil, but an NSTextField given nil raises).
+ */
 - (NSString *)stringForObjectValue:(id)obj {
-  NSAssert([obj isKindOfClass:NSNumber.class], @"Unsupporded object class. Only NSNumber objects are allowed!");
+  if(![obj isKindOfClass:NSNumber.class]) {
+    return @"";
+  }
   NSNumber *number = obj;
   return [NSString stringWithFormat:self.valueFormat, number.integerValue];
 }

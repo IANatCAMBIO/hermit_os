@@ -85,10 +85,7 @@ typedef NS_ENUM(NSInteger, MPIconDownloadStatus) {
   download.lineBreakMode = NSLineBreakByTruncatingTail;
   NSButton *cancel = [NSButton buttonWithTitle:VAULT_UI_STRING(@"IconSelection", @"1kM-cI-P1o.title", @"Cancel") target:self action:@selector(cancel:)];
 
-  for(NSView *subview in @[scroll, use_default, download, cancel]) {
-    subview.translatesAutoresizingMaskIntoConstraints = NO;
-    [view addSubview:subview];
-  }
+  vault_ui_add_views(view, @[scroll, use_default, download, cancel]);
   [NSLayoutConstraint activateConstraints:@[
     [view.bottomAnchor constraintEqualToAnchor:use_default.bottomAnchor constant:20],
     [view.trailingAnchor constraintEqualToAnchor:use_default.trailingAnchor constant:20],

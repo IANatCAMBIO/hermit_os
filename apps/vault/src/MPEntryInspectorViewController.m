@@ -27,7 +27,6 @@
 #import "MPCustomFieldTableViewDelegate.h"
 #import "MPInspectorViewController.h"
 #import "MPPasswordCreatorViewController.h"
-#import "MPReferenceBuilderViewController.h"
 #import "MPTOTPSetupViewController.h"
 #import "MPTOTPViewController.h"
 #import "MPTagsTokenFieldDelegate.h"
@@ -215,11 +214,11 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
  * Output: none; sets attachmentTableView and addAttachmentButton.
  */
 - (void)_build_attachments_tab:(NSView *)tab_view {
-  NSButton *add_button = inspector_image_button(NSImageNameAddTemplate, self, @selector(addAttachment:), NO);
+  NSButton *add_button = vault_ui_button(nil, [NSImage imageNamed:NSImageNameAddTemplate], self, @selector(addAttachment:), NSBezelStylePush, NO);
   add_button.focusRingType = NSFocusRingTypeNone;
   [add_button.widthAnchor constraintEqualToConstant:32].active = YES;
 
-  NSTextField *caption = inspector_caption(ENTRY_STRING(@"135.title", @"Attachments"));
+  NSTextField *caption = vault_ui_caption(ENTRY_STRING(@"135.title", @"Attachments"));
   [caption setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
   NSTableView *table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 231, 394)];
@@ -230,11 +229,7 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
   table.rowSizeStyle = NSTableViewRowSizeStyleCustom;
   table.rowHeight = 36;
   table.intercellSpacing = NSMakeSize(3, 2);
-  NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:@"attachment"];
-  column.width = 190;
-  column.minWidth = 40;
-  column.maxWidth = 1000;
-  column.resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
+  NSTableColumn *column = vault_ui_column(@"attachment", nil, 190, 40, 1000);
   [table addTableColumn:column];
 
   HNHUIScrollView *scroll_view = [[HNHUIScrollView alloc] initWithFrame:NSMakeRect(20, 26, 233, 396)];
@@ -282,21 +277,21 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
 - (void)_build_general_view {
   HNHUIScrollDocumentViewAdapter *general_view = [[HNHUIScrollDocumentViewAdapter alloc] initWithFrame:NSMakeRect(0, 0, 291, 484)];
 
-  NSTextField *title_caption = inspector_caption(ENTRY_STRING(@"71.title", @"Title"));
-  HNHUITextField *title_field = (HNHUITextField *)inspector_field(HNHUITextField.class);
+  NSTextField *title_caption = vault_ui_caption(ENTRY_STRING(@"71.title", @"Title"));
+  HNHUITextField *title_field = (HNHUITextField *)vault_ui_field([[HNHUITextField alloc] initWithFrame:NSMakeRect(0, 0, 250, 21)], YES);
   title_field.cell.truncatesLastVisibleLine = YES;
   title_field.delegate = self;
   [title_field setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-  NSTextField *username_caption = inspector_caption(ENTRY_STRING(@"69.title", @"Username"));
-  HNHUITextField *username_field = (HNHUITextField *)inspector_field(HNHUITextField.class);
+  NSTextField *username_caption = vault_ui_caption(ENTRY_STRING(@"69.title", @"Username"));
+  HNHUITextField *username_field = (HNHUITextField *)vault_ui_field([[HNHUITextField alloc] initWithFrame:NSMakeRect(0, 0, 250, 21)], YES);
   username_field.font = [NSFont fontWithName:@"Menlo-Regular" size:13];
   username_field.cell.truncatesLastVisibleLine = YES;
   username_field.delegate = self;
   [username_field setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-  NSTextField *password_caption = inspector_caption(ENTRY_STRING(@"65.title", @"Password"));
-  HNHUISecureTextField *password_field = (HNHUISecureTextField *)inspector_field(HNHUISecureTextField.class);
+  NSTextField *password_caption = vault_ui_caption(ENTRY_STRING(@"65.title", @"Password"));
+  HNHUISecureTextField *password_field = (HNHUISecureTextField *)vault_ui_field([[HNHUISecureTextField alloc] initWithFrame:NSMakeRect(0, 0, 250, 21)], YES);
   password_field.font = [NSFont fontWithName:@"Menlo-Regular" size:13];
   password_field.cell.truncatesLastVisibleLine = YES;
   password_field.contentType = NSTextContentTypeOneTimeCode;
@@ -304,7 +299,7 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
   password_field.delegate = self;
   [password_field setContentHuggingPriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
   [password_field setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
-  NSButton *toggle_password = inspector_image_button(NSImageNameQuickLookTemplate, nil, NULL, YES);
+  NSButton *toggle_password = vault_ui_button(nil, [NSImage imageNamed:NSImageNameQuickLookTemplate], nil, NULL, NSBezelStylePush, YES);
   NSButton *generate_button = [NSButton buttonWithTitle:ENTRY_STRING(@"64.title", @"Generate") target:self action:@selector(showPasswordGenerator:)];
   generate_button.translatesAutoresizingMaskIntoConstraints = NO;
   NSStackView *password_row = [NSStackView stackViewWithViews:@[ password_field, toggle_password, generate_button ]];
@@ -312,8 +307,8 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
   password_row.alignment = NSLayoutAttributeCenterY;
   [password_row setContentHuggingPriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-  NSTextField *url_caption = inspector_caption(ENTRY_STRING(@"66.title", @"URL"));
-  HNHUITextField *url_field = (HNHUITextField *)inspector_field(HNHUITextField.class);
+  NSTextField *url_caption = vault_ui_caption(ENTRY_STRING(@"66.title", @"URL"));
+  HNHUITextField *url_field = (HNHUITextField *)vault_ui_field([[HNHUITextField alloc] initWithFrame:NSMakeRect(0, 0, 250, 21)], YES);
   url_field.cell.truncatesLastVisibleLine = YES;
   url_field.delegate = self;
 
@@ -323,13 +318,13 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
   expires_button.state = NSControlStateValueOn;
   [expires_button setContentHuggingPriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
   [expires_button setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
-  NSButton *expire_date_button = inspector_image_button(NSImageNameActionTemplate, nil, @selector(pickExpiryDate:), NO);
+  NSButton *expire_date_button = vault_ui_button(nil, [NSImage imageNamed:NSImageNameActionTemplate], nil, @selector(pickExpiryDate:), NSBezelStylePush, NO);
   NSStackView *expires_row = [NSStackView stackViewWithViews:@[ expires_button, expire_date_button ]];
   expires_row.translatesAutoresizingMaskIntoConstraints = NO;
   expires_row.alignment = NSLayoutAttributeCenterY;
   [expires_row setContentHuggingPriority:NSLayoutPriorityDefaultLow - 2 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-  NSTextField *tags_caption = inspector_caption(ENTRY_STRING(@"79.title", @"Tags"));
+  NSTextField *tags_caption = vault_ui_caption(ENTRY_STRING(@"79.title", @"Tags"));
   NSTokenField *tags_field = inspector_tags_field();
 
   for(NSView *stretching in @[ title_caption, title_field, username_caption, username_field, password_caption, url_caption, tags_caption ]) {
@@ -365,13 +360,13 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
   add_custom_field_button.action = @selector(addCustomField:);
   [add_custom_field_button setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSTextField *uuid_caption = inspector_caption(ENTRY_STRING(@"vTq-N1-5oa.title", @"UUID"));
+  NSTextField *uuid_caption = vault_ui_caption(ENTRY_STRING(@"vTq-N1-5oa.title", @"UUID"));
   uuid_caption.selectable = YES;
   uuid_caption.cell.allowsUndo = NO;
   [uuid_caption setContentHuggingPriority:NSLayoutPriorityDefaultLow + 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
   [uuid_caption setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
   [uuid_caption setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
-  HNHUITextField *uuid_field = (HNHUITextField *)inspector_field(HNHUITextField.class);
+  HNHUITextField *uuid_field = (HNHUITextField *)vault_ui_field([[HNHUITextField alloc] initWithFrame:NSMakeRect(0, 0, 250, 21)], YES);
   uuid_field.delegate = self;
   [uuid_field setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
@@ -454,12 +449,12 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
     [button.heightAnchor constraintEqualToConstant:14].active = YES;
   }
 
-  NSTextField *sequence_caption = inspector_caption(ENTRY_STRING(@"bQ5-0E-h3O.title", @"Autotype Sequence"));
-  HNHUITextField *sequence_field = (HNHUITextField *)inspector_field(HNHUITextField.class);
+  NSTextField *sequence_caption = vault_ui_caption(ENTRY_STRING(@"bQ5-0E-h3O.title", @"Autotype Sequence"));
+  HNHUITextField *sequence_field = (HNHUITextField *)vault_ui_field([[HNHUITextField alloc] initWithFrame:NSMakeRect(0, 0, 250, 21)], YES);
   sequence_field.placeholderString = ENTRY_STRING(@"R2X-Ex-c6q.placeholderString", @"Custom Entry Sequence");
-  NSButton *sequence_builder_button = inspector_image_button(NSImageNameActionTemplate, self, @selector(showAutotypeBuilder:), NO);
+  NSButton *sequence_builder_button = vault_ui_button(nil, [NSImage imageNamed:NSImageNameActionTemplate], self, @selector(showAutotypeBuilder:), NSBezelStylePush, NO);
 
-  NSTextField *associations_caption = inspector_caption(ENTRY_STRING(@"ned-1Q-FXA.title", @"Window Associations"));
+  NSTextField *associations_caption = vault_ui_caption(ENTRY_STRING(@"ned-1Q-FXA.title", @"Window Associations"));
 
   NSTableView *associations_table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 259, 160)];
   associations_table.headerView = nil;
@@ -472,12 +467,7 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
   associations_table.allowsMultipleSelection = NO;
   associations_table.rowSizeStyle = NSTableViewRowSizeStyleDefault;
   associations_table.intercellSpacing = NSMakeSize(3, 2);
-  NSTableColumn *associations_column = [[NSTableColumn alloc] initWithIdentifier:@"window_association"];
-  associations_column.width = 218;
-  associations_column.minWidth = 40;
-  associations_column.maxWidth = 1000;
-  associations_column.resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
-  [associations_table addTableColumn:associations_column];
+  [associations_table addTableColumn:vault_ui_column(@"window_association", nil, 218, 40, 1000)];
 
   NSScrollView *associations_scroll_view = [[NSScrollView alloc] initWithFrame:NSMakeRect(20, 137, 261, 162)];
   associations_scroll_view.translatesAutoresizingMaskIntoConstraints = NO;
@@ -489,12 +479,12 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
   associations_scroll_view.horizontalLineScroll = 19;
   associations_scroll_view.documentView = associations_table;
 
-  NSButton *add_association_button = inspector_image_button(NSImageNameAddTemplate, self, @selector(addWindowAssociation:), NO);
-  NSButton *remove_association_button = inspector_image_button(NSImageNameRemoveTemplate, self, @selector(removeWindowAssociation:), NO);
+  NSButton *add_association_button = vault_ui_button(nil, [NSImage imageNamed:NSImageNameAddTemplate], self, @selector(addWindowAssociation:), NSBezelStylePush, NO);
+  NSButton *remove_association_button = vault_ui_button(nil, [NSImage imageNamed:NSImageNameRemoveTemplate], self, @selector(removeWindowAssociation:), NSBezelStylePush, NO);
   add_association_button.bezelStyle = NSBezelStyleToolbar;
   remove_association_button.bezelStyle = NSBezelStyleToolbar;
 
-  NSTextField *window_title_caption = inspector_caption(ENTRY_STRING(@"bkO-Bk-AuX.title", @"Window Title"));
+  NSTextField *window_title_caption = vault_ui_caption(ENTRY_STRING(@"bkO-Bk-AuX.title", @"Window Title"));
   NSComboBox *window_title_box = [[NSComboBox alloc] initWithFrame:NSMakeRect(19, 59, 265, 23)];
   window_title_box.translatesAutoresizingMaskIntoConstraints = NO;
   window_title_box.completes = NO;
@@ -502,10 +492,10 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
   window_title_box.cell.sendsActionOnEndEditing = YES;
   [window_title_box setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSTextField *window_sequence_caption = inspector_caption(ENTRY_STRING(@"RQB-bR-MC0.title", @"Window Sequence"));
-  HNHUITextField *window_sequence_field = (HNHUITextField *)inspector_field(HNHUITextField.class);
+  NSTextField *window_sequence_caption = vault_ui_caption(ENTRY_STRING(@"RQB-bR-MC0.title", @"Window Sequence"));
+  HNHUITextField *window_sequence_field = (HNHUITextField *)vault_ui_field([[HNHUITextField alloc] initWithFrame:NSMakeRect(0, 0, 250, 21)], YES);
   window_sequence_field.placeholderString = ENTRY_STRING(@"fW9-9p-wwR.placeholderString", @"Custom Window Sequence");
-  NSButton *window_sequence_builder_button = inspector_image_button(NSImageNameActionTemplate, self, @selector(showAutotypeBuilder:), NO);
+  NSButton *window_sequence_builder_button = vault_ui_button(nil, [NSImage imageNamed:NSImageNameActionTemplate], self, @selector(showAutotypeBuilder:), NSBezelStylePush, NO);
 
   for(NSTextField *caption in @[ sequence_caption, associations_caption, window_title_caption, window_sequence_caption ]) {
     [caption setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
@@ -776,16 +766,19 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
 #pragma mark -
 #pragma mark Popovers
 
-- (IBAction)showReferenceBuilder:(id)sender {
-  NSView *location;
-  if([sender isKindOfClass:NSView.class]) {
-    location = sender;
-  } else if([sender isKindOfClass:NSMenuItem.class]) {
-    location = [sender representedObject];
-  }
-  [self _showPopopver:[[MPReferenceBuilderViewController alloc] init] atView:location onEdge:NSMinYEdge];
-}
-
+/*
+ * showAutotypeBuilder: — show the Autotype builder in a popover for the
+ * sequence field beside the clicked builder button: the window
+ * association's sequence for that button, the entry's otherwise. The
+ * button is disabled while the builder is open (-dismissViewController:
+ * enables it again).
+ *
+ * Inputs:
+ *   sender — the builder button, or a menu item whose representedObject is
+ *            the view to show the popover at
+ *
+ * Output: none
+ */
 - (IBAction)showAutotypeBuilder:(id)sender {
   NSView *location;
   if([sender isKindOfClass:NSButton.class]) {
@@ -797,6 +790,9 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
   }
   MPAutotypeBuilderViewController *autotypeBuilder = [[MPAutotypeBuilderViewController alloc] init];
   autotypeBuilder.representedObject = self.representedObject;
+  autotypeBuilder.sequenceField = (location == self.showCustomAssociationSequenceAutotypeBuilderButton)
+    ? self.associationSequenceTextField
+    : self.customEntrySequenceTextField;
   [self _showPopopver:autotypeBuilder atView:location onEdge:NSMinYEdge];
 }
 
@@ -857,10 +853,8 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
 
   NSTabViewItem *tabViewItem = [self.tabView tabViewItemAtIndex:tab];
   NSView *tabView = tabViewItem.view;
-  /*
-   DO NEVER SET setTranslatesAutoresizingMaskIntoConstraints on NSTabViewItem's view
-   [tabView setTranslatesAutoresizingMaskIntoConstraints:NO];
-   */
+  /* Never turn translatesAutoresizingMaskIntoConstraints off on a tab view
+     item's view: the tab view sizes it by its autoresizing mask. */
   scrollView.documentView = view;
   [tabView addSubview:scrollView];
   tabViewItem.initialFirstResponder = scrollView;

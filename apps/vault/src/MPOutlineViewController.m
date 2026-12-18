@@ -21,6 +21,7 @@
 //
 
 #import "MPOutlineViewController.h"
+#import "vault_ui.h"
 #import "MPActionHelper.h"
 #import "MPConstants.h"
 #import "MPContextMenuHelper.h"
@@ -35,7 +36,6 @@
 #import "KeePassKit/KeePassKit.h"
 #import "KPKNode+IconImage.h"
 
-#import "HNHUi/HNHUi.h"
 #import "MPOutlineView.h"
 #import "shared_ui.h"
 
@@ -63,8 +63,8 @@ NSString *const _MPOutlinveViewHeaderViewIdentifier = @"HeaderCell";
 
 /*
  * make_header_cell — the cell of the outline's root row, the database's
- * name (the OutlineView interface file's "HeaderCell" prototype): small,
- * bold, slate-grey text, 3 points in from both sides.
+ * name (the OutlineView interface file's "HeaderCell" prototype): a
+ * vault_ui_text_cell in small, bold, slate-grey text.
  *
  * Inputs: none
  * Output: the cell view, identified for reuse as the header cell.
@@ -72,21 +72,9 @@ NSString *const _MPOutlinveViewHeaderViewIdentifier = @"HeaderCell";
 static NSTableCellView *
 make_header_cell(void)
 {
-  NSTableCellView *cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, 269, 17)];
-  cell.identifier = _MPOutlinveViewHeaderViewIdentifier;
-  NSTextField *textField = [NSTextField labelWithString:@""];
-  textField.translatesAutoresizingMaskIntoConstraints = NO;
-  textField.lineBreakMode = NSLineBreakByTruncatingTail;
-  textField.font = [NSFont boldSystemFontOfSize:NSFont.smallSystemFontSize];
-  textField.textColor = [NSColor colorWithCalibratedRed:0.43921568630000002 green:0.4941176471 blue:0.54901960780000003 alpha:1];
-  [textField setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  [cell addSubview:textField];
-  [NSLayoutConstraint activateConstraints:@[
-    [textField.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:3],
-    [cell.trailingAnchor constraintEqualToAnchor:textField.trailingAnchor constant:3],
-    [textField.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
-  ]];
-  cell.textField = textField;
+  NSTableCellView *cell = vault_ui_text_cell(_MPOutlinveViewHeaderViewIdentifier, NSTextField.class, 0);
+  cell.textField.font = [NSFont boldSystemFontOfSize:NSFont.smallSystemFontSize];
+  cell.textField.textColor = [NSColor colorWithCalibratedRed:0.43921568630000002 green:0.4941176471 blue:0.54901960780000003 alpha:1];
   return cell;
 }
 
@@ -118,11 +106,7 @@ make_header_cell(void)
   outlineView.intercellSpacing = NSMakeSize(3, 0);
   outlineView.indentationPerLevel = 8;
   [outlineView setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:@"AutomaticTableColumnIdentifier.0"];
-  column.width = 260;
-  column.minWidth = 16;
-  column.maxWidth = 1000;
-  column.resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
+  NSTableColumn *column = vault_ui_column(@"AutomaticTableColumnIdentifier.0", nil, 260, 16, 1000);
   [outlineView addTableColumn:column];
   outlineView.outlineTableColumn = column;
 

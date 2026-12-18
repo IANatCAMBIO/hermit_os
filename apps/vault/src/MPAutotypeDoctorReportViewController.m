@@ -9,29 +9,11 @@
 #import "MPAutotypeDoctorReportViewController.h"
 #import "MPAutotypeDoctor.h"
 #import "vault_ui.h"
+#import "shared_ui.h"
 
 #define DOCTOR_STRING(key, english) VAULT_UI_STRING(@"AutotypeDoctorReportViewController", key, english)
 
 @implementation MPAutotypeDoctorReportViewController
-
-/*
- * status_title — the heading of one permission's section, beside
- * its status light (system font, label colour).
- *
- * Inputs:
- *   text — the heading
- *
- * Output: the label, laid out by Auto Layout.
- */
-static NSTextField *
-status_title(NSString *text)
-{
-  NSTextField *label = [NSTextField labelWithString:text];
-  label.translatesAutoresizingMaskIntoConstraints = NO;
-  [label setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
-  [label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return label;
-}
 
 /*
  * status_light — the 16 point status light before a section's heading.
@@ -42,38 +24,9 @@ status_title(NSString *text)
 static NSImageView *
 status_light(void)
 {
-  NSImageView *light = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, 16, 16)];
-  light.image = [NSImage imageNamed:NSImageNameStatusAvailable];
-  light.imageScaling = NSImageScaleProportionallyDown;
+  NSImageView *light = shared_ui_image_view([NSImage imageNamed:NSImageNameStatusAvailable], 16, 16);
   light.refusesFirstResponder = YES;
-  light.translatesAutoresizingMaskIntoConstraints = NO;
-  [light setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
-  [light setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationVertical];
   return light;
-}
-
-/*
- * explanation — a selectable, wrapping paragraph of small text explaining
- * a permission.
- *
- * Inputs:
- *   text  — the paragraph
- *   color — its text colour
- *
- * Output: the label, laid out by Auto Layout.
- */
-static NSTextField *
-explanation(NSString *text, NSColor *color)
-{
-  NSTextField *label = [NSTextField wrappingLabelWithString:text];
-  label.controlSize = NSControlSizeSmall;
-  label.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-  label.textColor = color;
-  label.translatesAutoresizingMaskIntoConstraints = NO;
-  [label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  [label setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-  [label setContentCompressionResistancePriority:751 forOrientation:NSLayoutConstraintOrientationVertical];
-  return label;
 }
 
 /*
@@ -91,28 +44,24 @@ explanation(NSString *text, NSColor *color)
   NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 469)];
 
   NSImageView *accessibility_light = status_light();
-  NSTextField *accessibility_status = status_title(DOCTOR_STRING(@"aIL-8W-63g.title", @"Accessibility"));
-  NSTextField *accessibility_text = explanation(DOCTOR_STRING(@"6GI-KJ-Xue.title", @"Vault will send key press events to the system when Autotype or Global Autotype is executed. Since macOS 10.14 Mojave this is only possible, if Accessibility permissions are granted to the application."), NSColor.labelColor);
+  NSTextField *accessibility_status = vault_ui_label(DOCTOR_STRING(@"aIL-8W-63g.title", @"Accessibility"));
+  NSTextField *accessibility_text = vault_ui_note(DOCTOR_STRING(@"6GI-KJ-Xue.title", @"Vault will send key press events to the system when Autotype or Global Autotype is executed. Since macOS 10.14 Mojave this is only possible, if Accessibility permissions are granted to the application."), 0);
   NSButton *accessibility_button = [NSButton buttonWithTitle:DOCTOR_STRING(@"8m1-vs-pd5.title", @"Open Accessibilty Preferences…") target:self action:@selector(openAccessibiltyPreferences:)];
 
   NSBox *separator = [[NSBox alloc] initWithFrame:NSMakeRect(20, 305, 360, 5)];
   separator.boxType = NSBoxSeparator;
 
   NSImageView *recording_light = status_light();
-  NSTextField *recording_status = status_title(DOCTOR_STRING(@"9gr-mz-2I4.title", @"Screen Recording"));
-  NSTextField *recording_text = explanation(DOCTOR_STRING(@"7of-1z-Nfk.title", @"Vault will read every window title when Global Autotype is executed to find a match. Since macOS 10.15 Catalina it is not possible to read any window title, if the user has not granted permissions to record the screen. If you are running macOS 10.15 or higher, Vault will check if it can read every window title of currently visible windows. This test will not read the actual title. The titles aren't stored or processed in any way."), NSColor.labelColor);
+  NSTextField *recording_status = vault_ui_label(DOCTOR_STRING(@"9gr-mz-2I4.title", @"Screen Recording"));
+  NSTextField *recording_text = vault_ui_note(DOCTOR_STRING(@"7of-1z-Nfk.title", @"Vault will read every window title when Global Autotype is executed to find a match. Since macOS 10.15 Catalina it is not possible to read any window title, if the user has not granted permissions to record the screen. If you are running macOS 10.15 or higher, Vault will check if it can read every window title of currently visible windows. This test will not read the actual title. The titles aren't stored or processed in any way."), 0);
   NSButton *request_button = [NSButton buttonWithTitle:DOCTOR_STRING(@"1Nx-Cg-TCn.title", @"Request Permissions…") target:self action:@selector(requestScreenRecordingPermissions:)];
-  NSTextField *request_text = explanation(DOCTOR_STRING(@"Mhg-rd-1hK.title", @"To request Screen Recording permissions, Vault will try to capture a 1 by 1 Pixel sized screenshot of the top left part of your screen. The data is not stored nor processed in any way."), NSColor.secondaryLabelColor);
-  request_text.preferredMaxLayoutWidth = 336;
+  /* A key of Vault's own: MacPass's Mhg-rd-1hK described a screenshot Vault
+     no longer takes, and its translations still do. */
+  NSTextField *request_text = vault_ui_note(DOCTOR_STRING(@"vault-screen-recording-request.title", @"Request Permissions asks macOS for Screen Recording permission. The first time, macOS shows its prompt and adds Vault to Privacy & Security; after that, turn the permission on or off there."), 336);
+  request_text.textColor = NSColor.secondaryLabelColor;
   NSButton *recording_button = [NSButton buttonWithTitle:DOCTOR_STRING(@"lgB-Ys-L9R.title", @"Open Screen Recording Preferences…") target:self action:@selector(openScreenRecordingPreferences:)];
 
-  for(NSView *subview in @[ separator, accessibility_button, request_button, recording_button ]) {
-    subview.translatesAutoresizingMaskIntoConstraints = NO;
-    [subview setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  }
-  for(NSView *subview in @[ accessibility_light, accessibility_status, accessibility_text, accessibility_button, recording_light, recording_text, recording_status, separator, request_button, request_text, recording_button ]) {
-    [view addSubview:subview];
-  }
+  vault_ui_add_views(view, @[ accessibility_light, accessibility_status, accessibility_text, accessibility_button, recording_light, recording_text, recording_status, separator, request_button, request_text, recording_button ]);
   [NSLayoutConstraint activateConstraints:@[
     [accessibility_light.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
     [accessibility_light.centerYAnchor constraintEqualToAnchor:accessibility_status.centerYAnchor],

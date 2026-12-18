@@ -150,7 +150,7 @@ typedef NS_ENUM(NSUInteger, MPContentTab) {
   [tab_pane.heightAnchor constraintGreaterThanOrEqualToConstant:100].active = YES;
 
   NSView *notes_pane = [[NSView alloc] initWithFrame:NSMakeRect(0, 371, 278, 241)];
-  NSTextField *notes_caption = inspector_caption(INSPECTOR_STRING(@"hwn-UY-9Cr.title", @"Notes"));
+  NSTextField *notes_caption = vault_ui_caption(INSPECTOR_STRING(@"hwn-UY-9Cr.title", @"Notes"));
   [notes_caption setContentHuggingPriority:NSLayoutPriorityDefaultLow + 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
   [notes_caption setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
@@ -381,51 +381,6 @@ typedef NS_ENUM(NSUInteger, MPContentTab) {
 }
 
 @end
-
-NSTextField *
-inspector_caption(NSString *text)
-{
-  NSTextField *label = [NSTextField labelWithString:text];
-  label.translatesAutoresizingMaskIntoConstraints = NO;
-  label.controlSize = NSControlSizeSmall;
-  label.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-  label.textColor = NSColor.disabledControlTextColor;
-  label.lineBreakMode = NSLineBreakByClipping;
-  return label;
-}
-
-NSTextField *
-inspector_field(Class field_class)
-{
-  NSTextField *field = [[field_class alloc] initWithFrame:NSMakeRect(0, 0, 250, 21)];
-  field.translatesAutoresizingMaskIntoConstraints = NO;
-  field.editable = YES;
-  field.selectable = YES;
-  field.bezeled = YES;
-  field.bezelStyle = NSTextFieldSquareBezel;
-  field.drawsBackground = YES;
-  field.lineBreakMode = NSLineBreakByClipping;
-  field.cell.scrollable = YES;
-  field.cell.sendsActionOnEndEditing = YES;
-  field.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
-  [field setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return field;
-}
-
-NSButton *
-inspector_image_button(NSImageName image, id target, SEL action, BOOL toggles)
-{
-  NSButton *button = [NSButton buttonWithImage:[NSImage imageNamed:image] target:target action:action];
-  button.translatesAutoresizingMaskIntoConstraints = NO;
-  button.bezelStyle = NSBezelStylePush;
-  button.imagePosition = NSImageOnly;
-  button.imageScaling = NSImageScaleProportionallyDown;
-  if(toggles) {
-    [button setButtonType:NSButtonTypePushOnPushOff];
-  }
-  [button setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return button;
-}
 
 NSTokenField *
 inspector_tags_field(void)

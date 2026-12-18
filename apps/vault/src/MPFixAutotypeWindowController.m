@@ -65,17 +65,13 @@ NSString *const kMPIconCell = @"IconCell";
 /*
  * window — the window, built the first time it is asked for.
  * NSWindowController loads a window lazily only from an interface file, so
- * without one this does what it did: -loadWindow, then -windowDidLoad.
+ * vault_ui_load_window does it: -loadWindow, then -windowDidLoad, once.
  *
  * Inputs: none
  * Output: the window.
  */
 - (NSWindow *)window {
-  if(!_window_loaded) {
-    _window_loaded = YES;
-    [self loadWindow];
-    [self windowDidLoad];
-  }
+  vault_ui_load_window(self, &_window_loaded);
   return super.window;
 }
 
@@ -95,14 +91,8 @@ NSString *const kMPIconCell = @"IconCell";
 static NSTableColumn *
 table_column(NSString *identifier, NSString *title, CGFloat width, CGFloat min_width, CGFloat max_width)
 {
-  NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:identifier];
-  column.title = title;
+  NSTableColumn *column = vault_ui_column(identifier, title, width, min_width, max_width);
   column.headerCell.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-  column.headerCell.alignment = NSTextAlignmentLeft;
-  column.width = width;
-  column.minWidth = min_width;
-  column.maxWidth = max_width;
-  column.resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
   if(![identifier isEqualToString:kMPIconCell]) {
     NSTextFieldCell *cell = column.dataCell;
     cell.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -133,13 +123,9 @@ table_column(NSString *identifier, NSString *title, CGFloat width, CGFloat min_w
   window.delegate = self;
   NSView *content = window.contentView;
 
-  NSTextField *explanation = [NSTextField wrappingLabelWithString:FIX_STRING(@"quD-MA-fPt.title", @"Below is a list of all entries, groups and window associations for the database. Normally you should see most of the entries marked as default (YES) and with a keystroke sequence {USERNAME}{TAB}{ENTER}. If the sequence however is {TAB}{USERNAME}{TAB}{ENTER} and default is NO it's highly likely that MacPass (0.4 or 0.4.1) did fuck this up.\nTo fix this, you can select entries and clear their sequence. You may also customize any sequence to your liking. Inputs are NOT validated.")];
-  explanation.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+  NSTextField *explanation = vault_ui_note(FIX_STRING(@"quD-MA-fPt.title", @"Below is a list of all entries, groups and window associations for the database. Normally you should see most of the entries marked as default (YES) and with a keystroke sequence {USERNAME}{TAB}{ENTER}. If the sequence however is {TAB}{USERNAME}{TAB}{ENTER} and default is NO it's highly likely that MacPass (0.4 or 0.4.1) did fuck this up.\nTo fix this, you can select entries and clear their sequence. You may also customize any sequence to your liking. Inputs are NOT validated."), 0);
   explanation.textColor = NSColor.controlTextColor;
-  explanation.selectable = NO;
   explanation.allowsEditingTextAttributes = YES;
-  explanation.translatesAutoresizingMaskIntoConstraints = NO;
-  [explanation setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
   [explanation setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
   NSMenu *menu = [[NSMenu alloc] init];

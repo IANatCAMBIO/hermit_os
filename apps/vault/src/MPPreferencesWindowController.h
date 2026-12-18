@@ -51,18 +51,6 @@ typedef NS_ENUM(NSUInteger, MPPreferencesTab) {
 NSBox *preferences_box(NSString *title);
 
 /*
- * preferences_note — a multi-line explanation in the small system font,
- * as the preferences tabs put below a setting.
- *
- * Inputs:
- *   text  — the explanation
- *   width — the width it wraps at
- *
- * Output: the label, set up for Auto Layout.
- */
-NSTextField *preferences_note(NSString *text, CGFloat width);
-
-/*
  * preferences_checkbox — a checkbox for a setting its tab binds to the
  * user defaults.
  *

@@ -24,7 +24,6 @@
 #import "MPSettingsHelper.h"
 #import "MPIconHelper.h"
 #import "MPAutotypeDoctor.h"
-#import "MPConstants.h"
 
 #import "DDHotKeyCenter.h"
 #import "DDHotKey+MacPassAdditions.h"
@@ -59,8 +58,8 @@
  * loadView — builds the Integration tab (what MacPass's
  * IntegrationPreferences interface file held): an Autotype box (the
  * permission warning and Autotype Doctor button, global Autotype and its
- * shortcut, and the matching options), a Preview box for Quicklook and a
- * Keychain box to renew the Touch ID key. viewDidLoad binds the controls.
+ * shortcut, and the matching options) and a Preview box for Quicklook.
+ * viewDidLoad binds the controls.
  *
  * Inputs: none
  * Output: none; sets self.view and the outlets.
@@ -73,7 +72,7 @@
   NSBox *autotype_box = preferences_box(INTEGRATION_STRING(@"P9N-HM-wER.title", @"Autotype"));
   [autotype_box setContentHuggingPriority:500 forOrientation:NSLayoutConstraintOrientationVertical];
 
-  self.autotypeWarningTextField = preferences_note(INTEGRATION_STRING(@"H37-ku-aTc.title", @"Autotype might not work properly. Some issues were found that prevent Autotype or Global Autotype to work. Please run the Autotype Doctor to fix those issues."), 345);
+  self.autotypeWarningTextField = vault_ui_note(INTEGRATION_STRING(@"H37-ku-aTc.title", @"Autotype might not work properly. Some issues were found that prevent Autotype or Global Autotype to work. Please run the Autotype Doctor to fix those issues."), 345);
 
   self.openPreferencesButton = [NSButton buttonWithTitle:INTEGRATION_STRING(@"NP0-R3-m6n.title", @"Run Autotype Doctor…")
                                                   target:self
@@ -114,11 +113,16 @@
   shortcut_row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   shortcut_row.alignment = NSLayoutAttributeCenterY;
   shortcut_row.translatesAutoresizingMaskIntoConstraints = NO;
+  /* Hug the row's views just below their own hugging, so they keep their
+   * natural sizes and the row's size is not ambiguous in the tab's column
+   * (see labeled_row in MPSecurityPreferencesController.m). */
+  [shortcut_row setHuggingPriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationVertical];
+  [shortcut_row setHuggingPriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
   self.alwaysShowConfirmationBeforeAutotypeCheckBox = preferences_checkbox(INTEGRATION_STRING(@"rrU-70-Ara.title", @"Always show confirmation before executing Autotype"));
   [self.alwaysShowConfirmationBeforeAutotypeCheckBox setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSTextField *confirmation_note = preferences_note(INTEGRATION_STRING(@"VjU-Hz-cu4.title", @"If enabled, a dialog will show up before Autotype is executed even if only a single match was found to prevent accidental input and wrong matches"), 345);
+  NSTextField *confirmation_note = vault_ui_note(INTEGRATION_STRING(@"VjU-Hz-cu4.title", @"If enabled, a dialog will show up before Autotype is executed even if only a single match was found to prevent accidental input and wrong matches"), 345);
   confirmation_note.selectable = YES;
   [confirmation_note setContentHuggingPriority:249 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
@@ -133,7 +137,7 @@
     [check_box setContentHuggingPriority:249 forOrientation:NSLayoutConstraintOrientationHorizontal];
   }
 
-  NSTextField *control_note = preferences_note(INTEGRATION_STRING(@"QRy-CY-ENC.title", @"If enabled, every {CONTROL} command will be sent as ⌘. Only disable this if you are sure you need to."), 345);
+  NSTextField *control_note = vault_ui_note(INTEGRATION_STRING(@"QRy-CY-ENC.title", @"If enabled, every {CONTROL} command will be sent as ⌘. Only disable this if you are sure you need to."), 345);
 
   self.autotypeStackView = [NSStackView stackViewWithViews:@[ self.autotypeWarningTextField,
                                                               self.openPreferencesButton,
@@ -163,7 +167,7 @@
   NSBox *preview_box = preferences_box(INTEGRATION_STRING(@"VVs-b5-cX9.title", @"Preview"));
   [preview_box setContentHuggingPriority:500 forOrientation:NSLayoutConstraintOrientationVertical];
   self.enableQuicklookCheckBox = preferences_checkbox(INTEGRATION_STRING(@"ERs-ct-Eyx.title", @"Enable Quicklook Preview"));
-  NSTextField *quicklook_note = preferences_note(INTEGRATION_STRING(@"WmI-IB-Aso.title", @"If enabled attached files will be copied to a temporary location for preview and deleted after the preview is closed."), 345);
+  NSTextField *quicklook_note = vault_ui_note(INTEGRATION_STRING(@"WmI-IB-Aso.title", @"If enabled attached files will be copied to a temporary location for preview and deleted after the preview is closed."), 345);
   [preview_box.contentView addSubview:self.enableQuicklookCheckBox];
   [preview_box.contentView addSubview:quicklook_note];
   [NSLayoutConstraint activateConstraints:@[
@@ -176,32 +180,8 @@
     [preview_box.bottomAnchor constraintEqualToAnchor:quicklook_note.bottomAnchor constant:16],
   ]];
 
-  /* Keychain */
-  NSBox *keychain_box = preferences_box(INTEGRATION_STRING(@"ChZ-ku-FOP.title", @"Keychain"));
-  NSView *keychain_content = keychain_box.contentView;
-  NSButton *renew_button = [NSButton buttonWithTitle:INTEGRATION_STRING(@"b4n-g4-CtW.title", @"Renew TouchID Key")
-                                              target:self
-                                              action:@selector(renewTouchIdKey:)];
-  renew_button.translatesAutoresizingMaskIntoConstraints = NO;
-  [renew_button setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  NSTextField *renew_note = preferences_note(INTEGRATION_STRING(@"LyC-Hd-ecK.title", @"Vault will no longer be able to unlock any Database with TouchID until it is successfully unlocked with the password and or keyfile."), 345);
-  [keychain_content addSubview:renew_button];
-  [keychain_content addSubview:renew_note];
-  NSLayoutConstraint *renew_stretch = [keychain_box.trailingAnchor constraintLessThanOrEqualToAnchor:renew_button.trailingAnchor constant:16];
-  renew_stretch.priority = 240;
-  [NSLayoutConstraint activateConstraints:@[
-    [renew_button.leadingAnchor constraintEqualToAnchor:keychain_box.leadingAnchor constant:16],
-    [renew_button.topAnchor constraintEqualToAnchor:keychain_content.topAnchor constant:20],
-    renew_stretch,
-    [renew_note.topAnchor constraintEqualToAnchor:renew_button.bottomAnchor constant:9],
-    [renew_note.leadingAnchor constraintEqualToAnchor:renew_button.leadingAnchor],
-    [keychain_box.trailingAnchor constraintGreaterThanOrEqualToAnchor:renew_note.trailingAnchor constant:16],
-    [keychain_content.bottomAnchor constraintEqualToAnchor:renew_note.bottomAnchor constant:16],
-  ]];
-
   [view addSubview:autotype_box];
   [view addSubview:preview_box];
-  [view addSubview:keychain_box];
   [NSLayoutConstraint activateConstraints:@[
     [autotype_box.topAnchor constraintEqualToAnchor:view.topAnchor constant:20],
     [autotype_box.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
@@ -209,10 +189,7 @@
     [preview_box.topAnchor constraintEqualToAnchor:autotype_box.bottomAnchor constant:8],
     [preview_box.leadingAnchor constraintEqualToAnchor:autotype_box.leadingAnchor],
     [preview_box.trailingAnchor constraintEqualToAnchor:autotype_box.trailingAnchor],
-    [keychain_box.topAnchor constraintEqualToAnchor:preview_box.bottomAnchor constant:8],
-    [keychain_box.leadingAnchor constraintEqualToAnchor:preview_box.leadingAnchor],
-    [keychain_box.trailingAnchor constraintEqualToAnchor:preview_box.trailingAnchor],
-    [view.bottomAnchor constraintEqualToAnchor:keychain_box.bottomAnchor constant:20],
+    [view.bottomAnchor constraintEqualToAnchor:preview_box.bottomAnchor constant:20],
   ]];
   self.view = view;
 }
@@ -306,31 +283,4 @@
   [MPAutotypeDoctor.defaultDoctor runChecksAndPresentResults];
 }
 
-#pragma mark -
-#pragma mark Keychain Actions
-- (IBAction)renewTouchIdKey:(id)sender {
-    NSData* publicKeyTag = [MPTouchIdUnlockPublicKeyTag dataUsingEncoding:NSUTF8StringEncoding];
-    NSDictionary *publicKeyQuery = @{
-      (id)kSecClass: (id)kSecClassKey,
-      (id)kSecAttrApplicationTag: publicKeyTag,
-      (id)kSecReturnRef: @YES,
-    };
-    OSStatus status = SecItemDelete((__bridge CFDictionaryRef)publicKeyQuery);
-    if (status != errSecSuccess) {
-      NSString* description = CFBridgingRelease(SecCopyErrorMessageString(status, NULL));
-        NSLog(@"Error while trying to delete public key from Keychain: %@", description);
-    }
-    
-    NSData* privateKeyTag = [MPTouchIdUnlockPrivateKeyTag dataUsingEncoding:NSUTF8StringEncoding];
-    NSDictionary *privateKeyQuery = @{
-      (id)kSecClass: (id)kSecClassKey,
-      (id)kSecAttrApplicationTag: privateKeyTag,
-      (id)kSecReturnRef: @YES,
-    };
-    status = SecItemDelete((__bridge CFDictionaryRef)privateKeyQuery);
-    if (status != errSecSuccess) {
-        NSString* description = CFBridgingRelease(SecCopyErrorMessageString(status, NULL));
-        NSLog(@"Error while trying to delete private key from Keychain: %@", description);
-    }
-}
 @end

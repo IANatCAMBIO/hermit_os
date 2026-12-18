@@ -80,8 +80,8 @@
 
   HNHUIScrollDocumentViewAdapter *content_view = [[HNHUIScrollDocumentViewAdapter alloc] initWithFrame:NSMakeRect(0, 65, 291, 397)];
 
-  NSTextField *name_caption = inspector_caption(GROUP_STRING(@"25.title", @"Name"));
-  HNHUITextField *title_field = (HNHUITextField *)inspector_field(HNHUITextField.class);
+  NSTextField *name_caption = vault_ui_caption(GROUP_STRING(@"25.title", @"Name"));
+  HNHUITextField *title_field = (HNHUITextField *)vault_ui_field([[HNHUITextField alloc] initWithFrame:NSMakeRect(0, 0, 250, 21)], YES);
   title_field.lineBreakMode = NSLineBreakByTruncatingTail;
   title_field.cell.scrollable = NO;
   title_field.cell.truncatesLastVisibleLine = YES;
@@ -92,7 +92,7 @@
   [expires_button setContentHuggingPriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
   [expires_button setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-  NSButton *expire_date_button = inspector_image_button(NSImageNameActionTemplate, nil, @selector(pickExpiryDate:), NO);
+  NSButton *expire_date_button = vault_ui_button(nil, [NSImage imageNamed:NSImageNameActionTemplate], nil, @selector(pickExpiryDate:), NSBezelStylePush, NO);
   expire_date_button.bezelStyle = NSBezelStyleToolbar;
   expire_date_button.focusRingType = NSFocusRingTypeExterior;
   [expire_date_button.widthAnchor constraintEqualToConstant:32].active = YES;
@@ -101,9 +101,9 @@
   expires_row.translatesAutoresizingMaskIntoConstraints = NO;
   expires_row.alignment = NSLayoutAttributeTop;
 
-  NSTextField *search_caption = inspector_caption(GROUP_STRING(@"265.title", @"Search"));
+  NSTextField *search_caption = vault_ui_caption(GROUP_STRING(@"265.title", @"Search"));
   NSPopUpButton *search_popup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 258, 25) pullsDown:NO];
-  NSTextField *autotype_caption = inspector_caption(GROUP_STRING(@"277.title", @"Autotype"));
+  NSTextField *autotype_caption = vault_ui_caption(GROUP_STRING(@"277.title", @"Autotype"));
   NSPopUpButton *autotype_popup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 258, 25) pullsDown:NO];
   for(NSPopUpButton *popup in @[ search_popup, autotype_popup ]) {
     popup.translatesAutoresizingMaskIntoConstraints = NO;
@@ -113,9 +113,9 @@
     [popup setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
   }
 
-  NSTextField *sequence_caption = inspector_caption(GROUP_STRING(@"6FG-UZ-Adh.title", @"Autotype Sequence"));
-  HNHUITextField *sequence_field = (HNHUITextField *)inspector_field(HNHUITextField.class);
-  NSTextField *tags_caption = inspector_caption(GROUP_STRING(@"Rbf-K0-kWx.title", @"Tags"));
+  NSTextField *sequence_caption = vault_ui_caption(GROUP_STRING(@"6FG-UZ-Adh.title", @"Autotype Sequence"));
+  HNHUITextField *sequence_field = (HNHUITextField *)vault_ui_field([[HNHUITextField alloc] initWithFrame:NSMakeRect(0, 0, 250, 21)], YES);
+  NSTextField *tags_caption = vault_ui_caption(GROUP_STRING(@"Rbf-K0-kWx.title", @"Tags"));
   NSTokenField *tags_field = inspector_tags_field();
 
   NSButton *plugin_data_button = [NSButton buttonWithTitle:GROUP_STRING(@"qGr-oT-WjP.title", @"Show Plugin Data") target:nil action:@selector(showPluginData:)];

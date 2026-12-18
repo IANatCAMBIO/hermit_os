@@ -54,17 +54,13 @@
 /*
  * window — the duplicate options sheet, built the first time it is asked for.
  * NSWindowController loads a window lazily only from an interface file, so
- * without one this does what it did: -loadWindow, then -windowDidLoad.
+ * vault_ui_load_window does it: -loadWindow, then -windowDidLoad, once.
  *
  * Inputs: none
  * Output: the window.
  */
 - (NSWindow *)window {
-  if(!_window_loaded) {
-    _window_loaded = YES;
-    [self loadWindow];
-    [self windowDidLoad];
-  }
+  vault_ui_load_window(self, &_window_loaded);
   return super.window;
 }
 
@@ -98,10 +94,7 @@
   NSButton *cancel = [NSButton buttonWithTitle:DUPLICATE_STRING(@"x6e-bE-Y6R.title", @"Cancel") target:self action:@selector(cancel:)];
   cancel.keyEquivalent = @"\033";
 
-  for(NSView *view in @[username, duplicate, cancel, password, history]) {
-    view.translatesAutoresizingMaskIntoConstraints = NO;
-    [content addSubview:view];
-  }
+  vault_ui_add_views(content, @[username, duplicate, cancel, password, history]);
   [NSLayoutConstraint activateConstraints:@[
     [history.topAnchor constraintEqualToAnchor:password.bottomAnchor constant:6],
     [username.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:20],

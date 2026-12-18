@@ -73,11 +73,7 @@ static NSString *const plugin_cell_identifier = @"PluginCell";
   heading.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
   [heading setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:plugin_cell_identifier];
-  column.width = 241;
-  column.minWidth = 40;
-  column.maxWidth = 1000;
-  column.resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
+  NSTableColumn *column = vault_ui_column(plugin_cell_identifier, nil, 241, 40, 1000);
   NSTableView *table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 253, 380)];
   [table addTableColumn:column];
   table.headerView = nil;

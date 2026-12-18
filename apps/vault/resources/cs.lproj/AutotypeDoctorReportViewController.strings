@@ -14,9 +14,6 @@
 /* Class = "NSTextFieldCell"; title = "Screen Recording"; ObjectID = "9gr-mz-2I4"; */
 "9gr-mz-2I4.title" = "Záznam obrazovky";
 
-/* Class = "NSTextFieldCell"; title = "To request Screen Recording permissions, Vault will try to capture a 1 by 1 Pixel sized screenshot of the top left part of your screen. The data is not stored nor processed in any way."; ObjectID = "Mhg-rd-1hK"; */
-"Mhg-rd-1hK.title" = "Pro žádost o oprávnění záznamu obrazovky zkusí Vault udělat snímek obrazovky o rozměrech 1x1 pixel od levého horního okraje obrazovky. Data nejsou nijak ukládána ani zpracovávána.";
-
 /* Class = "NSTextFieldCell"; title = "Accessibility"; ObjectID = "aIL-8W-63g"; */
 "aIL-8W-63g.title" = "Zpřístupnění";
 

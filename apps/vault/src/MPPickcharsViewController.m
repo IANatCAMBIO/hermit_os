@@ -50,29 +50,6 @@ static NSUserInterfaceItemIdentifier const character_cell_identifier = @"Cell";
 }
 
 /*
- * text_cell_view — a table cell view holding one label that fills its
- * width, as the interface files' "Table View Cell" prototypes did.
- *
- * Inputs:
- *   identifier — the identifier the table reuses it by
- *
- * Output: the cell view, its textField set.
- */
-static NSTableCellView *
-text_cell_view(NSUserInterfaceItemIdentifier identifier)
-{
-  NSTableCellView *cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, 365, 17)];
-  cell.identifier = identifier;
-  NSTextField *label = [NSTextField labelWithString:@""];
-  label.frame = cell.bounds;
-  label.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  label.lineBreakMode = NSLineBreakByTruncatingTail;
-  [cell addSubview:label];
-  cell.textField = label;
-  return cell;
-}
-
-/*
  * loadView — builds what MacPass's PickcharsView interface file held: the
  * message at the top, the one-row table whose column headers are the
  * character positions (columns are added in -viewDidLoad), the field
@@ -140,10 +117,7 @@ text_cell_view(NSUserInterfaceItemIdentifier identifier)
   for(NSButton *button in @[ reset, toggle, submit ]) {
     [button setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
   }
-  for(NSView *subview in @[ picked, toggle, scroll, submit, reset, status, message ]) {
-    subview.translatesAutoresizingMaskIntoConstraints = NO;
-    [view addSubview:subview];
-  }
+  vault_ui_add_views(view, @[ picked, toggle, scroll, submit, reset, status, message ]);
   [NSLayoutConstraint activateConstraints:@[
     [message.topAnchor constraintEqualToAnchor:view.topAnchor constant:20],
     [message.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
@@ -237,7 +211,7 @@ text_cell_view(NSUserInterfaceItemIdentifier identifier)
 - (NSView *)tableView:(NSTableView *)tableView viewForTableColumn:(NSTableColumn *)tableColumn row:(NSInteger)row {
   NSTableCellView *view = [tableView makeViewWithIdentifier:character_cell_identifier owner:self];
   if(view == nil) {
-    view = text_cell_view(character_cell_identifier);
+    view = vault_ui_text_cell(character_cell_identifier, NSTextField.class, 0);
   }
   NSInteger index = [tableView.tableColumns indexOfObjectIdenticalTo:tableColumn];
   if(index == NSNotFound) {

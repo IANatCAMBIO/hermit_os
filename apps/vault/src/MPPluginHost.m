@@ -356,7 +356,6 @@ NSString *const MPPluginHostPluginBundleIdentifiyerKey = @"MPPluginHostPluginBun
   NSTask * task = [[NSTask alloc] init];
   NSPipe * pipe = [NSPipe pipe];
   NSArray* args = @[ @"--verify",
-                     /*[NSString stringWithFormat:@"-R=anchor = \"%@\"", [[NSBundle mainBundle] pathForResource:@"BlargsoftCodeCA" ofType:@"cer"]],*/
                      url.path ];
   task.launchPath = @"/usr/bin/codesign";
   task.standardOutput = pipe;

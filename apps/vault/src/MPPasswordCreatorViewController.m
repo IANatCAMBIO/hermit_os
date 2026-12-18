@@ -114,25 +114,8 @@ typedef NS_ENUM(NSUInteger, MPPasswordRating) {
 }
 
 /*
- * right_label — a right-aligned label for the generator's left column.
- *
- * Inputs:
- *   title — the label's text
- *
- * Output: the label.
- */
-static NSTextField *
-right_label(NSString *title)
-{
-  NSTextField *label = [NSTextField labelWithString:title];
-  label.alignment = NSTextAlignmentRight;
-  [label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return label;
-}
-
-/*
- * character_button — a round-rect toggle for one group of characters
- * (A-Z, a-z, 0-9, #!?, Custom) that sends _toggleCharacters:.
+ * character_button — a round-rect toggle (vault_ui_button) for one group
+ * of characters (A-Z, a-z, 0-9, #!?, Custom) that sends _toggleCharacters:.
  *
  * Inputs:
  *   title  — the button's title
@@ -144,18 +127,16 @@ right_label(NSString *title)
 static NSButton *
 character_button(NSString *title, NSInteger tag, id target)
 {
-  NSButton *button = [NSButton buttonWithTitle:title target:target action:@selector(_toggleCharacters:)];
-  [button setButtonType:NSButtonTypePushOnPushOff];
-  button.bezelStyle = NSBezelStyleRoundRect;
+  NSButton *button = vault_ui_button(title, nil, target, @selector(_toggleCharacters:), NSBezelStyleRoundRect, YES);
   button.font = [NSFont systemFontOfSize:12];
   button.tag = tag;
-  [button setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
   return button;
 }
 
 /*
- * text_field_with_hnhui_cell — a bezeled text field drawn by an
- * HNHUITextFieldCell, single line.
+ * text_field_with_hnhui_cell — a vault_ui_field drawn by an
+ * HNHUITextFieldCell. It does not scroll, so the line break mode the
+ * caller sets truncates the text, as the interface file had it.
  *
  * Inputs:
  *   editable — whether the user may type in it (it is selectable either way)
@@ -167,13 +148,8 @@ text_field_with_hnhui_cell(BOOL editable)
 {
   NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 200, 21)];
   field.cell = [[HNHUITextFieldCell alloc] initTextCell:@""];
-  field.editable = editable;
-  field.selectable = YES;
-  field.bezeled = YES;
-  field.drawsBackground = YES;
-  field.usesSingleLineMode = YES;
-  field.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
-  [field setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
+  vault_ui_field(field, editable);
+  field.cell.scrollable = NO;
   return field;
 }
 
@@ -203,10 +179,7 @@ text_field_with_hnhui_cell(BOOL editable)
   NSButton *ensure = [NSButton checkboxWithTitle:CREATOR_STRING(@"CMc-Uh-Fo5.title", @"Use characters from every group") target:nil action:nil];
   [ensure setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  for(NSView *view in @[custom_characters, upper, lower, numbers, symbols, custom, ensure]) {
-    view.translatesAutoresizingMaskIntoConstraints = NO;
-    [content addSubview:view];
-  }
+  vault_ui_add_views(content, @[custom_characters, upper, lower, numbers, symbols, custom, ensure]);
   [NSLayoutConstraint activateConstraints:@[
     [content.trailingAnchor constraintGreaterThanOrEqualToAnchor:ensure.trailingAnchor constant:20],
     [ensure.topAnchor constraintEqualToAnchor:custom_characters.bottomAnchor constant:8],
@@ -252,7 +225,8 @@ text_field_with_hnhui_cell(BOOL editable)
   NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 351, 330)];
   view.autoresizingMask = NSViewMaxXMargin | NSViewMinYMargin;
 
-  NSTextField *password_label = right_label(CREATOR_STRING(@"149.title", @"Password:"));
+  NSTextField *password_label = vault_ui_label(CREATOR_STRING(@"149.title", @"Password:"));
+  password_label.alignment = NSTextAlignmentRight;
   [password_label setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
   NSTextField *password = text_field_with_hnhui_cell(NO);
   password.lineBreakMode = NSLineBreakByTruncatingMiddle;
@@ -263,7 +237,8 @@ text_field_with_hnhui_cell(BOOL editable)
   NSSlider *length_slider = [NSSlider sliderWithValue:50 minValue:0 maxValue:100 target:nil action:nil];
   length_slider.tickMarkPosition = NSTickMarkPositionAbove;
   [length_slider setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  NSTextField *length_label = right_label(CREATOR_STRING(@"179.title", @"Length:"));
+  NSTextField *length_label = vault_ui_label(CREATOR_STRING(@"179.title", @"Length:"));
+  length_label.alignment = NSTextAlignmentRight;
   NSTextField *length = [NSTextField textFieldWithString:@""];
   length.formatter = [[MPNumberFormatter alloc] init];
   [length setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
@@ -285,7 +260,8 @@ text_field_with_hnhui_cell(BOOL editable)
   entropy_indicator.criticalValue = 30;
   entropy_indicator.doubleValue = 10;
   [entropy_indicator setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  NSTextField *entropy_label = right_label(CREATOR_STRING(@"647.title", @"Entropy:"));
+  NSTextField *entropy_label = vault_ui_label(CREATOR_STRING(@"647.title", @"Entropy:"));
+  entropy_label.alignment = NSTextAlignmentRight;
   NSTextField *entropy = [NSTextField labelWithString:@""];
   entropy.lineBreakMode = NSLineBreakByTruncatingTail;
   NSNumberFormatter *bits = [[NSNumberFormatter alloc] init];
@@ -305,12 +281,9 @@ text_field_with_hnhui_cell(BOOL editable)
   NSButton *set_default = [NSButton buttonWithTitle:CREATOR_STRING(@"Wvs-Md-Ob8.title", @"Set Default") target:self action:@selector(_setDefault:)];
   NSButton *use_entry_defaults = [NSButton checkboxWithTitle:CREATOR_STRING(@"cfZ-5F-Nge.title", @"Use default only for selected entry") target:nil action:nil];
 
-  for(NSView *subview in @[password_label, password, length_slider, length_label, length, box, use_password,
+  vault_ui_add_views(view, @[password_label, password, length_slider, length_label, length, box, use_password,
                            copy_to_pasteboard, regenerate, cancel, entropy_indicator, entropy_label, entropy,
-                           set_default, use_entry_defaults]) {
-    subview.translatesAutoresizingMaskIntoConstraints = NO;
-    [view addSubview:subview];
-  }
+                           set_default, use_entry_defaults]);
   [NSLayoutConstraint activateConstraints:@[
     [password.widthAnchor constraintGreaterThanOrEqualToConstant:200],
     [length.widthAnchor constraintGreaterThanOrEqualToConstant:32],

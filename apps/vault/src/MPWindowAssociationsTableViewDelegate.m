@@ -21,32 +21,11 @@
 //
 
 #import "MPWindowAssociationsTableViewDelegate.h"
+#import "vault_ui.h"
 
 #import "MPDocument.h"
 
 #import "KeePassKit/KeePassKit.h"
-
-/*
- * window_association_cell — a window association row's cell view, as MacPass's
- * EntryInspectorView interface file had its prototype: the window title in
- * a label as wide as the cell.
- *
- * Output: the cell view, identified "WindowAssociationCell" for reuse.
- */
-static NSTableCellView *
-window_association_cell(void)
-{
-  NSTableCellView *cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, 227, 17)];
-  cell.identifier = @"WindowAssociationCell";
-  cell.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  NSTextField *text_field = [NSTextField labelWithString:@""];
-  text_field.frame = NSMakeRect(0, 0, 226, 17);
-  text_field.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  text_field.lineBreakMode = NSLineBreakByTruncatingTail;
-  [cell addSubview:text_field];
-  cell.textField = text_field;
-  return cell;
-}
 
 @implementation MPWindowAssociationsTableViewDelegate
 
@@ -57,7 +36,7 @@ window_association_cell(void)
 - (NSView *)tableView:(NSTableView *)tableView viewForTableColumn:(NSTableColumn *)tableColumn row:(NSInteger)row {
   NSTableCellView *view = [tableView makeViewWithIdentifier:@"WindowAssociationCell" owner:tableView];
   if(!view) {
-    view = window_association_cell();
+    view = vault_ui_text_cell(@"WindowAssociationCell", NSTextField.class, 0);
   }
   NSString *windowTitleKeyPath = [NSString stringWithFormat:@"%@.%@",
                                   NSStringFromSelector(@selector(objectValue)),

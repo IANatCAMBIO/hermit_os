@@ -22,7 +22,7 @@
 
 #import "MPCustomFieldTableCellView.h"
 #import "MPDocument.h"
-#import "MPInspectorViewController.h"
+#import "vault_ui.h"
 
 #import <HNHUi/HNHUi.h>
 
@@ -40,24 +40,23 @@
   self.identifier = identifier;
   self.translatesAutoresizingMaskIntoConstraints = NO;
 
-  NSTextField *value_field = inspector_field(protectable ? HNHUISecureTextField.class : HNHUITextField.class);
+  Class value_class = protectable ? HNHUISecureTextField.class : HNHUITextField.class;
+  NSTextField *value_field = vault_ui_field([[value_class alloc] initWithFrame:NSMakeRect(0, 0, 250, 21)], editable);
   value_field.cell.truncatesLastVisibleLine = YES;
-  value_field.editable = editable;
   value_field.selectable = editable;
   value_field.placeholderString = value_placeholder;
   if(protectable) {
     value_field.contentType = NSTextContentTypeOneTimeCode;
   }
 
-  NSTextField *label_field = inspector_caption(@"");
+  NSTextField *label_field = vault_ui_caption(@"");
   label_field.editable = editable;
   label_field.selectable = editable;
   label_field.cell.scrollable = YES;
   label_field.cell.sendsActionOnEndEditing = YES;
   label_field.placeholderString = label_placeholder;
-  [label_field setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSButton *remove_button = inspector_image_button(NSImageNameRemoveTemplate, nil, NULL, NO);
+  NSButton *remove_button = vault_ui_button(nil, [NSImage imageNamed:NSImageNameRemoveTemplate], nil, NULL, NSBezelStylePush, NO);
 
   [self addSubview:value_field];
   [self addSubview:label_field];
@@ -75,7 +74,7 @@
   ]];
 
   if(protectable) {
-    NSButton *protected_button = inspector_image_button(NSImageNameLockLockedTemplate, nil, NULL, YES);
+    NSButton *protected_button = vault_ui_button(nil, [NSImage imageNamed:NSImageNameLockLockedTemplate], nil, NULL, NSBezelStylePush, YES);
     protected_button.lineBreakMode = NSLineBreakByTruncatingTail;
     [self addSubview:protected_button];
     [NSLayoutConstraint activateConstraints:@[

@@ -40,46 +40,6 @@
 @end
 
 /*
- * inspector_caption — the small grey label over an inspector field
- * ("Title", "Notes", "Window Associations"), as MacPass's inspector
- * interface files had it.
- *
- * Inputs:
- *   text — the label's text
- *
- * Output: the label, for Auto Layout (translatesAutoresizingMaskIntoConstraints NO).
- */
-NSTextField *inspector_caption(NSString *text);
-
-/*
- * inspector_field — an editable, bezeled, single-line text field of the
- * inspector: the class's own cell (HNHUITextField and HNHUISecureTextField
- * bring theirs), clipping and scrolling its text, sending its action when
- * editing ends.
- *
- * Inputs:
- *   field_class — NSTextField or a subclass of it
- *
- * Output: the field, for Auto Layout.
- */
-NSTextField *inspector_field(Class field_class);
-
-/*
- * inspector_image_button — a push button showing only an image (the
- * action, add, remove, lock and Quick Look templates of the inspector).
- *
- * Inputs:
- *   image   — the image's name
- *   target  — receives the action; nil sends it up the responder chain
- *   action  — sent on a click; NULL for none
- *   toggles — YES for a button that stays pushed in while on (push on,
- *             push off), NO for a momentary one
- *
- * Output: the button, for Auto Layout.
- */
-NSButton *inspector_image_button(NSImageName image, id target, SEL action, BOOL toggles);
-
-/*
  * inspector_tags_field — the inspector's Tags token field: editable,
  * bezeled, 77 points tall.
  *

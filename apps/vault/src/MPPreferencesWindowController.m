@@ -21,6 +21,7 @@
 //
 
 #import "MPPreferencesWindowController.h"
+#import "vault_ui.h"
 
 #import "MPPreferencesTab.h"
 
@@ -44,17 +45,13 @@
 /*
  * window — the preferences window, built the first time it is asked for.
  * NSWindowController loads a window lazily only from an interface file, so
- * without one this does what it did: -loadWindow, then -windowDidLoad.
+ * vault_ui_load_window does it: -loadWindow, then -windowDidLoad, once.
  *
  * Inputs: none
  * Output: the window.
  */
 - (NSWindow *)window {
-  if(!_window_loaded) {
-    _window_loaded = YES;
-    [self loadWindow];
-    [self windowDidLoad];
-  }
+  vault_ui_load_window(self, &_window_loaded);
   return super.window;
 }
 
@@ -233,18 +230,6 @@ preferences_box(NSString *title)
     [box.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:bottom],
   ]];
   return box;
-}
-
-NSTextField *
-preferences_note(NSString *text, CGFloat width)
-{
-  NSTextField *note = [NSTextField wrappingLabelWithString:text];
-  note.translatesAutoresizingMaskIntoConstraints = NO;
-  note.selectable = NO;
-  note.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-  note.preferredMaxLayoutWidth = width;
-  [note setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return note;
 }
 
 NSButton *

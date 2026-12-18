@@ -49,17 +49,13 @@
 /*
  * window — the overlay, built the first time it is asked for.
  * NSWindowController loads a window lazily only from an interface file, so
- * without one this does what it did: -loadWindow, then -windowDidLoad.
+ * vault_ui_load_window does it: -loadWindow, then -windowDidLoad, once.
  *
  * Inputs: none
  * Output: the window.
  */
 - (NSWindow *)window {
-  if(!_window_loaded) {
-    _window_loaded = YES;
-    [self loadWindow];
-    [self windowDidLoad];
-  }
+  vault_ui_load_window(self, &_window_loaded);
   return super.window;
 }
 

@@ -50,51 +50,6 @@ static NSUserInterfaceItemIdentifier const header_cell_identifier = @"HeaderCell
 @dynamic representedEntry;
 
 /*
- * text_cell_view — a table cell view holding one label that fills its
- * width, as the interface files' "Table View Cell" prototypes did.
- *
- * Inputs:
- *   identifier — the identifier the table reuses it by
- *
- * Output: the cell view, its textField set.
- */
-static NSTableCellView *
-text_cell_view(NSUserInterfaceItemIdentifier identifier)
-{
-  NSTableCellView *cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, 123, 17)];
-  cell.identifier = identifier;
-  NSTextField *label = [NSTextField labelWithString:@""];
-  label.frame = cell.bounds;
-  label.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  label.lineBreakMode = NSLineBreakByTruncatingTail;
-  [cell addSubview:label];
-  cell.textField = label;
-  return cell;
-}
-
-/*
- * field_column — one of the table's two columns.
- *
- * Inputs:
- *   identifier — the column's identifier
- *   title      — the header's title
- *   width      — the column's width
- *
- * Output: the column; user-resizable and resizing with the table.
- */
-static NSTableColumn *
-field_column(NSUserInterfaceItemIdentifier identifier, NSString *title, CGFloat width)
-{
-  NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:identifier];
-  column.title = title;
-  column.width = width;
-  column.minWidth = 40;
-  column.maxWidth = 1000;
-  column.resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
-  return column;
-}
-
-/*
  * loadView — builds what MacPass's PickfieldView interface file held: the
  * prompt at the top, the table of the entry's fields (name and value,
  * grouped into default and custom attributes) and Select at the bottom
@@ -111,8 +66,8 @@ field_column(NSUserInterfaceItemIdentifier identifier, NSString *title, CGFloat 
   [prompt setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
   NSTableView *table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 445, 249)];
-  [table addTableColumn:field_column(@"Field", PICKFIELD_STRING(@"0H9-DW-Jyj.headerCell.title", @"Field"), 118)];
-  [table addTableColumn:field_column(@"Value", PICKFIELD_STRING(@"rVo-ud-5fs.headerCell.title", @"Value"), 312)];
+  [table addTableColumn:vault_ui_column(@"Field", PICKFIELD_STRING(@"0H9-DW-Jyj.headerCell.title", @"Field"), 118, 40, 1000)];
+  [table addTableColumn:vault_ui_column(@"Value", PICKFIELD_STRING(@"rVo-ud-5fs.headerCell.title", @"Value"), 312, 40, 1000)];
   table.style = NSTableViewStyleFullWidth;
   table.columnAutoresizingStyle = NSTableViewLastColumnOnlyAutoresizingStyle;
   table.allowsColumnReordering = NO;
@@ -134,10 +89,7 @@ field_column(NSUserInterfaceItemIdentifier identifier, NSString *title, CGFloat 
   select.keyEquivalent = @"\r";
   [select setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  for(NSView *subview in @[ prompt, select, scroll ]) {
-    subview.translatesAutoresizingMaskIntoConstraints = NO;
-    [view addSubview:subview];
-  }
+  vault_ui_add_views(view, @[ prompt, select, scroll ]);
   [NSLayoutConstraint activateConstraints:@[
     [prompt.topAnchor constraintEqualToAnchor:view.topAnchor constant:20],
     [prompt.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
@@ -179,7 +131,7 @@ field_column(NSUserInterfaceItemIdentifier identifier, NSString *title, CGFloat 
   NSUserInterfaceItemIdentifier identifier = (tableColumn ? data_cell_identifier : header_cell_identifier);
   NSTableCellView *view = [tableView makeViewWithIdentifier:identifier owner:self];
   if(view == nil) {
-    view = text_cell_view(identifier);
+    view = vault_ui_text_cell(identifier, NSTextField.class, 0);
   }
   MPPickfieldTableModelRowItem *rowItem = [self.tableModel itemAtIndex:row];
   view.textField.stringValue = @"";

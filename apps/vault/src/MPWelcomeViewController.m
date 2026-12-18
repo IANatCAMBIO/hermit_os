@@ -77,11 +77,7 @@ static NSUserInterfaceItemIdentifier const recent_column_identifier = @"RecentDo
   tableView.intercellSpacing = NSMakeSize(3, 2);
   tableView.backgroundColor = NSColor.controlBackgroundColor;
   tableView.gridColor = NSColor.gridColor;
-  NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:recent_column_identifier];
-  column.width = 195;
-  column.minWidth = 40;
-  column.maxWidth = 1000;
-  column.resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
+  NSTableColumn *column = vault_ui_column(recent_column_identifier, nil, 195, 40, 1000);
   [tableView addTableColumn:column];
   tableView.dataSource = self;
   tableView.delegate = self;
@@ -120,36 +116,15 @@ static NSUserInterfaceItemIdentifier const recent_column_identifier = @"RecentDo
 
 /*
  * make_recent_cell_view — the cell of a recent document (the WelcomeView
- * interface file's prototype): a 32 point icon 2 points in, its name 7
- * points to its right, both centred vertically.
+ * interface file's prototype): a vault_ui_text_cell with a 32 point icon
+ * before the name, which shows in full in a tooltip when truncated.
  *
  * Inputs: none
  * Output: the cell view, identified for reuse by the column's identifier.
  */
 - (NSTableCellView *)make_recent_cell_view {
-  NSTableCellView *cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, 195, 38)];
-  cell.identifier = recent_column_identifier;
-  NSImageView *imageView = shared_ui_image_view([NSImage imageNamed:NSImageNameActionTemplate], 32, 32);
-  imageView.refusesFirstResponder = YES;
-  [imageView setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
-  [imageView setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationVertical];
-  NSTextField *textField = [NSTextField labelWithString:WELCOME_STRING(@"vzM-ly-CYn.title", @"Table View Cell")];
-  textField.translatesAutoresizingMaskIntoConstraints = NO;
-  textField.lineBreakMode = NSLineBreakByTruncatingTail;
-  textField.allowsExpansionToolTips = YES;
-  [textField setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  [textField setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-  [cell addSubview:imageView];
-  [cell addSubview:textField];
-  [NSLayoutConstraint activateConstraints:@[
-    [textField.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
-    [textField.leadingAnchor constraintEqualToAnchor:imageView.trailingAnchor constant:7],
-    [imageView.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:2],
-    [imageView.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
-    [cell.trailingAnchor constraintEqualToAnchor:textField.trailingAnchor constant:2],
-  ]];
-  cell.imageView = imageView;
-  cell.textField = textField;
+  NSTableCellView *cell = vault_ui_text_cell(recent_column_identifier, NSTextField.class, 32);
+  cell.textField.allowsExpansionToolTips = YES;
   return cell;
 }
 

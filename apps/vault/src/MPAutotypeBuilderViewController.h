@@ -24,9 +24,22 @@
 
 @interface MPAutotypeBuilderViewController : NSViewController
 
-/**
- Populate the autotype builder with a sequence.
+/*
+ * sequenceField — the bound text field the sequence is built for: the
+ * builder starts from its sequence, and Set Autotype Sequence writes the
+ * built one back through its value binding.
  */
-@property (nonatomic,copy) NSString *sequence;
+@property (weak) NSTextField *sequenceField;
+
+/*
+ * setAutotypeSequence: — put the built sequence in sequenceField and close
+ * the builder.
+ *
+ * Inputs:
+ *   sender — the Set Autotype Sequence button
+ *
+ * Output: none
+ */
+- (IBAction)setAutotypeSequence:(id)sender;
 
 @end

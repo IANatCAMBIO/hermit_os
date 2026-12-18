@@ -73,41 +73,6 @@ box_with_checkbox(NSString *title, NSButton *checkbox)
 }
 
 /*
- * row_label — the label in front of one of the tab's pop-up menus.
- *
- * Inputs:
- *   text — the label's text
- *
- * Output: the label, set up for Auto Layout.
- */
-static NSTextField *
-row_label(NSString *text)
-{
-  NSTextField *label = [NSTextField labelWithString:text];
-  label.translatesAutoresizingMaskIntoConstraints = NO;
-  [label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return label;
-}
-
-/*
- * popup — a pop-up menu of the given choices, chosen by index.
- *
- * Inputs:
- *   titles — the choices' titles, in menu order
- *
- * Output: the pop-up button, set up for Auto Layout.
- */
-static NSPopUpButton *
-popup(NSArray<NSString *> *titles)
-{
-  NSPopUpButton *button = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-  button.translatesAutoresizingMaskIntoConstraints = NO;
-  [button setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  [button addItemsWithTitles:titles];
-  return button;
-}
-
-/*
  * loadView — builds the Workflow tab (what MacPass's WorkflowPreferences
  * interface file held): boxes for the browser that opens URLs, what a
  * double-click in the entry table does, password generation for new
@@ -124,10 +89,10 @@ popup(NSArray<NSString *> *titles)
   /* URLs */
   NSBox *url_box = preferences_box(WORKFLOW_STRING(@"8Z8-mS-hfg.title", @"URLs"));
   NSView *url_content = url_box.contentView;
-  NSTextField *browser_label = row_label(WORKFLOW_STRING(@"soD-wI-YOH.title", @"Open URLs in:"));
+  NSTextField *browser_label = vault_ui_label(WORKFLOW_STRING(@"soD-wI-YOH.title", @"Open URLs in:"));
   browser_label.enabled = NO;
   [browser_label setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
-  self.browserPopup = popup(@[]);
+  self.browserPopup = vault_ui_popup(nil, nil);
   [url_content addSubview:browser_label];
   [url_content addSubview:self.browserPopup];
   [NSLayoutConstraint activateConstraints:@[
@@ -144,14 +109,14 @@ popup(NSArray<NSString *> *titles)
   [table_box setContentHuggingPriority:249 forOrientation:NSLayoutConstraintOrientationHorizontal];
   [table_box setContentHuggingPriority:500 forOrientation:NSLayoutConstraintOrientationVertical];
   NSView *table_content = table_box.contentView;
-  NSTextField *url_label = row_label(WORKFLOW_STRING(@"10.title", @"Double-click on URL:"));
-  NSTextField *title_label = row_label(WORKFLOW_STRING(@"37.title", @"Double-click on Title:"));
+  NSTextField *url_label = vault_ui_label(WORKFLOW_STRING(@"10.title", @"Double-click on URL:"));
+  NSTextField *title_label = vault_ui_label(WORKFLOW_STRING(@"37.title", @"Double-click on Title:"));
   title_label.enabled = NO;
-  self.doubleClickURLPopup = popup(@[ WORKFLOW_STRING(@"16.title", @"Copies URL"),
-                                      WORKFLOW_STRING(@"17.title", @"Opens URL") ]);
+  self.doubleClickURLPopup = vault_ui_popup(@[ WORKFLOW_STRING(@"16.title", @"Copies URL"),
+                                               WORKFLOW_STRING(@"17.title", @"Opens URL") ], nil);
   [self.doubleClickURLPopup setContentCompressionResistancePriority:751 forOrientation:NSLayoutConstraintOrientationVertical];
-  self.doubleClickTitlePopup = popup(@[ WORKFLOW_STRING(@"44.title", @"Opens Inspector"),
-                                        WORKFLOW_STRING(@"43.title", @"Is Ignored") ]);
+  self.doubleClickTitlePopup = vault_ui_popup(@[ WORKFLOW_STRING(@"44.title", @"Opens Inspector"),
+                                                 WORKFLOW_STRING(@"43.title", @"Is Ignored") ], nil);
   for(NSView *subview in @[ url_label, title_label, self.doubleClickURLPopup, self.doubleClickTitlePopup ]) {
     [table_content addSubview:subview];
   }

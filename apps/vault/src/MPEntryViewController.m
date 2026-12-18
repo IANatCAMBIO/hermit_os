@@ -21,6 +21,7 @@
 //
 
 #import "MPEntryViewController.h"
+#import "vault_ui.h"
 #import "MPAppDelegate.h"
 #import "MPOutlineViewController.h"
 
@@ -47,13 +48,11 @@
 #import "KeePassKit/KeePassKit.h"
 #import "KPKNode+IconImage.h"
 
-#import "HNHUi/HNHUi.h"
 
 #import "MPOpenURLHandler.h"
 
 #import "MPNotifications.h"
 #import "MPTableView.h"
-#import "shared_ui.h"
 
 #define STATUS_BAR_ANIMATION_TIME 0.15
 #define EXPIRED_ENTRY_REFRESH_SECONDS 60
@@ -144,52 +143,10 @@ NSString *const _MPTableMonoSpacedStringCellView = @"MonospacedStringCell";
 @end
 
 /*
- * entry_column — one of the entry table's columns as the EntryView
- * interface file made it: resized with the table and by the user, no
- * wider limit than the table's.
- *
- * Inputs:
- *   identifier — the column's identifier
- *   width      — its starting width
- *   min_width  — the narrowest it may be dragged
- *
- * Output: the column.
- */
-static NSTableColumn *
-entry_column(NSUserInterfaceItemIdentifier identifier, CGFloat width, CGFloat min_width)
-{
-  NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:identifier];
-  column.width = width;
-  column.minWidth = min_width;
-  column.maxWidth = FLT_MAX;
-  column.resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
-  column.headerCell.alignment = NSTextAlignmentLeft;
-  return column;
-}
-
-/*
- * entry_cell_label — the text of an entry table cell: one line, truncated
- * at the tail, giving way first when the column narrows.
- *
- * Inputs:
- *   label — the text field to set up (a label or a secure field)
- *
- * Output: none.
- */
-static void
-entry_cell_label(NSTextField *label)
-{
-  label.translatesAutoresizingMaskIntoConstraints = NO;
-  label.lineBreakMode = NSLineBreakByTruncatingTail;
-  [label setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-  [label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-}
-
-/*
  * make_entry_cell — a cell view of the entry table, as the EntryView
- * interface file's prototypes drew it: for _MPTableImageCellView a 17
- * point icon 3 points in and the text 8 points to its right; for the
- * others the text 3 points in from both sides — monospaced (Menlo 12) for
+ * interface file's prototypes drew it (vault_ui_text_cell): for
+ * _MPTableImageCellView a 17 point icon before the text; for the others
+ * the text alone — monospaced (Menlo 12) for
  * _MPTableMonoSpacedStringCellView, bullets for _MPTableSecurCellView.
  *
  * Inputs:
@@ -200,46 +157,11 @@ entry_cell_label(NSTextField *label)
 static NSTableCellView *
 make_entry_cell(NSString *identifier)
 {
-  NSTableCellView *cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, 110, 17)];
-  cell.identifier = identifier;
-  NSTextField *textField;
-  if([identifier isEqualToString:_MPTableSecurCellView]) {
-    textField = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(1, 1, 116, 16)];
-    textField.bezeled = NO;
-    textField.drawsBackground = NO;
-    textField.editable = NO;
-    textField.selectable = NO;
-  }
-  else {
-    textField = [NSTextField labelWithString:@""];
-  }
-  entry_cell_label(textField);
+  BOOL secure = [identifier isEqualToString:_MPTableSecurCellView];
+  BOOL image = [identifier isEqualToString:_MPTableImageCellView];
+  NSTableCellView *cell = vault_ui_text_cell(identifier, secure ? NSSecureTextField.class : NSTextField.class, image ? 17 : 0);
   if([identifier isEqualToString:_MPTableMonoSpacedStringCellView]) {
-    textField.font = [NSFont fontWithName:@"Menlo-Regular" size:12];
-  }
-  [cell addSubview:textField];
-  cell.textField = textField;
-
-  if([identifier isEqualToString:_MPTableImageCellView]) {
-    NSImageView *imageView = shared_ui_image_view(nil, 17, 17);
-    imageView.refusesFirstResponder = YES;
-    [cell addSubview:imageView];
-    cell.imageView = imageView;
-    [NSLayoutConstraint activateConstraints:@[
-      [textField.topAnchor constraintEqualToAnchor:imageView.topAnchor],
-      [textField.bottomAnchor constraintEqualToAnchor:imageView.bottomAnchor],
-      [textField.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
-      [cell.trailingAnchor constraintEqualToAnchor:textField.trailingAnchor constant:3],
-      [textField.leadingAnchor constraintEqualToAnchor:imageView.trailingAnchor constant:8],
-      [imageView.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:3],
-    ]];
-  }
-  else {
-    [NSLayoutConstraint activateConstraints:@[
-      [textField.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
-      [textField.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:3],
-      [cell.trailingAnchor constraintEqualToAnchor:textField.trailingAnchor constant:3],
-    ]];
+    cell.textField.font = [NSFont fontWithName:@"Menlo-Regular" size:12];
   }
   return cell;
 }
@@ -273,11 +195,11 @@ make_entry_cell(NSString *identifier)
   [table setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
   table.headerView = [[NSTableHeaderView alloc] initWithFrame:NSMakeRect(0, 0, 691, 23)];
   table.headerView.wantsLayer = YES;
-  [table addTableColumn:entry_column(MPEntryTableParentColumnIdentifier, 104.609375, 40)];
-  [table addTableColumn:entry_column(MPEntryTableTitleColumnIdentifier, 144.1171875, 40)];
-  [table addTableColumn:entry_column(MPEntryTableUserNameColumnIdentifier, 118.73046875, 10)];
-  [table addTableColumn:entry_column(MPEntryTablePasswordColumnIdentifier, 113.18359375, 10)];
-  [table addTableColumn:entry_column(MPEntryTableURLColumnIdentifier, 165, 10)];
+  [table addTableColumn:vault_ui_column(MPEntryTableParentColumnIdentifier, nil, 104.609375, 40, FLT_MAX)];
+  [table addTableColumn:vault_ui_column(MPEntryTableTitleColumnIdentifier, nil, 144.1171875, 40, FLT_MAX)];
+  [table addTableColumn:vault_ui_column(MPEntryTableUserNameColumnIdentifier, nil, 118.73046875, 10, FLT_MAX)];
+  [table addTableColumn:vault_ui_column(MPEntryTablePasswordColumnIdentifier, nil, 113.18359375, 10, FLT_MAX)];
+  [table addTableColumn:vault_ui_column(MPEntryTableURLColumnIdentifier, nil, 165, 10, FLT_MAX)];
 
   NSScrollView *scrollView = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 691, 308)];
   scrollView.translatesAutoresizingMaskIntoConstraints = NO;

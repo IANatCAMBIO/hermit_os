@@ -61,33 +61,11 @@
 }
 
 /*
- * small_caption — a small grey caption above a control, as MacPass's
- * interface files drew them (small system font, disabled text colour).
- *
- * Inputs:
- *   text — the caption
- *
- * Output: the label, laid out by Auto Layout.
- */
-static NSTextField *
-small_caption(NSString *text)
-{
-  NSTextField *label = [NSTextField labelWithString:text];
-  label.controlSize = NSControlSizeSmall;
-  label.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-  label.textColor = NSColor.disabledControlTextColor;
-  label.translatesAutoresizingMaskIntoConstraints = NO;
-  [label setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
-  [label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return label;
-}
-
-/*
  * loadView — builds what MacPass's AutotypeBuilderView interface file held:
  * the read-only token field of available commands and placeholders, the
  * token field the sequence is built in below it, each under a caption, and
- * the Set Autotype Sequence button at the bottom right (unconnected, as it
- * was in MacPass).
+ * the Set Autotype Sequence button at the bottom right, which puts the
+ * built sequence in sequenceField.
  *
  * Inputs: none
  * Output: none; sets self.view and the token field outlets.
@@ -95,8 +73,8 @@ small_caption(NSString *text)
 - (void)loadView {
   NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 392, 220)];
 
-  NSTextField *available_caption = small_caption(BUILDER_STRING(@"lug-97-H9D.title", @"Available Commands and Placeholders"));
-  NSTextField *sequence_caption = small_caption(BUILDER_STRING(@"8ny-Qk-Jvo.title", @"Autotype Sequence"));
+  NSTextField *available_caption = vault_ui_caption(BUILDER_STRING(@"lug-97-H9D.title", @"Available Commands and Placeholders"));
+  NSTextField *sequence_caption = vault_ui_caption(BUILDER_STRING(@"8ny-Qk-Jvo.title", @"Autotype Sequence"));
 
   NSTokenField *available = [[NSTokenField alloc] initWithFrame:NSMakeRect(20, 156, 352, 22)];
   available.font = [NSFont systemFontOfSize:12];
@@ -110,10 +88,8 @@ small_caption(NSString *text)
   builder.translatesAutoresizingMaskIntoConstraints = NO;
   [builder setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSButton *set_button = [NSButton buttonWithTitle:BUILDER_STRING(@"aOD-Ih-Sft.title", @"Set Autotype Sequence") target:nil action:NULL];
-  set_button.state = NSControlStateValueOn;
-  set_button.translatesAutoresizingMaskIntoConstraints = NO;
-  [set_button setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
+  NSButton *set_button = vault_ui_button(BUILDER_STRING(@"aOD-Ih-Sft.title", @"Set Autotype Sequence"), nil,
+                                         self, @selector(setAutotypeSequence:), NSBezelStylePush, NO);
 
   for(NSView *subview in @[ builder, set_button, available_caption, sequence_caption, available ]) {
     [view addSubview:subview];
@@ -152,15 +128,44 @@ small_caption(NSString *text)
 }
 
 /*
- * setSequence: — keep the sequence and show it in the builder field.
+ * viewWillAppear — start the builder from the sequence already in
+ * sequenceField, as one token, so Set Autotype Sequence extends it rather
+ * than replacing it with only what is added here.
+ *
+ * Inputs: none
+ * Output: none
+ */
+- (void)viewWillAppear {
+  [super viewWillAppear];
+  NSString *sequence = self.sequenceField.stringValue;
+  self.commandBuilderTokenField.objectValue = sequence.length > 0 ? @[ sequence ] : @[];
+}
+
+/*
+ * setAutotypeSequence: — Set Autotype Sequence: put the built sequence in
+ * sequenceField through the field's value binding (so the entry is
+ * changed, with undo, as if it had been typed there), then close the
+ * builder. The tokens are joined as they stand, except the commands from
+ * the available list, whose tokens show the short form before the long
+ * one ("~ {ENTER}"): those contribute the long form.
  *
  * Inputs:
- *   sequence — the Autotype sequence
- * Output: none.
+ *   sender — the button
+ *
+ * Output: none
  */
-- (void)setSequence:(NSString *)sequence {
-  _sequence = [sequence copy];
-  self.commandBuilderTokenField.stringValue = sequence;
+- (IBAction)setAutotypeSequence:(id)sender {
+  NSMutableString *sequence = [[NSMutableString alloc] init];
+  for(NSString *token in self.commandBuilderTokenField.objectValue) {
+    NSRange space = [token rangeOfString:@" "];
+    BOOL command = [self.tokens containsObject:token] && space.location != NSNotFound;
+    [sequence appendString:command ? [token substringFromIndex:NSMaxRange(space)] : token];
+  }
+  NSDictionary *binding = [self.sequenceField infoForBinding:NSValueBinding];
+  if(binding) {
+    [binding[NSObservedObjectKey] setValue:[sequence copy] forKeyPath:binding[NSObservedKeyPathKey]];
+  }
+  [self.presentingViewController dismissViewController:self];
 }
 
 - (IBAction)addCustomKeyPlaceholder:(id)sender {

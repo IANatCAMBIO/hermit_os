@@ -55,7 +55,7 @@
   self.enableAutosaveCheckButton = preferences_checkbox(GENERAL_STRING(@"wG7-bi-2fi.title", @"Enable Autosave"));
   [self.enableAutosaveCheckButton setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSTextField *reopen_note = preferences_note(GENERAL_STRING(@"ya5-ps-c4W.title", @"Close and open all documents for changes to take effect"), 324);
+  NSTextField *reopen_note = vault_ui_note(GENERAL_STRING(@"ya5-ps-c4W.title", @"Close and open all documents for changes to take effect"), 324);
   [reopen_note setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
   NSTextField *strategy_label = [NSTextField labelWithString:GENERAL_STRING(@"QrK-hM-Xt1.title", @"If file changes:")];
@@ -98,7 +98,7 @@
   [favicon_label setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
   [favicon_label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSTextField *favicon_note = preferences_note(GENERAL_STRING(@"DaG-1a-SET.title", @"By default web site icon is downloaded directly from entry's host URL. For some websites it doesn't work and you might prefer using 3rdparty APIs. In this case only host from the URL will be used to get the icon from selected service."), 325);
+  NSTextField *favicon_note = vault_ui_note(GENERAL_STRING(@"DaG-1a-SET.title", @"By default web site icon is downloaded directly from entry's host URL. For some websites it doesn't work and you might prefer using 3rdparty APIs. In this case only host from the URL will be used to get the icon from selected service."), 325);
 
   self.faviconDownloadMethodPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
   self.faviconDownloadMethodPopup.translatesAutoresizingMaskIntoConstraints = NO;

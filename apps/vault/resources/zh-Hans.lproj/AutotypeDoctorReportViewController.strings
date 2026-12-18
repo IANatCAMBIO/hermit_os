@@ -19,6 +19,3 @@
 /* Class = "NSButtonCell"; title = "Open Screen Recording Preferences…"; ObjectID = "lgB-Ys-L9R"; */
 "lgB-Ys-L9R.title" = "打开屏幕录制选项...";
 
-/* Class = "NSTextFieldCell"; title = "To request Screen Recording permissions, Vault will try to capture a 1 by 1 Pixel sized screenshot of the top left part of your screen. The data is not stored nor processed in any way."; ObjectID = "Mhg-rd-1hK"; */
-"Mhg-rd-1hK.title" = "打开屏幕录制权限后，Vault 将对屏幕的左上角进行截图。该数据不会以任何方式被存储或处理。";
-

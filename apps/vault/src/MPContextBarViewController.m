@@ -58,7 +58,8 @@ typedef NS_ENUM(NSUInteger, MPContextTab) {
 
 /*
  * bar_label — the bold, dimmed caption at the start of a context bar
- * ("Search:", "Trash", "History").
+ * ("Search:", "Trash", "History"): a vault_ui_label in bold, disabled
+ * text colour.
  *
  * Inputs:
  *   title — the caption
@@ -68,20 +69,16 @@ typedef NS_ENUM(NSUInteger, MPContextTab) {
 static NSTextField *
 bar_label(NSString *title)
 {
-  NSTextField *label = [NSTextField labelWithString:title];
-  label.translatesAutoresizingMaskIntoConstraints = NO;
+  NSTextField *label = vault_ui_label(title);
   label.font = [NSFont boldSystemFontOfSize:NSFont.systemFontSize];
   label.textColor = NSColor.disabledControlTextColor;
-  label.lineBreakMode = NSLineBreakByClipping;
-  label.automaticTextCompletionEnabled = NO;
-  [label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
   return label;
 }
 
 /*
  * filter_button — one of the search bar's toggles (Title, Username, ...):
- * a small, bold, recessed on/off button. Its action and tag are set by
- * -setup_controls.
+ * a small, bold, accessory-bar vault_ui_button that toggles. Its action
+ * and tag are set by -setup_controls.
  *
  * Inputs:
  *   title — the button's title
@@ -91,21 +88,17 @@ bar_label(NSString *title)
 static NSButton *
 filter_button(NSString *title)
 {
-  NSButton *button = [NSButton buttonWithTitle:title target:nil action:NULL];
-  button.translatesAutoresizingMaskIntoConstraints = NO;
-  [button setButtonType:NSButtonTypePushOnPushOff];
-  button.bezelStyle = NSBezelStyleAccessoryBar;
+  NSButton *button = vault_ui_button(title, nil, nil, NULL, NSBezelStyleAccessoryBar, YES);
   button.controlSize = NSControlSizeSmall;
   button.font = [NSFont boldSystemFontOfSize:12];
   button.state = NSControlStateValueOn;
-  [button setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
   return button;
 }
 
 /*
  * bar_push_button — a small push button at the end of the trash or
- * history bar (Empty Trash, Restore Entry, Exit History), sent up the
- * responder chain.
+ * history bar (Empty Trash, Restore Entry, Exit History): a small
+ * vault_ui_button whose action goes up the responder chain.
  *
  * Inputs:
  *   title  — the button's title
@@ -116,11 +109,9 @@ filter_button(NSString *title)
 static NSButton *
 bar_push_button(NSString *title, SEL action)
 {
-  NSButton *button = [NSButton buttonWithTitle:title target:nil action:action];
-  button.translatesAutoresizingMaskIntoConstraints = NO;
+  NSButton *button = vault_ui_button(title, nil, nil, action, NSBezelStylePush, NO);
   button.controlSize = NSControlSizeSmall;
   button.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-  [button setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
   return button;
 }
 
@@ -171,13 +162,11 @@ bar_tab(NSString *identifier, NSString *label)
   NSButton *urlButton = filter_button(BAR_STRING(@"92o-gN-Psj.title", @"URL"));
   NSButton *notesButton = filter_button(BAR_STRING(@"iDN-2E-hwt.title", @"Notes"));
   NSButton *everywhereButton = filter_button(BAR_STRING(@"WMK-bb-ESj.title", @"Everywhere"));
-  NSPopUpButton *specialFilterPopUpButton = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(765, 5, 65, 19) pullsDown:NO];
-  specialFilterPopUpButton.translatesAutoresizingMaskIntoConstraints = NO;
+  NSPopUpButton *specialFilterPopUpButton = vault_ui_popup(nil, nil);
   specialFilterPopUpButton.bezelStyle = NSBezelStyleAccessoryBar;
   specialFilterPopUpButton.font = [NSFont boldSystemFontOfSize:12];
   specialFilterPopUpButton.autoenablesItems = NO;
   ((NSPopUpButtonCell *)specialFilterPopUpButton.cell).altersStateOfSelectedItem = NO;
-  [specialFilterPopUpButton setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
   NSStackView *filterStack = [[NSStackView alloc] initWithFrame:NSMakeRect(8, 0, 830, 30)];
   filterStack.translatesAutoresizingMaskIntoConstraints = NO;

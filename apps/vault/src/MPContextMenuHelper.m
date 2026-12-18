@@ -92,17 +92,6 @@ static void MPContextmenuHelperBeginSection(NSMutableArray *items) {
     
     
     [items addObjectsFromArray:@[ newGroup, newEntry ]];
-    /*
-    NSMenuItem *newEntryFromTemplate = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"NEW_ENTRY_FROM_TEMPLATE", @"Submen to create entries from tempaltes")
-                                                                  action:NULL
-                                                           keyEquivalent:@""];
-    newEntryFromTemplate.submenu = [[NSMenu alloc] init];
-    NSArray *templateItems = [self contextMenuItemsWithCreateFromTemplateEntriesItems];
-    for(NSMenuItem *item in templateItems) {
-      [newEntryFromTemplate.submenu addItem:item];
-    }
-    [items addObjectsFromArray:@[ newGroup, newEntry, newEntryFromTemplate ]];
-     */
     
   }
   if(insertDuplicate) {

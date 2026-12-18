@@ -793,7 +793,6 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
       for(KPKGroup *group in node.asGroup.childGroups) {
         [node.undoManager removeAllActionsWithTarget:group];
       }
-      //[self.undoManager setActionIsDiscardable:YES];
       [node remove];
     }
   }];

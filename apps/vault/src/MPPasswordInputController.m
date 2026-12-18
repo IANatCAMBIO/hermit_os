@@ -24,12 +24,9 @@
 #import "MPAppDelegate.h"
 #import "MPDocumentWindowController.h"
 #import "MPDocument.h"
-#import "MPDocument+BiometricEncryptionSupport.h"
 #import "MPPathControl.h"
 #import "MPTouchBarButtonCreator.h"
-#import "MPSettingsHelper.h"
 #import "MPConstants.h"
-#import "MPTouchIdCompositeKeyStore.h"
 
 #import "HNHUi/HNHUi.h"
 
@@ -51,9 +48,6 @@
 @property (weak) NSButton *enablePasswordCheckBox;
 @property (weak) NSButton *unlockButton;
 @property (weak) NSButton *cancelButton;
-@property (weak) NSButton *touchIdButton;
-@property (weak) NSButton *touchIdEnabledButton;
-@property (strong) NSPopUpButton *touchIdModeButton;
 
 @property (copy) NSString *message;
 @property (copy) NSString *cancelLabel;
@@ -71,8 +65,7 @@
  * file held, centred on the password field: a message icon and line above
  * it; the Password check box to its left and the show-password toggle to
  * its right; the key file path control below it, labelled Keyfile, with a
- * clear button and a warning line under it; Cancel and Unlock; the Touch
- * ID button; and the Touch ID storage pop-up in the lower-right corner.
+ * clear button and a warning line under it; and Cancel and Unlock.
  * -viewDidLoad then binds the controls.
  *
  * Inputs: none
@@ -103,18 +96,7 @@
   NSTextField *messageInfoTextField = [NSTextField labelWithString:INPUT_STRING(@"269.title", @"Wrong password!")];
   messageInfoTextField.lineBreakMode = NSLineBreakByClipping;
 
-  HNHUISecureTextField *passwordTextField = [[HNHUISecureTextField alloc] initWithFrame:NSMakeRect(159, 253, 191, 20)];
-  passwordTextField.font = [NSFont fontWithName:@"Menlo-Regular" size:13];
-  passwordTextField.placeholderString = INPUT_STRING(@"339.placeholderString", @"Enter Password");
-  passwordTextField.bezeled = YES;
-  passwordTextField.bezelStyle = NSTextFieldSquareBezel;
-  passwordTextField.drawsBackground = YES;
-  passwordTextField.editable = YES;
-  passwordTextField.selectable = YES;
-  passwordTextField.usesSingleLineMode = YES;
-  passwordTextField.lineBreakMode = NSLineBreakByClipping;
-  passwordTextField.cell.scrollable = YES;
-  ((NSTextFieldCell *)passwordTextField.cell).allowedInputSourceLocales = @[NSAllRomanInputSourcesLocaleIdentifier];
+  HNHUISecureTextField *passwordTextField = (HNHUISecureTextField *)vault_ui_password_field(INPUT_STRING(@"339.placeholderString", @"Enter Password"));
   passwordTextField.nextKeyView = keyPathControl;
 
   NSButton *togglePasswordButton = [NSButton buttonWithImage:[NSImage imageNamed:NSImageNameQuickLookTemplate] target:nil action:NULL];
@@ -137,17 +119,9 @@
   keyFileWarningTextField.textColor = NSColor.secondaryLabelColor;
   [keyFileWarningTextField setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-  NSButton *touchIdButton = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"touchid" accessibilityDescription:nil] target:self action:@selector(unlockWithTouchID:)];
-  touchIdButton.controlSize = NSControlSizeLarge;
-  touchIdButton.imagePosition = NSImageOverlaps;
-  touchIdButton.symbolConfiguration = [NSImageSymbolConfiguration configurationWithScale:NSImageSymbolScaleLarge];
-
-  NSPopUpButton *touchIdModeButton = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(414, 16, 78, 25) pullsDown:NO];
-  touchIdModeButton.font = [NSFont menuFontOfSize:0];
-
   NSArray<NSView *> *controls = @[unlockButton, keyFileLabel, keyPathControl, messageImageView, messageInfoTextField,
                                   passwordTextField, togglePasswordButton, resetKeyFileButton, enablePasswordCheckBox,
-                                  cancelButton, keyFileWarningTextField, touchIdButton, touchIdModeButton];
+                                  cancelButton, keyFileWarningTextField];
   for(NSView *control in controls) {
     control.translatesAutoresizingMaskIntoConstraints = NO;
     if(control != messageImageView && control != enablePasswordCheckBox) {
@@ -176,25 +150,18 @@
     [resetKeyFileButton.leadingAnchor constraintEqualToAnchor:togglePasswordButton.leadingAnchor],
     [togglePasswordButton.trailingAnchor constraintEqualToAnchor:resetKeyFileButton.trailingAnchor],
     [unlockButton.trailingAnchor constraintEqualToAnchor:resetKeyFileButton.trailingAnchor],
-    [touchIdButton.leadingAnchor constraintEqualToAnchor:passwordTextField.leadingAnchor],
-    [touchIdButton.trailingAnchor constraintEqualToAnchor:unlockButton.trailingAnchor],
-    [touchIdButton.topAnchor constraintEqualToAnchor:unlockButton.bottomAnchor constant:12],
     [cancelButton.lastBaselineAnchor constraintEqualToAnchor:unlockButton.lastBaselineAnchor],
     [keyFileWarningTextField.trailingAnchor constraintEqualToAnchor:keyPathControl.trailingAnchor],
     [keyFileLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:view.leadingAnchor constant:20],
     [passwordTextField.leadingAnchor constraintEqualToAnchor:enablePasswordCheckBox.trailingAnchor constant:8],
-    [view.trailingAnchor constraintEqualToAnchor:touchIdModeButton.trailingAnchor constant:20],
     [cancelButton.leadingAnchor constraintGreaterThanOrEqualToAnchor:view.leadingAnchor constant:20],
-    [touchIdModeButton.leadingAnchor constraintGreaterThanOrEqualToAnchor:view.leadingAnchor constant:20],
     [unlockButton.topAnchor constraintEqualToAnchor:keyFileWarningTextField.bottomAnchor constant:8],
     [enablePasswordCheckBox.centerYAnchor constraintEqualToAnchor:passwordTextField.centerYAnchor],
     [keyFileWarningTextField.topAnchor constraintEqualToAnchor:keyPathControl.bottomAnchor constant:8],
-    [view.bottomAnchor constraintEqualToAnchor:touchIdModeButton.bottomAnchor constant:20],
     [keyFileWarningTextField.leadingAnchor constraintEqualToAnchor:keyPathControl.leadingAnchor],
-    [touchIdModeButton.topAnchor constraintGreaterThanOrEqualToAnchor:touchIdButton.bottomAnchor constant:20],
     [enablePasswordCheckBox.leadingAnchor constraintGreaterThanOrEqualToAnchor:view.leadingAnchor constant:20],
     [unlockButton.leadingAnchor constraintEqualToAnchor:cancelButton.trailingAnchor constant:12],
-    [view.bottomAnchor constraintGreaterThanOrEqualToAnchor:touchIdButton.bottomAnchor constant:1],
+    [view.bottomAnchor constraintGreaterThanOrEqualToAnchor:unlockButton.bottomAnchor constant:20],
   ]];
 
   self.unlockButton = unlockButton;
@@ -206,8 +173,6 @@
   self.enablePasswordCheckBox = enablePasswordCheckBox;
   self.cancelButton = cancelButton;
   self.keyFileWarningTextField = keyFileWarningTextField;
-  self.touchIdButton = touchIdButton;
-  self.touchIdModeButton = touchIdModeButton;
   self.view = view;
 }
 
@@ -232,34 +197,6 @@
   [self.enablePasswordCheckBox bind:NSValueBinding toObject:self withKeyPath:NSStringFromSelector(@selector(enablePassword)) options:nil];
   [self.togglePasswordButton bind:NSEnabledBinding toObject:self withKeyPath:NSStringFromSelector(@selector(enablePassword)) options:nil];
   [self.passwordTextField bind:NSEnabledBinding toObject:self withKeyPath:NSStringFromSelector(@selector(enablePassword)) options:nil];
-  
-  NSMenu* touchIDMenu = [[NSMenu alloc] init];
-  NSMenuItem *disabledItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"TOUCHID_DISABLED", @"menu item to disable touchid key storage")
-                             action:NULL
-                      keyEquivalent:@""];
-  NSMenuItem *transitentItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"TOUCHID_TRANSIENT_KEY_STORAGE", @"menu item to enable transient touchid key storage")
-                             action:NULL
-                      keyEquivalent:@""];
-  NSMenuItem *persistentItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"TOUCHID_PERSISTENT_KEY_STORAGE", @"menu item to enable persisntent touchid key storage")
-                             action:NULL
-                      keyEquivalent:@""];
-  
-  disabledItem.tag = MPTouchIDKeyStorageDisabled;
-  transitentItem.tag = MPTouchIDKeyStorageTransient;
-  persistentItem.tag = MPTouchIDKeyStoragePersistent;
-  
-  touchIDMenu.itemArray = @[disabledItem, transitentItem, persistentItem];
-  self.touchIdModeButton.menu = touchIDMenu;
-  [self.touchIdModeButton bind:NSSelectedTagBinding
-                         toObject:NSUserDefaultsController.sharedUserDefaultsController
-                      withKeyPath:[MPSettingsHelper defaultControllerPathForKey:kMPSettingsKeyTouchIdEnabled]
-                          options:nil];
-  [self.touchIdEnabledButton bind:NSValueBinding
-                         toObject:NSUserDefaultsController.sharedUserDefaultsController
-                      withKeyPath:[MPSettingsHelper defaultControllerPathForKey:kMPSettingsKeyTouchIdEnabled]
-                          options:nil];
-  self.touchIdEnabledButton.hidden = NO;
-  [self _touchIdUpdateToolTip];
   [self _reset];
 }
 
@@ -309,72 +246,13 @@
   KPKCompositeKey* compositeKey = [[KPKCompositeKey alloc] init];
   [compositeKey addKey:passwordKey];
   [compositeKey addKey:fileKey];
-  /* After the completion handler finished we no longer have a windowController set */
-  NSString* documentKey = [self biometricKeyForCurrentDocument];
-  BOOL result = self.completionHandler(compositeKey, keyURL, cancel, &error);
-  if(result) {
-    if(nil != documentKey) {
-      [MPTouchIdCompositeKeyStore.defaultStore saveCompositeKey:compositeKey forDocumentKey:documentKey];
-    }
-    return;
-  }
-  if(cancel) {
+  if(self.completionHandler(compositeKey, keyURL, cancel, &error) || cancel) {
     return;
   }
   [self _showError:error];
   /* do not shake if we are a sheet */
   if(!self.view.window.isSheet) {
     [self.view.window shakeWindow:nil];
-  }
-}
-- (NSString *)biometricKeyForCurrentDocument {
-  MPDocument* currentDocument = (MPDocument *)self.windowController.document;
-  return currentDocument.biometricKey;
-}
-
-- (bool) _touchIdIsUnlockAvailable {
-  MPDocument *currentDocument = (MPDocument *)self.windowController.document;
-  return (nil != currentDocument.encryptedKeyData);
-}
-
-- (IBAction)unlockWithTouchID:(id)sender {
-  NSString* documentKey = [self biometricKeyForCurrentDocument];
-  if(nil == documentKey) {
-    return;
-  }
-  NSData* encryptedKey = [MPTouchIdCompositeKeyStore.defaultStore loadEncryptedCompositeKeyForDocumentKey:documentKey];
-  if(!encryptedKey) {
-    self.touchIdButton.enabled = NO;
-    return;
-  }
-  NSError *error;
-  KPKCompositeKey* compositeKey = [MPTouchIdCompositeKeyStore.defaultStore compositeKeyForEncryptedKeyData:encryptedKey error:&error];
-  if(!compositeKey) {
-    self.touchIdButton.enabled = NO;
-    return;
-  }
-  bool success = self.completionHandler(compositeKey, NULL, false, &error);
-  if(success) {
-    return;
-  }
-  // TODO: clear encryptedKey if password was wrong? Show user feedback? 
-  self.touchIdButton.enabled = NO;
-  [self _showError:error];
-}
-
-- (IBAction)touchIdEnabledChanged:(id)sender {
-  [self _touchIdUpdateToolTip];
-}
-
-- (void) _touchIdUpdateToolTip {
-  switch(self.touchIdEnabledButton.state) {
-    case NSControlStateValueOn:
-      self.touchIdEnabledButton.toolTip = NSLocalizedString(@"TOOLTIP_TOUCHID_ENABELD", @"Tooltip displayed when TouchID is is fully enabeld");
-    case NSControlStateValueOff:
-      self.touchIdEnabledButton.toolTip = NSLocalizedString(@"TOOLTIP_TOUCHID_DISABLED", @"Tooltip displayed when TouchID is disabled");
-    case NSControlStateValueMixed:
-    default:
-      self.touchIdEnabledButton.toolTip = NSLocalizedString(@"TOOLTIP_TOUCHID_TRANSIENT", @"Tooltip displayed when TouchID is in transient (inmemory) mode");
   }
 }
 
@@ -393,8 +271,6 @@
   self.enablePassword = YES;
   self.passwordTextField.stringValue = @"";
   self.messageInfoTextField.hidden = (nil == self.message);
-  self.touchIdButton.hidden = ![self _touchIdIsUnlockAvailable];
-  self.touchIdButton.enabled = YES;
 
   if(self.message) {
     self.messageInfoTextField.stringValue = self.message;

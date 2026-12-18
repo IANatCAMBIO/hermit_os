@@ -375,7 +375,6 @@ static CGKeyCode kMPNumpadKeyCodes[] = {
        */
       
       NSMutableString *paste = [[NSMutableString alloc] initWithString:@""];
-      //NSMutableArray<NSValue *> *typeKeys = [[NSMutableArray alloc] init];
       NSMutableArray<MPAutotypeCommand *> *typeCommands = [[NSMutableArray alloc] init];
       
       /*

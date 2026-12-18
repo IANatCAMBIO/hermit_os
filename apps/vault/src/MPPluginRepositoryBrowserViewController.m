@@ -37,31 +37,6 @@ typedef NS_ENUM(NSUInteger, MPPluginTableColumn) {
 @implementation MPPluginRepositoryBrowserViewController
 
 /*
- * text_cell_view — a plain text cell for the plugin browser's Plugin and
- * Latest Version columns (the cells MacPass's interface file held as
- * their prototypes).
- *
- * Inputs:
- *   identifier — the column's identifier, so the table reuses the cell
- *   width      — the column's width
- *
- * Output: the cell view.
- */
-static NSTableCellView *
-text_cell_view(NSUserInterfaceItemIdentifier identifier, CGFloat width)
-{
-  NSTableCellView *cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, width, 17)];
-  cell.identifier = identifier;
-  NSTextField *text_field = [NSTextField labelWithString:@""];
-  text_field.frame = cell.bounds;
-  text_field.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  text_field.lineBreakMode = NSLineBreakByTruncatingTail;
-  [cell addSubview:text_field];
-  cell.textField = text_field;
-  return cell;
-}
-
-/*
  * loadView — builds the plugin browser sheet (what MacPass's
  * PluginRepositoryBrowserView interface file held): a table of the
  * available plugins with their latest version and status, when the list
@@ -80,14 +55,7 @@ text_cell_view(NSUserInterfaceItemIdentifier identifier, CGFloat width)
   NSArray<NSNumber *> *widths = @[ @145, @88, @357 ];
   self.itemTable = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 608, 347)];
   for(NSUInteger index = 0; index < identifiers.count; index++) {
-    NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:identifiers[index]];
-    column.title = titles[index];
-    column.headerCell.alignment = NSTextAlignmentLeft;
-    column.width = widths[index].doubleValue;
-    column.minWidth = 10;
-    column.maxWidth = CGFLOAT_MAX;
-    column.resizingMask = NSTableColumnAutoresizingMask | NSTableColumnUserResizingMask;
-    [self.itemTable addTableColumn:column];
+    [self.itemTable addTableColumn:vault_ui_column(identifiers[index], titles[index], widths[index].doubleValue, 10, CGFLOAT_MAX)];
   }
   self.itemTable.rowHeight = 24;
   self.itemTable.intercellSpacing = NSMakeSize(3, 2);
@@ -206,7 +174,7 @@ text_cell_view(NSUserInterfaceItemIdentifier identifier, CGFloat width)
       view = status_view;
     }
     else {
-      view = text_cell_view(tableColumn.identifier, tableColumn.width);
+      view = vault_ui_text_cell(tableColumn.identifier, NSTextField.class, 0);
     }
   }
   

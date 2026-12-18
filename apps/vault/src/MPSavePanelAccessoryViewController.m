@@ -48,23 +48,12 @@
   NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 506, 95)];
   view.autoresizingMask = NSViewMaxXMargin | NSViewMinYMargin;
 
-  NSTextField *format_label = [NSTextField labelWithString:VAULT_UI_STRING(@"SavePanelAccessoryView", @"12.title", @"Format:")];
-  [format_label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-
-  NSPopUpButton *popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-  [popup setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-
-  NSTextField *info = [NSTextField wrappingLabelWithString:VAULT_UI_STRING(@"SavePanelAccessoryView", @"52.title", @"Not all Information inside your current database can be stored with this format.")];
-  info.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-  info.selectable = NO;
-  info.preferredMaxLayoutWidth = 358;
-  [info setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
+  NSTextField *format_label = vault_ui_label(VAULT_UI_STRING(@"SavePanelAccessoryView", @"12.title", @"Format:"));
+  NSPopUpButton *popup = vault_ui_popup(nil, nil);
+  NSTextField *info = vault_ui_note(VAULT_UI_STRING(@"SavePanelAccessoryView", @"52.title", @"Not all Information inside your current database can be stored with this format."), 358);
   [info setContentCompressionResistancePriority:249 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-  for(NSView *subview in @[popup, format_label, info]) {
-    subview.translatesAutoresizingMaskIntoConstraints = NO;
-    [view addSubview:subview];
-  }
+  vault_ui_add_views(view, @[popup, format_label, info]);
   [NSLayoutConstraint activateConstraints:@[
     [view.trailingAnchor constraintEqualToAnchor:info.trailingAnchor constant:20],
     [format_label.leadingAnchor constraintGreaterThanOrEqualToAnchor:view.leadingAnchor constant:20],

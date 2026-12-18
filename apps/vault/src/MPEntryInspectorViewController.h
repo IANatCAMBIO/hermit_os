@@ -82,7 +82,6 @@
 - (void)registerNotificationsForDocument:(MPDocument *)document;
 
 - (IBAction)showPasswordGenerator:(id)sender;
-- (IBAction)showReferenceBuilder:(id)sender;
 - (IBAction)showAutotypeBuilder:(id)sender;
 - (IBAction)showOTPSetup:(id)sender;
 

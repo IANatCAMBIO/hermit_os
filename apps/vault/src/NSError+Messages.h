@@ -30,7 +30,6 @@ typedef NS_ENUM(NSInteger, MPErrorCodes) {
   MPErrorInvalidPlugin,
   MPErrorAutotypeIsMissingAccessibiltyPermissions,
   MPErrorAutotypeIsMissingScreenRecordingPermissions,
-  MPErrorTouchIdUnsupportedKeyForEncrpytion,
 };
 
 @interface NSError (Messages)

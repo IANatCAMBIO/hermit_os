@@ -63,67 +63,16 @@ typedef NS_ENUM(NSUInteger, MPPasswordEditKeyError) {
 @implementation MPPasswordEditWindowController
 
 /*
- * password_field — a password field for the Change Password sheet: a
- * bezeled, single-line HNHUISecureTextField in 13 point Menlo that takes
- * Roman input only.
- *
- * Inputs:
- *   placeholder — the text shown while the field is empty
- *
- * Output: the field.
- */
-static HNHUISecureTextField *
-password_field(NSString *placeholder)
-{
-  HNHUISecureTextField *field = [[HNHUISecureTextField alloc] initWithFrame:NSMakeRect(0, 0, 200, 20)];
-  field.editable = YES;
-  field.selectable = YES;
-  field.bezeled = YES;
-  field.drawsBackground = YES;
-  field.usesSingleLineMode = YES;
-  field.lineBreakMode = NSLineBreakByClipping;
-  field.cell.scrollable = YES;
-  field.font = [NSFont fontWithName:@"Menlo-Regular" size:13];
-  field.placeholderString = placeholder;
-  ((NSTextFieldCell *)field.cell).allowedInputSourceLocales = @[NSAllRomanInputSourcesLocaleIdentifier];
-  [field setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return field;
-}
-
-/*
- * error_label — a small, wrapping, read-only label for a password or key
- * file problem; -_verifyPasswordAndKey sets its text and colour.
- *
- * Inputs:
- *   text — the initial text
- *
- * Output: the label.
- */
-static NSTextField *
-error_label(NSString *text)
-{
-  NSTextField *label = [NSTextField wrappingLabelWithString:text];
-  label.selectable = NO;
-  label.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-  [label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return label;
-}
-
-/*
  * window — the Change Password sheet, built the first time it is asked for.
  * NSWindowController loads a window lazily only from an interface file, so
- * without one this does what it did: -loadWindow, then -windowDidLoad.
+ * vault_ui_load_window does it: -loadWindow, then -windowDidLoad, once.
  * The superclass then refreshes the controls (-updateView).
  *
  * Inputs: none
  * Output: the window.
  */
 - (NSWindow *)window {
-  if(!_window_loaded) {
-    _window_loaded = YES;
-    [self loadWindow];
-    [self windowDidLoad];
-  }
+  vault_ui_load_window(self, &_window_loaded);
   return super.window;
 }
 
@@ -153,10 +102,10 @@ error_label(NSString *text)
   [content setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationVertical];
   window.contentView = content;
 
-  NSTextField *password_error = error_label(PASSWORD_EDIT_STRING(@"14.title", @"PASSWORD_ERROR"));
+  NSTextField *password_error = vault_ui_note(PASSWORD_EDIT_STRING(@"14.title", @"PASSWORD_ERROR"), 0);
   NSButton *has_password = [NSButton checkboxWithTitle:PASSWORD_EDIT_STRING(@"OQz-DA-SoY.title", @"Password:") target:nil action:nil];
   [has_password setContentHuggingPriority:252 forOrientation:NSLayoutConstraintOrientationHorizontal];
-  HNHUISecureTextField *password = password_field(PASSWORD_EDIT_STRING(@"18.placeholderString", @"Enter Password"));
+  HNHUISecureTextField *password = (HNHUISecureTextField *)vault_ui_password_field(PASSWORD_EDIT_STRING(@"18.placeholderString", @"Enter Password"));
   [password setContentHuggingPriority:253 forOrientation:NSLayoutConstraintOrientationHorizontal];
   NSButton *toggle_password = [NSButton buttonWithImage:[NSImage imageNamed:NSImageNameQuickLookTemplate] target:nil action:nil];
   [toggle_password setButtonType:NSButtonTypePushOnPushOff];
@@ -165,10 +114,10 @@ error_label(NSString *text)
   NSTextField *repeat_label = [NSTextField labelWithString:PASSWORD_EDIT_STRING(@"16.title", @"Repeat:")];
   [repeat_label setContentHuggingPriority:252 forOrientation:NSLayoutConstraintOrientationHorizontal];
   [repeat_label setContentHuggingPriority:751 forOrientation:NSLayoutConstraintOrientationVertical];
-  HNHUISecureTextField *repeat = password_field(PASSWORD_EDIT_STRING(@"15.placeholderString", @"Repeat Password"));
+  HNHUISecureTextField *repeat = (HNHUISecureTextField *)vault_ui_password_field(PASSWORD_EDIT_STRING(@"15.placeholderString", @"Repeat Password"));
   [repeat setContentCompressionResistancePriority:751 forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSTextField *key_error = error_label(PASSWORD_EDIT_STRING(@"EOD-dE-TFa.title", @"KEY_ERROR"));
+  NSTextField *key_error = vault_ui_note(PASSWORD_EDIT_STRING(@"EOD-dE-TFa.title", @"KEY_ERROR"), 0);
   NSTextField *keyfile_label = [NSTextField labelWithString:PASSWORD_EDIT_STRING(@"22.title", @"Keyfile:")];
   [keyfile_label setContentHuggingPriority:252 forOrientation:NSLayoutConstraintOrientationHorizontal];
   [keyfile_label setContentHuggingPriority:749 forOrientation:NSLayoutConstraintOrientationVertical];
@@ -204,10 +153,7 @@ error_label(NSString *text)
   NSButton *cancel = [NSButton buttonWithTitle:PASSWORD_EDIT_STRING(@"73.title", @"Cancel") target:self action:@selector(cancel:)];
   cancel.keyEquivalent = @"\033";
 
-  for(NSView *view in @[change, cancel, grid]) {
-    view.translatesAutoresizingMaskIntoConstraints = NO;
-    [content addSubview:view];
-  }
+  vault_ui_add_views(content, @[change, cancel, grid]);
   [NSLayoutConstraint activateConstraints:@[
     [password.widthAnchor constraintGreaterThanOrEqualToConstant:200],
     [toggle_password.widthAnchor constraintEqualToConstant:31],
@@ -342,10 +288,6 @@ error_label(NSString *text)
       keyFileType = KPKKeyFileTypeXMLVersion1;
       fileTypes = @[@"key"];
     }
-//    else if(fileVersion.version <=kKPKKdbxFileVersion4) {
-//        keyFileType = KPKKeyFileTypeXMLVersion1;
-//        fileTypes = @[@"key"];
-//    }
     else if(fileVersion.version <= kKPKKdbxFileVersion4_1) {
         keyFileType = KPKKeyFileTypeXMLVersion2;
         fileTypes = @[@"keyx"];

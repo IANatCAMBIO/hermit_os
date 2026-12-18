@@ -24,7 +24,6 @@
 #import "MPCustomFieldTableCellView.h"
 #import "MPEntryInspectorViewController.h"
 #import "vault_ui.h"
-#import "HNHUi/HNHUi.h"
 #import "KeePassKit/KeePassKit.h"
 
 NSInteger MPCustomFieldTagOffset = 50000;

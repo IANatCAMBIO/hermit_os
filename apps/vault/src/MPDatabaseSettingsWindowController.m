@@ -48,43 +48,6 @@
 static const double max_stepper_value = 0x1p63 - 0x1p10;
 
 /*
- * add_views — add views to a parent, ready for Auto Layout.
- *
- * Inputs:
- *   parent — the view to add them to
- *   views  — the views; each has its autoresizing-mask constraints turned off
- *
- * Output: none.
- */
-static void
-add_views(NSView *parent, NSArray<NSView *> *views)
-{
-  for(NSView *view in views) {
-    view.translatesAutoresizingMaskIntoConstraints = NO;
-    [parent addSubview:view];
-  }
-}
-
-/*
- * value_field — a bezeled text field that shows a value the user changes
- * with its stepper or checkbox, not by typing.
- *
- * Inputs:
- *   formatter — the field's formatter; nil for none
- *
- * Output: the field, neither editable nor selectable.
- */
-static NSTextField *
-value_field(NSFormatter *formatter)
-{
-  NSTextField *field = [NSTextField textFieldWithString:@""];
-  field.editable = NO;
-  field.selectable = NO;
-  field.formatter = formatter;
-  return field;
-}
-
-/*
  * byte_count_formatter — shows a byte count in binary units (KB = 1024
  * bytes), always as a number.
  *
@@ -101,17 +64,17 @@ byte_count_formatter(void)
 }
 
 /*
- * integer_field — an editable text field for a whole number in a range.
+ * integer_formatter — accepts a whole number in a range, written without
+ * grouping separators.
  *
  * Inputs:
  *   minimum — the smallest value accepted
  *   maximum — the largest value accepted
  *
- * Output: the field, with a number formatter that has no grouping
- *   separator.
+ * Output: the formatter.
  */
-static NSTextField *
-integer_field(double minimum, double maximum)
+static NSNumberFormatter *
+integer_formatter(double minimum, double maximum)
 {
   NSNumberFormatter *formatter = [[NSNumberFormatter alloc] init];
   formatter.formatterBehavior = NSNumberFormatterBehavior10_4;
@@ -121,13 +84,39 @@ integer_field(double minimum, double maximum)
   formatter.maximumIntegerDigits = 42;
   formatter.minimum = @(minimum);
   formatter.maximum = @(maximum);
-  NSTextField *field = [NSTextField textFieldWithString:@""];
+  return formatter;
+}
+
+/*
+ * formatted_field — a bezeled text field (vault_ui_field) showing a value
+ * through a formatter: one the user types in, or one the user changes only
+ * with the stepper or checkbox beside it.
+ *
+ * Inputs:
+ *   formatter — the field's formatter; nil for none
+ *   editable  — YES for a field the user types in, NO for one that is
+ *               neither editable nor selectable
+ *
+ * Output: the field.
+ */
+static NSTextField *
+formatted_field(NSFormatter *formatter, BOOL editable)
+{
+  NSTextField *field = vault_ui_field([NSTextField textFieldWithString:@""], editable);
+  field.selectable = editable;
+  /* A number first: the field formats its value as soon as it has a
+   * formatter, and a number formatter given the empty string returns nil,
+   * which NSTextField refuses with an exception. */
+  if(formatter) {
+    field.objectValue = @0;
+  }
   field.formatter = formatter;
   return field;
 }
 
 /*
- * stepper — a continuous stepper that keeps its natural size.
+ * stepper — a continuous stepper (AppKit's hugging keeps it at its natural
+ * size).
  *
  * Inputs: none
  * Output: the stepper; its range and increment are set when the sheet is
@@ -138,8 +127,6 @@ stepper(void)
 {
   NSStepper *stepper = [[NSStepper alloc] init];
   stepper.continuous = YES;
-  [stepper setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationHorizontal];
-  [stepper setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
   return stepper;
 }
 
@@ -166,18 +153,14 @@ stepper(void)
 /*
  * window — the settings sheet, built the first time it is asked for.
  * NSWindowController loads a window lazily only from an interface file, so
- * without one this does what it did: -loadWindow, then -windowDidLoad.
+ * vault_ui_load_window does it: -loadWindow, then -windowDidLoad, once.
  * The superclass then refreshes the controls (-updateView).
  *
  * Inputs: none
  * Output: the window.
  */
 - (NSWindow *)window {
-  if(!_window_loaded) {
-    _window_loaded = YES;
-    [self loadWindow];
-    [self windowDidLoad];
-  }
+  vault_ui_load_window(self, &_window_loaded);
   return super.window;
 }
 
@@ -215,9 +198,10 @@ stepper(void)
     item.view = tab[1];
     [tab_view addTabViewItem:item];
   }
+  tab_view.delegate = self;
   self.sectionTabView = tab_view;
 
-  add_views(content, @[ok_button, cancel_button, tab_view]);
+  vault_ui_add_views(content, @[ok_button, cancel_button, tab_view]);
   [NSLayoutConstraint activateConstraints:@[
     [tab_view.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:20],
     [content.trailingAnchor constraintEqualToAnchor:tab_view.trailingAnchor constant:20],
@@ -278,7 +262,7 @@ stepper(void)
 
   HNHUIColorWell *color_well = [[HNHUIColorWell alloc] init];
 
-  add_views(view, @[name_label, description_label, compression_label, color_label, format_label, version_field,
+  vault_ui_add_views(view, @[name_label, description_label, compression_label, color_label, format_label, version_field,
                     name_field, description_scroll, compression_popup, color_well]);
   [NSLayoutConstraint activateConstraints:@[
     [name_field.widthAnchor constraintEqualToConstant:280],
@@ -323,10 +307,34 @@ stepper(void)
 }
 
 /*
+ * algorithm_menu — a menu of KeePassKit algorithms (ciphers or key
+ * derivations), each item titled with the algorithm's name and carrying
+ * its UUID as the represented object, which is how the Security tab finds
+ * the item for a database's algorithm.
+ *
+ * Inputs:
+ *   algorithms — KPKCipher or KPKKeyDerivation instances
+ *
+ * Output: the menu.
+ */
+static NSMenu *
+algorithm_menu(NSArray *algorithms)
+{
+  NSMenu *menu = [[NSMenu alloc] init];
+  for(id algorithm in algorithms) {
+    NSMenuItem *item = [menu addItemWithTitle:[algorithm valueForKey:@"name"] action:NULL keyEquivalent:@""];
+    item.representedObject = [algorithm valueForKey:@"uuid"];
+  }
+  return menu;
+}
+
+/*
  * security_tab — the Security tab: the cipher, and a "Key derivation" box
  * with the algorithm, a borderless tab view holding each algorithm's
- * parameters (AES, Argon2d, Argon2id, in that order: -windowDidLoad gives
- * the items their identifiers by index) and Generate Parameters.
+ * parameters (identified by the algorithm's UUID) and Generate Parameters.
+ * Menus and identifiers are complete when this returns: HNHUi's -window
+ * runs -updateView, which selects by them, as soon as anything asks for
+ * the window, even while it is still loading.
  *
  * Inputs: none
  * Output: the tab's view; sets the Security outlets.
@@ -336,6 +344,7 @@ stepper(void)
 
   NSTextField *cipher_label = [NSTextField labelWithString:SETTINGS_STRING(@"gxY-UL-bEG.title", @"Encryption:")];
   NSPopUpButton *cipher_popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+  cipher_popup.menu = algorithm_menu([KPKCipher availableCiphers]);
 
   NSBox *box = [[NSBox alloc] init];
   box.title = SETTINGS_STRING(@"pbl-Mb-r8V.title", @"Key derivation");
@@ -344,6 +353,9 @@ stepper(void)
   NSTextField *kdf_label = [NSTextField labelWithString:SETTINGS_STRING(@"GVd-KH-pHc.title", @"Algorithm")];
   [kdf_label setContentHuggingPriority:NSLayoutPriorityDefaultLow + 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
   NSPopUpButton *kdf_popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+  kdf_popup.menu = algorithm_menu([KPKKeyDerivation availableKeyDerivations]);
+  kdf_popup.target = self;
+  kdf_popup.action = @selector(selectKeyDerivation:);
 
   NSButton *generate_button = [NSButton buttonWithTitle:SETTINGS_STRING(@"PoI-Er-Y8P.title", @"Generate Parameters")
                                                  target:self
@@ -355,19 +367,19 @@ stepper(void)
   kdf_tab_view.tabViewType = NSNoTabsNoBorder;
   kdf_tab_view.drawsBackground = NO;
   NSArray<NSArray *> *kdf_tabs = @[
-    @[SETTINGS_STRING(@"ft1-pl-lpO.label", @"Aes"), [self aes_view]],
-    @[SETTINGS_STRING(@"6qB-sH-9FI.label", @"Argon2d"), [self argon2_view:NO]],
-    @[SETTINGS_STRING(@"xI9-6m-9ju.label", @"Argon2id"), [self argon2_view:YES]]
+    @[SETTINGS_STRING(@"ft1-pl-lpO.label", @"Aes"), [self aes_view], [KPKAESKeyDerivation uuid]],
+    @[SETTINGS_STRING(@"6qB-sH-9FI.label", @"Argon2d"), [self argon2_view:NO], [KPKArgon2DKeyDerivation uuid]],
+    @[SETTINGS_STRING(@"xI9-6m-9ju.label", @"Argon2id"), [self argon2_view:YES], [KPKArgon2IDKeyDerivation uuid]]
   ];
   for(NSArray *tab in kdf_tabs) {
-    NSTabViewItem *item = [[NSTabViewItem alloc] init];
+    NSTabViewItem *item = [[NSTabViewItem alloc] initWithIdentifier:tab[2]];
     item.label = tab[0];
     item.view = tab[1];
     [kdf_tab_view addTabViewItem:item];
   }
 
-  add_views(box_content, @[kdf_label, kdf_popup, generate_button, kdf_tab_view]);
-  add_views(view, @[cipher_label, cipher_popup, box]);
+  vault_ui_add_views(box_content, @[kdf_label, kdf_popup, generate_button, kdf_tab_view]);
+  vault_ui_add_views(view, @[cipher_label, cipher_popup, box]);
   [NSLayoutConstraint activateConstraints:@[
     [cipher_popup.widthAnchor constraintGreaterThanOrEqualToConstant:150],
     [cipher_popup.topAnchor constraintEqualToAnchor:view.topAnchor constant:20],
@@ -416,7 +428,7 @@ stepper(void)
   NSTextField *rounds_field = [NSTextField textFieldWithString:@""];
   rounds_field.formatter = [[MPNumericalInputFormatter alloc] init];
 
-  add_views(view, @[rounds_label, rounds_field]);
+  vault_ui_add_views(view, @[rounds_label, rounds_field]);
   [NSLayoutConstraint activateConstraints:@[
     [rounds_field.widthAnchor constraintEqualToConstant:150],
     [rounds_field.leadingAnchor constraintEqualToAnchor:rounds_label.trailingAnchor constant:8],
@@ -455,12 +467,12 @@ stepper(void)
     [label setContentCompressionResistancePriority:NSLayoutPriorityDefaultHigh + 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
   }
   /* Argon2's limits: up to 2^24 - 1 lanes (threads), 2^32 - 1 passes. */
-  NSTextField *threads_field = integer_field(1, 16777215);
-  NSTextField *iterations_field = integer_field(1, 4294967295);
-  NSTextField *memory_field = value_field(byte_count_formatter());
+  NSTextField *threads_field = formatted_field(integer_formatter(1, 16777215), YES);
+  NSTextField *iterations_field = formatted_field(integer_formatter(1, 4294967295), YES);
+  NSTextField *memory_field = formatted_field(byte_count_formatter(), NO);
   NSStepper *memory_stepper = stepper();
 
-  add_views(view, @[threads_label, iterations_label, memory_label, threads_field, iterations_field, memory_field, memory_stepper]);
+  vault_ui_add_views(view, @[threads_label, iterations_label, memory_label, threads_field, iterations_field, memory_field, memory_stepper]);
   [NSLayoutConstraint activateConstraints:@[
     [threads_field.widthAnchor constraintEqualToConstant:150],
     [threads_field.topAnchor constraintEqualToAnchor:view.topAnchor constant:8],
@@ -520,12 +532,12 @@ stepper(void)
 
   NSTextField *size_label = [NSTextField labelWithString:SETTINGS_STRING(@"1269.title", @"Maximum history size:")];
   size_label.enabled = NO;
-  NSTextField *size_field = value_field(byte_count_formatter());
+  NSTextField *size_field = formatted_field(byte_count_formatter(), NO);
   NSStepper *size_stepper = stepper();
 
   NSTextField *items_label = [NSTextField labelWithString:SETTINGS_STRING(@"558.title", @"Maximum items in history:")];
   items_label.enabled = NO;
-  NSTextField *items_field = value_field(nil);
+  NSTextField *items_field = formatted_field(nil, NO);
   NSStepper *items_stepper = stepper();
 
   NSBox *history_separator = [[NSBox alloc] init];
@@ -547,12 +559,12 @@ stepper(void)
   NSButton *recommend_check = [NSButton checkboxWithTitle:SETTINGS_STRING(@"CtU-Eq-dgy.title", @"Recommend key change") target:nil action:NULL];
   [recommend_check setContentHuggingPriority:NSLayoutPriorityDefaultLow + 1 forOrientation:NSLayoutConstraintOrientationVertical];
   NSTextField *recommend_label = [NSTextField labelWithString:SETTINGS_STRING(@"Xib-Fn-sqx.title", @"Recommend key change")];
-  NSTextField *recommend_field = value_field([[MPDayCountFormatter alloc] init]);
+  NSTextField *recommend_field = formatted_field([[MPDayCountFormatter alloc] init], NO);
   NSStepper *recommend_stepper = stepper();
 
   NSButton *enforce_check = [NSButton checkboxWithTitle:SETTINGS_STRING(@"z6u-YT-7LE.title", @"Force key change") target:nil action:NULL];
   NSTextField *enforce_label = [NSTextField labelWithString:SETTINGS_STRING(@"5QH-N1-FHK.title", @"Enforce key change")];
-  NSTextField *enforce_field = value_field([[MPDayCountFormatter alloc] init]);
+  NSTextField *enforce_field = formatted_field([[MPDayCountFormatter alloc] init], NO);
   NSStepper *enforce_stepper = stepper();
 
   NSButton *enforce_once_check = [NSButton checkboxWithTitle:SETTINGS_STRING(@"pA1-aL-KjT.title", @"Force key change once after unlocking")
@@ -593,7 +605,7 @@ stepper(void)
   [grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
   [grid columnAtIndex:1].xPlacement = NSGridCellPlacementFill;
 
-  add_views(view, @[grid]);
+  vault_ui_add_views(view, @[grid]);
   [NSLayoutConstraint activateConstraints:@[
     [items_field.topAnchor constraintEqualToAnchor:size_field.bottomAnchor constant:10],
     [grid.topAnchor constraintEqualToAnchor:view.topAnchor constant:20],
@@ -626,29 +638,6 @@ stepper(void)
   [super windowDidLoad];
 
   NSAssert(self.document != nil, @"Document needs to be present");
-
-  self.sectionTabView.delegate = self;
-
-  NSMenu *kdfMenu = [[NSMenu alloc] init];
-  NSArray *keyderivations = [KPKKeyDerivation availableKeyDerivations];
-  for(KPKKeyDerivation *kd in keyderivations) {
-    [kdfMenu addItemWithTitle:kd.name action:NULL keyEquivalent:@""];
-    kdfMenu.itemArray.lastObject.representedObject = kd.uuid;
-  }
-  self.keyDerivationPopupButton.menu = kdfMenu;
-  self.keyDerivationPopupButton.target = self;
-  self.keyDerivationPopupButton.action = @selector(selectKeyDerivation:);
-  
-  NSMenu *cipherMenu = [[NSMenu alloc] init];
-  NSArray *ciphers = [KPKCipher availableCiphers];
-  for(KPKCipher *cipher in ciphers) {
-    [cipherMenu addItemWithTitle:cipher.name action:NULL keyEquivalent:@""];
-    cipherMenu.itemArray.lastObject.representedObject = cipher.uuid;
-  }
-  self.cipherPopupButton.menu = cipherMenu;
-  self.keyDerivationSettingsTabView.tabViewItems[0].identifier = [KPKAESKeyDerivation uuid];
-  self.keyDerivationSettingsTabView.tabViewItems[1].identifier = [KPKArgon2DKeyDerivation uuid];
-  self.keyDerivationSettingsTabView.tabViewItems[2].identifier = [KPKArgon2IDKeyDerivation uuid];
 }
 
 #pragma mark Actions
@@ -810,8 +799,8 @@ stepper(void)
 
 #pragma mark Private Helper
 - (void)_setupDatabaseTab:(KPKTree *)tree {
-  self.databaseNameTextField.stringValue = tree.metaData.databaseName;
-  self.databaseDescriptionTextView.string = tree.metaData.databaseDescription;
+  self.databaseNameTextField.stringValue = tree.metaData.databaseName ?: @"";
+  self.databaseDescriptionTextView.string = tree.metaData.databaseDescription ?: @"";
   [self.databaseCompressionPopupButton selectItemAtIndex:tree.metaData.compressionAlgorithm];
   self.databaseColorColorWell.color = tree.metaData.color ? tree.metaData.color : NSColor.clearColor;
   
@@ -936,7 +925,7 @@ stepper(void)
   [self _updateTrashFolders:tree];
   
   /* default username */
-  self.defaultUsernameTextField.stringValue = tree.metaData.defaultUserName;
+  self.defaultUsernameTextField.stringValue = tree.metaData.defaultUserName ?: @"";
   self.defaultUsernameTextField.editable = YES;
   [self _updateTemplateGroup:tree];
   
@@ -997,7 +986,6 @@ stepper(void)
       break;
       
     case MPDatabaseSettingsTabSecurity:
-      //[self.window makeFirstResponder:self.protectTitleCheckButton];
       break;
       
     case MPDatabaseSettingsTabGeneral:

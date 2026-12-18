@@ -31,6 +31,3 @@ NSString *const MPBundleHelpURLKey                = @"MPHelpURL";
 NSString *const MPBundlePluginRepositoryURLKey    = @"MPPluginRepositoryURL";
 NSString *const MPPluginCompatibilityURLKey  = @"MPPluginCompatibilityURLKey";
 
-NSString *const MPTouchIdUnlockPublicKeyTag = @"io.camb.hermit.vault.publickey";
-NSString *const MPTouchIdUnlockPrivateKeyTag = @"io.camb.hermit.vault.privatekey";
-

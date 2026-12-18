@@ -21,6 +21,7 @@
 //
 
 #import "MPDocumentWindowController.h"
+#import "vault_ui.h"
 #import "MPActionHelper.h"
 #import "MPAppDelegate.h"
 #import "MPAutotypeDaemon.h"
@@ -78,18 +79,15 @@ typedef NS_ENUM(NSUInteger, MPAlertContext) {
 /*
  * window — the database window, built the first time it is asked for.
  * NSWindowController loads a window lazily only from an interface file, so
- * without one this does what it did: -loadWindow, then -windowDidLoad, and
- * then shows the document's name in the title bar (which -setDocument:
+ * vault_ui_load_window does it (-loadWindow, then -windowDidLoad, once);
+ * the first time, this then shows the document's name in the title bar (which -setDocument:
  * could not do while there was no window).
  *
  * Inputs: none
  * Output: the window.
  */
 - (NSWindow *)window {
-  if(!_window_loaded) {
-    _window_loaded = YES;
-    [self loadWindow];
-    [self windowDidLoad];
+  if(vault_ui_load_window(self, &_window_loaded)) {
     [self synchronizeWindowTitleWithDocumentName];
   }
   return super.window;
@@ -348,7 +346,6 @@ typedef NS_ENUM(NSUInteger, MPAlertContext) {
   openPanel.canChooseDirectories = NO;
   openPanel.canChooseFiles = YES;
   openPanel.message = NSLocalizedString(@"SELECT_FILE_TO_MERGE", @"Message for the dialog to open a file for merge");
-  //openPanel.allowedContentTypes = @[UTTypeXML];
   [openPanel beginSheetModalForWindow:self.window completionHandler:^(NSInteger result) {
     if(result == NSModalResponseOK) {
       [document mergeWithContentsFromURL:openPanel.URL key:document.compositeKey];

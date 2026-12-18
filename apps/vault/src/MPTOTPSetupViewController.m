@@ -56,57 +56,6 @@ typedef NS_ENUM(NSUInteger, MPOTPType) {
 }
 
 /*
- * grid_label — a label for the TOTP setup grid's first column.
- *
- * Inputs:
- *   title   — the label's text
- *   hugging — its horizontal content hugging priority
- *
- * Output: the label.
- */
-static NSTextField *
-grid_label(NSString *title, NSLayoutPriority hugging)
-{
-  NSTextField *label = [NSTextField labelWithString:title];
-  [label setContentHuggingPriority:hugging forOrientation:NSLayoutConstraintOrientationHorizontal];
-  [label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return label;
-}
-
-/*
- * grid_popup — an empty popup button for the TOTP setup grid;
- * -_setupView fills it.
- *
- * Inputs: none
- * Output: the popup button.
- */
-static NSPopUpButton *
-grid_popup(void)
-{
-  NSPopUpButton *popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-  [popup setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return popup;
-}
-
-/*
- * grid_field — a bezeled text field for the TOTP setup grid.
- *
- * Inputs:
- *   editable — whether the user may type in it (it is selectable either way)
- *
- * Output: the text field.
- */
-static NSTextField *
-grid_field(BOOL editable)
-{
-  NSTextField *field = [NSTextField textFieldWithString:@""];
-  field.editable = editable;
-  field.selectable = YES;
-  [field setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  return field;
-}
-
-/*
  * loadView — builds the TOTP setup popover MacPass's
  * MPTOTPSetupViewController interface file held: a grid of QR code (a
  * well an image can be dropped on), secret, type (hidden), URL, hash
@@ -130,32 +79,32 @@ grid_field(BOOL editable)
   [qr_code setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
   [qr_code setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSTextField *secret = grid_field(YES);
+  NSTextField *secret = vault_ui_field([NSTextField textFieldWithString:@""], YES);
   [secret setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
-  NSTextField *type_label = grid_label(TOTP_SETUP_STRING(@"fNC-fH-sYi.title", @"Type"), 252);
+  NSTextField *type_label = vault_ui_label(TOTP_SETUP_STRING(@"fNC-fH-sYi.title", @"Type"));
   type_label.hidden = YES;
-  NSPopUpButton *type = grid_popup();
+  NSPopUpButton *type = vault_ui_popup(nil, nil);
   type.hidden = YES;
-  NSTextField *url = grid_field(YES);
+  NSTextField *url = vault_ui_field([NSTextField textFieldWithString:@""], YES);
   [url setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationHorizontal];
-  NSPopUpButton *algorithm = grid_popup();
-  NSTextField *time_step = grid_field(NO);
+  NSPopUpButton *algorithm = vault_ui_popup(nil, nil);
+  NSTextField *time_step = vault_ui_field([NSTextField textFieldWithString:@""], NO);
   NSStepper *stepper = [[NSStepper alloc] init];
   stepper.continuous = YES;
   stepper.maxValue = 100;
   [stepper setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationHorizontal];
   [stepper setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  NSPopUpButton *digits = grid_popup();
+  NSPopUpButton *digits = vault_ui_popup(nil, nil);
 
   NSView *empty = NSGridCell.emptyContentView;
   NSGridView *grid = [NSGridView gridViewWithViews:@[
-    @[grid_label(TOTP_SETUP_STRING(@"PuA-kW-t29.title", @"QR Code"), 252), qr_code, empty],
-    @[grid_label(TOTP_SETUP_STRING(@"ufY-IN-5UY.title", @"Secret"), 252), secret, empty],
+    @[vault_ui_label(TOTP_SETUP_STRING(@"PuA-kW-t29.title", @"QR Code")), qr_code, empty],
+    @[vault_ui_label(TOTP_SETUP_STRING(@"ufY-IN-5UY.title", @"Secret")), secret, empty],
     @[type_label, type, empty],
-    @[grid_label(TOTP_SETUP_STRING(@"Kci-xp-mLu.title", @"URL"), 252), url, empty],
-    @[grid_label(TOTP_SETUP_STRING(@"g3s-fk-k9Q.title", @"Hash Algorithm"), NSLayoutPriorityDefaultHigh), algorithm, empty],
-    @[grid_label(TOTP_SETUP_STRING(@"hbT-mm-dIn.title", @"Time step"), NSLayoutPriorityDefaultHigh), time_step, stepper],
-    @[grid_label(TOTP_SETUP_STRING(@"iYF-F5-nMb.title", @"Number of Digits"), NSLayoutPriorityDefaultHigh), digits, empty],
+    @[vault_ui_label(TOTP_SETUP_STRING(@"Kci-xp-mLu.title", @"URL")), url, empty],
+    @[vault_ui_label(TOTP_SETUP_STRING(@"g3s-fk-k9Q.title", @"Hash Algorithm")), algorithm, empty],
+    @[vault_ui_label(TOTP_SETUP_STRING(@"hbT-mm-dIn.title", @"Time step")), time_step, stepper],
+    @[vault_ui_label(TOTP_SETUP_STRING(@"iYF-F5-nMb.title", @"Number of Digits")), digits, empty],
   ]];
   grid.xPlacement = NSGridCellPlacementLeading;
   grid.yPlacement = NSGridCellPlacementCenter;
@@ -324,14 +273,6 @@ grid_field(BOOL editable)
   self.timeStepStepper.integerValue = 0;
   
   self.timeStepStepper.action = @selector(changeTimeSlice:);
-  /*[self.timeStepTextField bind:NSValueBinding
-                      toObject:self
-                   withKeyPath:NSStringFromSelector(@selector(timeSlice))
-                       options:nil];
-  [self.timeStepStepper bind:NSValueBinding
-                    toObject:self
-                 withKeyPath:NSStringFromSelector(@selector(timeSlice))
-                     options:@{ NSConditionallySetsEnabledBindingOption:@(NO), NSConditionallySetsEditableBindingOption:@(NO)}];*/
   
   self.secretTextField.delegate = self;
   self.urlTextField.delegate = self;
@@ -339,15 +280,6 @@ grid_field(BOOL editable)
 }
 
 - (void)_updateView:(MPOTPUpdateSource)source {
-  /*
-   MPOTPUpdateSourceQRImage,
-   MPOTPUpdateSourceURL,
-   MPOTPUpdateSourceSecret,
-   MPOTPUpdateSourceAlgorithm,
-   MPOTPUpdateSourceTimeSlice,
-   MPOTPUpdateSourceType,
-   MPOTPUpdateSourceEntry
-   */
   if(source != MPOTPUpdateSourceEntry) {
     NSAssert(self.generator, @"OTP Generator needs to be set when change source is not entry");
   }
