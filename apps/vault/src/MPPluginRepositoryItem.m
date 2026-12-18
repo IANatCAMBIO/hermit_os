@@ -23,25 +23,14 @@
 #import "MPPluginRepositoryItem.h"
 #import "MPPluginRepositoryItemVersionInfo.h"
 #import "MPPluginVersionComparator.h"
-#import "MPPluginHost.h"
 #import "NSError+Messages.h"
 
 
-NSString *const MPPluginItemNameKey = @"name";
-NSString *const MPPluginItemDescriptionKey = @"description";
-NSString *const MPPluginItemDownloadURLKey = @"download";
-NSString *const MPPluginItemSourceURLKey = @"source";
-NSString *const MPPluginItemCurrentVersionKey = @"currentVersion";
 NSString *const MPPluginItemBundleIdentifierKey = @"bundleIdentifier";
 NSString *const MPPluginItemCompatibiltyKey = @"compatibilty";
 
 @interface MPPluginRepositoryItem ()
 
-@property (copy) NSString *name;
-@property (copy) NSString *currentVersion;
-@property (copy) NSString *descriptionText;
-@property (copy) NSURL *sourceURL;
-@property (copy) NSURL *downloadURL;
 @property (copy) NSString *bundleIdentifier;
 @property (copy) NSArray *compatibilty;
 
@@ -59,11 +48,6 @@ NSString *const MPPluginItemCompatibiltyKey = @"compatibilty";
 - (instancetype)initWithDictionary:(NSDictionary *)dict {
   self = [super init];
   if(self) {
-    self.name = dict[MPPluginItemNameKey];
-    self.descriptionText = dict[MPPluginItemDescriptionKey];
-    self.downloadURL = [NSURL URLWithString:dict[MPPluginItemDownloadURLKey]];
-    self.sourceURL = [NSURL URLWithString:dict[MPPluginItemSourceURLKey]];
-    self.currentVersion = dict[MPPluginItemCurrentVersionKey];
     self.bundleIdentifier = dict[MPPluginItemBundleIdentifierKey];
     [self _buildVersionInfos:dict[MPPluginItemCompatibiltyKey]];
     
@@ -71,17 +55,12 @@ NSString *const MPPluginItemCompatibiltyKey = @"compatibilty";
   return self;
 }
 
-- (BOOL)isVaid {
-  /* name and download seems ok */
-  return (self.name.length > 0 && self.downloadURL);
+- (BOOL)isValid {
+  return ([self.bundleIdentifier isKindOfClass:NSString.class] && self.bundleIdentifier.length > 0);
 }
 
-- (BOOL)isPluginVersionCompatibleWithHost:(NSString *)pluginVersion {
-  if(!pluginVersion) {
-    return NO;
-  }
-  
-  if(!MPPluginHost.sharedHost.version) {
+- (BOOL)isPluginVersion:(NSString *)pluginVersion compatibleWithHostVersion:(NSString *)hostVersion {
+  if(!pluginVersion || !hostVersion) {
     return NO;
   }
   
@@ -98,7 +77,7 @@ NSString *const MPPluginItemCompatibiltyKey = @"compatibilty";
   }
   
   MPPluginRepositoryItemVersionInfo *matchingInfo = matches.firstObject;
-  return [matchingInfo isCompatibleWithHostVersion:MPPluginHost.sharedHost.version];
+  return [matchingInfo isCompatibleWithHostVersion:hostVersion];
 }
 
 - (void)_buildVersionInfos:(NSArray<NSDictionary *>*)infos {

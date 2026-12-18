@@ -26,7 +26,6 @@
 #import "MPPlugin.h"
 #import "MPPlugin_Private.h"
 #import "MPPluginConstants.h"
-#import "MPPluginRepositoryBrowserViewController.h"
 
 #import "MPConstants.h"
 #import "MPSettingsHelper.h"
@@ -49,7 +48,6 @@ typedef NS_ENUM(NSUInteger, MPPluginSegmentType) {
 
 @interface MPPluginPreferencesController () <NSTableViewDataSource, NSTableViewDelegate>
 
-@property (strong) NSButton *allowRemoteConnectionCheckButton;
 @property (strong) NSTableView *pluginTableView;
 @property (strong) NSView *settingsView;
 @property (strong) NSView *fallbackSettingsView;
@@ -64,12 +62,11 @@ typedef NS_ENUM(NSUInteger, MPPluginSegmentType) {
 
 /*
  * loadView — builds the Plugins tab (what MacPass's PluginPreferences
- * interface file held): the remote plugin information, unsecure and
- * incompatible plugin checkboxes on top; the list of plugins beside a box
- * that shows the selected plugin's settings; add and remove buttons below
- * the list and the button to browse available plugins. The fallback view
- * with a plugin's description or error is built here too, but only goes
- * into the settings box when a plugin without settings is selected.
+ * interface file held): the unsecure and incompatible plugin checkboxes
+ * on top; the list of plugins beside a box that shows the selected
+ * plugin's settings; add and remove buttons below the list. The fallback
+ * view with a plugin's description or error is built here too, but only
+ * goes into the settings box when a plugin without settings is selected.
  * viewDidLoad binds the controls.
  *
  * Inputs: none
@@ -78,11 +75,6 @@ typedef NS_ENUM(NSUInteger, MPPluginSegmentType) {
 - (void)loadView {
   NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 607, 542)];
   view.translatesAutoresizingMaskIntoConstraints = NO;
-
-  self.allowRemoteConnectionCheckButton = preferences_checkbox(PLUGIN_STRING(@"uHR-uL-Ddm.title", @"Download current Plugin information"));
-  [self.allowRemoteConnectionCheckButton setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-  NSTextField *remote_note = vault_ui_note(PLUGIN_STRING(@"i3S-9b-Bpf.title", @"If enabled, a remote connection is established to macpass.app"), 328);
-  remote_note.selectable = YES;
 
   self.loadInsecurePlugsinCheckButton = preferences_checkbox(PLUGIN_STRING(@"C4B-6z-ZqX.title", @"Load unsecure Plugins"));
   NSTextField *insecure_note = vault_ui_note(PLUGIN_STRING(@"2bX-8S-9XM.title", @"If enabled, Plugins without proper signatures will be allowed to load. Keep in mind, that Plugins have full access to your data! Changes take affect on restart."), 567);
@@ -146,25 +138,12 @@ typedef NS_ENUM(NSUInteger, MPPluginSegmentType) {
   [self.addRemovePluginsControl setTag:MPRemovePluginSegment forSegment:MPRemovePluginSegment];
   [self.addRemovePluginsControl setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSButton *browse_button = [NSButton buttonWithTitle:PLUGIN_STRING(@"sqO-8H-n1y.title", @"Browse Available Plugins…")
-                                               target:self
-                                               action:@selector(browsePlugins:)];
-  browse_button.translatesAutoresizingMaskIntoConstraints = NO;
-  browse_button.lineBreakMode = NSLineBreakByTruncatingTail;
-  [browse_button setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
-
-  for(NSView *subview in @[ self.allowRemoteConnectionCheckButton, remote_note, self.loadInsecurePlugsinCheckButton, insecure_note,
-                            self.forceIncompatiblePluginsCheckButton, table_scroll, settings_box, self.addRemovePluginsControl, browse_button ]) {
+  for(NSView *subview in @[ self.loadInsecurePlugsinCheckButton, insecure_note, self.forceIncompatiblePluginsCheckButton,
+                            table_scroll, settings_box, self.addRemovePluginsControl ]) {
     [view addSubview:subview];
   }
   [NSLayoutConstraint activateConstraints:@[
-    [self.allowRemoteConnectionCheckButton.topAnchor constraintEqualToAnchor:view.topAnchor constant:20],
-    [self.allowRemoteConnectionCheckButton.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
-    [view.trailingAnchor constraintGreaterThanOrEqualToAnchor:self.allowRemoteConnectionCheckButton.trailingAnchor constant:20],
-    [remote_note.topAnchor constraintEqualToAnchor:self.allowRemoteConnectionCheckButton.bottomAnchor constant:8],
-    [remote_note.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
-    [view.trailingAnchor constraintGreaterThanOrEqualToAnchor:remote_note.trailingAnchor constant:20],
-    [self.loadInsecurePlugsinCheckButton.topAnchor constraintEqualToAnchor:remote_note.bottomAnchor constant:8],
+    [self.loadInsecurePlugsinCheckButton.topAnchor constraintEqualToAnchor:view.topAnchor constant:20],
     [self.loadInsecurePlugsinCheckButton.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
     [view.trailingAnchor constraintGreaterThanOrEqualToAnchor:self.loadInsecurePlugsinCheckButton.trailingAnchor constant:20],
     [insecure_note.topAnchor constraintEqualToAnchor:self.loadInsecurePlugsinCheckButton.bottomAnchor constant:8],
@@ -184,9 +163,6 @@ typedef NS_ENUM(NSUInteger, MPPluginSegmentType) {
     [self.addRemovePluginsControl.topAnchor constraintEqualToAnchor:table_scroll.bottomAnchor constant:8],
     [self.addRemovePluginsControl.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
     [view.bottomAnchor constraintEqualToAnchor:self.addRemovePluginsControl.bottomAnchor constant:20],
-    [browse_button.centerYAnchor constraintEqualToAnchor:self.addRemovePluginsControl.centerYAnchor],
-    [browse_button.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.addRemovePluginsControl.trailingAnchor constant:8],
-    [view.trailingAnchor constraintEqualToAnchor:browse_button.trailingAnchor constant:20],
   ]];
   self.view = view;
 }
@@ -255,10 +231,6 @@ typedef NS_ENUM(NSUInteger, MPPluginSegmentType) {
                                         toObject:NSUserDefaultsController.sharedUserDefaultsController
                                      withKeyPath:[MPSettingsHelper defaultControllerPathForKey:kMPSettingsKeyLoadIncompatiblePlugins]
                                          options:nil];
-  [self.allowRemoteConnectionCheckButton bind:NSValueBinding
-                                     toObject:NSUserDefaultsController.sharedUserDefaultsController
-                                  withKeyPath:[MPSettingsHelper defaultControllerPathForKey:kMPSettingsKeyAllowRemoteFetchOfPluginRepository]
-                                      options:nil];
   [self.pluginTableView registerForDraggedTypes:@[ NSPasteboardTypeFileURL ]];
 }
 
@@ -372,10 +344,6 @@ typedef NS_ENUM(NSUInteger, MPPluginSegmentType) {
 }
 
 #pragma mark - Actions
-
-- (IBAction)browsePlugins:(id)sender {
-  [self presentViewControllerAsSheet:[[MPPluginRepositoryBrowserViewController alloc] init]];
-}
 
 - (IBAction)addOrRemovePlugin:(id)sender {
   if(sender != self.addRemovePluginsControl) {

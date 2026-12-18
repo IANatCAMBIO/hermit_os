@@ -71,8 +71,6 @@
 	<true/>
 	<key>MPHelpURL</key>
 	<string>https://github.com/IANatCAMBIO/hermit_os/tree/main/apps/vault</string>
-	<key>MPPluginRepositoryURL</key>
-	<string>https://macpass.app/data/plugins.json</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Vault might use AppleEvents to perform Autotype functionality</string>
 	<key>NSDesktopFolderUsageDescription</key>

@@ -99,7 +99,7 @@ ignores `HOME`: each test has its own identifier
 (`io.camb.hermit.vault.test.<name>`), `tests/check.h` refuses to run under
 any other, and the domain is emptied before and after the run, so
 Vault's own preferences (`io.camb.hermit.vault`) are never read or
-written. Plugin information is never downloaded. A test that hangs is
+written. A test that hangs is
 killed after 120 seconds and fails.
 
 The sample databases are `tests/data/Test_Password_1234.kdb` and
@@ -120,7 +120,7 @@ The sample databases are `tests/data/Test_Password_1234.kdb` and
 | `tests/features/autotype_test.m` | an entry's default sequence becomes keystrokes; global Auto-Type picks entries by window title and by window association; the Auto-Type builder's Set Autotype Sequence writes to the entry |
 | `tests/features/password_generator_test.m` | the generator honours length, character classes, "ensure occurrence" and custom characters; entropy grows with length |
 | `tests/features/totp_test.m` | an `otpauth://` URL saved to an entry gives the RFC 6238 test codes |
-| `tests/features/plugin_repository_test.m` | offline, the plugin list is the bundled one; a downloaded list is merged with the bundled plugins it lacks |
+| `tests/features/plugin_repository_test.m` | the plugin list is the bundled one, with Browser's plugin; it says which plugin versions are compatible; an entry needs a bundle identifier |
 | `tests/features/open_panel_test.m` | the open panel accepts every type registered for kdb and kdbx, or any file with "Allow all files"; a file's type comes from its contents |
 | `tests/ui/ui_check.m` | the database window (with its entry and group inspectors), Preferences (every tab), Database Settings (every tab), Password Edit, Password Creator and the welcome window: a real title bar, the database window's toolbar, no overlapping sibling views, no ambiguous layout, release on close, light and dark snapshots in `build/ui` |
 

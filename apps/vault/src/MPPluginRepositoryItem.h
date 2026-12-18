@@ -28,18 +28,29 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface MPPluginRepositoryItem : NSObject
 
-@property (copy,readonly, nullable) NSString *name;
-@property (copy,readonly, nullable) NSString *currentVersion;
-@property (copy,readonly, nullable) NSString *descriptionText;
-@property (copy,readonly, nullable) NSURL *sourceURL;
-@property (copy,readonly, nullable) NSURL *downloadURL;
 @property (copy,readonly, nullable) NSString *bundleIdentifier;
 
-@property (readonly, nonatomic, getter=isVaid) BOOL valid;
+/* An item is valid when it names a plugin by its bundle identifier. */
+@property (readonly, nonatomic, getter=isValid) BOOL valid;
 
 + (instancetype)pluginItemFromDictionary:(NSDictionary *)dict;
 - (instancetype)initWithDictionary:(NSDictionary *)dict;
-- (BOOL)isPluginVersionCompatibleWithHost:(NSString *)pluginVersion;
+/*
+ * isPluginVersion:compatibleWithHostVersion: — does the list say this
+ * version of the plugin works with this version of Vault?  The host's
+ * version is passed in rather than read from MPPluginHost, which calls
+ * this while it is still being made: asking MPPluginHost.sharedHost from
+ * here would re-enter its dispatch_once and crash.
+ *
+ * Inputs:
+ *   pluginVersion — the plugin's CFBundleShortVersionString
+ *   hostVersion   — Vault's CFBundleShortVersionString (MPPluginHost.version)
+ *
+ * Output:
+ *   YES when exactly one listed version matches pluginVersion and it allows
+ *   hostVersion; NO otherwise, or when either version is nil.
+ */
+- (BOOL)isPluginVersion:(NSString *)pluginVersion compatibleWithHostVersion:(NSString *)hostVersion;
 
 @end
 

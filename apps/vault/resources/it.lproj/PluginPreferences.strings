@@ -13,17 +13,8 @@
 /* Class = "NSBox"; title = "Box"; ObjectID = "vBs-Ga-aq0"; */
 "vBs-Ga-aq0.title" = "Box";
 
-/* Class = "NSTextFieldCell"; title = "If enabled, a remote connection is established to macpass.app"; ObjectID = "i3S-9b-Bpf"; */
-"i3S-9b-Bpf.title" = "Se abilitato, viene stabilita una connessione a macpass.app";
-
 /* Class = "NSTextFieldCell"; title = "Plugin Settings Info"; ObjectID = "OOr-SW-jZb"; */
 "OOr-SW-jZb.title" = "Informazioni riguardo impostazioni plugin";
-
-/* Class = "NSButtonCell"; title = "Browse Available Plugins…"; ObjectID = "sqO-8H-n1y"; */
-"sqO-8H-n1y.title" = "Cerca plugin…";
-
-/* Class = "NSButtonCell"; title = "Download current Plugin information"; ObjectID = "uHR-uL-Ddm"; */
-"uHR-uL-Ddm.title" = "Scarica informazioni plugin attuali";
 
 /* Class = "NSButtonCell"; title = "Force loading of incompatible Plugins"; ObjectID = "yak-fS-jtA"; */
 "yak-fS-jtA.title" = "Sforzare caricamento di plugin incompatibili";

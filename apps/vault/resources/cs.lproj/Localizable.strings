@@ -31,18 +31,6 @@
 /* Action to add an entry via template */
 "ADD_TREMPLATE_ENTRY" = "Vytvořit šablonu záznamu";
 
-/* Allow the download of the plugin repository file */
-"ALERT_ASK_FOR_PLUGIN_REPOSITORY_ALLOW_DOWNLOAD" = "Aktualizovat definice online";
-
-/* Informative text displayed on the alert that shows up when Vault asks for permssion to download the plugin repository JSON file */
-"ALERT_ASK_FOR_PLUGIN_REPOSITORY_CONNECTION_PERMISSION_INFORMATIVE_TEXT" = "Definice pluginů jsou hostovány online na https://macpass.app. Vault by rád stáhl tyto soubory k ujištění, že jsou data aktuální.";
-
-/* Message displayed on the alert that asks for permission to download the plugin repository JSON file */
-"ALERT_ASK_FOR_PLUGIN_REPOSITORY_CONNECTION_PERMISSION_MESSAGE" = "Vault by rád online zkontroloval aktualizace definic pluginů";
-
-/* Disallow the download of the plugin repository file */
-"ALERT_ASK_FOR_PLUGIN_REPOSITORY_DISALLOW_DOWNLOAD" = "Neaktualizovat definice";
-
 /* Button in dialog to leave plugin ds disabled and continiue! */
 "ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_BUTTON_OK" = "OK";
 
@@ -669,9 +657,6 @@
 
 /* Message text for the recommend password change alert */
 "RECOMMEND_PASSWORD_CHANGE_ALERT_TITLE" = "Změňte, prosím, heslo databáze!";
-
-/* Updated at text when the local plugin defintino is used */
-"REPOSITORY_UPDATED_AT_LOCAL" = "Nikdy (použita verze ze sestavení)";
 
 /* Restart */
 "RESTART" = "Restartovat";

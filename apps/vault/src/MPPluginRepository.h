@@ -24,20 +24,18 @@ NS_ASSUME_NONNULL_BEGIN
 
 @import Foundation;
 
-FOUNDATION_EXTERN NSString *const MPPluginRepositoryDidUpdateAvailablePluginsNotification;
-
 @class MPPluginRepositoryItem;
 
+/*
+ * MPPluginRepository — the plugins Vault knows, read from the plugin list
+ * bundled in Vault (resources/plugins.json): which versions of each plugin
+ * work with which versions of Vault. The plugin host checks every plugin
+ * against it before loading it. Vault never downloads the list: MacPass's
+ * online list does not know Vault's plugins.
+ */
 @interface MPPluginRepository : NSObject
 
 @property (class, strong, readonly) MPPluginRepository *defaultRepository;
-@property (readonly, copy) NSDate *updatedAt;
-@property (readonly) BOOL isInitialized;
-/*
- this property is set asynchronously, to make sure, you receive valid data,
- register to MPPluginRepositoryDidUpdateAvailablePlugsinNotification and access
- availablePlugins after you received at least on notification
- */
 @property (nonatomic, copy, readonly) NSArray<MPPluginRepositoryItem *> *availablePlugins;
 
 @end

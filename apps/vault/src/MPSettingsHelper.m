@@ -92,7 +92,6 @@ NSString *const kMPSettingsKeyLoadUnsecurePlugins                               
 NSString *const kMPSettingsKeyLoadIncompatiblePlugins                           = @"LoadIncompatiblePlugins";
 NSString *const kMPSettingsKeyDisabledPlugins                                   = @"DisabledPlugins";
 NSString *const kMPSettingsKeyHideIncopatiblePluginsWarning                     = @"HideIncopatiblePluginsWarning";
-NSString *const kMPSettingsKeyAllowRemoteFetchOfPluginRepository                = @"AllowRemoteFetchOfPluginRepository";
 
 NSString *const kMPSettingsKeyFaviconDownloadMethod                             = @"FaviconDownloadMethod";
 

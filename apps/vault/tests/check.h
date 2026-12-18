@@ -115,11 +115,6 @@ check_setup(void)
     setvbuf(stdout, NULL, _IOLBF, 0);
     check_forget_settings();
     [MPSettingsHelper setupDefaults];
-    /* Tests stay off the network: answering the plugin repository's
-     * question here keeps it from asking (a modal alert) and from
-     * downloading MacPass's list. */
-    [NSUserDefaults.standardUserDefaults
-        registerDefaults:@{ kMPSettingsKeyAllowRemoteFetchOfPluginRepository : @NO }];
 }
 
 /*

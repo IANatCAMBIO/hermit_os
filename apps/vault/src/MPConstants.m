@@ -28,6 +28,5 @@ NSString *const MPKdbxDocumentUTI = @"io.camb.hermit.vault.kdbx";
 NSString *const MPPluginUTI       = @"io.camb.hermit.vault.plugin";
 
 NSString *const MPBundleHelpURLKey                = @"MPHelpURL";
-NSString *const MPBundlePluginRepositoryURLKey    = @"MPPluginRepositoryURL";
 NSString *const MPPluginCompatibilityURLKey  = @"MPPluginCompatibilityURLKey";
 

@@ -76,16 +76,7 @@ NSString *const MPPluginHostPluginBundleIdentifiyerKey = @"MPPluginHostPluginBun
     _mutablePlugins = [[NSMutableArray alloc] init];
     _entryActionPluginIdentifiers = [[NSMutableArray alloc] init];
     _customAttributePluginIdentifiers = [[NSMutableArray alloc] init];
-    
-    if(MPPluginRepository.defaultRepository.isInitialized) {
-      [self _loadPlugins];
-    }
-    else {
-      [NSNotificationCenter.defaultCenter addObserver:self
-                                             selector:@selector(_didUpdateAvailablePlugins:)
-                                                 name:MPPluginRepositoryDidUpdateAvailablePluginsNotification
-                                               object:MPPluginRepository.defaultRepository];
-    }
+    [self _loadPlugins];
   }
   return self;
 }
@@ -153,30 +144,35 @@ NSString *const MPPluginHostPluginBundleIdentifiyerKey = @"MPPluginHostPluginBun
 
 #pragma mark - Plugin Loading
 
-- (void)_didUpdateAvailablePlugins:(NSNotification *)notification {
-  [NSNotificationCenter.defaultCenter removeObserver:self
-                                                name:MPPluginRepositoryDidUpdateAvailablePluginsNotification
-                                              object:MPPluginRepository.defaultRepository];
-  /* load plugins on the main thread! */
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [self _loadPlugins];
-  });
+/*
+ * folder_contents — the visible items of a folder.
+ *
+ * Inputs:
+ *   folder — the folder; may be nil (no Application Support folder, as in
+ *            a process with no NSApp, or one that could not be created)
+ *
+ * Output: the items' URLs, or nil when there is no folder or it cannot be
+ * read.
+ */
+static NSArray<NSURL *> *
+folder_contents(NSURL *folder)
+{
+  if(!folder) {
+    return nil;
+  }
+  return [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder
+                                     includingPropertiesForKeys:@[]
+                                                        options:NSDirectoryEnumerationSkipsHiddenFiles
+                                                          error:NULL];
 }
 
 - (void)_loadPlugins {
   NSURL *appSupportDir = [NSApp applicationSupportDirectoryURL:YES];
-  NSError *error;
   NSLog(@"Looking for external plugins at %@.", appSupportDir.path);
-  NSArray *externalPluginsURLs = [[NSFileManager defaultManager] contentsOfDirectoryAtURL:appSupportDir
-                                                               includingPropertiesForKeys:@[]
-                                                                                  options:NSDirectoryEnumerationSkipsHiddenFiles
-                                                                                    error:&error];
-  
+  NSArray *externalPluginsURLs = folder_contents(appSupportDir);
+
   NSLog(@"Looking for internal plugins");
-  NSArray *internalPluginsURLs = [[NSFileManager defaultManager] contentsOfDirectoryAtURL:[NSBundle mainBundle].builtInPlugInsURL
-                                                               includingPropertiesForKeys:@[]
-                                                                                  options:NSDirectoryEnumerationSkipsHiddenFiles
-                                                                                    error:&error];
+  NSArray *internalPluginsURLs = folder_contents(NSBundle.mainBundle.builtInPlugInsURL);
   
   if(!externalPluginsURLs) {
     // No external plugins
@@ -334,7 +330,7 @@ NSString *const MPPluginHostPluginBundleIdentifiyerKey = @"MPPluginHostPluginBun
       repoItem = item;
     }
   }
-  BOOL isCompatible = [repoItem isPluginVersionCompatibleWithHost:bundle.infoDictionary[@"CFBundleShortVersionString"]];
+  BOOL isCompatible = [repoItem isPluginVersion:bundle.infoDictionary[@"CFBundleShortVersionString"] compatibleWithHostVersion:self.version];
   BOOL loadIncompatible = [NSUserDefaults.standardUserDefaults boolForKey:kMPSettingsKeyLoadIncompatiblePlugins];
   return (loadIncompatible || isCompatible);
 }

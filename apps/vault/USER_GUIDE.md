@@ -245,17 +245,16 @@ sign-in field. Browser's guide has the details.
 Plugins are bundles (`.mpplugin`) in `~/Library/Application
 Support/Vault`; Vault loads them at launch. Preferences ▸ Plugins lists
 them with their settings; + installs one and − uninstalls the selected
-one (both ask to restart Vault), and **Browse Available Plugins…** lists
-those in the plugin list. Vault uses MacPass's plugin interface, so
-MacPass plugins load in Vault.
+one (both ask to restart Vault). Vault uses MacPass's plugin interface,
+so MacPass plugins load in Vault.
 
 A plugin has full access to your open databases. By default Vault loads
-only plugins with a valid code signature that its plugin list marks as
-compatible with this version: **Load unsecure Plugins** and **Force
-loading of incompatible Plugins** relax that. **Download current Plugin
-information** fetches MacPass's list from macpass.app (Vault asks first)
-and adds the plugins only Vault's built-in list knows; otherwise the
-built-in list is used.
+only plugins with a valid code signature that its built-in plugin list
+marks as compatible with this version: **Load unsecure Plugins** and
+**Force loading of incompatible Plugins** relax that. The list knows
+Browser's plugin and MacPass's AutotypeURL and MacPassHTTP; it is never
+downloaded, so a plugin it does not know loads only with **Force loading
+of incompatible Plugins** on.
 
 ## Preferences
 
@@ -372,7 +371,9 @@ Vault is MacPass 0.8.2 with these changes:
 - Its own identity (`io.camb.hermit.vault`): preferences, plugin folder
   and document types are separate from MacPass's, so both can be installed.
 - Browser's plugin is in Vault's plugin list, so it loads with no hidden
-  setting.
+  setting. Vault never contacts macpass.app: there is no Browse Available
+  Plugins and no download of MacPass's plugin list, and no question about
+  it at launch.
 - Fixes: the private-window setting for opening URLs now works (it has no
   control in Preferences; `defaults write io.camb.hermit.vault
   UsePrivateBrowsingWhenOpeningURLs -bool YES` turns it on, and only

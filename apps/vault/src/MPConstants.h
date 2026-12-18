@@ -38,7 +38,6 @@ FOUNDATION_EXPORT NSString *const MPPluginUTI;
  Bundle keys
  */
 FOUNDATION_EXPORT NSString *const MPBundleHelpURLKey;
-FOUNDATION_EXPORT NSString *const MPBundlePluginRepositoryURLKey;
 FOUNDATION_EXPORT NSString *const MPPluginCompatibilityURLKey;
 
 #endif

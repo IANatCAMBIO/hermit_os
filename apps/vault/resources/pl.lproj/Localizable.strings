@@ -41,18 +41,6 @@
 /* Action to add an entry via template */
 "ADD_TREMPLATE_ENTRY" = "Dodaj szablon wpisu";
 
-/* Allow the download of the plugin repository file */
-"ALERT_ASK_FOR_PLUGIN_REPOSITORY_ALLOW_DOWNLOAD" = "Zaktualizuj definicje online";
-
-/* Informative text displayed on the alert that shows up when Vault asks for permssion to download the plugin repository JSON file */
-"ALERT_ASK_FOR_PLUGIN_REPOSITORY_CONNECTION_PERMISSION_INFORMATIVE_TEXT" = "Definicje wtyczek są hostowane online pod adresem https://macpass.app. Vault chciałby pobrać te pliki, aby upewnić się, że dane są aktualne.";
-
-/* Message displayed on the alert that asks for permission to download the plugin repository JSON file */
-"ALERT_ASK_FOR_PLUGIN_REPOSITORY_CONNECTION_PERMISSION_MESSAGE" = "Vault chciałby sprawdzić dostępność aktualizacji definicji wtyczek online";
-
-/* Disallow the download of the plugin repository file */
-"ALERT_ASK_FOR_PLUGIN_REPOSITORY_DISALLOW_DOWNLOAD" = "Nie aktualizuj definicji";
-
 /* Button in dialog to leave plugin ds disabled and continiue! */
 "ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_BUTTON_OK" = "OK";
 
@@ -662,9 +650,6 @@
 
 /* Message text for the recommend password change alert */
 "RECOMMEND_PASSWORD_CHANGE_ALERT_TITLE" = "Proszę zmienić hasło bazy danych!";
-
-/* Updated at text when the local plugin defintino is used */
-"REPOSITORY_UPDATED_AT_LOCAL" = "Nigdy (użyj wersji dołączonej)";
 
 /* Restart */
 "RESTART" = "Uruchom ponownie";

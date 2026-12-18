@@ -26,6 +26,5 @@
 @interface MPPluginPreferencesController : MPViewController <MPPreferencesTab>
 
 - (IBAction)addOrRemovePlugin:(id)sender;
-- (IBAction)browsePlugins:(id)sender;
 
 @end
