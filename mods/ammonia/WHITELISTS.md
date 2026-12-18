@@ -62,8 +62,8 @@ Both layers compare an entry to a process using the same function,
   user's own `Notes.app` because they share the executable name `Notes`.
 - An **app-translocated** app has no stable path: Gatekeeper runs it from a
   per-launch `/private/var/folders/.../AppTranslocation/<uuid>/d/<App>.app`
-  directory, so only a basename entry can ever match it. `MacPass` is the
-  example in this install. Never give a translocated app a full-path entry.
+  directory, so only a basename entry can ever match it. Never give a
+  translocated app a full-path entry.
 
 ## Parser quirks — the two layers do NOT parse identically
 

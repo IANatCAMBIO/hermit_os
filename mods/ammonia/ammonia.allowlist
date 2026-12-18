@@ -29,10 +29,6 @@ Notes
 firefox
 Slack
 Claude
-# MacPass runs app-translocated, from a per-launch
-# /private/var/folders/.../AppTranslocation/<uuid>/d/MacPass.app path, so only
-# the basename can match it. Never give a translocated app a full-path entry.
-MacPass
 
 # --- Your AppKit apps (~/Applications) ---
 Files
