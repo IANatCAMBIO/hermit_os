@@ -1,207 +1,118 @@
-### macpassapp.org was dropped due to a fuck-up on my part.
+# Vault
 
-* The website is now available under https://macpass.app
-* Update to [MacPass 0.8.2](https://github.com/MacPass/MacPass/releases/tag/0.8.2) **as soon as possible!**
-* If – for whatever reason – you still run version 0.8.1 or older please disable the automatic plugin update in the plugin settings to prevent any malicious activity.
-* MacPass will refuse to load unsigned or wrongly signed plugins if you uncheck the "load unsecure plugins". This is the default behaviour. If you have not changed this, you're set!
-* If plugins get disabled due to a version downgrade in the bundled plugins.json file, check "load incompatible plugins". This setting does **not** enable unsigned plugins to be loaded!
-* Releases are **not**  published on the website or via the https://macpassapp.org url.
-* Only use releases on the official [Github page](https://github.com/MacPass/MacPass/releases).
+Vault is a password manager for macOS that keeps your passwords in a
+KeePass database (`.kdbx`), the open format KeePassXC, KeePass and
+Strongbox read too, in a file you choose, synced however you like. It
+replaces Apple's Passwords app and iCloud Keychain. It is the Hermit OS
+fork of [MacPass](https://github.com/MacPass/MacPass): native AppKit,
+fully open source, and built with a plain Makefile.
 
-# MacPass
+Unlike Passwords, Vault types your sign-ins into any app, not just
+Safari (Auto-Type, ⌃⌥M), and fills them in
+[Browser](../browser/README.md) through its plugin.
 
-MacPass began as an attempt to provide a nice looking feature complete KeePass client for macOS. To a degree this has been accomplished. Over the years, a couple of other awesome clients were created. With the decline of steady updates, MacPass fell behind in terms of UI and features. I hope we can revive the old fella and get cracking again!
+## Quickstart
 
-I'm very proud that to this day, MacPass is the only native macOS client that is fully open source!
+**Prerequisites**
 
-## Download
+- macOS 14.0 (Sonoma) or later
+- Xcode Command Line Tools: `xcode-select --install`
 
-All pre-built releases can be found at [Github](https://github.com/MacPass/MacPass/releases).
+Nothing else: the libraries Vault needs are in `vendor/`, compiled in
+from source.
 
-An unsigned build of the current continuous tag can be found here: [Continuous Build](https://github.com/MacPass/MacPass/releases/tag/continuous)
+**Clone and build.** Vault compiles in the `shared_ui` module from
+`lib/` in the Hermit OS repository:
 
-Due to the nature of the build it might be unstable, however this version contains all the latest changes and bug fixes!
-
-## How to Contribute
-
-If you want to contribute by fixing a bug, adding a feature or improving localization you're awesome!
-
-## How to Build
-
-* Fetch the source of MacPass
-```bash
-git clone https://github.com/MacPass/MacPass --recursive
+```sh
+git clone https://github.com/IANatCAMBIO/hermit_os.git
+cd hermit_os/apps/vault
+make install
 ```
-* Install [Carthage](https://github.com/Carthage/Carthage#installing-carthage)
-* Install all Dependencies
-```bash
-cd MacPass
-carthage bootstrap --platform macOS
-```
-After that you can build and run in Xcode. The following command will build and make the application available through Spotlight. If you run into signing issues take a look at [Issue #92](https://github.com/MacPass/MacPass/issues/92). Since Sparkle is disabled only on the CI build and in Debug mode, you have to explicitly disable it in Release. Otherwise warnings on unsecure updates will appear.
 
-    xcodebuild -scheme MacPass -target MacPass -configuration Release CODE_SIGNING_REQUIRED=NO NO_SPARKLE=NO_SPARKLE
+`make install` builds the bundle and copies it to
+`~/Applications/Vault.app` (per user; no `sudo`). If Vault is running, it
+is quit first and reopened afterwards.
 
-## Help
+| Command | What it does |
+|---|---|
+| `make` | build `Vault.app` in this folder |
+| `make run` | build, then launch |
+| `make install` | build, then install to `~/Applications` |
+| `make test` | release checks: a warning-free build, unit, feature and interface tests |
+| `make clean` | remove `build/` and the bundle |
 
-Some questions might be answered in the [FAQ](https://github.com/MacPass/MacPass/wiki/FAQ)
+See [BUILD.md](BUILD.md) for the toolchain, the vendored libraries and
+the test targets.
 
-Or follow the Mastodon account [@MacPass](https://mastodon.social/@macpass)
+## First run
 
-## System Requirement
+Launch Vault from `~/Applications`, or with `make run`. The welcome window
+offers your recent databases; File ▸ New Database (⌥⌘N) makes a new one,
+File ▸ Open (⌘O) opens an existing `.kdbx` or `.kdb` file.
 
-Version 0.8 requires macOS 10.13 High Sierra or later. Version 0.7 requires macOS 10.10 Yosemite or later and earlier versions of MacPass require macOS 10.8 Mountain Lion or later.
+Vault asks for nothing until you use a feature that needs it:
 
-## Status
+- **Accessibility** — for Auto-Type, which types a sign-in into another
+  app. macOS asks the first time; grant it in System Settings ▸ Privacy &
+  Security ▸ Accessibility.
+- **Screen Recording** — also for Auto-Type: Vault reads the title of the
+  frontmost window to pick the entry that matches, and without it nothing
+  matches. Window ▸ Autotype Doctor shows what is granted and opens the
+  right pane.
+- **Notifications** — to report an Auto-Type that found no match or is
+  missing a permission, and a database merged with changes from disk.
+- **Automation** — when you open an entry's URL in a chosen browser.
 
-The Status can be found on the dedicated [Wiki page](https://github.com/MacPass/MacPass/wiki/Status).
+**Code signing.** The build signs with your first "Apple Development"
+certificate if you have one (`security find-identity -v -p codesigning`),
+so the grants survive rebuilds and `make install`. Without one it signs
+ad hoc, and macOS asks again after each install.
 
-## What does it look like?
+Vault changes nothing outside its own files. If MacPass or another
+KeePass app is installed, it may still be the app Finder opens `.kdbx`
+files with; Vault opens them from File ▸ Open either way.
 
-![image](https://raw.github.com/mstarke/MacPass/master/Assets/Screenshots/MacPass.png)
+## Uninstalling
 
-More Screenshots in the [Wiki](https://github.com/MacPass/MacPass/wiki/Screenshots)
+1. Quit Vault and delete `~/Applications/Vault.app`.
+2. Optionally remove its settings and plugins:
+   `defaults delete io.camb.hermit.vault` and
+   `~/Library/Application Support/Vault`.
 
-## Alternatives
+Your databases are ordinary files wherever you saved them; uninstalling
+never touches them, and any KeePass app opens them.
 
-[KeePassX](https://www.keepassx.org) and its fork [KeePassXC](https://github.com/keepassxreboot/keepassxc). Qt based cross plattform port.
+## Features
 
-[KyPass Companion](http://www.kyuran.be/logiciels/kypass4mac/). Native macOS client.
+Compared with Apple's Passwords:
 
-[KeeWeb](https://keeweb.info). Electron based cross plattform port. Since it's browser based you can pretty much run it anywhere.
+- **Your file, your format** — a KeePass database in a file you choose,
+  readable by KeePassXC, KeePass, Strongbox and other KeePass apps on any
+  platform, encrypted with AES-256, ChaCha20 or Twofish, its key derived
+  with Argon2.
+  No account, no cloud of Vault's own
+- **Auto-Type into any app** — a global shortcut types the matching
+  entry's user name and password into the frontmost app, following a
+  sequence you can edit per entry, with window matching and pick-characters
+  for sites that ask for "the 3rd and 7th character"
+- **Fills Browser's sign-in forms** through Browser's plugin, with no
+  extension or account
+- **Key files** as well as, or instead of, a master password
+- **One-time codes (TOTP)** stored with the entry, shown with a countdown
+- **Everything KeePass keeps**: groups, custom fields, file attachments,
+  tags, entry history, expiry dates, field references and templates
+- A password generator with an entropy meter, and search across every field
+- Locks on idle, sleep or screen sleep; clears copied passwords after a
+  delay; plugins
+
+Everything in detail, including Auto-Type, keyboard shortcuts and every
+preference, is in [USER_GUIDE.md](USER_GUIDE.md).
 
 ## License
 
-MacPass, a KeePass compatible Password Manager for macOS
-Copyright (c) 2012-2026  Michael Starke (HicknHack Software GmbH) and all [MacPass contributors](https://github.com/MacPass/MacPass/graphs/contributors)
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <http://www.gnu.org/licenses/>.
-
-## App Store
-
-Due to being licensed under GPLv3 it's not possible to publish a version of MacPass on the App Store.
-For further details, take a look at the [explanation](https://www.fsf.org/news/2010-05-app-store-compliance) of the Free Software Foundation.
-
-## Contributions
-
-The following list might not be complete, please refer to [merged Pull Requests](https://github.com/MacPass/MacPass/pulls?utf8=✓&q=is%3Apr+is%3Aclosed+is%3Amerged) on GitHub for more details. Please open an issue if you think someone is missing from this list!
-
-### Art
-
-[Iiro Jäppinen](https://iiro.jappinen.me) MacPass icon
-
-[Thom Williams](https://github.com/thomscode) Document icons
-
-[Joanna Olsen](https://github.com/JoannaOlsen) Database Icons
-
-### Contributors
-
-[ad](mailto:github.mnms@mamber.net),
-[Alessandro Vinciguerra](mailto:30745465+Arc676@users.noreply.github.com),
-[Alex Borisov](mailto:alex@alexborisov.org),
-[Alex Seeholzer](mailto:seeholzer@gmail.com),
-[amd](mailto:amd@gurge.com),
-[Andrew Schleifer](mailto:me@andrewschleifer.name),
-[AntoineCa](mailto:antoine@carrincazeaux.fr),
-[Anton Glezman](mailto:anton@glezman.ru),
-[Benjamin Steinwender](mailto:b@stbe.at),
-[binarious](mailto:bieder.martin@googlemail.com),
-[Can Rau](mailto:cansrau@gmail.com),
-[Carlos Filipe Simões](mailto:ravemir@users.noreply.github.com),
-[Chester Liu](mailto:skyline75489@outlook.com),
-[Chhom Seng](mailto:chhom.seng@gmail.com),
-[Christoph Leimbrock](mailto:christoph.leimbrock@gmx.de),
-[Cory Hutchison](mailto:cjhutchi@users.noreply.github.com),
-[César Arratia](mailto:buttcmd@gmail.com),
-[Daniele Polencic](mailto:daniele.polencic@gmail.com),
-[darnel](mailto:vojta.j@gmail.com),
-[Deiwin Sarjas](mailto:deiwin.sarjas@gmail.com),
-[Deniz Türkoglu](mailto:denizt@users.noreply.github.com),
-[Dennis Bolio](mailto:git@bolio.nl),
-[Dylan Smith](mailto:dylansmith@gmail.com),
-[eiermaaaan](mailto:37532252+eiermaaaan@users.noreply.github.com),
-[Erwann Mest](mailto:m+github@kud.io),
-[Filipe Farinha](mailto:filipe@ktorn.com),
-[floriangouy](mailto:florian.gouy@gmail.com),
-[Francesco Servida](mailto:info@francescoservida.ch),
-[Frank Enderle](mailto:frank.enderle@anamica.de),
-[Frank Kooij](mailto:FrankKooij@users.noreply.github.com),
-[Gaétan Ryckeboer](mailto:gryckeboer@jouve.com),
-[Geigi](mailto:git@geigi.de),
-[George Snow](mailto:gsnowiii@gmail.com),
-[Henri de Jong](mailto:henridejong@gmail.com),
-[James Hurst](mailto:jamesrhurst@outlook.com),
-[Jannick Hemelhof](mailto:mister.jannick@gmail.com),
-[Jefftree](mailto:jeffrey.ying86@live.com),
-[Jellyfrog](mailto:Jellyfrog@users.noreply.github.com),
-[Jesse Reppin](mailto:mail@jessereppin.de),
-[Joanna Olsen](mailto:jo4flash@gmail.com),
-[Josh Halstead](mailto:jhalstead85@gmail.com),
-[Kurt](mailto:kurt@soapbox-software.com),
-[Laurent Cozic](mailto:laurent22@users.noreply.github.com),
-[Lenucksi](mailto:lenucksi@users.noreply.github.com),
-[Leonardo Faoro](mailto:lfaoro@users.noreply.github.com),
-[Liam Anderson](mailto:liam.anderson.91@gmail.com),
-[m0yP](mailto:moises@perez.lt),
-[Maarten Terpstra](mailto:m.l.terpstra@student.rug.nl),
-[Mario Sangiorgio](mailto:mariosangiorgio@gmail.com),
-[MBibal](mailto:michel.bibal@gmail.com),
-[Michael Belz](mailto:mbelz@outlook.de),
-[MichaelKo](mailto:viacheslav.sychov@gmail.com),
-[Michal Jaglewicz](mailto:michalj@webii.pl),
-[Moises Perez](mailto:moises@perez.lt),
-[mrdoggy](mailto:mrdoggy.all@gmail.com),
-[Nathan Landis](mailto:nathanlandis@gmail.com),
-[Nathaniel Madura](mailto:nmadura@umich.edu),
-[neuroine](mailto:d.dzieduch@gmail.com),
-[Oleksandr Yakubchyk](mailto:buddax2@gmail.com),
-[Patrik Thunström](mailto:magebarf@gmail.com),
-[rdoering](mailto:rdoering.info@gmail.com),
-[remi6397](mailto:remi6397@gmail.com),
-[Roman Verchikov](mailto:roman-verchikov@users.noreply.github.com),
-[Ryan Rogers](mailto:ryan@timewasted.me),
-[Sitsofe Wheeler](mailto:sitsofe@yahoo.com),
-[Stephen Taylor](mailto:schtee.taylor@gmail.com),
-[thesoundofom](mailto:45923716+thesoundofom@users.noreply.github.com),
-[Thom](mailto:thomscode@gmail.com),
-[Thorsten Jacoby](mailto:tjacoby@gmail.com),
-[Veit-Hendrik Schlenker](mailto:git@vhschlenker.de),
-[Volcyy](mailto:Volcyy@users.noreply.github.com),
-[Yonatan Mittlefehldt](mailto:yono@toojuice.com),
-[Zero King](mailto:l2dy@icloud.com),
-[Zhao Peng](mailto:patchao2000@gmail.com)
-
-## Copyright
-
-This Project is based upon the following work:
-
-[KeePassKit](https://github.com/MacPass/KeePassKit) Copyright 2012 HicknHack Software GmbH. All rights reserved.
-[HNHUi](https://github.com/mstarke/HNHUi) Copyright 2012 HicknHack Software GmbH. All rights reserved.
-[MiniKeePass](https://github.com/MiniKeePass/MiniKeePass) Copyright 2011 Jason Rush and John Flanagan. All rights reserved.
-[KeePass Database Library](https://github.com/mpowrie/KeePassLib) Copyright 2010 Qiang Yu. All rights reserved.
-[PXSourceList](https://github.com/Perspx/PXSourceList) Copyright 2011, Alex Rozanski. All rights reserved.
-[KSPasswordField](https://github.com/karelia/SecurityInterface) Copyright 2012 Mike Abdullah, Karelia Software. All rights reserved.
-[DDHotKey](https://github.com/davedelong/DDHotKey) Copyright [Dave DeLong](http://www.davedelong.com). All rights reserved.
-[Sparkle](http://sparkle.andymatuschak.org) Copyright 2006 Andy Matuschak
-[TransformerKit](https://github.com/mattt/TransformerKit) Licensed under MIT license. Copyright 2012 [Mattt Thompson](http://mattt.me/). All rights reserved
-[MJGFoundation](https://github.com/mstarke/MJGFoundation) Licensed under BSD 2-Clause License. Copyright 2011 [Matt Galloway](http://www.galloway.me.uk/). All rights reserved.
-[ShortcutRecorder](http://wafflesoftware.net/shortcut/) Copyright 2006—2013 all [Shortcut Recorder contributors](http://wafflesoftware.net/shortcut/contributors/)
-[NSBundle Codesignature Check](http://jedda.me/2012/03/verifying-plugin-bundles-using-code-signing/) Copyright 2014 [Jedda Wignall](http://jedda.me). All rights reserved.
-
-See submodules for additional Licenses
-
-## Feedback
-
-[![Flattr this](https://api.flattr.com/button/flattr-badge-large.png)](https://flattr.com/thing/1550529/mstarkeMacPass-on-GitHub)
+GPL 3.0 (see `LICENSE.txt`). Vault is a fork of MacPass, copyright ©
+2012-2026 Michael Starke (HicknHack Software GmbH) and the MacPass
+contributors; Vault's changes copyright © 2026 Ian Campbell, under the
+same license. The vendored libraries keep their own licenses; see
+[vendor/README.md](vendor/README.md).

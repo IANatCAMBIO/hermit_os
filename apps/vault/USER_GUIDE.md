@@ -1,0 +1,378 @@
+# Vault — User Guide
+
+The full reference for Vault. See [README.md](README.md) to install it and
+[BUILD.md](BUILD.md) to build it.
+
+- [Databases](#databases)
+- [Unlocking and locking](#unlocking-and-locking)
+- [Groups and entries](#groups-and-entries)
+- [Copying and opening](#copying-and-opening)
+- [Search](#search)
+- [The inspector](#the-inspector)
+- [Passwords](#passwords)
+- [One-time codes](#one-time-codes)
+- [Auto-Type](#auto-type)
+- [Filling Browser](#filling-browser)
+- [Plugins](#plugins)
+- [Preferences](#preferences)
+- [Database settings](#database-settings)
+- [Where things are kept](#where-things-are-kept)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Differences from MacPass](#differences-from-macpass)
+
+## Databases
+
+A database is one KeePass file. Vault reads and writes KeePass 2
+(`.kdbx`, versions 3.1, 4 and 4.1) and KeePass 1 (`.kdb`). A `.kdbx` file
+is written in the oldest version its contents allow. A `.kdb` database is
+saved as `.kdb`; to convert it, use **Save As** and pick the format in the
+panel's **Format** menu, which warns when the chosen format cannot hold
+everything in the database. The format is the one KeePassXC, KeePass,
+Strongbox and KeePassium use, so the same file opens on other platforms.
+
+- **File ▸ New Database** (⌥⌘N) makes a new database from KeePass's
+  starter groups; you set its master password, a key file, or both, when
+  you first save it.
+- **File ▸ Open** (⌘O) opens a database. The panel shows `.kdbx` and `.kdb`
+  files, whichever app macOS has given those extensions to; tick **Allow
+  all files** to pick a database with another name, and **Show hidden
+  files** for dot-files.
+- **File ▸ Save** (⌘S), **Save As** (⇧⌘S) and **Save a Copy** (⌥⌘S; hold
+  ⌥ in the File menu to see it). Saving writes the whole file anew. With
+  **Enable Autosave** on (Preferences ▸ General; on by default), macOS
+  saves the database for you as you work.
+- **File ▸ Merge With…** merges another database file into this one,
+  keeping the newer version of each entry and the older one in its
+  history; use it when two synced copies have diverged. If the other file
+  has a different password, Vault asks for it.
+- **File ▸ Import From ▸ XML…** replaces the open database's contents with
+  a KeePass XML file; you set a new password when you save. **File ▸
+  Export To ▸ XML…** writes KeePass's unencrypted XML. An exported file
+  holds every password in plain text: delete it once you are done with it.
+  Plugins can add other formats to both menus.
+- **If the file changes on disk** while it is open (a sync service
+  replaced it), Vault asks whether to merge the changes, keep the other
+  version and discard yours, or keep yours and ignore the other; a
+  checkbox makes the answer the default. Preferences ▸ General ▸ If file
+  changes sets the default. A locked database just reloads.
+
+## Unlocking and locking
+
+A database opens locked. Enter its master password, choose its key file
+(drag one onto the path control, or click it), or both, and click
+**Unlock** (Return). A wrong password shakes the window.
+
+**File ▸ Lock** (⌘L) locks the front database, saving unsaved changes
+first: the window keeps its place and asks for the password again. A
+database with no password yet asks you to set one before it locks. Vault
+also locks every open database by itself after the idle time set in
+Preferences ▸ Security, and, as chosen there, when the Mac sleeps (on by
+default), the screen sleeps or you log out.
+
+**Remember key files.** Preferences ▸ Security ▸ Remember Keyfile for
+Databases fills in a database's key file the next time it is opened. The
+preference stores which key file path goes with which database (never the
+key itself), and only for databases that have both a password and a key
+file; **Clear all stored locations** forgets them.
+
+## Groups and entries
+
+The window has three panes: groups on the left, the entries of the
+selected group in the middle, and the inspector on the right (⌘I shows or
+hides it; ⌥⌘G, ⌥⌘E and ⌥⌘I move the keyboard focus between the panes).
+Clicking a row selects it as soon as the button goes down.
+
+- **New Entry** (⌘N) and **New Group** (⇧⌘N), from the toolbar's buttons,
+  the File and Item menus or a right-click. The arrow beside the toolbar's
+  New Entry button lists the database's entry templates.
+- **Duplicate Entry** (⇧⌘D) copies the entry at once. **Duplicate Entry
+  with Options…** asks whether to reference the original's user name and
+  password instead of copying them, and whether to copy its history.
+- Drag entries and groups between groups to move them; hold ⌥ to copy.
+  Dragging to another database's window copies.
+- **Delete** (⌘⌫) moves an entry or group to the Trash group (the
+  database's Recycle Bin), from which it can be dragged back; with the
+  Recycle Bin off, or for an item already in it, it deletes for good.
+  **Empty Trash** (⇧⌘⌫) deletes the Trash's contents for good.
+- **Show History** (⌃⌘H) lists earlier versions of the entry; select one to
+  view it, and **Restore Entry** in the context bar brings it back.
+  **Exit History** returns to the list.
+- The entry list's columns (right-click the header) are title, user name,
+  password, URL, notes, attachments, modified, created, history count and
+  TOTP; the same menu shows passwords in clear text. Click a header to
+  sort. Expired entries and groups show a red warning icon in place of
+  their own.
+
+## Copying and opening
+
+| Action | Shortcut | Notes |
+|---|---|---|
+| Copy User Name | ⇧⌘C | |
+| Copy Password | ⌥⌘C | |
+| Copy URL | ⌘U | Item ▸ URL |
+| Open URL | ⇧⌘U | Item ▸ URL; in the browser set in Preferences ▸ Workflow |
+
+Double-clicking an entry's user name, password or TOTP copies it;
+double-clicking its URL copies or opens it, and double-clicking its title
+opens the inspector or does nothing (Preferences ▸ Workflow). Copied
+values are cleared from the clipboard after the delay set in Preferences ▸
+Security, and when Vault quits if you choose; **Prevent Universal
+Clipboard support** keeps them off your other devices. An overlay
+confirms each copy.
+
+## Search
+
+⌘F (Edit ▸ Find…) moves to the search field at the right of the toolbar.
+Typing searches the whole database, except groups set not to be searched;
+the context bar under the toolbar picks the fields searched (Title,
+Username, Password, URL, Notes, or Everywhere), and its menu offers two
+special filters: Duplicate Passwords and Expired. The search field's menu
+keeps recent searches. Escape, or the field's ✕, ends
+the search. Preferences ▸ Workflow can put the focus in the search field
+whenever a database is unlocked.
+
+## The inspector
+
+The inspector edits the selected entry or group.
+
+- **General**: title, user name, password (its **Generate** button opens
+  the password generator), URL, expiry date, tags, custom fields (+ adds
+  one; protected fields are masked), the current one-time code if the
+  entry has one, and the entry's UUID.
+- **Files**: attachments. Drag files in or click +; right-click one to
+  preview, save or delete it. **File ▸ Quicklook** (⌘Y) previews the
+  selected attachment once Preferences ▸ Integration ▸ Enable Quicklook
+  Preview is on; it copies the file to a temporary location for the
+  preview.
+- **Autotype**: whether the entry takes part, Obfuscate Autotype, its own
+  sequence, and window associations (below).
+- **Notes**, under the tabs, for the entry or group.
+- For a **group**: its name, icon, expiry, tags, its own Auto-Type
+  sequence, and whether its entries are searched or auto-typed (yes, no,
+  or inherit from the parent group).
+
+Click the icon to choose another: the built-in KeePass icons, icons
+already in the database, an image file dragged onto the grid, or, for an
+entry, **Download Icon**, which fetches the favicon of the entry's URL
+host directly or through DuckDuckGo or Google, as set in Preferences ▸
+General. **Use Default Icon** resets it; hold ⌥ to delete icons added to
+the database.
+
+## Passwords
+
+**Window ▸ Password Generator** (⌥⌘P), or the **Generate** button beside
+an entry's password, makes a random password: a length, which character
+sets (A-Z, a-z, 0-9, #!? and Custom), **Use characters from every group**,
+and the entropy in bits. **Use Password** puts it in the entry; **Copy
+password to pasteboard** also copies it; **Set Default** keeps the
+settings, for all entries or only the selected one. Preferences ▸ Workflow
+generates a password for every new entry, and for entries made from
+templates (both on by default).
+
+**File ▸ Change Master Password…** changes the database's password and key
+file. **Generate Keyfile** makes a new one (`.key`, or `.keyx` for KDBX 4
+databases); keep it somewhere other than next to the database.
+
+## One-time codes
+
+An entry can hold a TOTP secret. To set one up, click the arrow beside the
++ under the inspector's custom fields and choose **Edit
+Time-One-Time-Password settings.** Then paste the Base32 secret or an
+`otpauth://` URL, or drop a QR code image onto the QR Code well; the
+sheet also shows the QR code for the settings, for another device to
+scan. Type is RFC 6238, Steam, or Custom settings (hash algorithm SHA-1,
+SHA-256 or SHA-512, time step, and 6 to 8 digits). **Save Settings**
+stores it as an `otpauth://` URL in the entry's `otp` field, the layout
+KeePassXC uses. The inspector then shows the current code with the
+seconds remaining; its Copy button copies it, and the button beside it
+reopens the settings.
+
+## Auto-Type
+
+Auto-Type types an entry's user name and password into another app, as if
+from the keyboard.
+
+1. Turn it on in **Preferences ▸ Integration ▸ Enable global Autotype**
+   and set its shortcut (⌃⌥M by default).
+2. Give Vault **Accessibility** and **Screen Recording** permission when
+   macOS asks (System Settings ▸ Privacy & Security).
+3. In any app's sign-in form, press the shortcut. Vault finds the entries
+   that match the frontmost window; if exactly one matches, it types that
+   entry's sequence, and if several match (or **Always show confirmation
+   before executing Autotype** is on), it asks which.
+
+**Item ▸ Perform Autotype** (⌘T) types the selected entry into the app
+you used last, using a matching window association's sequence if there
+is one and the entry's own otherwise.
+
+**Matching.** An entry matches a window when one of its window
+associations (Inspector ▸ Autotype) matches the window title, `*` being
+any text. Otherwise Preferences ▸ Integration decides: the entry's title
+(on by default), URL, URL host or tags appearing in the window title.
+Reading other apps' window titles needs **Screen Recording** permission;
+without it, the shortcut finds no matches.
+
+**Sequences.** The default is `{USERNAME}{TAB}{PASSWORD}{ENTER}`; an entry,
+a group, or a window association can have its own. Placeholders include
+`{USERNAME}`, `{PASSWORD}`, `{URL}`, `{TITLE}`, `{NOTES}`, `{S:field}` for
+a custom field, `{TOTP}`, key names (`{TAB}`, `{ENTER}`, `{UP}`, `{F1}`,
+…), `{DELAY 200}` (one 200 ms pause), `{DELAY=200}` (a 200 ms pause before
+every following key), and `{CLEARFIELD}` (empties the field first). `^`,
+`+` and `%` hold Control, Shift and Option for the next key; with
+**Interpret ⌃ as ⌘** on (the default), Control is sent as ⌘. The
+**Autotype builder** (the button beside a sequence field) builds one from
+its tokens; **Set Autotype Sequence** writes it to the field.
+
+**Pick characters.** `{PICKCHARS}` asks which characters of the password
+to type, for sites that ask for "the 3rd and 7th character";
+`{PICKFIELD}` asks which field to type.
+
+**Autotype Doctor** (Window menu) shows whether Accessibility and Screen
+Recording are granted and opens the right System Settings pane. **File ▸
+Fix Autotype…** (hold ⌥ while opening the File menu) repairs sequences
+damaged by MacPass 0.4.
+
+## Filling Browser
+
+Hermit OS [Browser](../browser/README.md) fills sign-in forms and
+one-time codes from Vault through its plugin, installed by
+`make install-plugin` in `apps/browser`. With Vault running and the
+database unlocked, entries whose URL matches the site appear under the
+sign-in field. Browser's guide has the details.
+
+## Plugins
+
+Plugins are bundles (`.mpplugin`) in `~/Library/Application
+Support/Vault`; Vault loads them at launch. Preferences ▸ Plugins lists
+them with their settings; + installs one and − uninstalls the selected
+one (both ask to restart Vault), and **Browse Available Plugins…** lists
+those in the plugin list. Vault uses MacPass's plugin interface, so
+MacPass plugins load in Vault.
+
+A plugin has full access to your open databases. By default Vault loads
+only plugins with a valid code signature that its plugin list marks as
+compatible with this version: **Load unsecure Plugins** and **Force
+loading of incompatible Plugins** relax that. **Download current Plugin
+information** fetches MacPass's list from macpass.app (Vault asks first)
+and adds the plugins only Vault's built-in list knows; otherwise the
+built-in list is used.
+
+## Preferences
+
+**General**
+- Reopen last Database after Launch.
+- Enable Autosave (takes effect once documents are closed and reopened).
+- If file changes: Ask; Load Changed Version and Discard Mine; Keep My
+  Version and Ignore Other Changes; or Merge Changes.
+- Favicon download: Direct download from the site, or through DuckDuckGo
+  or Google, which see only the host name.
+
+**Security**
+- Clear Copied Items: never, or after 10 seconds, 30 seconds (the
+  default), 1 minute or 5 minutes; Clear Clipboard on Quit (on).
+- Prevent Universal Clipboard support (on).
+- Lock while idle: never (the default), or after 1, 5 or 15 minutes; lock
+  after sleep (on), log out or screen sleep.
+- Remember Keyfile for Databases, and Clear all stored locations.
+- Allow Window Screenshots (off by default: database windows are hidden
+  from screenshots and screen recordings).
+
+**Integration**
+- Autotype: Enable global Autotype, its shortcut, Always show
+  confirmation before executing Autotype, matching on entry title, URL,
+  URL host or tags, Interpret ⌃ as ⌘, and Run Autotype Doctor… when a
+  permission is missing.
+- Enable Quicklook Preview of attachments.
+
+**Workflow**
+- Open URLs in: the default browser or a chosen one.
+- Double-click on URL: Copies URL or Opens URL. Double-click on Title:
+  Opens Inspector or Is Ignored.
+- Generate password for new entries, and for entries created from
+  templates.
+- Hide application after copying to clipboard.
+- Focus search after unlocking database.
+
+**Plugins** — see [Plugins](#plugins).
+
+## Database settings
+
+**File ▸ Database Settings…** (per database):
+
+- **General**: database name, description, compression (None or GZip), a
+  colour stored in the file, and the file format (shown, not set).
+- **Security**: the encryption (AES, ChaCha20 or Twofish) and key
+  derivation (AES, Argon2d or Argon2id) with its parameters: rounds for
+  AES; threads, iterations and memory for Argon2. For AES, **Generate
+  Parameters** picks the number of rounds that takes about one second on
+  this Mac; more is slower to unlock and slower to attack. It does nothing
+  for Argon2.
+- **Advanced**: Enable Entry History with its maximum size and number of
+  items; Enable Recycle Bin and its group; the default user name for new
+  entries; the template group; and the master key's recommended and
+  forced change intervals in days, or a forced change once after the next
+  unlock.
+
+## Where things are kept
+
+| What | Where |
+|---|---|
+| Databases | wherever you save them |
+| Preferences | `~/Library/Preferences/io.camb.hermit.vault.plist` (`defaults read io.camb.hermit.vault`) |
+| Plugins | `~/Library/Application Support/Vault` |
+| Quick Look copies | a temporary folder, deleted when the preview closes |
+
+Vault keeps no passwords outside the database: no keychain items, no
+cache.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| ⌥⌘N | New Database |
+| ⌘O | Open |
+| ⌘S / ⇧⌘S / ⌥⌘S | Save / Save As / Save a Copy |
+| ⌘L | Lock the front database |
+| ⌘W | Close |
+| ⌘N / ⇧⌘N | New Entry / New Group |
+| ⇧⌘D | Duplicate Entry |
+| ⌘⌫ | Delete |
+| ⇧⌘⌫ | Empty Trash |
+| ⇧⌘C / ⌥⌘C | Copy User Name / Copy Password |
+| ⌘U / ⇧⌘U | Copy URL / Open URL |
+| ⌘T | Perform Autotype with the selected entry |
+| ⌃⌘H | Show History |
+| ⌘F | Find (search) |
+| ⌘I | Show or hide the inspector |
+| ⌥⌘G / ⌥⌘E / ⌥⌘I | Focus groups / entries / inspector |
+| ⌘Y | Quick Look the selected attachment |
+| ⌥⌘P | Password Generator |
+| ⌥⌘T | Show or hide the toolbar |
+| ⌘, | Preferences |
+| ⌃⌥M | Global Auto-Type (Preferences ▸ Integration) |
+
+## Differences from MacPass
+
+Vault is MacPass 0.8.2 with these changes:
+
+- Built with a plain Makefile, its interface written in code; no Xcode,
+  no Sparkle. Updates come from rebuilding, not from an update feed.
+- **No Touch ID unlock.** MacPass's Touch ID unlock needs a keychain
+  entitlement that requires an Apple provisioning profile; Vault unlocks
+  with the master password and key file only.
+- Hermit OS window chrome: a title bar over an icon-only toolbar that
+  cannot be customised, a fixed-width search field at its end, and rows
+  that select on mouse-down. Liquid Glass is off.
+- Its own identity (`io.camb.hermit.vault`): preferences, plugin folder
+  and document types are separate from MacPass's, so both can be installed.
+- Browser's plugin is in Vault's plugin list, so it loads with no hidden
+  setting.
+- Fixes: the private-window setting for opening URLs now works (it has no
+  control in Preferences; `defaults write io.camb.hermit.vault
+  UsePrivateBrowsingWhenOpeningURLs -bool YES` turns it on, and only
+  Chrome, chosen in Open URLs in, has a private mode Vault knows); Argon2id's
+  thread and iteration limits were swapped; settings steppers could
+  overflow; the Change Password sheet hides empty error rows; Auto-Type
+  no longer crashes when a window cannot be captured; and the Autotype
+  builder's Set button now sets the sequence.
+- The Reference Builder, which MacPass never showed, is gone.

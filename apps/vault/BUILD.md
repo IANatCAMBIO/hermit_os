@@ -1,0 +1,197 @@
+# Build
+
+How to build and test Vault. See [README.md](README.md) to install it and
+[USER_GUIDE.md](USER_GUIDE.md) to use it.
+
+## Toolchain
+
+- **Compiler**: `clang` (Apple LLVM, from the Xcode Command Line Tools).
+  Xcode itself is not needed and not used: there is no Xcode project, no
+  nib, no storyboard, and no XCTest.
+- **SDK**: the macOS SDK the Command Line Tools install (tested with 26.5).
+- **Minimum macOS**: 14.0 (Sonoma), set with `-mmacosx-version-min=14.0`.
+  `-Werror=unguarded-availability` makes a newer API without an
+  `@available` check a build error.
+- **Language**: Objective-C with ARC (`-fobjc-arc`), and C for argon2.
+
+```sh
+xcode-select --install
+```
+
+## Dependencies
+
+Nothing to download or install. Everything Vault links is either part of
+macOS or compiled from source in this repository.
+
+**Vendored libraries** (`vendor/`), kept as plain files in their upstream
+layout; where each came from, at which commit, and the few patches Vault
+carries are listed in [vendor/README.md](vendor/README.md):
+
+| Library | What Vault uses it for |
+|---|---|
+| KeePassKit | reading and writing KeePass databases, ciphers, key derivation, OTP, Auto-Type sequences |
+| argon2 | the Argon2 key derivation KeePassKit calls (C) |
+| KissXML | the XML inside a KDBX file, and XML import and export |
+| TransformerKit | value transformers used by the interface |
+| HNHUi | MacPass's own controls (token fields, sheets, the password field) |
+| DDHotKey | the global Auto-Type shortcut |
+
+KeePassKit is GPL 3, like Vault; the others are MIT, CC0/Apache 2.0 or
+similarly permissive. Each library's licence stays in its folder.
+
+**Hermit OS shared interface:** `lib/shared_ui` in this repository (the
+table that selects on mouse-down, the About panel, layout helpers),
+compiled in from source. It is found at `../../lib/shared_ui`, or set
+`SHARED_UI_DIR`. The day planner, calendar and Quick Task hotkey modules
+are left out, along with the frameworks they would pull in.
+
+**Apple frameworks**:
+
+| Framework | Purpose |
+|---|---|
+| Cocoa | AppKit and Foundation |
+| Carbon | the global Auto-Type hotkey (DDHotKey) and keyboard layouts for typing |
+| Quartz | Quick Look of attachments |
+| Security | secure random numbers (keys, salts, generated passwords) |
+| CoreImage | reading and drawing QR codes for one-time codes |
+| UniformTypeIdentifiers | database types for the open panel |
+| UserNotifications | Auto-Type and merge notifications |
+| ScreenCaptureKit | reading other apps' window titles for Auto-Type |
+| libxml2 | KissXML's parser (from the SDK) |
+
+At build time the Makefile also runs `sips`, `iconutil`, `plutil` and
+`codesign`, all in `/usr/bin`. At run time Vault runs `/usr/bin/codesign`
+to check a plugin's signature before loading it.
+
+## Build targets
+
+| Command | What it does |
+|---|---|
+| `make` | build `Vault.app` in this folder (incremental) |
+| `make run` | build, then open it |
+| `make install` | build; quit an installed Vault that is running, copy to `~/Applications/Vault.app`, reopen it |
+| `make clean` | remove `build/` and `Vault.app` |
+| `make test` | all four release checks below |
+| `make test-build` | from-scratch build of a copy of the sources, zero warnings, `plutil -lint`, executable present, `codesign --verify --strict` |
+| `make test-unit` | models and helpers, MacPass's own test suite among them |
+| `make test-features` | each user-visible feature driven through Vault's code on scratch databases |
+| `make test-ui` | the real windows built in-process: chrome, layout, release, snapshots |
+
+`make -j$(sysctl -n hw.ncpu)` builds in parallel; a clean build compiles
+about 280 files.
+
+The test targets are never part of `make`, `run` or `install`; run them
+before a release.
+
+## Tests
+
+Each test is a plain program with a `main()`, sharing the small harness
+in `tests/check.h` (one `ok` or `FAIL` line per check; non-zero exit on any
+failure). They link against every Vault object except `main.o`.
+
+Each program runs from a bundle of its own under `build/tests`, whose
+Info.plist is Vault's with its own identifier and no document types, and
+whose Resources link to `Vault.app`'s, so strings, icons and the plugin
+list load as they do in Vault. Each runs with `HOME` set to a fresh
+scratch folder, so tests never see your databases or plugins.
+Preferences are kept apart differently, since the preferences daemon
+ignores `HOME`: each test has its own identifier
+(`io.camb.hermit.vault.test.<name>`), `tests/check.h` refuses to run under
+any other, and the domain is emptied before and after the run, so
+Vault's own preferences (`io.camb.hermit.vault`) are never read or
+written. Plugin information is never downloaded. A test that hangs is
+killed after 120 seconds and fails.
+
+The sample databases are `tests/data/Test_Password_1234.kdb` and
+`.kdbx` (password `1234`); tests open scratch copies, never the originals.
+
+| Program | What it checks |
+|---|---|
+| `tests/unit/autotype_test.m` | Auto-Type sequences become the right key presses: special keys in any case, modifiers, F1–F19, placeholders typed character by character, repetition, custom fields by key (MacPass's MPTestAutotype) |
+| `tests/unit/autotype_delay_test.m` | `{DELAY 200}` and `{DELAY=200}` parse to local and global delays; a delay waits as long as it says |
+| `tests/unit/custom_attribute_getter_test.m` | the dynamic getter for a custom field returns its value, nil for an unknown key |
+| `tests/unit/database_loading_test.m` | both samples load and unlock; a wrong password is refused with an error; the `.kdbx` tree is KDBX |
+| `tests/unit/document_test.m` | a new empty and a new untitled document |
+| `tests/unit/index_path_test.m` | `-[NSIndexPath containsIndexPath:]` |
+| `tests/unit/key_mapper_test.m` | characters map to keys and back on the current keyboard layout |
+| `tests/unit/pickchars_parser_test.m` | `{PICKCHARS}` options, valid and invalid, and down-arrow conversion |
+| `tests/unit/plugin_version_test.m` | plugin version strings: classification, splitting, comparison with wildcards |
+| `tests/features/database_test.m` | open and unlock both formats, wrong password, toolbar search, add an entry and a group, edit and undo, Save As and reopen, lock and unlock |
+| `tests/features/autotype_test.m` | an entry's default sequence becomes keystrokes; global Auto-Type picks entries by window title and by window association; the Auto-Type builder's Set Autotype Sequence writes to the entry |
+| `tests/features/password_generator_test.m` | the generator honours length, character classes, "ensure occurrence" and custom characters; entropy grows with length |
+| `tests/features/totp_test.m` | an `otpauth://` URL saved to an entry gives the RFC 6238 test codes |
+| `tests/features/plugin_repository_test.m` | offline, the plugin list is the bundled one; a downloaded list is merged with the bundled plugins it lacks |
+| `tests/features/open_panel_test.m` | the open panel accepts every type registered for kdb and kdbx, or any file with "Allow all files"; a file's type comes from its contents |
+| `tests/ui/ui_check.m` | the database window (with its entry and group inspectors), Preferences (every tab), Database Settings (every tab), Password Edit, Password Creator and the welcome window: a real title bar, the database window's toolbar, no overlapping sibling views, no ambiguous layout, release on close, light and dark snapshots in `build/ui` |
+
+## Output
+
+| Path | What |
+|---|---|
+| `Vault.app` | the app |
+| `build/obj/` | objects, mirroring the source paths (`build/obj/vendor/…`, `build/obj/src/…`, `build/obj/shared_ui/…`) |
+| `build/include/` | links to each vendored library's headers, by library name |
+| `build/app_icon.icns`, `build/FileTypeIcon.icns` | the app and document icons |
+| `build/tests/`, `build/test-build/` | test programs, their scratch folders, the scratch build |
+| `build/ui/` | interface snapshots from `make test-ui` |
+
+## How the build works
+
+- **Headers.** The vendored libraries import their headers framework-style
+  (`<KeePassKit/KeePassKit.h>`) and by bare name. The Makefile links every
+  header of a library into `build/include/<Library>` and puts both
+  `build/include` and that folder on the include path, so neither form
+  needs the library rearranged.
+- **Prefix header.** MacPass and DDHotKey relied on an Xcode prefix header
+  that imported Cocoa, so every Objective-C file is compiled with
+  `-include Cocoa/Cocoa.h`.
+- **Warnings.** Vault's code builds with `-Wall -Wextra` and has none.
+  Vendored code builds with `-Wall` less a short, checked list of kinds
+  upstream raises (deprecations for macOS 10.13 and harmless leftovers),
+  listed with reasons in the Makefile.
+- **Dependencies.** `-MMD -MP` writes a dependency file per object, so
+  editing a header rebuilds what includes it; every object also depends on
+  the Makefile.
+- **Resources.** `resources/` holds the Info.plist, the entitlements, the
+  KeePass entry icons (PDF), `plugins.json`, the localizations
+  (`*.lproj`), the 1024 px app icon and the document icon's iconset.
+  KeePassKit's strings are copied in as their own `KeePassKit.strings`
+  table.
+- **Interface.** Every window and view is built in code. Localized text
+  comes through `VAULT_UI_STRING(table, key, english)`
+  (`src/vault_ui.h`), keyed by the identifiers MacPass's nibs used, so the
+  existing translations still apply; a missing translation falls back to
+  the English in the code.
+
+## Version
+
+`VERSION` holds the version (0.8.2, MacPass's at the fork) and becomes
+`CFBundleShortVersionString` and `CFBundleVersion`. It stays at MacPass's
+numbering because plugins declare which host versions they are compatible
+with.
+
+## Code signing
+
+The bundle is signed with the first "Apple Development" identity in your
+keychain, or ad hoc (`-`) if there is none; override with
+`make CODESIGN_IDENTITY="…"`. A real identity keeps Accessibility and
+Screen Recording grants across rebuilds, as macOS ties them to the bundle
+ID and certificate; an ad-hoc signature is tied to one build. Changing the
+identity re-signs on the next `make`.
+
+The entitlements (`resources/vault.entitlements`) are Apple Events (to
+open URLs in a chosen browser) and disabled library validation (to load
+plugins signed by others). Vault has no keychain entitlements: those
+require a provisioning profile, and without one macOS kills the app at
+launch. That is why Vault has no Touch ID unlock.
+
+## Platform notes
+
+- Apple silicon and Intel both build; the binary is for the machine
+  building it.
+- `UIDesignRequiresCompatibility` in the Info.plist turns Liquid Glass off
+  on macOS 26.
+- Vault and MacPass can be installed side by side: their bundle IDs,
+  preferences, plugin folders and document types differ. When both are
+  installed, Finder may open `.kdbx` files with MacPass; Vault's open
+  panel accepts them either way.
