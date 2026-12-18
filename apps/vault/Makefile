@@ -21,16 +21,18 @@ CC       = clang
 # The version shown in the About panel; edit VERSION to change it.
 VERSION := $(strip $(shell cat VERSION))
 
-# Code-signing identity. macOS ties privacy grants (Accessibility, which
-# Auto-Type needs) and the keychain items Touch ID unlock stores to the
-# app's signature: for an ad-hoc ("-") signature that is the exact build, so
-# every rebuild loses them; for a certificate it is the bundle ID plus
-# certificate, which rebuilds keep. Defaults to the first "Apple
+# Code-signing identity. macOS ties privacy grants (Accessibility and
+# Screen Recording, which Auto-Type needs) to the app's signature: for an
+# ad-hoc ("-") signature that is the exact build, so every rebuild loses
+# them; for a certificate it is the bundle ID plus certificate, which
+# rebuilds keep. Defaults to the first "Apple
 # Development" identity in the keychain, else ad hoc. Override with
 #   make CODESIGN_IDENTITY="…"   (list: security find-identity -v -p codesigning)
 #
-# Only goals that build the bundle look the identity up.
-SIGNING_GOALS := $(if $(MAKECMDGOALS),$(filter-out clean test test-unit test-features test-ui,$(MAKECMDGOALS)),all)
+# Only goals that may build the bundle look the identity up: every one but
+# `make clean` (the test programs borrow the bundle's resources, so the
+# test targets build it too; test-build builds a copy, which signs itself).
+SIGNING_GOALS := $(if $(MAKECMDGOALS),$(filter-out clean test-build,$(MAKECMDGOALS)),all)
 ifneq ($(SIGNING_GOALS),)
 ifeq ($(origin CODESIGN_IDENTITY),undefined)
 CODESIGN_IDENTITY := $(or $(shell security find-identity -v -p codesigning 2>/dev/null \
@@ -128,7 +130,7 @@ VENDOR_CFLAGS = $(COMMON_CFLAGS) -Wall -Wno-deprecated-declarations \
 
 FRAMEWORKS = -framework Cocoa -framework Carbon -framework Quartz \
              -framework Security -framework CoreImage \
-             -framework UniformTypeIdentifiers -framework LocalAuthentication \
+             -framework UniformTypeIdentifiers \
              -framework UserNotifications -framework ScreenCaptureKit
 LDFLAGS    = $(FRAMEWORKS) -lxml2
 
@@ -252,6 +254,121 @@ install: all
 	cp -R $(BUNDLE) "$(INSTALL_DIR)/$(BUNDLE)" && \
 	echo "Installed to $(INSTALL_DIR)/$(BUNDLE)" && \
 	if [ $$running = 1 ]; then open "$(INSTALL_DIR)/$(BUNDLE)" && echo "Reopened $(APP)"; fi
+
+# ── Release checks ───────────────────────────────────────────────────────
+# Not dependencies of all/run/install: they run only when asked for (a
+# release). `make test` runs all four; each is also a target of its own.
+# Tests touch only scratch data under build/tests and a preference domain
+# of their own, never the user's databases or Vault's settings (see
+# tests/check.h). `make clean` removes all of it.
+TEST_DIR = build/tests
+
+test: test-build test-unit test-features test-ui
+	@echo "all release checks passed"
+
+# test-build: a from-scratch build of a copy of the sources in
+# build/test-build has zero warnings, and its bundle is sound (valid
+# Info.plist, executable present, signature verifies). A copy, so neither
+# the bundle here (which may be running) nor these objects are touched.
+SCRATCH_BUILD = build/test-build
+
+test-build:
+	@rm -rf $(SCRATCH_BUILD) && mkdir -p $(SCRATCH_BUILD)
+	@cp -RX Makefile VERSION src resources vendor $(SCRATCH_BUILD)/
+	@$(MAKE) -C $(SCRATCH_BUILD) -j$$(sysctl -n hw.ncpu) HERMIT_ROOT=$(HERMIT_ROOT) all \
+	    > $(SCRATCH_BUILD)/build.log 2>&1 || { cat $(SCRATCH_BUILD)/build.log; exit 1; }
+	@! grep -q 'warning:' $(SCRATCH_BUILD)/build.log || \
+	    { grep 'warning:' $(SCRATCH_BUILD)/build.log; echo "test-build: warnings"; exit 1; }
+	@plutil -lint $(SCRATCH_BUILD)/$(CONTENTS)/Info.plist >/dev/null
+	@test -x $(SCRATCH_BUILD)/$(MACOS)/$(APP)
+	@codesign --verify --strict $(SCRATCH_BUILD)/$(BUNDLE)
+	@echo "test-build: ok"
+
+# Every test program is a plain main() (tests/check.h is the harness)
+# linked against all of Vault's objects but main.o, vendored libraries and
+# shared_ui included; the list goes to the linker in a file, it is long.
+# Each runs from a bundle of its own under build/tests: its Info.plist is
+# Vault's with its own identifier (so its settings are its own) and no
+# document or type declarations (so Launch Services never offers it for a
+# database), and its Resources are a link to Vault.app's, so localized
+# strings, the entry icons and plugins.json load as they do in Vault.
+TEST_OBJS     = $(filter-out build/obj/src/main.o,$(OBJS))
+TEST_OBJLIST  = $(TEST_DIR)/objects.list
+TEST_CFLAGS   = $(filter-out -MMD -MP,$(CFLAGS)) -I tests
+UNIT_TESTS    = $(patsubst tests/unit/%.m,$(TEST_DIR)/unit_%.app,$(wildcard tests/unit/*_test.m))
+FEATURE_TESTS = $(patsubst tests/features/%.m,$(TEST_DIR)/feature_%.app,$(wildcard tests/features/*_test.m))
+UI_CHECK      = $(TEST_DIR)/ui_check.app
+
+$(TEST_OBJLIST): $(TEST_OBJS)
+	@mkdir -p $(@D)
+	@printf '%s\n' $(TEST_OBJS) > $@
+
+# test_bundle: build the test bundle $(1) from the test source $(2).
+define test_bundle
+	@rm -rf $(1) && mkdir -p $(1)/Contents/MacOS
+	$(CC) $(TEST_CFLAGS) $(LDFLAGS) -o $(1)/Contents/MacOS/$(basename $(notdir $(1))) $(2) -filelist $(TEST_OBJLIST)
+	@ln -s $(CURDIR)/$(RSRC) $(1)/Contents/Resources
+	@cp $(CONTENTS)/Info.plist $(1)/Contents/Info.plist
+	@plutil -replace CFBundleExecutable -string $(basename $(notdir $(1))) $(1)/Contents/Info.plist
+	@plutil -replace CFBundleIdentifier -string io.camb.hermit.vault.test.$(subst _,-,$(basename $(notdir $(1)))) \
+	    $(1)/Contents/Info.plist
+	@for key in CFBundleDocumentTypes UTExportedTypeDeclarations UTImportedTypeDeclarations; do \
+	    plutil -remove $$key $(1)/Contents/Info.plist 2>/dev/null; done; true
+endef
+
+$(TEST_DIR)/unit_%.app: tests/unit/%.m tests/check.h $(TEST_OBJLIST) $(BUNDLE)
+	$(call test_bundle,$@,$<)
+
+$(TEST_DIR)/feature_%.app: tests/features/%.m tests/check.h $(TEST_OBJLIST) $(BUNDLE)
+	$(call test_bundle,$@,$<)
+
+$(UI_CHECK): tests/ui/ui_check.m tests/check.h $(TEST_OBJLIST) $(BUNDLE)
+	$(call test_bundle,$@,$<)
+
+# run_tests: run every test bundle in $(1), each with a fresh scratch
+# folder (also its HOME) and the sample databases' folder, passing $(2);
+# all run, and the target fails if any did. One that hangs (a modal
+# alert, a deadlock) is killed after TEST_TIMEOUT seconds and fails.
+TEST_RUN     = $(CURDIR)/$(TEST_DIR)/run
+TEST_TIMEOUT = 120
+# Each test empties its preference domain (tests/check.h); cfprefsd still
+# leaves an empty file per domain here, removed after the run.
+TEST_PREFS   = $(HOME)/Library/Preferences
+
+define run_tests
+	@failed=""; for t in $(1); do \
+	    name=$$(basename $$t .app); echo "== $$name"; \
+	    rm -rf "$(TEST_RUN)/$$name" && mkdir -p "$(TEST_RUN)/$$name/home" && \
+	    HOME="$(TEST_RUN)/$$name/home" CFFIXED_USER_HOME="$(TEST_RUN)/$$name/home" \
+	    VAULT_TEST_SCRATCH="$(TEST_RUN)/$$name" VAULT_TEST_DATA="$(CURDIR)/tests/data" \
+	    perl -e 'alarm shift; exec @ARGV' $(TEST_TIMEOUT) $$t/Contents/MacOS/$$name $(2) \
+	        || failed="$$failed $$name"; \
+	done; \
+	rm -f "$(TEST_PREFS)"/io.camb.hermit.vault.test.*.plist; \
+	if [ -n "$$failed" ]; then echo "failed:$$failed"; exit 1; fi
+endef
+
+# test-unit: models and helpers (tests/unit), MacPass's own suite among them.
+test-unit: $(UNIT_TESTS)
+	$(call run_tests,$(UNIT_TESTS))
+	@echo "test-unit: ok"
+
+# test-features: each user-visible feature driven through Vault's own code
+# on scratch copies of the sample databases in tests/data.
+test-features: $(FEATURE_TESTS)
+	$(call run_tests,$(FEATURE_TESTS))
+	@echo "test-features: ok"
+
+# test-ui: tests/ui/ui_check.m builds the real windows in this process,
+# checks their chrome and layout and that they are released, and writes
+# light and dark PNG snapshots to build/ui. In-process, so it needs no
+# Screen Recording or Accessibility grant.
+UI_SNAPSHOTS = build/ui
+
+test-ui: $(UI_CHECK)
+	@rm -rf $(UI_SNAPSHOTS) && mkdir -p $(UI_SNAPSHOTS)
+	$(call run_tests,$(UI_CHECK),$(CURDIR)/$(UI_SNAPSHOTS))
+	@echo "test-ui: ok"
 
 clean:
 	@rm -rf build $(BUNDLE)
