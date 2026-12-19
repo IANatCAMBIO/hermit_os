@@ -61,6 +61,12 @@
 #define FILTER_MAX_BLOCKS     140000
 #define FILTER_MAX_EXCEPTIONS 9000
 
+/* The converter's output version: raised with any change to what a filter
+ * line converts to, so rules compiled by an older converter are made again
+ * (adblock's merge key carries it).  2: page-wide exceptions keep their
+ * domain= and never hold on every page.                                    */
+#define FILTER_CONVERTER_VERSION 2
+
 /* filter_converter_new's flags.                                             */
 enum {
     FILTER_NO_REGEX_RULES = 1 << 0,   /* leave "/regex/" rules out: the retry

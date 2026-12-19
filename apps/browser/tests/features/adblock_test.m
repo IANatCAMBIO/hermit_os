@@ -13,6 +13,7 @@
  */
 
 #import "adblock.h"
+#include "filter_list.h"
 
 #include <sys/stat.h>
 
@@ -205,6 +206,7 @@ main(void)
     @autoreleasepool {
         char scratch[1024];
         check_scratch_dir(scratch, sizeof scratch);
+        NSString *no_allows = [NSString stringWithFormat:@"|allows 0|converter %d", FILTER_CONVERTER_VERSION];
         char *err = NULL;
         browser_store *store = browser_store_open(1, &err);
         if (store == NULL) {
@@ -257,7 +259,7 @@ main(void)
         NSString *stamp = [filters stringByAppendingPathComponent:@"merged.stamp"];
         NSString *stamp_text = [NSString stringWithContentsOfFile:stamp encoding:NSUTF8StringEncoding error:NULL];
         NSString *stamp_key  = [stamp_text componentsSeparatedByString:@"\n"].firstObject;
-        check([stamp_key hasPrefix:@"ublock-filters "] && [stamp_key containsString:@"|easylist "] && [stamp_key hasSuffix:@"|allows 0"],
+        check([stamp_key hasPrefix:@"ublock-filters "] && [stamp_key containsString:@"|easylist "] && [stamp_key hasSuffix:no_allows],
               "stamp: records both lists' texts and no allows");
         check([adblock rule_lists_for_host:@"site.example"].count == 2, "merge: tabs hold one network and one hiding list");
         check(check_wait(^int { return ![NSFileManager.defaultManager fileExistsAtPath:old_stamp]
@@ -331,7 +333,7 @@ main(void)
         check(adblock.busy && adblock.recompiling, "choices: an allow recompiles the merge");
         check(wait_idle(adblock) && [easylist.status isEqualToString:@"ready"], "choices: the merge recompiled");
         stamp_text = [NSString stringWithContentsOfFile:stamp encoding:NSUTF8StringEncoding error:NULL];
-        check(![[stamp_text componentsSeparatedByString:@"\n"].firstObject hasSuffix:@"|allows 0"],
+        check(![[stamp_text componentsSeparatedByString:@"\n"].firstObject hasSuffix:no_allows],
               "choices: the stamp records the allows compiled in");
         check([blocked_on_site(adblock) isEqualToString:b], "choices: the allowed item loads, with its query; the other stays blocked");
         [adblock set_item:odd allowed:YES on_site:@"site.example"];
@@ -362,7 +364,7 @@ main(void)
               && [adblock allowed_items_on_site:@"site.example"].count == 0, "choices: all handed back");
         check([blocked_on_site(adblock) isEqualToString:both], "choices: the lists decide again");
         stamp_text = [NSString stringWithContentsOfFile:stamp encoding:NSUTF8StringEncoding error:NULL];
-        check([[stamp_text componentsSeparatedByString:@"\n"].firstObject hasSuffix:@"|allows 0"], "choices: the stamp records no allows");
+        check([[stamp_text componentsSeparatedByString:@"\n"].firstObject hasSuffix:no_allows], "choices: the stamp records no allows");
 
         /* A second blocker finds the merge through the stamp, compiling nothing. */
         stamped = stamp_mtime(stamp);

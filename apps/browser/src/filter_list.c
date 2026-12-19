@@ -670,6 +670,7 @@ struct filter_converter {
     seen_set      seen_selectors;
     sbuf          generic;        /* generic selectors awaiting a group rule  */
     sbuf          trigger;
+    sbuf          page_trigger;   /* a page-wide exception's: the page it holds on */
     sbuf          action;
     sbuf          domains;
     size_t        generic_count;
@@ -841,23 +842,43 @@ convert_network(filter_converter *c, const net_rule *r)
     }
     /* Which lists this rule goes to.  An exception for the whole document
      * switches both lists off on that site; generichide only the cosmetic
-     * one; everything else is a network rule.                             */
+     * one; everything else is a network rule.  "@@…$ghide,xhr" is both: a
+     * cosmetic exception for the page and a network one for its XHRs.    */
     int to_network = !(r->exception && r->generichide && r->types == 0);
-    int site_wide  = r->exception && (r->generichide || r->top_document);   /* the cosmetic exception list's */
+    int page_wide  = r->exception && (r->generichide || r->top_document);   /* the cosmetic exception list's */
+    int net_page   = to_network && r->exception && r->top_document;         /* the network rule holds on the page */
+
+    /* A page-wide exception names pages, not requests.  The pages are
+     * domain= when given (WebKit matches if-domain against the top
+     * document's host), else the rule's pattern as the top document's URL;
+     * WebKit takes only one of the two in a trigger, so with both the
+     * domains win.  A condition that holds on every page ("@@*$ghide",
+     * or every domain unusable) would switch the blocker off everywhere:
+     * such a rule is skipped.                                             */
+    sbuf *page = &c->page_trigger;
+    sbuf_reset(page);
+    if (page_wide) {
+        if (r->domains != NULL) {
+            if (!add_domains(page, &c->domains, r->domains, r->domains_len)) {
+                c->stats.skipped++;
+                return;
+            }
+        } else if (strcmp(regex, ".*") != 0) {
+            sbuf_add(page, ",\"if-top-url\":[");
+            sbuf_json(page, regex, strlen(regex));
+            sbuf_add(page, "]");
+        } else {
+            c->stats.skipped++;
+            return;
+        }
+    }
 
     sbuf *trigger = &c->trigger;
     sbuf_reset(trigger);
-    if (r->match_case) {
-        sbuf_add(trigger, ",\"url-filter-is-case-sensitive\":true");
-    }
-    if (site_wide) {
-        /* Not "a request to this URL" but "a page at this URL": the rule's
-         * pattern becomes the condition on the top document's URL.         */
-        sbuf_add(trigger, ",\"if-top-url\":[");
-        sbuf_json(trigger, regex, strlen(regex));
-        sbuf_add(trigger, "]");
-        strcpy(regex, ".*");
-    } else {
+    if (to_network && !net_page) {
+        if (r->match_case) {
+            sbuf_add(trigger, ",\"url-filter-is-case-sensitive\":true");
+        }
         if (types != T_ALL) {
             add_types(trigger, types);
         }
@@ -875,8 +896,11 @@ convert_network(filter_converter *c, const net_rule *r)
             return;
         }
     }
-    if (!r->exception && strcmp(regex, ".*") == 0 && trigger->len == 0) {
-        c->stats.skipped++;                      /* would block every request */
+    /* A block of every URL needs some condition; an exception for every URL
+     * needs a site, or it would undo blocks of its types everywhere.      */
+    if (to_network && !net_page && strcmp(regex, ".*") == 0
+        && (r->exception ? r->domains == NULL : trigger->len == 0)) {
+        c->stats.skipped++;
         return;
     }
     if (r->exception ? c->stats.exceptions >= FILTER_MAX_EXCEPTIONS : c->stats.network >= FILTER_MAX_BLOCKS) {
@@ -886,7 +910,8 @@ convert_network(filter_converter *c, const net_rule *r)
     int wrote = 0;
     if (to_network) {
         if (r->exception) {
-            if (emit_rule(&c->net_except, &c->seen_except, trigger, regex, "\"type\":\"ignore-previous-rules\"")) {
+            if (emit_rule(&c->net_except, &c->seen_except, net_page ? page : trigger, net_page ? ".*" : regex,
+                          "\"type\":\"ignore-previous-rules\"")) {
                 c->stats.exceptions++;
                 wrote = 1;
             }
@@ -895,7 +920,7 @@ convert_network(filter_converter *c, const net_rule *r)
             wrote = 1;
         }
     }
-    if (site_wide && emit_rule(&c->cos_except, &c->seen_cos_except, trigger, regex, "\"type\":\"ignore-previous-rules\"")) {
+    if (page_wide && emit_rule(&c->cos_except, &c->seen_cos_except, page, ".*", "\"type\":\"ignore-previous-rules\"")) {
         c->stats.exceptions++;
         wrote = 1;
     }
@@ -1099,7 +1124,8 @@ static int
 converter_failed(const filter_converter *c)
 {
     return c->net_block.failed || c->net_except.failed || c->cos_rules.failed || c->cos_except.failed
-        || c->selectors.failed || c->generic.failed || c->trigger.failed || c->action.failed || c->domains.failed
+        || c->selectors.failed || c->generic.failed || c->trigger.failed || c->page_trigger.failed || c->action.failed
+        || c->domains.failed
         || c->seen_block.failed || c->seen_except.failed || c->seen_cos.failed || c->seen_cos_except.failed
         || c->seen_selectors.failed;
 }
@@ -1172,7 +1198,7 @@ filter_converter_free(filter_converter *c)
         return;
     }
     sbuf *bufs[] = { &c->net_block, &c->net_except, &c->cos_rules, &c->cos_except, &c->selectors,
-                     &c->generic, &c->trigger, &c->action, &c->domains };
+                     &c->generic, &c->trigger, &c->page_trigger, &c->action, &c->domains };
     for (size_t i = 0; i < sizeof bufs / sizeof bufs[0]; i++) {
         sbuf_free(bufs[i]);
     }

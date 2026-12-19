@@ -159,6 +159,35 @@ main(void)
     filter_output_free(&out);
     check(out.network_json == NULL && out.cosmetic_json == NULL, "free: reset");
 
+    /* Page-wide exceptions hold on the pages domain= names, never on every
+     * page: "@@*$ghide,xhr,domain=…" (uBlock Quick Fixes, December 2026)
+     * once became an exception for every request everywhere, which
+     * switched the whole blocker off. */
+    out = convert(
+        "||ads.example.com^\n"
+        "@@*$ghide,xhr,domain=poophq.com|veev.to\n"
+        "@@*$ghide,domain=gledaitv.fan\n"
+        "@@||site.com^$document,domain=x.com\n"
+        "@@*$generichide\n"
+        "@@*$document\n"
+        "@@*$xhr\n");
+    check(out.stats.network == 1, "page-wide: the block is kept");
+    check(out.stats.exceptions == 5, "page-wide: xhr + hiding, hiding, document in both lists");
+    if (out.stats.exceptions != 5) printf("     exceptions=%zu\n", out.stats.exceptions);
+    check(out.stats.skipped == 3, "page-wide: exceptions for every page or every request are skipped");
+    if (out.stats.skipped != 3) printf("     skipped=%zu\n", out.stats.skipped);
+    check(!has(out.network_json, "\"if-top-url\":[\".*\"]") && !has(out.cosmetic_json, "\"if-top-url\":[\".*\"]"),
+          "page-wide: no exception holds on every page");
+    check(has(out.network_json, "{\"trigger\":{\"url-filter\":\".*\",\"resource-type\":[\"raw\",\"fetch\"],"
+                                "\"if-domain\":[\"*poophq.com\",\"*veev.to\"]}"),
+          "page-wide: $ghide,xhr's network part is its XHRs on its domains");
+    check(has(out.cosmetic_json, "\"if-domain\":[\"*poophq.com\",\"*veev.to\"]")
+          && has(out.cosmetic_json, "\"if-domain\":[\"*gledaitv.fan\"]"),
+          "page-wide: $ghide's hiding exception is on its domains");
+    check(has(out.network_json, "\"if-domain\":[\"*x.com\"]") && has(out.cosmetic_json, "\"if-domain\":[\"*x.com\"]"),
+          "page-wide: $document with domain= holds on those domains in both lists");
+    filter_output_free(&out);
+
     /* Empty and degenerate input. */
     out = convert("");
     check_str(out.network_json, "[]", "empty: network is []");

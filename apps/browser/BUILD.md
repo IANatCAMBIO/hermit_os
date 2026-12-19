@@ -161,7 +161,10 @@ signature that changes with every build costs nothing.
   `merged.net` and one `merged.cos`, a rule in more than one list written
   once (`filter_converter`), found again on the next launch through
   `merged.stamp` beside the list texts, which records each text's size
-  and date and the allows' fingerprint. Merged, an exception in one list
+  and date, the allows' fingerprint and the converter's version
+  (`FILTER_CONVERTER_VERSION` in `filter_list.h`: raise it with any change
+  to what a filter line converts to, or the rules an older build compiled
+  stay in force until a list's text changes). Merged, an exception in one list
   (uBlock's Unbreak list) cancels a block from another, and WebKit checks
   each load against two lists instead of two per filter list: a page of
   3,000 loads took about 90 ms of blocking work with the default set kept

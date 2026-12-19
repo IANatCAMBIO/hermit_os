@@ -698,8 +698,8 @@ key_part(browser_filter_list *list, NSString *stamp)
 
 /*
  * merge_key — what a merge made now would be made of, as one line: each
- * input's ident and text stamp, then the fingerprint of the allows,
- * '|'-separated.  Equal keys, equal rules.
+ * input's ident and text stamp, the fingerprint of the allows, then the
+ * converter's version, '|'-separated.  Equal keys, equal rules.
  *
  * Output:
  *   the key; "" when there is no input (nothing to compile).
@@ -715,6 +715,7 @@ merge_key
         return @"";
     }
     [parts addObject:[@"allows " stringByAppendingString:rules_fingerprint(self.allow_rules)]];
+    [parts addObject:[NSString stringWithFormat:@"converter %d", FILTER_CONVERTER_VERSION]];
     return [parts componentsJoinedByString:@"|"];
 }
 
