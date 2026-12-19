@@ -637,15 +637,17 @@ main(int argc, const char *argv[])
                 }
             }
             NSTextField *status_label = (NSTextField *)status_bar.subviews.firstObject;
-            NSProgressIndicator *spinner = (NSProgressIndicator *)status_bar.subviews.lastObject;
+            NSProgressIndicator *loading_bar = (NSProgressIndicator *)status_bar.subviews.lastObject;
             check(status_bar != nil && status_bar.subviews.count == 2 && [status_label isKindOfClass:NSTextField.class]
                   && fabs(NSMidY(status_label.frame) - shared_look_status_h / 2) <= 0.5,
                   "browser window: the status label is centred on a bar of its own under the rule");
-            check([spinner isKindOfClass:NSProgressIndicator.class] && spinner.style == NSProgressIndicatorStyleSpinning
-                  && spinner.controlSize == NSControlSizeMini && !spinner.isDisplayedWhenStopped && !tab.web_view.loading
-                  && NSMaxX(spinner.frame) == NSWidth(status_bar.frame) - shared_look_status_inset
-                  && fabs(NSMidY(spinner.frame) - shared_look_status_h / 2) <= 0.5,
-                  "browser window: the loading spinner at the status bar's right, unseen while idle");
+            check([loading_bar isKindOfClass:NSProgressIndicator.class] && loading_bar.style == NSProgressIndicatorStyleBar
+                  && loading_bar.controlSize == NSControlSizeMini && !loading_bar.isIndeterminate
+                  && loading_bar.isHidden && !tab.web_view.loading
+                  && NSWidth(loading_bar.frame) == browser_look_loading_bar_w
+                  && NSMaxX(loading_bar.frame) == NSWidth(status_bar.frame) - shared_look_status_inset
+                  && fabs(NSMidY(loading_bar.frame) - shared_look_status_h / 2) <= 0.5,
+                  "browser window: the page-load bar at the status bar's right, hidden while idle");
             /* The field is centred in a 24 pt box, as Files' path field; a
              * bare field in the toolbar gets squeezed and clips its text. */
             NSTextField *field = (NSTextField *)address.subviews.firstObject;

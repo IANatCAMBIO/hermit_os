@@ -290,7 +290,7 @@ static NSString *const status_script =
 /* The order of the web view's KVO keys, and the keys.                      */
 static NSString *const observed_keys[] = {
     @"title", @"URL", @"loading", @"canGoBack", @"canGoForward",
-    @"hasOnlySecureContent", @"serverTrust",
+    @"hasOnlySecureContent", @"serverTrust", @"estimatedProgress",
 };
 #define OBSERVED_COUNT (sizeof observed_keys / sizeof observed_keys[0])
 
@@ -403,7 +403,7 @@ open_link:(NSMenuItem *)sender
 @property (nonatomic, strong) browser_bookmarks_bar *bookmarks_bar;   /* between the toolbar and the tab bar */
 @property (nonatomic, strong) NSTitlebarAccessoryViewController *bookmarks_accessory;   /* hides it */
 @property (nonatomic, strong) NSImageView *tab_icon;               /* the site's icon in the tab */
-@property (nonatomic, strong) NSProgressIndicator *loading_spinner;  /* at the status bar's right while a page loads */
+@property (nonatomic, strong) NSProgressIndicator *loading_bar;  /* at the status bar's right while a page loads: how far it has got */
 @property (nonatomic, strong) NSView *find_bar;
 @property (nonatomic, strong) NSTextField *find_field;
 @property (nonatomic, strong) NSTextField *find_result;
@@ -787,7 +787,7 @@ install_user_scripts:(WKUserContentController *)content
 
 /*
  * build_layout — top to bottom: the Find bar (collapsed), the web view,
- * the status bar (a spinner at its right while a page loads).
+ * the status bar (a thin progress bar at its right while a page loads).
  */
 - (void)
 build_layout
@@ -811,14 +811,17 @@ build_layout
     rule.translatesAutoresizingMaskIntoConstraints = NO;
     [root addSubview:rule];
     self.status_label = shared_ui_status_label(status, status.centerYAnchor, NSTextAlignmentLeft);
-    /* The spinner at the bar's right, as Files', shown only while loading. */
-    self.loading_spinner = [[NSProgressIndicator alloc] init];
-    self.loading_spinner.translatesAutoresizingMaskIntoConstraints = NO;
-    self.loading_spinner.style               = NSProgressIndicatorStyleSpinning;
-    self.loading_spinner.controlSize         = NSControlSizeMini;   /* 12 pt: a touch smaller than the small size in the 20 pt bar */
-    self.loading_spinner.indeterminate       = YES;
-    self.loading_spinner.displayedWhenStopped = NO;
-    [status addSubview:self.loading_spinner];
+    /* A thin determinate bar at the bar's right, as Safari's address-field
+     * progress, following the web view's estimatedProgress; hidden while idle. */
+    self.loading_bar = [[NSProgressIndicator alloc] init];
+    self.loading_bar.translatesAutoresizingMaskIntoConstraints = NO;
+    self.loading_bar.style         = NSProgressIndicatorStyleBar;
+    self.loading_bar.controlSize   = NSControlSizeMini;   /* the thinnest bar, in the 20 pt status bar */
+    self.loading_bar.indeterminate = NO;
+    self.loading_bar.minValue      = 0.0;
+    self.loading_bar.maxValue      = 1.0;
+    self.loading_bar.hidden        = YES;
+    [status addSubview:self.loading_bar];
 
     self.find_bar_height = [self.find_bar.heightAnchor constraintEqualToConstant:0];
     [NSLayoutConstraint activateConstraints:@[
@@ -839,9 +842,10 @@ build_layout
         [status.bottomAnchor constraintEqualToAnchor:root.bottomAnchor],
         [status.heightAnchor constraintEqualToConstant:shared_look_status_h],
         [self.status_label.leadingAnchor constraintEqualToAnchor:status.leadingAnchor constant:shared_look_status_inset],
-        [self.status_label.trailingAnchor constraintLessThanOrEqualToAnchor:self.loading_spinner.leadingAnchor constant:-shared_look_status_inset],
-        [self.loading_spinner.trailingAnchor constraintEqualToAnchor:status.trailingAnchor constant:-shared_look_status_inset],
-        [self.loading_spinner.centerYAnchor constraintEqualToAnchor:status.centerYAnchor],
+        [self.status_label.trailingAnchor constraintLessThanOrEqualToAnchor:self.loading_bar.leadingAnchor constant:-shared_look_status_inset],
+        [self.loading_bar.trailingAnchor constraintEqualToAnchor:status.trailingAnchor constant:-shared_look_status_inset],
+        [self.loading_bar.centerYAnchor constraintEqualToAnchor:status.centerYAnchor],
+        [self.loading_bar.widthAnchor constraintEqualToConstant:browser_look_loading_bar_w],
     ]];
     self.find_bar.hidden = YES;
 }
@@ -1225,11 +1229,10 @@ observeValueForKeyPath:(NSString *)key_path ofObject:(id)object change:(NSDictio
         [self refresh_bookmarked];
         [self update_favicon];
     } else if ([key_path isEqualToString:@"loading"]) {
-        if (self.web_view.loading) {
-            [self.loading_spinner startAnimation:nil];
-        } else {
-            [self.loading_spinner stopAnimation:nil];
-        }
+        self.loading_bar.doubleValue = self.web_view.estimatedProgress;
+        self.loading_bar.hidden      = !self.web_view.loading;
+    } else if ([key_path isEqualToString:@"estimatedProgress"]) {
+        self.loading_bar.doubleValue = self.web_view.estimatedProgress;
     } else if ([key_path isEqualToString:@"hasOnlySecureContent"] || [key_path isEqualToString:@"serverTrust"]) {
         /* Both arrive after the URL, once the response is in: the lock
          * waits for them (on the URL change alone the trust is still NULL). */

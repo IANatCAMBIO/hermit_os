@@ -117,7 +117,7 @@ before the address, and Files' star sits inside its right end, ★ when
 the page is bookmarked and ☆ when it is not; a click adds or removes the
 bookmark. The pointer becomes the hand over either glyph, the sign
 that it can be clicked.
-A small spinner at the right of the status bar turns while a page loads,
+A thin progress bar at the right of the status bar fills as a page loads,
 and the status bar shows the link under the pointer (links inside a
 page's embedded frames are not shown).
 

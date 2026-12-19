@@ -43,6 +43,7 @@ static const int    browser_look_favicon_cache  = 512;     /* icons (and known m
 static const int    browser_look_favicon_parallel = 6;     /* hosts a Fetch Missing Icons fetches at once */
 static const double browser_look_favicon_timeout  = 10.0;  /* seconds a page or icon download may take */
 static const long   browser_look_favicon_page_bytes = 256 * 1024; /* of a page's HTML scanned for icon links */
+static const double browser_look_loading_bar_w = 120.0;   /* the page-load bar at the status bar's right */
 static const double browser_look_find_bar_h     = 30.0;    /* the Find bar                          */
 static const double browser_look_find_field_w   = 260.0;
 static const double browser_look_find_pad       = 8.0;
