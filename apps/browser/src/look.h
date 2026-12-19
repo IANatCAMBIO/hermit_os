@@ -105,7 +105,6 @@ static const double browser_look_picker_border  = 2.0;     /* the element picker
 
 /* ── Content blocking ─────────────────────────────────────────────────────── */
 
-static const double browser_look_filter_max_age = 4.0 * 24.0 * 60.0 * 60.0;  /* refresh a list older than this */
 static const double browser_look_filter_timeout = 60.0;    /* one download                          */
 
 /* ── Automation (control.h) ───────────────────────────────────────────────── */

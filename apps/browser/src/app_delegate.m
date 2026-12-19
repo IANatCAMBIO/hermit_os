@@ -108,6 +108,8 @@ applicationDidFinishLaunching:(NSNotification *)note
         return;
     }
     self.context = [[browser_context alloc] init_with_store:store];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(filter_updates_found:)
+                                               name:browser_adblock_updates_found object:self.context.adblock];
     [self.context.adblock start];
     [self.context.control start];
 
@@ -576,6 +578,43 @@ run_import_firefox(id target, id sender)
         return nil;
     }];
     [panel show_over:nil];
+}
+
+/*
+ * filter_updates_found: — a launch check found newer filter lists and holds
+ * them: ask whether to update now.  Update installs them (the merge
+ * compiles in the background, the rules in force blocking meanwhile);
+ * Later, or closing the panel, forgets them until the next launch's check.
+ *
+ * Inputs:
+ *   note — browser_adblock_updates_found
+ */
+- (void)
+filter_updates_found:(NSNotification *)note
+{
+    browser_adblock *adblock = self.context.adblock;
+    NSArray<browser_filter_list *> *lists = adblock.updates_waiting;
+    if (lists.count == 0) {
+        return;
+    }
+    NSArray<NSString *> *titles = [lists valueForKey:@"title"];
+    NSString *named = titles.count == 1 ? titles[0]
+                    : [NSString stringWithFormat:@"%@ and %@",
+                          [[titles subarrayWithRange:NSMakeRange(0, titles.count - 1)] componentsJoinedByString:@", "],
+                          titles.lastObject];
+    NSString *message = [NSString stringWithFormat:
+        @"%@ %@ changed since Browser last downloaded %@. Updating recompiles the content blocker in the "
+        @"background, which takes about a minute; the current rules keep blocking meanwhile.",
+        named, titles.count == 1 ? @"has" : @"have", titles.count == 1 ? @"it" : @"them"];
+    [SharedToolPanel show_message:@"Newer filter lists are available" message:message symbol:@"shield.lefthalf.filled"
+                          buttons:@[@"Update", @"Later"] destructive:-1 over:NSApp.mainWindow
+                          handler:^(NSInteger index) {
+        if (index == 0) {
+            [adblock install_updates];
+        } else {
+            [adblock drop_updates];
+        }
+    }];
 }
 
 /*

@@ -839,6 +839,18 @@ shared_ui_vstack(NSArray<NSView *> *views, CGFloat spacing)
 }
 
 /*
+ * shared_ui_indented — a view moved right in a column.
+ * Inputs and output are documented in shared_ui.h.
+ */
+NSView *
+shared_ui_indented(NSView *view, CGFloat inset)
+{
+    NSStackView *stack = [NSStackView stackViewWithViews:@[view]];
+    stack.edgeInsets = NSEdgeInsetsMake(0, inset, 0, 0);
+    return stack;
+}
+
+/*
  * shared_ui_pin_edges — four edges on another view's.
  * Inputs are documented in shared_ui.h.
  */

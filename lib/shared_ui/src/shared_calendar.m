@@ -365,32 +365,15 @@ shown_rows
             source = c.source.title;
             NSTextField *head = [NSTextField labelWithString:source];
             head.textColor = NSColor.secondaryLabelColor;
-            [rows addObject:[self indented:head by:shared_look_settings_indent]];
+            [rows addObject:shared_ui_indented(head, shared_look_settings_indent)];
         }
         NSButton *box = [NSButton checkboxWithTitle:c.title target:self action:@selector(shown_toggled:)];
         self.boxes[c.calendarIdentifier] = box;
         box.state      = shown == nil || [shown containsObject:c.calendarIdentifier]
                        ? NSControlStateValueOn : NSControlStateValueOff;
-        [rows addObject:[self indented:box by:2 * shared_look_settings_indent]];
+        [rows addObject:shared_ui_indented(box, 2 * shared_look_settings_indent)];
     }
     return rows;
-}
-
-/*
- * indented:by: — a view moved right in the section.
- *
- * Inputs:
- *   view  — the view
- *   inset — how far
- *
- * Output: a stack holding it.
- */
-- (NSView *)
-indented:(NSView *)view by:(CGFloat)inset
-{
-    NSStackView *stack = [NSStackView stackViewWithViews:@[view]];
-    stack.edgeInsets = NSEdgeInsetsMake(0, inset, 0, 0);
-    return stack;
 }
 
 /*

@@ -449,9 +449,27 @@ with uBlock's default set on:
 Add List… takes any URL serving a list in Adblock Plus / uBlock syntax or
 a hosts file. Each list's status column says whether it is downloaded,
 compiling, ready (with its rule count, and how many of its rules were
-already in a list above it) or refused. Lists are downloaded again after
-four days (Tools ▸ Update Filter Lists does it now), and the compiled
-rules are kept on disk so a restart needs no recompilation.
+already in a list above it) or refused. The compiled rules are kept on
+disk, so a restart needs no recompilation.
+
+**Updates.** Tools ▸ Update Filter Lists, or Update Now in Settings,
+downloads every enabled list again at once. Besides that, two settings
+under the table decide what happens when Browser opens:
+
+| Setting | Default | What it does |
+|---|---|---|
+| Check for newer filter lists when Browser opens | on | Downloads each enabled list and compares it with the copy on disk. |
+| Update them without asking | off | Installs the newer lists straight away instead of asking. Only applies while the check is on. |
+
+When the check finds newer lists and Browser is to ask, the changed
+lists' status reads "update available" and a panel names them. **Update**
+installs them and recompiles the blocker in the background (about a
+minute, the current rules blocking meanwhile). **Later**, or closing the
+panel, leaves the lists as they are until the next launch's check. With
+the check off, lists change only when you ask. A list with no text yet
+(the first launch, a list just switched on or added) is always
+downloaded, since without it there is nothing to block with. The
+settings are kept as `browser_lists_check` and `browser_lists_auto`.
 
 The lists are downloaded and shown one by one, but compiled together into
 a single set of rules, a rule found in more than one list written once.
@@ -569,7 +587,9 @@ height you gave it until Browser quits:
   menu cannot be removed. Restore Default goes back to the default set;
   a change applies to every open window at once.
 - **Content Blocking** — the on/off switch, the list table with its
-  checkboxes, Add List…, Remove (custom lists only) and Update Now.
+  checkboxes, Add List…, Remove (custom lists only), Update Now, and the
+  two [update settings](#content-blocking) (check when Browser opens;
+  update without asking).
 - **Plugins** — the plugin table, Open Plugins Folder, Reload.
 - **Autofill** — the [Vault](#vault) switch, the "Offer to fill forms" switch, the address table and
   the card table, each with Add…, Edit… and Remove.

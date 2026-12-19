@@ -61,8 +61,9 @@ and reinstalled.
 default filter lists (a few megabytes) into
 `~/Library/Application Support/Hermit OS/browser/filters` and, once they
 are all in, compiles them together into one set of WebKit rules in the
-background; blocking starts when that is done, in about a minute. Lists
-refresh themselves every few days.
+background; blocking starts when that is done, in about a minute. Each
+launch then checks for newer lists and asks before updating (Settings ▸
+Content Blocking can update them without asking, or skip the check).
 
 **Default browser.** Browser registers for `http` and `https` links. To
 make it the default, choose it in System Settings ▸ Desktop & Dock ▸

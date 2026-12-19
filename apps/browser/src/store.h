@@ -27,6 +27,9 @@
 #define BROWSER_SETTING_SEARCH_CUSTOM "browser_search_custom" /* the query URL, with {query}, when the id is "custom" */
 #define BROWSER_SETTING_ADBLOCK     "browser_adblock"      /* "1" / "0": block ads        */
 #define BROWSER_SETTING_LISTS       "browser_lists"        /* enabled filter list ids, ','-separated; unset = the defaults */
+#define BROWSER_SETTING_LISTS_CUSTOM "browser_lists_custom" /* the user's own lists, one per line: "ident\ttitle\turl" */
+#define BROWSER_SETTING_LISTS_CHECK "browser_lists_check"  /* "1" / "0": look for newer filter lists at launch (default 1) */
+#define BROWSER_SETTING_LISTS_AUTO  "browser_lists_auto"   /* "1" / "0": install newer lists found at launch without asking (default 0) */
 #define BROWSER_SETTING_PLUGINS_OFF "browser_plugins_off"  /* disabled plugin names, ','-separated */
 #define BROWSER_SETTING_WINDOW      "browser_window"       /* "w,h": the last window size */
 #define BROWSER_SETTING_AUTOFILL    "browser_autofill"     /* "1" / "0": offer to fill forms */

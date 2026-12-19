@@ -19,9 +19,11 @@
  * merged.stamp recording what the compiled merge was made of; the compiled
  * rules in rules/ (WebKit's own files).  At launch the merge is found
  * compiled (or compiled from the cached text) before any download, so
- * blocking is in force from the first page; text older than
- * browser_look_filter_max_age is then refreshed in the background, and the
- * merge compiled once more when every download is in.
+ * blocking is in force from the first page.  Lists are then looked at
+ * again only if the user asked for a check at launch (newer text either
+ * installed at once or held until they answer, as they chose), or through
+ * update_now; when the text changed, the merge is compiled once more once
+ * every download is in.
  *
  * The global switch and the enabled list set are shared settings
  * (BROWSER_SETTING_ADBLOCK, BROWSER_SETTING_LISTS); a site allowed to show
@@ -53,6 +55,11 @@
  * changed (a list compiled or dropped, the switch, a site's choice), @NO
  * when only a list's status line did (downloading, an error).              */
 extern NSNotificationName const browser_adblock_changed;
+
+/* Posted on the main thread when a launch check (check_at_launch, not
+ * update_without_asking) found newer text for one or more lists and holds
+ * it for the user's answer: updates_waiting, install_updates, drop_updates. */
+extern NSNotificationName const browser_adblock_updates_found;
 extern NSString *const browser_adblock_rules_key;
 
 /*
@@ -105,7 +112,8 @@ NSString *browser_adblock_item(NSURL *url);
 @property (nonatomic, readonly) BOOL enabled;
 
 /*
- * start — compile what is cached, download what is missing or stale.  Once.
+ * start — compile what is cached, download what is missing, and check the
+ * rest for newer text when check_at_launch is on.  Once.
  */
 - (void)start;
 
@@ -151,6 +159,48 @@ NSString *browser_adblock_item(NSURL *url);
  * update_now — download every enabled list again, whatever its age.
  */
 - (void)update_now;
+
+/* Look for newer filter lists at launch (BROWSER_SETTING_LISTS_CHECK, on
+ * by default); with it off, lists change only through update_now.  A list
+ * with no text is downloaded at launch either way.                          */
+@property (nonatomic, readonly) BOOL check_at_launch;
+
+/*
+ * set_check_at_launch: — the setting, from the next launch.
+ *
+ * Inputs:
+ *   on — YES to look at launch
+ */
+- (void)set_check_at_launch:(BOOL)on;
+
+/* Install the newer lists a launch check finds without asking
+ * (BROWSER_SETTING_LISTS_AUTO, off by default): off, they are held and
+ * browser_adblock_updates_found is posted.                                  */
+@property (nonatomic, readonly) BOOL update_without_asking;
+
+/*
+ * set_update_without_asking: — the setting, from the next launch.
+ *
+ * Inputs:
+ *   on — YES to install without asking
+ */
+- (void)set_update_without_asking:(BOOL)on;
+
+/* The enabled lists whose newer text a launch check holds, in table order;
+ * their status reads "update available".                                    */
+@property (nonatomic, readonly) NSArray<browser_filter_list *> *updates_waiting;
+
+/*
+ * install_updates — write the held text of updates_waiting and compile
+ * the merge with it, in the background as any change.
+ */
+- (void)install_updates;
+
+/*
+ * drop_updates — forget the held text: the lists stay as they are until
+ * the next launch's check or update_now.
+ */
+- (void)drop_updates;
 
 /*
  * rule_lists_for_host: — the rule lists a tab should hold for a page on

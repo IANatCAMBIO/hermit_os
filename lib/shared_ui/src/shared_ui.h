@@ -446,6 +446,19 @@ NSView *shared_ui_spacer(void);
 NSStackView *shared_ui_vstack(NSArray<NSView *> *views, CGFloat spacing);
 
 /*
+ * shared_ui_indented — a view moved right in a column: a row that belongs
+ * to the one above it (a setting that only applies while another is on),
+ * by shared_look_settings_indent or a multiple of it.
+ *
+ * Inputs:
+ *   view  — the view
+ *   inset — how far, in points
+ *
+ * Output: a stack holding it, for the column in its place.
+ */
+NSView *shared_ui_indented(NSView *view, CGFloat inset);
+
+/*
  * shared_ui_pin_edges — lay a view over another: its four edges on that
  * view's (constraints activated).
  *

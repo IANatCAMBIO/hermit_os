@@ -59,6 +59,8 @@ static const settings_section sections[] = {
 @property (nonatomic, strong) NSPopUpButton *agent_popup;   /* whom sites see */
 @property (nonatomic, strong) NSTextField *agent_field;     /* the custom User-Agent string */
 @property (nonatomic, strong) NSButton *adblock_switch;
+@property (nonatomic, strong) NSButton *lists_check_switch;   /* look for newer lists at launch */
+@property (nonatomic, strong) NSButton *lists_auto_switch;    /* ... and install them without asking */
 @property (nonatomic, strong) SharedTable *lists_table;
 @property (nonatomic, strong) NSButton *remove_list_button;
 @property (nonatomic, strong) SharedTable *plugins_table;
@@ -242,13 +244,23 @@ blocking_rows
         browser_small_button(@"Add List…", self, @selector(add_list:)), self.remove_list_button,
         browser_small_button(@"Update Now", self, @selector(update_lists:))]];
     list_buttons.translatesAutoresizingMaskIntoConstraints = NO;
+    self.lists_check_switch = [NSButton checkboxWithTitle:@"Check for newer filter lists when Browser opens"
+                                                   target:self action:@selector(lists_check_changed:)];
+    self.lists_check_switch.translatesAutoresizingMaskIntoConstraints = NO;
+    self.lists_auto_switch = [NSButton checkboxWithTitle:@"Update them without asking"
+                                                  target:self action:@selector(lists_auto_changed:)];
+    self.lists_auto_switch.translatesAutoresizingMaskIntoConstraints = NO;
     return @[
         self.adblock_switch,
         shared_ui_note(@"uBlock Origin’s default filter lists, converted to WebKit content rules and applied "
-                       @"in WebKit’s network process before a request is made. Lists refresh every few days. "
+                       @"in WebKit’s network process before a request is made. "
                        @"Allow a site’s ads from the toolbar’s shield.", content_w),
         self.lists_table.enclosingScrollView,
         list_buttons,
+        self.lists_check_switch,
+        shared_ui_indented(self.lists_auto_switch, shared_look_settings_indent),
+        shared_ui_note(@"When newer lists are found, Browser asks before updating unless they are updated without "
+                       @"asking. With the check off, lists change only when you click Update Now.", content_w),
     ];
 }
 
@@ -417,6 +429,9 @@ refresh:(NSNotification *)note
     }
     if (name == nil || [name isEqualToString:browser_adblock_changed]) {
         self.adblock_switch.state = self.context.adblock.enabled ? NSControlStateValueOn : NSControlStateValueOff;
+        self.lists_check_switch.state = self.context.adblock.check_at_launch ? NSControlStateValueOn : NSControlStateValueOff;
+        self.lists_auto_switch.state  = self.context.adblock.update_without_asking ? NSControlStateValueOn : NSControlStateValueOff;
+        self.lists_auto_switch.enabled = self.context.adblock.check_at_launch;
         [self.lists_table reloadData];
         self.remove_list_button.enabled = [self selected_list].custom;
         [self.websites refresh];
@@ -628,6 +643,31 @@ engine_url_changed:(id)sender
 adblock_changed:(id)sender
 {
     [self.context.adblock set_enabled:self.adblock_switch.state == NSControlStateValueOn];
+}
+
+/*
+ * lists_check_changed: — look for newer filter lists at launch, or not.
+ *
+ * Inputs:
+ *   sender — the checkbox
+ */
+- (void)
+lists_check_changed:(id)sender
+{
+    [self.context.adblock set_check_at_launch:self.lists_check_switch.state == NSControlStateValueOn];
+}
+
+/*
+ * lists_auto_changed: — install the newer lists a launch check finds
+ * without asking, or ask.
+ *
+ * Inputs:
+ *   sender — the checkbox
+ */
+- (void)
+lists_auto_changed:(id)sender
+{
+    [self.context.adblock set_update_without_asking:self.lists_auto_switch.state == NSControlStateValueOn];
 }
 
 /*

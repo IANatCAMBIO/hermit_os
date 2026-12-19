@@ -214,8 +214,10 @@ main(void)
             return 2;
         }
         /* Only two default lists on, so nothing is downloaded: both have
-         * text in the cache before the blocker looks.  They share one rule. */
+         * text in the cache before the blocker looks, and no check at
+         * launch looks for newer.  They share one rule. */
         browser_store_set_setting(store, BROWSER_SETTING_LISTS, "easylist,ublock-filters", NULL);
+        browser_store_set_setting(store, BROWSER_SETTING_LISTS_CHECK, "0", NULL);
         char *dir = browser_data_subdir(BROWSER_FILTERS_DIR);
         NSString *filters = @(dir);
         free(dir);
@@ -408,6 +410,63 @@ main(void)
         check(wait_idle(adblock) && [ublock.status isEqualToString:@"ready"]
               && [blocked_on_site(adblock) isEqualToString:a],
               "merge: ublock's exception lets through an item easylist blocks");
+
+        /* Checks at launch, on a list served from a file. */
+        NSString *remote     = [[filters stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"remote-list.txt"];
+        NSString *local_text = [filters stringByAppendingPathComponent:@"custom-test.txt"];
+        NSString *v1 = @"||held.example^\n", *v2 = @"||held.example^\n||newer.example^\n";
+        NSString *v3 = @"||third.example^\n", *v4 = @"||fourth.example^\n";
+        [v1 writeToFile:remote atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        NSString *custom_line = [NSString stringWithFormat:@"custom-test\tTest list\t%@", [NSURL fileURLWithPath:remote].absoluteString];
+        browser_store_set_setting(store, BROWSER_SETTING_LISTS_CUSTOM, custom_line.UTF8String, NULL);
+        browser_store_set_setting(store, BROWSER_SETTING_LISTS, "easylist,ublock-filters,custom-test", NULL);
+        __block NSUInteger found = 0;
+        id watcher = [NSNotificationCenter.defaultCenter addObserverForName:browser_adblock_updates_found object:nil
+                                                                     queue:nil usingBlock:^(NSNotification *note) { found++; }];
+        NSString *(^local)(void) = ^NSString *{
+            return [NSString stringWithContentsOfFile:local_text encoding:NSUTF8StringEncoding error:NULL];
+        };
+
+        browser_adblock *first = [[browser_adblock alloc] init_with_store:store];
+        check(!first.check_at_launch, "check: the setting is read");
+        [first start];
+        check(check_wait(^int { return [local() isEqualToString:v1]; }, 10) && wait_idle(first)
+              && [list_named(first, @"custom-test").status isEqualToString:@"ready"],
+              "check off: a list with no text is downloaded all the same");
+
+        [v2 writeToFile:remote atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        browser_adblock *asking = [[browser_adblock alloc] init_with_store:store];
+        [asking set_check_at_launch:YES];
+        [asking start];
+        check(check_wait(^int { return found == 1; }, 10), "ask: newer text found is announced once");
+        check(asking.updates_waiting.count == 1 && [asking.updates_waiting[0].ident isEqualToString:@"custom-test"]
+              && [list_named(asking, @"custom-test").status isEqualToString:@"update available"],
+              "ask: only the changed list waits, and says so");
+        check([local() isEqualToString:v1], "ask: nothing is written before the answer");
+        [asking install_updates];
+        check([local() isEqualToString:v2] && asking.updates_waiting.count == 0, "ask: Update writes the newer text");
+        check(wait_idle(asking) && [list_named(asking, @"custom-test").status isEqualToString:@"ready"],
+              "ask: and compiles it");
+
+        [v3 writeToFile:remote atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        browser_adblock *quiet = [[browser_adblock alloc] init_with_store:store];
+        check(quiet.check_at_launch, "check: the setting is kept");
+        [quiet set_update_without_asking:YES];
+        [quiet start];
+        check(check_wait(^int { return [local() isEqualToString:v3]; }, 10) && wait_idle(quiet)
+              && [list_named(quiet, @"custom-test").status isEqualToString:@"ready"] && found == 1,
+              "without asking: newer text is installed and compiled, nothing announced");
+
+        [v4 writeToFile:remote atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        browser_adblock *later = [[browser_adblock alloc] init_with_store:store];
+        [later set_update_without_asking:NO];
+        [later start];
+        check(check_wait(^int { return found == 2; }, 10), "later: announced");
+        [later drop_updates];
+        check(later.updates_waiting.count == 0 && [local() isEqualToString:v3]
+              && ![list_named(later, @"custom-test").status isEqualToString:@"update available"],
+              "later: the held text is forgotten, the list left as it was");
+        [NSNotificationCenter.defaultCenter removeObserver:watcher];
         browser_store_close(store);
     }
     return check_result();

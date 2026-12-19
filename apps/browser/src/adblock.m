@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 
 NSNotificationName const browser_adblock_changed = @"browser_adblock_changed";
+NSNotificationName const browser_adblock_updates_found = @"browser_adblock_updates_found";
 NSString *const browser_adblock_rules_key = @"rules";
 
 /* uBlock Origin's default list set (its assets.json, group "default" plus
@@ -56,10 +57,6 @@ static const default_list_t default_lists[] = {
       "https://malware-filter.gitlab.io/phishing-filter/phishing-filter.txt", 0 },
 };
 #define DEFAULT_LIST_COUNT (sizeof default_lists / sizeof default_lists[0])
-
-/* The setting holding the user's custom lists: one per line,
- * "ident\ttitle\turl".                                                     */
-#define SETTING_CUSTOM_LISTS "browser_lists_custom"
 
 /* The settings holding the user's choices per site, one per line: the
  * items allowed, "site\titem" (browser_adblock_item), and the elements
@@ -128,7 +125,9 @@ browser_adblock_item(NSURL *url)
 @property (nonatomic, assign) BOOL merge_deferred;              /* a merge waits for the downloads in flight     */
 @property (nonatomic, copy)   NSString *merge_error;            /* the last merge's failure, until the next starts */
 @property (nonatomic, assign) NSUInteger downloads;             /* in flight                                     */
-@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *download_status;   /* ident → downloading or its failure */
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *download_status;   /* ident → downloading, its failure, or an update waiting */
+@property (nonatomic, assign) NSUInteger checks;                /* launch checks in flight (they are downloads too) */
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSData *> *held;   /* ident → newer text a launch check found, until the user answers */
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *allowed;   /* site → items allowed */
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *hidden;   /* site → selectors */
 @property (nonatomic, copy)   NSString *allow_rules;            /* the allows as JSON rules, no brackets: appended to the merged network list */
@@ -137,7 +136,29 @@ browser_adblock_item(NSURL *url)
 @property (nonatomic, assign) NSUInteger user_generation;       /* the latest compile_user_lists       */
 @property (nonatomic, assign) BOOL started;
 @property (nonatomic, assign) BOOL enabled;
+@property (nonatomic, assign) BOOL check_at_launch;
+@property (nonatomic, assign) BOOL update_without_asking;
 @end
+
+/*
+ * setting_on — a "1" / "0" setting's value.
+ *
+ * Inputs:
+ *   store — the store
+ *   key   — the setting
+ *   def   — its value when unset, "1" or "0"
+ *
+ * Output:
+ *   YES when it is "1".
+ */
+static BOOL
+setting_on(browser_store *store, const char *key, const char *def)
+{
+    char *value = browser_store_setting(store, key, def);
+    BOOL  on    = value != NULL && strcmp(value, "1") == 0;
+    free(value);
+    return on;
+}
 
 @implementation browser_adblock
 
@@ -154,12 +175,13 @@ init_with_store:(browser_store *)store
     _all_lists = [NSMutableArray array];
     _host_blocks     = [NSMutableDictionary dictionary];
     _download_status = [NSMutableDictionary dictionary];
+    _held            = [NSMutableDictionary dictionary];
     _allowed         = [NSMutableDictionary dictionary];
     _hidden        = [NSMutableDictionary dictionary];
 
-    char *flag = browser_store_setting(store, BROWSER_SETTING_ADBLOCK, "1");
-    _enabled = flag != NULL && strcmp(flag, "1") == 0;
-    free(flag);
+    _enabled               = setting_on(store, BROWSER_SETTING_ADBLOCK, "1");
+    _check_at_launch       = setting_on(store, BROWSER_SETTING_LISTS_CHECK, "1");
+    _update_without_asking = setting_on(store, BROWSER_SETTING_LISTS_AUTO, "0");
 
     char *dir = browser_data_subdir(BROWSER_FILTERS_DIR);
     _filters_dir = dir != NULL ? browser_string(dir) : nil;
@@ -224,7 +246,7 @@ load_lists
         list.enabled    = enabled != nil ? [enabled containsObject:list.ident] : list.default_on;
         [self.all_lists addObject:list];
     }
-    char *custom = browser_store_setting(self.store, SETTING_CUSTOM_LISTS, "");
+    char *custom = browser_store_setting(self.store, BROWSER_SETTING_LISTS_CUSTOM, "");
     for (NSString *line in [@(custom) componentsSeparatedByString:@"\n"]) {
         NSArray<NSString *> *parts = [line componentsSeparatedByString:@"\t"];
         if (parts.count != 3 || parts[0].length == 0) {
@@ -262,7 +284,7 @@ save_lists
         }
     }
     browser_store_set_setting(self.store, BROWSER_SETTING_LISTS, [on componentsJoinedByString:@","].UTF8String, NULL);
-    browser_store_set_setting(self.store, SETTING_CUSTOM_LISTS,
+    browser_store_set_setting(self.store, BROWSER_SETTING_LISTS_CUSTOM,
                               custom.count > 0 ? [custom componentsJoinedByString:@"\n"].UTF8String : NULL, NULL);
 }
 
@@ -1156,14 +1178,18 @@ load_merged
 }
 
 /*
- * download: — fetch a list's text; when it arrives, store it and ask for
- * a merge (request_merge:, which waits for the other downloads).
+ * download:hold: — fetch a list's text; when it arrives, store it and ask
+ * for a merge (request_merge:, which waits for the other downloads).  A
+ * launch check that asks first (hold) keeps newer text in memory instead,
+ * the list's status saying so; when the last check is in and any found
+ * newer text, browser_adblock_updates_found is posted.
  *
  * Inputs:
  *   list — the list
+ *   hold — YES to hold newer text for the user's answer (install_updates)
  */
 - (void)
-download:(browser_filter_list *)list
+download:(browser_filter_list *)list hold:(BOOL)hold
 {
     NSURL *url = [NSURL URLWithString:list.url];
     if (url == nil || self.filters_dir == nil) {
@@ -1171,9 +1197,12 @@ download:(browser_filter_list *)list
         list.status = [self status_for:list];
         return;
     }
-    self.download_status[list.ident] = @"downloading…";
+    self.download_status[list.ident] = hold ? @"checking for an update…" : @"downloading…";
     list.status = [self status_for:list];
     self.downloads++;
+    if (hold) {
+        self.checks++;
+    }
     NSString *path   = [self text_path:list];
     NSString *before = [self text_stamp:list];
     NSURLSessionDataTask *task = [self.session dataTaskWithURL:url
@@ -1184,27 +1213,38 @@ download:(browser_filter_list *)list
          * not every day): only the text's date moves, and the keys with it
          * (restamp:from:), so the compiled merge stays good as it is. */
         BOOL same = got && [data isEqualToData:[NSData dataWithContentsOfFile:path]];
-        BOOL ok   = got && (same ? [NSFileManager.defaultManager setAttributes:@{ NSFileModificationDate: NSDate.date }
-                                                                   ofItemAtPath:path error:NULL]
-                                 : browser_write_file(path.fileSystemRepresentation, data.bytes, data.length) == 0);
+        BOOL keep = hold && got && !same;   /* newer text, held for the user */
+        BOOL ok   = got && (keep || (same ? [NSFileManager.defaultManager setAttributes:@{ NSFileModificationDate: NSDate.date }
+                                                                           ofItemAtPath:path error:NULL]
+                                          : browser_write_file(path.fileSystemRepresentation, data.bytes, data.length) == 0));
         dispatch_async(dispatch_get_main_queue(), ^{
             self.downloads--;
+            if (hold) {
+                self.checks--;
+            }
             if (!ok) {
                 self.download_status[list.ident] = error != nil
                     ? [NSString stringWithFormat:@"download failed: %@", error.localizedDescription]
                     : [NSString stringWithFormat:@"download failed (HTTP %ld)", (long)code];
+            } else if (keep) {
+                self.held[list.ident] = data;
+                self.download_status[list.ident] = @"update available";
             } else {
                 [self.download_status removeObjectForKey:list.ident];
+                [self.held removeObjectForKey:list.ident];   /* this text supersedes any held */
                 list.updated = [self text_date:list];
                 if (same) {
                     [self restamp:list from:before];
                 }
             }
-            if (ok || (self.downloads == 0 && self.merge_deferred)) {
+            if ((ok && !keep) || (self.downloads == 0 && self.merge_deferred)) {
                 [self request_merge:YES];
             } else {
                 list.status = [self status_for:list];
                 [self publish_status];
+            }
+            if (hold && self.checks == 0 && self.held.count > 0) {
+                [NSNotificationCenter.defaultCenter postNotificationName:browser_adblock_updates_found object:self];
             }
         });
     }];
@@ -1285,10 +1325,18 @@ start
     }
     self.started = YES;
     [self compile_user_list];
-    NSDate *stale = [NSDate dateWithTimeIntervalSinceNow:-browser_look_filter_max_age];
+    /* A list with no text is fetched whatever the settings say: without it
+     * the blocker has nothing to block with.  The rest are looked at only
+     * when the user asked for a check at launch, and their newer text is
+     * held for an answer unless they asked for no question. */
     for (browser_filter_list *list in self.all_lists) {
-        if (list.enabled && (list.updated == nil || [list.updated compare:stale] == NSOrderedAscending)) {
-            [self download:list];
+        if (!list.enabled) {
+            continue;
+        }
+        if (list.updated == nil) {
+            [self download:list hold:NO];
+        } else if (self.check_at_launch) {
+            [self download:list hold:!self.update_without_asking];
         }
     }
     [self load_merged];
@@ -1338,7 +1386,7 @@ set_list:(NSString *)ident enabled:(BOOL)on
     list.enabled = on;
     [self save_lists];
     if (on && list.updated == nil) {
-        [self download:list];
+        [self download:list hold:NO];
     }
     [self request_merge:NO];
 }
@@ -1378,7 +1426,7 @@ add_list_with_url:(NSString *)url title:(NSString *)title
     list.status  = @"not downloaded";
     [self.all_lists addObject:list];
     [self save_lists];
-    [self download:list];
+    [self download:list hold:NO];
     return list;
 }
 
@@ -1408,9 +1456,82 @@ update_now
 {
     for (browser_filter_list *list in self.all_lists) {
         if (list.enabled) {
-            [self download:list];
+            [self download:list hold:NO];
         }
     }
+}
+
+/*
+ * set_check_at_launch: — see adblock.h.
+ */
+- (void)
+set_check_at_launch:(BOOL)on
+{
+    self.check_at_launch = on;
+    browser_store_set_setting(self.store, BROWSER_SETTING_LISTS_CHECK, on ? "1" : "0", NULL);
+    [self publish_status];
+}
+
+/*
+ * set_update_without_asking: — see adblock.h.
+ */
+- (void)
+set_update_without_asking:(BOOL)on
+{
+    self.update_without_asking = on;
+    browser_store_set_setting(self.store, BROWSER_SETTING_LISTS_AUTO, on ? "1" : "0", NULL);
+    [self publish_status];
+}
+
+/*
+ * updates_waiting — see adblock.h.
+ */
+- (NSArray<browser_filter_list *> *)
+updates_waiting
+{
+    NSMutableArray<browser_filter_list *> *lists = [NSMutableArray array];
+    for (browser_filter_list *list in self.all_lists) {
+        if (list.enabled && self.held[list.ident] != nil) {
+            [lists addObject:list];
+        }
+    }
+    return lists;
+}
+
+/*
+ * install_updates — see adblock.h.
+ */
+- (void)
+install_updates
+{
+    for (browser_filter_list *list in self.updates_waiting) {
+        NSData   *data = self.held[list.ident];
+        NSString *path = [self text_path:list];
+        if (browser_write_file(path.fileSystemRepresentation, data.bytes, data.length) == 0) {
+            [self.download_status removeObjectForKey:list.ident];
+            list.updated = [self text_date:list];
+        } else {
+            self.download_status[list.ident] = @"the update could not be saved";
+        }
+    }
+    [self.held removeAllObjects];
+    [self request_merge:YES];
+    [self refresh_statuses];
+    [self publish_status];
+}
+
+/*
+ * drop_updates — see adblock.h.
+ */
+- (void)
+drop_updates
+{
+    for (NSString *ident in self.held) {
+        [self.download_status removeObjectForKey:ident];
+    }
+    [self.held removeAllObjects];
+    [self refresh_statuses];
+    [self publish_status];
 }
 
 /*
