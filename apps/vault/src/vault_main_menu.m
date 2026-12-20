@@ -127,7 +127,7 @@ vault_install_main_menu(MPAppDelegate *delegate)
      * are built from the app's name instead. */
     NSMenu *app_menu = submenu(bar, app_name);
     [app_menu addItem:item([NSString stringWithFormat:@"About %@", app_name],
-                           @selector(orderFrontStandardAboutPanel:), @"", 0, NSApp)];
+                           @selector(show_about:), @"", 0, delegate)];
     [app_menu addItem:NSMenuItem.separatorItem];
     [app_menu addItem:item(MENU_STRING(@"129.title", @"Preferences…"),
                            @selector(showPreferences:), @",", cmd, delegate)];
@@ -227,7 +227,7 @@ vault_install_main_menu(MPAppDelegate *delegate)
     /* Window menu. */
     NSMenu *window_menu = submenu(bar, MENU_STRING(@"24.title", @"Window"));
     [window_menu addItem:item(MENU_STRING(@"23.title", @"Minimize"),
-                              @selector(performMiniaturize:), @"m", cmd, nil)];
+                              @selector(minimize_window:), @"m", cmd, delegate.menu_bar)];
     [window_menu addItem:item(MENU_STRING(@"239.title", @"Zoom"), @selector(performZoom:), @"", 0, nil)];
     [window_menu addItem:NSMenuItem.separatorItem];
     [window_menu addItem:item(MENU_STRING(@"1200.title", @"Password Generator"),

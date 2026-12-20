@@ -42,6 +42,8 @@
 #import "MPToolbarDelegate.h"
 #import "MPTouchBarButtonCreator.h"
 #import "MPIconHelper.h"
+#import "NSString+MPHash.h"
+#import "database_upgrade.h"
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -228,6 +230,7 @@ typedef NS_ENUM(NSUInteger, MPAlertContext) {
   }
   /* Show password reminders */
   [self _presentPasswordIntervalAlerts];
+  [self _offer_database_upgrade];
 }
 
 
@@ -614,6 +617,107 @@ typedef NS_ENUM(NSUInteger, MPAlertContext) {
       });
     }];
   }
+}
+
+/*
+ * _offer_database_upgrade — on a database's first unlock since it was
+ * opened, offer to bring an older format or key derivation up to date
+ * (database_upgrade.h). Not offered for a read-only file, a new database,
+ * one the user asked not to be asked about again, or while a password
+ * reminder is showing: then it waits for the next time the file is opened.
+ *
+ * Inputs: none (the window's document, just unlocked)
+ * Output: none
+ */
+- (void)
+_offer_database_upgrade
+{
+  MPDocument *document = self.document;
+  BOOL reminding = document.shouldEnforcePasswordChange || document.shouldRecommendPasswordChange;
+  if(document.unlockCount != 1 || document.isReadOnly || reminding || !database_upgrade_is_needed(document.tree)) {
+    return;
+  }
+  NSString *database_key = document.fileURL.path.sha1HexDigest;
+  NSArray *declined = [NSUserDefaults.standardUserDefaults arrayForKey:kMPSettingsKeyDatabasesNotToUpgrade];
+  if(database_key == nil || [declined containsObject:database_key]) {
+    return;
+  }
+  BOOL is_kdb = (document.tree.fileVersion.format == KPKDatabaseFormatKdb);
+  NSString *info = [NSString stringWithFormat:VAULT_UI_STRING(@"Localizable", @"UPGRADE_ALERT_INFO",
+                                                              @"This database is saved as %@. Vault can upgrade it to %@, "
+                                                              @"the format KeePassXC recommends: Argon2 makes the master "
+                                                              @"password far harder to crack by brute force.\n\n"
+                                                              @"Apps older than KeePassXC 2.3 and KeePass 2.35 cannot open "
+                                                              @"the upgraded database."),
+                    database_upgrade_describe_current(document.tree), database_upgrade_describe_target(document.tree)];
+  if(is_kdb) {
+    info = [info stringByAppendingFormat:@"\n\n%@", VAULT_UI_STRING(@"Localizable", @"UPGRADE_ALERT_KDB_INFO",
+                                                                     @"The upgrade is saved as a new .kdbx file; "
+                                                                     @"the .kdb file stays as it is.")];
+  }
+  NSAlert *alert = [[NSAlert alloc] init];
+  alert.alertStyle = NSAlertStyleInformational;
+  alert.messageText = VAULT_UI_STRING(@"Localizable", @"UPGRADE_ALERT_TITLE", @"Upgrade this database?");
+  alert.informativeText = info;
+  [alert addButtonWithTitle:is_kdb ? VAULT_UI_STRING(@"Localizable", @"UPGRADE_SAVE_AS", @"Upgrade and Save As…")
+                                   : VAULT_UI_STRING(@"Localizable", @"UPGRADE_SAVE", @"Upgrade and Save")];
+  [alert addButtonWithTitle:VAULT_UI_STRING(@"Localizable", @"UPGRADE_NOT_NOW", @"Not Now")];
+  alert.buttons[1].keyEquivalent = [NSString stringWithFormat:@"%c", 0x1b];
+  alert.showsSuppressionButton = YES;
+  alert.suppressionButton.title = VAULT_UI_STRING(@"Localizable", @"UPGRADE_DONT_ASK", @"Don't ask again for this database");
+
+  [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse returnCode) {
+    if(alert.suppressionButton.state == NSControlStateValueOn) {
+      NSArray *now_declined = [NSUserDefaults.standardUserDefaults arrayForKey:kMPSettingsKeyDatabasesNotToUpgrade] ?: @[];
+      [NSUserDefaults.standardUserDefaults setObject:[now_declined arrayByAddingObject:database_key]
+                                              forKey:kMPSettingsKeyDatabasesNotToUpgrade];
+    }
+    if(returnCode == NSAlertFirstButtonReturn) {
+      [self _upgrade_database];
+    }
+  }];
+}
+
+/*
+ * _upgrade_database — upgrade the window's database as offered. A KDBX
+ * database gets the recommended key derivation and is saved in place, as
+ * KDBX 4. A KeePass 1 database cannot become KDBX under its .kdb name, so
+ * a save panel asks where to put the .kdbx file; the document then is that
+ * file, and the .kdb file is left as it was. Cancelling the panel changes
+ * nothing; a failed save puts the old key derivation back and shows the
+ * error.
+ *
+ * Inputs: none (the window's document, unlocked)
+ * Output: none
+ */
+- (void)
+_upgrade_database
+{
+  MPDocument *document = self.document;
+  if(document.tree.fileVersion.format != KPKDatabaseFormatKdb) {
+    database_upgrade_set_recommended_kdf(document.tree.metaData);
+    /* Metadata changes are not undoable (as in Database Settings): mark the document changed. */
+    [document updateChangeCount:NSChangeDone];
+    [self saveDocument:nil];
+    return;
+  }
+  NSSavePanel *panel = [NSSavePanel savePanel];
+  panel.allowedContentTypes = @[[UTType typeWithIdentifier:MPKdbxDocumentUTI]];
+  panel.directoryURL = document.fileURL.URLByDeletingLastPathComponent;
+  panel.nameFieldStringValue = [document.fileURL.lastPathComponent.stringByDeletingPathExtension stringByAppendingPathExtension:@"kdbx"];
+  [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+    if(result != NSModalResponseOK) {
+      return;
+    }
+    NSDictionary *previous_kdf = document.tree.metaData.keyDerivationParameters;
+    database_upgrade_set_recommended_kdf(document.tree.metaData);
+    [document saveToURL:panel.URL ofType:MPKdbxDocumentUTI forSaveOperation:NSSaveAsOperation completionHandler:^(NSError *error) {
+      if(error) {
+        document.tree.metaData.keyDerivationParameters = previous_kdf;
+        [document presentError:error modalForWindow:self.window delegate:nil didPresentSelector:NULL contextInfo:NULL];
+      }
+    }];
+  }];
 }
 
 #pragma mark Sheet handling

@@ -35,9 +35,14 @@ const uint64_t KPKArgon2MaxMemory = INT32_MAX;
 const uint32_t KPKArgon2MinParallelism = 1;
 const uint32_t KPKArgon2MaxParallelism = (1 << 24) - 1;
 
-const uint64_t KPKArgon2DefaultIterations = 2;
-const uint64_t KPKArgon2DefaultMemory = 1024 * 1024; // 1 MB
-const uint32_t KPKArgon2DefaultParallelism = 2;
+/*
+ 64 MiB and 4 lanes are KeePassXC's defaults; 64 MiB is also what iOS AutoFill extensions can
+ afford. 30 passes take about 0.4 s on an Apple M1 with this reference build, near KeePassXC's
+ 1 s benchmark target on older Macs. (Upstream: 1 MiB, 2 passes, 2 lanes.)
+ */
+const uint64_t KPKArgon2DefaultIterations = 30;
+const uint64_t KPKArgon2DefaultMemory = 64 * 1024 * 1024; // 64 MiB
+const uint32_t KPKArgon2DefaultParallelism = 4;
 
 #define KPK_ARGON2_CHECK_INVERVALL(min,max,value) ( (value >= min) && (value <= max) )
 
@@ -107,6 +112,36 @@ const uint32_t KPKArgon2DefaultParallelism = 2;
 
 - (uint64_t)maximumMemory {
   return KPKArgon2MaxMemory;
+}
+
+- (void)iterationsForDelay:(NSTimeInterval)seconds completionHandler:(void (^)(uint64_t))completionHandler {
+  /* work on a copy, so the receiver can be used (or released) on its own thread meanwhile */
+  KPKArgon2DKeyDerivation *probe = (KPKArgon2DKeyDerivation *)[[KPKKeyDerivation alloc] initWithParameters:self.parameters];
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    [probe randomize];
+    NSData *input = [NSData kpk_dataWithRandomBytes:32];
+    uint64_t passes = KPKArgon2MinIterations;
+    NSTimeInterval elapsed = 0;
+    uint64_t iterations = 0;
+    while(YES) {
+      probe.iterations = passes;
+      NSDate *start = [[NSDate alloc] init];
+      if(![probe deriveData:input]) {
+        break; // invalid parameters: report 0
+      }
+      elapsed = -start.timeIntervalSinceNow;
+      /* 0.2 s is long enough that the per-call overhead (allocating the memory) is small */
+      if(elapsed >= 0.2 || passes > KPKArgon2MaxIterations / 2) {
+        double scaled = (double)passes * seconds / elapsed;
+        iterations = (uint64_t)MIN(MAX(scaled, (double)KPKArgon2MinIterations), (double)KPKArgon2MaxIterations);
+        break;
+      }
+      passes *= 2;
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+      completionHandler(iterations);
+    });
+  });
 }
 
 - (void)randomize {

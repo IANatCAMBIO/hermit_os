@@ -25,6 +25,7 @@
 #import "MPIconHelper.h"
 #import "MPPreferencesWindowController.h"
 #import "vault_ui.h"
+#import "keepass_file_types.h"
 
 #define GENERAL_STRING(key, english) VAULT_UI_STRING(@"GeneralPreferences", key, english)
 
@@ -32,7 +33,11 @@
 
 /*
  * loadView — builds the General tab (what MacPass's GeneralPreferences
- * interface file held): a File Handling box with the reopen and autosave
+ * interface file held, with Vault's Menu Bar box first): a Menu Bar box
+ * with "Keep Vault in the menu bar" and what it does, a KeePass Files box
+ * saying which app opens them with a button to make it Vault, a File
+ * Handling box
+ * with the reopen and autosave
  * checkboxes and the file change strategy menu, and a Network box with the
  * favicon download menu and its explanation. viewDidLoad fills the menus
  * and binds the controls.
@@ -43,6 +48,44 @@
 - (void)loadView {
   NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 406, 300)];
   view.translatesAutoresizingMaskIntoConstraints = NO;
+
+  /* Menu Bar */
+  NSBox *menu_bar_box = preferences_box(GENERAL_STRING(@"menu_bar.title", @"Menu Bar"));
+  [menu_bar_box setContentHuggingPriority:500 forOrientation:NSLayoutConstraintOrientationVertical];
+  NSView *menu_bar_content = menu_bar_box.contentView;
+  self.menu_bar_check_button = preferences_checkbox(GENERAL_STRING(@"menu_bar.keep", @"Keep Vault in the menu bar"));
+  NSTextField *menu_bar_note = vault_ui_note(GENERAL_STRING(@"menu_bar.note", @"Minimize hides a window into the menu bar instead of the Dock, and Vault leaves the Dock while none of its windows is open. Click the chest to bring Vault back; Control-click it for its menu."), 324);
+  [menu_bar_content addSubview:self.menu_bar_check_button];
+  [menu_bar_content addSubview:menu_bar_note];
+  [NSLayoutConstraint activateConstraints:@[
+    [self.menu_bar_check_button.leadingAnchor constraintEqualToAnchor:menu_bar_content.leadingAnchor constant:16],
+    [self.menu_bar_check_button.topAnchor constraintEqualToAnchor:menu_bar_content.topAnchor constant:16],
+    [menu_bar_content.trailingAnchor constraintGreaterThanOrEqualToAnchor:self.menu_bar_check_button.trailingAnchor constant:20],
+    [menu_bar_note.topAnchor constraintEqualToAnchor:self.menu_bar_check_button.bottomAnchor constant:8],
+    [menu_bar_note.leadingAnchor constraintEqualToAnchor:menu_bar_content.leadingAnchor constant:20],
+    [menu_bar_content.trailingAnchor constraintEqualToAnchor:menu_bar_note.trailingAnchor constant:20],
+    [menu_bar_content.bottomAnchor constraintEqualToAnchor:menu_bar_note.bottomAnchor constant:16],
+  ]];
+
+  /* KeePass Files */
+  NSBox *types_box = preferences_box(GENERAL_STRING(@"default_app.title", @"KeePass Files"));
+  [types_box setContentHuggingPriority:500 forOrientation:NSLayoutConstraintOrientationVertical];
+  NSView *types_content = types_box.contentView;
+  self.default_app_note = vault_ui_note(@"", 324);
+  self.default_app_button = [NSButton buttonWithTitle:GENERAL_STRING(@"default_app.button", @"Make Vault the Default App")
+                                               target:self
+                                               action:@selector(make_default_app:)];
+  self.default_app_button.translatesAutoresizingMaskIntoConstraints = NO;
+  [types_content addSubview:self.default_app_note];
+  [types_content addSubview:self.default_app_button];
+  [NSLayoutConstraint activateConstraints:@[
+    [self.default_app_note.topAnchor constraintEqualToAnchor:types_content.topAnchor constant:16],
+    [self.default_app_note.leadingAnchor constraintEqualToAnchor:types_content.leadingAnchor constant:20],
+    [types_content.trailingAnchor constraintEqualToAnchor:self.default_app_note.trailingAnchor constant:20],
+    [self.default_app_button.topAnchor constraintEqualToAnchor:self.default_app_note.bottomAnchor constant:8],
+    [self.default_app_button.leadingAnchor constraintEqualToAnchor:types_content.leadingAnchor constant:14],
+    [types_content.bottomAnchor constraintEqualToAnchor:self.default_app_button.bottomAnchor constant:16],
+  ]];
 
   /* File Handling */
   NSBox *file_box = preferences_box(GENERAL_STRING(@"888.title", @"File Handling"));
@@ -120,13 +163,21 @@
     [network_box.bottomAnchor constraintEqualToAnchor:favicon_note.bottomAnchor constant:12],
   ]];
 
+  [view addSubview:menu_bar_box];
+  [view addSubview:types_box];
   [view addSubview:file_box];
   [view addSubview:network_box];
   [NSLayoutConstraint activateConstraints:@[
     [view.widthAnchor constraintGreaterThanOrEqualToConstant:400],
     [file_box.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
     [view.trailingAnchor constraintEqualToAnchor:file_box.trailingAnchor constant:20],
-    [file_box.topAnchor constraintEqualToAnchor:view.topAnchor constant:20],
+    [menu_bar_box.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
+    [view.trailingAnchor constraintEqualToAnchor:menu_bar_box.trailingAnchor constant:20],
+    [menu_bar_box.topAnchor constraintEqualToAnchor:view.topAnchor constant:20],
+    [types_box.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
+    [view.trailingAnchor constraintEqualToAnchor:types_box.trailingAnchor constant:20],
+    [types_box.topAnchor constraintEqualToAnchor:menu_bar_box.bottomAnchor constant:8],
+    [file_box.topAnchor constraintEqualToAnchor:types_box.bottomAnchor constant:8],
     [network_box.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
     [view.trailingAnchor constraintEqualToAnchor:network_box.trailingAnchor constant:20],
     [network_box.topAnchor constraintEqualToAnchor:file_box.bottomAnchor constant:8],
@@ -139,6 +190,60 @@
   return @"GeneralPreferences";
 }
 
+/*
+ * willShowTab — the tab is coming up: say which app opens KeePass files
+ * now, as it may have changed in Finder meanwhile.
+ *
+ * Inputs: none
+ * Output: none
+ */
+- (void)willShowTab {
+  [self show_default_app:nil];
+}
+
+/*
+ * show_default_app: — fill in the KeePass Files box: whether Vault opens
+ * every KeePass file type, or which apps open some of them (the button is
+ * on only then), or what went wrong when making Vault the default.
+ *
+ * Inputs:
+ *   error — the error from making Vault the default, or nil
+ *
+ * Output: none
+ */
+- (void)show_default_app:(NSError *)error {
+  NSArray<NSString *> *others = keepass_file_types_other_apps();
+  NSString *text;
+  if(error != nil) {
+    text = [NSString stringWithFormat:GENERAL_STRING(@"default_app.failed", @"macOS did not make Vault the default: %@"), error.localizedDescription];
+  }
+  else if(others.count == 0) {
+    text = GENERAL_STRING(@"default_app.vault", @"Vault opens KeePass files (.kdbx and .kdb), and they show its icon.");
+  }
+  else {
+    text = [NSString stringWithFormat:GENERAL_STRING(@"default_app.other", @"Some KeePass files (.kdbx and .kdb) open in %@ instead of Vault. Make Vault the app for all of them, and they show its chest:"),
+            [NSListFormatter localizedStringByJoiningStrings:others]];
+  }
+  self.default_app_note.stringValue = text;
+  self.default_app_button.enabled = others.count > 0;
+}
+
+/*
+ * make_default_app: — the Make Vault the Default App button: Vault becomes
+ * the app for every KeePass file type, then the box says how that went.
+ *
+ * Inputs:
+ *   sender — the button
+ *
+ * Output: none
+ */
+- (void)make_default_app:(id)sender {
+  self.default_app_button.enabled = NO;
+  keepass_file_types_make_default(^(NSError *error) {
+    [self show_default_app:error];
+  });
+}
+
 - (NSString *)label {
   return NSLocalizedString(@"GENERAL_PREFERENCES", @"General Settings Label");
 }
@@ -146,6 +251,8 @@
 - (void)viewDidLoad {
   NSUserDefaultsController *defaultsController = [NSUserDefaultsController sharedUserDefaultsController];
 
+  [self show_default_app:nil];
+  [self.menu_bar_check_button bind:NSValueBinding toObject:defaultsController withKeyPath:[MPSettingsHelper defaultControllerPathForKey:kMPSettingsKeyShowInMenuBar] options:nil];
   [self.reopenLastDatabase bind:NSValueBinding toObject:defaultsController withKeyPath:[MPSettingsHelper defaultControllerPathForKey:kMPSettingsKeyReopenLastDatabaseOnLaunch] options:nil];
   [self.enableAutosaveCheckButton bind:NSValueBinding toObject:defaultsController withKeyPath:[MPSettingsHelper defaultControllerPathForKey:kMPSettingsKeyEnableAutosave] options:nil];
 

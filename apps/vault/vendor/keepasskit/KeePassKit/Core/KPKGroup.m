@@ -457,7 +457,8 @@ static NSSet *_observedKeyPathsSet;
   BOOL requiresKDBX = (self.customData.count > 0 ||
                        self.isSearchEnabled != KPKInherit ||
                        self.isAutoTypeEnabled != KPKInherit ||
-                       self.tags.count > 0);
+                       self.tags.count > 0 ||
+                       self.previousParent != nil);
   
   if(requiresKDBX) {
     minimum.format = KPKDatabaseFormatKdbx;
@@ -468,7 +469,8 @@ static NSSet *_observedKeyPathsSet;
       minimum = KPKFileVersionMax(minimum, required);
     }
     
-    if(self.tags.count > 0) {
+    /* Group tags and the previous parent group require version 4.1 */
+    if(self.tags.count > 0 || self.previousParent != nil) {
       KPKFileVersion required = { KPKDatabaseFormatKdbx, kKPKKdbxFileVersion4_1 };
       minimum = KPKFileVersionMax(minimum, required);
     }

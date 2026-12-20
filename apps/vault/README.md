@@ -90,7 +90,9 @@ Compared with Apple's Passwords:
 - **Your file, your format** — a KeePass database in a file you choose,
   readable by KeePassXC, KeePass, Strongbox and other KeePass apps on any
   platform, encrypted with AES-256, ChaCha20 or Twofish, its key derived
-  with Argon2.
+  with Argon2. New databases use the current format (KDBX 4, Argon2id),
+  and Vault offers to upgrade an older one when you open it. One button
+  in Preferences makes Vault the app for every KeePass file.
   No account, no cloud of Vault's own
 - **Auto-Type into any app** — a global shortcut types the matching
   entry's user name and password into the frontmost app, following a
@@ -102,6 +104,9 @@ Compared with Apple's Passwords:
 - **One-time codes (TOTP)** stored with the entry, shown with a countdown
 - **Everything KeePass keeps**: groups, custom fields, file attachments,
   tags, entry history, expiry dates, field references and templates
+- **Stays in the menu bar** — Minimize hides a window into a chest in the
+  menu bar instead of the Dock, and Vault leaves the Dock while no window is
+  open; click the chest to bring it back (optional, on by default)
 - A password generator with an entropy meter, and search across every field
 - Locks on idle, sleep or screen sleep; clears copied passwords after a
   delay; plugins

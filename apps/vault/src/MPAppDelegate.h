@@ -25,6 +25,7 @@
 APPKIT_EXTERN NSString *const MPDidChangeStoredKeyFilesSettings;
 
 @class MPEntryContextMenuDelegate;
+@class vault_menu_bar;
 
 @interface MPAppDelegate : NSObject <NSApplicationDelegate, NSMenuDelegate>
 
@@ -36,10 +37,20 @@ APPKIT_EXTERN NSString *const MPDidChangeStoredKeyFilesSettings;
 @property (strong) NSMenu *exportMenu;
 
 @property (strong, readonly) MPEntryContextMenuDelegate *itemActionMenuDelegate;
+/* Vault in the menu bar: the chest, and Minimize into it (vault_menu_bar.h). */
+@property (strong, readonly) vault_menu_bar *menu_bar;
 @property (readonly) BOOL isTerminating;
 
 @property (nonatomic) BOOL isAllowedToStoreKeyFile;
 
+/*
+ * show_about: — the About panel (the app menu's and the menu bar chest's
+ * About Vault).
+ *
+ * Inputs:
+ *   sender — the menu item (unused)
+ */
+- (IBAction)show_about:(id)sender;
 - (IBAction)showPreferences:(id)sender;
 - (IBAction)showPluginPrefences:(id)sender;
 - (IBAction)showPasswordCreator:(id)sender;

@@ -35,6 +35,31 @@ upstream and updated. Every change made here:
   "bundle" is Vault's, so the Makefile installs KeePassKit's strings as
   `KeePassKit.strings` beside Vault's own.
 
+- **KeePassKit, file format** (to KeePassXC's rules):
+  - `KPKTree` gains `fileVersion`, the version of the file the tree was
+    read from (set in `KPKUnarchiver`, kept by `-copy`; Vault updates it
+    when it saves), and `kdbxWriteVersion`, the highest of KDBX 3.1,
+    `minimumVersion` and a KDBX `fileVersion`. `KPKKdbxArchiver` and
+    `KPKXmlTreeWriter` write that version, so saving never writes an
+    older KDBX version than the file had. Upstream wrote
+    `minimumVersion` alone: a KDBX 4.x file on AES-KDF with nothing else
+    new was saved back as 3.1.
+  - An entry's or group's previous parent group (`PreviousParentGroup`)
+    counts toward KDBX 4.1 in `-[KPKEntry minimumVersion]` and `-[KPKGroup
+    minimumVersion]`, and `KPKXmlTreeWriter` writes it for entries too, in
+    4.1 files only. Upstream read it for entries but never wrote it, and
+    wrote it (often empty) for groups in every version.
+  - Argon2's default parameters (`KPKArgon2Default*`, which
+    `defaultParameters` returns) are 64 MiB, 30 passes and 4 lanes, for
+    1 MiB, 2 and 2 upstream: KeePassXC's memory and lanes, and about
+    0.4 s on an Apple M1 with this reference build.
+  - `-[KPKArgon2DKeyDerivation iterationsForDelay:completionHandler:]`
+    measures the iterations that take a given time at the key
+    derivation's own memory and threads (KeePassXC's benchmark), for
+    Database Settings' Generate Parameters. Upstream had no Argon2
+    benchmark; its abstract `+parametersForDelay:` still asserts for
+    Argon2.
+
 Warnings in vendored code are upstream's: the Makefile builds it with
 `-Wall` less the kinds it raises (listed with reasons there), not with
 Vault's stricter flags.

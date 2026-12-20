@@ -30,5 +30,10 @@
 @property (strong) NSButton *enableAutosaveCheckButton;
 @property (strong) NSPopUpButton *fileChangeStrategyPopup;
 @property (strong) NSPopUpButton *faviconDownloadMethodPopup;
+/* Keep Vault in the menu bar (kMPSettingsKeyShowInMenuBar). */
+@property (strong) NSButton *menu_bar_check_button;
+/* Which app opens KeePass files, and the button that makes it Vault. */
+@property (strong) NSTextField *default_app_note;
+@property (strong) NSButton *default_app_button;
 
 @end

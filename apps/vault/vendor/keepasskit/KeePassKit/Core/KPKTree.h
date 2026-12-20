@@ -163,6 +163,20 @@ FOUNDATION_EXPORT NSString *const kKPKNodeKey;
  */
 @property (nonatomic, readonly) KPKFileVersion minimumVersion;
 
+/**
+ The format and version of the file on disk this tree belongs to: set when the tree is read from a
+ file, and by the host app when it writes one. KPKDatabaseFormatUnknown for a tree never read or
+ written (a new database, or one read from XML). Copied with the tree.
+ */
+@property (nonatomic, assign) KPKFileVersion fileVersion;
+
+/**
+ The KDBX version a KDBX archive of this tree is written as: the highest of KDBX 3.1, minimumVersion
+ and a KDBX fileVersion, so saving never writes a lower KDBX version than the file already has
+ (KeePassXC's rule). A KDB fileVersion does not count: KDB is not a KDBX version.
+ */
+@property (nonatomic, readonly) KPKFileVersion kdbxWriteVersion;
+
 - (instancetype)initWithTemplateContents;
 
 - (KPKGroup *)createGroup:(KPKGroup *_Nullable)parent;

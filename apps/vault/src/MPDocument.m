@@ -35,6 +35,7 @@
 #import "MPTargetNodeResolving.h"
 #import "MPErrorRecoveryAttempter.h"
 #import "MPPasswordInputController.h"
+#import "database_upgrade.h"
 
 #import "KeePassKit/KeePassKit.h"
 
@@ -139,6 +140,8 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
   self = [self init];
   if(self) {
     self.tree = [[KPKTree alloc] initWithTemplateContents];
+    /* KeePassKit starts a tree on AES-KDF, which saves as KDBX 3.1: start on Argon2, KDBX 4. */
+    database_upgrade_set_recommended_kdf(self.tree.metaData);
   }
   return self;
 }
@@ -198,8 +201,11 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
     }
     return nil; // Saving without a password/key is not possible
   }
-  NSString *fileType = self.fileTypeFromLastRunSavePanel;
-  KPKDatabaseFormat format = [self.class formatForFileType:fileType];
+  /*
+   typeName is the save panel's choice for Save As and the document's type otherwise, and is also
+   right for saveToURL:ofType:forSaveOperation:, which the KeePass 1 upgrade uses.
+   */
+  KPKDatabaseFormat format = [self.class formatForFileType:typeName];
   if(format == KPKDatabaseFormatUnknown) {
     if(outError != NULL) {
       NSDictionary *userInfo = @{ NSLocalizedDescriptionKey: NSLocalizedString(@"UNKNOWN_FILE_VERSION", "") };
@@ -207,6 +213,12 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
     }
     return nil; // We do not know what version to save!
   }
+  /*
+   The version written becomes the file's, so a later save never writes a lower KDBX version.
+   NSDocument keeps the main thread blocked until unblockUserInteraction, so the tree is safe to
+   change here.
+   */
+  self.tree.fileVersion = (format == KPKDatabaseFormatKdbx) ? self.tree.kdbxWriteVersion : KPKMakeFileVersion(KPKDatabaseFormatKdb, kKPKKdbFileVersion);
   // create a copy to allow for unblocking user interaction
   NSLog(@"Copying tree to save…");
   KPKTree *copy = [self.tree copy];

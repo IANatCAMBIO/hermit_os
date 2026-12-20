@@ -93,7 +93,8 @@ NSString *const KPKEntryKey       = @"KPKEntryKey";
   copy.mutableDeletedObjects = [[NSMutableDictionary alloc] initWithDictionary:self.mutableDeletedObjects copyItems:YES];
   copy.mutableDeletedNodes = [[NSMutableDictionary alloc] initWithDictionary:self.mutableDeletedNodes copyItems:YES];
   copy.root = [self.root copy];
-  
+  copy.fileVersion = self.fileVersion;
+
   return copy;
 }
 
@@ -322,6 +323,14 @@ NSString *const KPKEntryKey       = @"KPKEntryKey";
     return minimum;
   }
   return KPKFileVersionMax(minimum, self.root.minimumVersion);
+}
+
+- (KPKFileVersion)kdbxWriteVersion {
+  KPKFileVersion version = KPKFileVersionMax(KPKMakeFileVersion(KPKDatabaseFormatKdbx, kKPKKdbxFileVersion3), self.minimumVersion);
+  if(self.fileVersion.format == KPKDatabaseFormatKdbx) {
+    version = KPKFileVersionMax(version, self.fileVersion);
+  }
+  return version;
 }
 
 - (NSString *)defaultAutotypeSequence {

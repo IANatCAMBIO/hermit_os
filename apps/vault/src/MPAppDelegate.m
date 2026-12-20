@@ -43,6 +43,8 @@
 #import "MPPlugin.h"
 #import "MPEntryContextMenuDelegate.h"
 #import "MPAutotypeDoctor.h"
+#import "vault_menu_bar.h"
+#import "shared_ui.h"
 
 #import "NSApplication+MPAdditions.h"
 #import "NSTextView+MPTouchBarExtension.h"
@@ -51,6 +53,13 @@
 
 
 NSString *const MPDidChangeStoredKeyFilesSettings = @"io.camb.hermit.vault.MPDidChangeStoredKeyFilesSettings";
+
+/* The About panel: its lead line, its artwork's size, and the Info.plist
+ * key the Makefile stamps with the build time. */
+static NSString *const about_quote =
+    @"\u201cKeep it secret. Keep it safe.\u201d \u2014 Gandalf, The Fellowship of the Ring";
+static const CGFloat about_icon_size = 128.0;
+static NSString *const build_date_key = @"VaultBuildDate";
 
 typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
   MPAppStartupStateNone = 0,
@@ -72,6 +81,7 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
 @property (assign, nonatomic) MPAppStartupState startupState;
 
 @property (strong) MPEntryContextMenuDelegate *itemActionMenuDelegate;
+@property (strong) vault_menu_bar *menu_bar;
 
 @end
 
@@ -90,6 +100,7 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
   if(self) {
     _userNotificationCenterDelegate = [[MPUserNotificationCenterDelegate alloc] init];
     self.itemActionMenuDelegate = [[MPEntryContextMenuDelegate alloc] init];
+    self.menu_bar = [[vault_menu_bar alloc] init];
     _shouldOpenFile = NO;
     _isTerminating = NO;
     self.startupState = MPAppStartupStateNone;
@@ -180,8 +191,19 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
   return [NSUserDefaults.standardUserDefaults boolForKey:kMPSettingsKeyOpenEmptyDatabaseOnLaunch];
 }
 
+/*
+ * applicationShouldTerminateAfterLastWindowClosed: — quit with the last
+ * window only when asked to, and never while Vault keeps to the menu bar:
+ * that is where it goes when its last window closes.
+ *
+ * Inputs:
+ *   sender — NSApplication (unused)
+ *
+ * Output: YES to quit.
+ */
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender {
-  return [NSUserDefaults.standardUserDefaults boolForKey:kMPSettingsKeyQuitOnLastWindowClose];
+  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  return [defaults boolForKey:kMPSettingsKeyQuitOnLastWindowClose] && ![defaults boolForKey:kMPSettingsKeyShowInMenuBar];
 }
 
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
@@ -211,6 +233,7 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
   [MPLockDaemon defaultDaemon];
   [MPAutotypeDaemon defaultDaemon];
   [MPPluginHost sharedHost];
+  [self.menu_bar start];
   self.startupState |= MPAppStartupStateFinishedLaunch;
   // Here we just opt-in for allowing our bar to be customized throughout the app.
   NSApplication.sharedApplication.automaticCustomizeTouchBarMenuItemEnabled = YES;
@@ -260,6 +283,22 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
 
 #pragma mark -
 #pragma mark Actions
+
+/*
+ * show_about: — the standard About panel, as the other Hermit OS apps
+ * show it: the chest, the quote, "Hermit OS · BSD License" and
+ * "built <date>". Vault comes forward first, as the menu bar's chest can
+ * ask for it while another app is in front.
+ *
+ * Inputs:
+ *   sender — the menu item (unused)
+ */
+- (void)
+show_about:(id)sender
+{
+  [NSApp activate];
+  shared_ui_show_about(about_quote, shared_ui_app_icon(@"app_icon.icns", about_icon_size), build_date_key);
+}
 
 - (void)showPluginPrefences:(id)sender {
   [self _showPreferencesTab:MPPreferencesTabPlugins];

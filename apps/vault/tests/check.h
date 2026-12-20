@@ -312,4 +312,28 @@ check_wait(BOOL (^done)(void), double limit)
     return done();
 }
 
+/*
+ * check_button_titled — the first button with a title in a view's subtree.
+ *
+ * Inputs:
+ *   view  — where to look
+ *   title — the title
+ *
+ * Output: the button, or nil.
+ */
+static inline NSButton *
+check_button_titled(NSView *view, NSString *title)
+{
+    if ([view isKindOfClass:NSButton.class] && [((NSButton *)view).title isEqualToString:title]) {
+        return (NSButton *)view;
+    }
+    for (NSView *subview in view.subviews) {
+        NSButton *found = check_button_titled(subview, title);
+        if (found) {
+            return found;
+        }
+    }
+    return nil;
+}
+
 #endif /* VAULT_TESTS_CHECK_H */

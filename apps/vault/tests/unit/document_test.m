@@ -1,8 +1,9 @@
 /*
  * document_test — a new MPDocument: one made with -init has no tree and no
  * key and is not locked; an untitled one (-initWithType:error:, what File >
- * New makes) gets the template tree at the KDB minimum version, unlocked
- * and with no password or key file.  MacPass's MPTestDocument.
+ * New makes) gets the template tree on Argon2id, so at the KDBX 4 minimum
+ * version, unlocked and with no password or key file.  MacPass's
+ * MPTestDocument, which expected KDB: KeePassKit starts a tree on AES-KDF.
  */
 
 #import "check.h"
@@ -34,12 +35,12 @@ static void
 check_untitled_document(void)
 {
     MPDocument    *document = [[MPDocument alloc] initWithType:@"" error:nil];
-    KPKFileVersion kdb      = { KPKDatabaseFormatKdb, kKPKKdbFileVersion };
+    KPKFileVersion kdbx4    = { KPKDatabaseFormatKdbx, kKPKKdbxFileVersion4 };
 
     check(document != nil, @"untitled: the document is made");
     check(document.tree != nil, @"untitled: it has the template tree");
-    check(KPKFileVersionCompare(kdb, document.tree.minimumVersion) == NSOrderedSame,
-          @"untitled: the template tree needs no more than KDB");
+    check(KPKFileVersionCompare(kdbx4, document.tree.minimumVersion) == NSOrderedSame,
+          @"untitled: the template tree, on Argon2id, needs KDBX 4");
     check(!document.encrypted, @"untitled: it is not locked");
     check(!document.compositeKey.hasKeys, @"untitled: it has no password or key file yet");
 }

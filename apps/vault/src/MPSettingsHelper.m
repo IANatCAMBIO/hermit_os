@@ -57,6 +57,8 @@ NSString *const kMPSettingsKeyLegacyHideURL                                     
 NSString *const kMPSettingsKeyLastDatabasePath                                  = @"LastDatabasePath";
 NSString *const kMPSettingsKeyRememberKeyFilesForDatabases                      = @"RememberKeyFilesForDatabases";
 NSString *const kMPSettingsKeyRememeberdKeysForDatabases                        = @"RememeberdKeysForDatabases";
+NSString *const kMPSettingsKeyShowInMenuBar                                     = @"ShowInMenuBar";
+NSString *const kMPSettingsKeyDatabasesNotToUpgrade                             = @"DatabasesNotToUpgrade";
 
 NSString *const kMPSettingsKeySendCommandForControlKey                          = @"SendCommandKeyForControlKey";
 NSString *const kMPSettingsKeyEnableGlobalAutotype                              = @"EnableGlobalAutotype";
@@ -174,6 +176,7 @@ NSString *const kMPDepricatedSettingsKeyAutotypeHideAccessibiltyWarning         
       kMPSettingsKeyDisabledPlugins: @[],
       kMPSettingsKeyLoadIncompatiblePlugins: @NO,
       kMPSettingsKeyQuitOnLastWindowClose: @NO,
+      kMPSettingsKeyShowInMenuBar: @YES,
       kMPSettingsKeyEnableAutosave: @YES,
       kMPSettingsKeyHideAfterCopyToClipboard: @NO,
       kMPSettingsKeyFaviconDownloadMethod: @(MPFaviconDownloadMethodDirect), // Download directly from host

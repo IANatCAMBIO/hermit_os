@@ -630,7 +630,8 @@ NSSet *_protectedKeyPathForAttribute(SEL aSelector) {
      self.customAttributes.count > 0 ||
      self.mutableHistory.count > 0  ||
      self.mutableCustomData.count > 0 ||
-     self.checkPasswordQuality == NO) {
+     self.checkPasswordQuality == NO ||
+     self.previousParent != nil) {
     
     version.format = KPKDatabaseFormatKdbx;
     version.version = kKPKKdbxFileVersion3;
@@ -638,8 +639,8 @@ NSSet *_protectedKeyPathForAttribute(SEL aSelector) {
     if(self.mutableCustomData.count > 0) {
       version.version = MAX(version.version, kKPKKdbxFileVersion4);
     }
-    /* Password quality estimation disabling requires version 4.1 */
-    if(!self.checkPasswordQuality) {
+    /* Password quality estimation disabling and the previous parent group require version 4.1 */
+    if(!self.checkPasswordQuality || self.previousParent != nil) {
       version.version = MAX(version.version, kKPKKdbxFileVersion4_1);
     }
   }

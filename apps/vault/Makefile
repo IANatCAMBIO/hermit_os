@@ -18,7 +18,8 @@ RSRC     = $(CONTENTS)/Resources
 
 CC       = clang
 
-# The version shown in the About panel; edit VERSION to change it.
+# The bundle version (CFBundleShortVersionString); edit VERSION to change it.
+# The About panel shows the build time instead, stamped as VaultBuildDate.
 VERSION := $(strip $(shell cat VERSION))
 
 # Code-signing identity. macOS ties privacy grants (Accessibility and
@@ -162,26 +163,22 @@ $(ICON): $(ICON_SRC) | build
 	done
 	@iconutil -c icns -o $@ $(ICONSET)
 
-# The icon of .kdbx and .kdb files (Info.plist CFBundleTypeIconFile), packed
-# from the hand-drawn sizes in resources/file_type_icon.iconset.
-FILE_ICON = build/FileTypeIcon.icns
-
-$(FILE_ICON): $(wildcard resources/file_type_icon.iconset/*.png) | build
-	@iconutil -c icns -o $@ resources/file_type_icon.iconset
-
 # Bundle resources: the localizations, the KeePass entry icons (loaded by
-# name, so copied flat into Resources) and the plugin list.
+# name, so copied flat into Resources), the plugin list and the menu bar's
+# chest (the app icon's artwork cropped to its edges, as the menu bar item
+# shows it larger than the icon's margin would allow).
 # KeePassKit's Localizable.strings become their own table,
 # KeePassKit.strings, so they do not replace Vault's.
 LPROJ_DIRS = $(wildcard resources/*.lproj)
 RESOURCE_FILES = $(shell find resources -type f -not -name '.DS_Store')
 
-$(BUNDLE): $(MACOS)/$(APP) $(RESOURCE_FILES) VERSION $(ICON) $(FILE_ICON) Makefile
+$(BUNDLE): $(MACOS)/$(APP) $(RESOURCE_FILES) VERSION $(ICON) Makefile
 	@rm -rf $(RSRC) && mkdir -p $(RSRC)
 	@cp resources/Info.plist $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleShortVersionString -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleVersion -string "$(VERSION)" $(CONTENTS)/Info.plist
-	@cp -RX $(LPROJ_DIRS) resources/icons/*.pdf resources/plugins.json $(ICON) $(FILE_ICON) $(RSRC)/
+	@plutil -replace VaultBuildDate -string "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" $(CONTENTS)/Info.plist
+	@cp -RX $(LPROJ_DIRS) resources/icons/*.pdf resources/plugins.json resources/menu_bar_icon.png $(ICON) $(RSRC)/
 	@for d in vendor/keepasskit/KeePassKit/Localization/*.lproj; do \
 	    mkdir -p $(RSRC)/$$(basename $$d) && \
 	    cp -X $$d/Localizable.strings $(RSRC)/$$(basename $$d)/KeePassKit.strings; \
@@ -238,6 +235,13 @@ run: all
 INSTALL_DIR   = $(HOME)/Applications
 INSTALLED_BIN = $(INSTALL_DIR)/$(BUNDLE)/Contents/MacOS/$(APP)
 
+# Launch Services keeps every Vault bundle it has seen, all with the same
+# bundle identifier, and may take the document types and their icons from
+# any of them: an old copy in the build tree once kept MacPass's padlock on
+# .kdbx files. So install registers the installed bundle and forgets the
+# ones in the build tree, and test-build forgets its scratch bundle.
+LSREGISTER = /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+
 install: all
 	@mkdir -p "$(INSTALL_DIR)"
 	@running=0; \
@@ -253,6 +257,8 @@ install: all
 	rm -rf "$(INSTALL_DIR)/$(BUNDLE)" && \
 	cp -R $(BUNDLE) "$(INSTALL_DIR)/$(BUNDLE)" && \
 	echo "Installed to $(INSTALL_DIR)/$(BUNDLE)" && \
+	$(LSREGISTER) -u "$(CURDIR)/$(BUNDLE)" "$(CURDIR)/$(SCRATCH_BUILD)/$(BUNDLE)" 2>/dev/null; \
+	$(LSREGISTER) -f "$(INSTALL_DIR)/$(BUNDLE)" && \
 	if [ $$running = 1 ]; then open "$(INSTALL_DIR)/$(BUNDLE)" && echo "Reopened $(APP)"; fi
 
 # ── Release checks ───────────────────────────────────────────────────────
@@ -282,6 +288,7 @@ test-build:
 	@plutil -lint $(SCRATCH_BUILD)/$(CONTENTS)/Info.plist >/dev/null
 	@test -x $(SCRATCH_BUILD)/$(MACOS)/$(APP)
 	@codesign --verify --strict $(SCRATCH_BUILD)/$(BUNDLE)
+	@$(LSREGISTER) -u "$(CURDIR)/$(SCRATCH_BUILD)/$(BUNDLE)" 2>/dev/null; true
 	@echo "test-build: ok"
 
 # Every test program is a plain main() (tests/check.h is the harness)

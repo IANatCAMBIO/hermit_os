@@ -11,8 +11,8 @@
 			<array>
 				<string>kdbx</string>
 			</array>
-			<key>CFBundleTypeIconFile</key>
-			<string>FileTypeIcon</string>
+			<key>CFBundleTypeIconSystemGenerated</key>
+			<true/>
 			<key>CFBundleTypeName</key>
 			<string>KDBX Database</string>
 			<key>CFBundleTypeRole</key>
@@ -31,8 +31,8 @@
 			<array>
 				<string>kdb</string>
 			</array>
-			<key>CFBundleTypeIconFile</key>
-			<string>FileTypeIcon</string>
+			<key>CFBundleTypeIconSystemGenerated</key>
+			<true/>
 			<key>CFBundleTypeName</key>
 			<string>KDB Database</string>
 			<key>CFBundleTypeRole</key>
@@ -43,6 +43,55 @@
 			</array>
 			<key>LSTypeIsPackage</key>
 			<integer>0</integer>
+			<key>NSDocumentClass</key>
+			<string>MPDocument</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeIconSystemGenerated</key>
+			<true/>
+			<key>CFBundleTypeName</key>
+			<string>KDBX Database (MacPass)</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.hicknhack.macpass.kdbx</string>
+			</array>
+			<key>NSDocumentClass</key>
+			<string>MPDocument</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeIconSystemGenerated</key>
+			<true/>
+			<key>CFBundleTypeName</key>
+			<string>KDB Database (MacPass)</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.hicknhack.macpass.kdb</string>
+			</array>
+			<key>NSDocumentClass</key>
+			<string>MPDocument</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>kdbx</string>
+				<string>kdb</string>
+			</array>
+			<key>CFBundleTypeIconSystemGenerated</key>
+			<true/>
+			<key>CFBundleTypeName</key>
+			<string>KeePass Database</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
 			<key>NSDocumentClass</key>
 			<string>MPDocument</string>
 		</dict>
@@ -67,8 +116,6 @@
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
-	<key>UIDesignRequiresCompatibility</key>
-	<true/>
 	<key>MPHelpURL</key>
 	<string>https://github.com/IANatCAMBIO/hermit_os/tree/main/apps/vault</string>
 	<key>NSAppleEventsUsageDescription</key>
@@ -89,6 +136,8 @@
 	<string>Vault needs access to Removable Volumes to load and save your databases and/or key files there</string>
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
+	<key>UIDesignRequiresCompatibility</key>
+	<true/>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
@@ -98,8 +147,13 @@
 			</array>
 			<key>UTTypeDescription</key>
 			<string>KDBX Database</string>
-			<key>UTTypeIconFile</key>
-			<string>FileTypeIcon</string>
+			<key>UTTypeIcons</key>
+			<dict>
+				<key>UTTypeIconBadgeName</key>
+				<string>app_icon</string>
+				<key>UTTypeIconText</key>
+				<string>kdbx</string>
+			</dict>
 			<key>UTTypeIdentifier</key>
 			<string>io.camb.hermit.vault.kdbx</string>
 			<key>UTTypeTagSpecification</key>
@@ -117,8 +171,13 @@
 			</array>
 			<key>UTTypeDescription</key>
 			<string>KDB Database</string>
-			<key>UTTypeIconFile</key>
-			<string>FileTypeIcon</string>
+			<key>UTTypeIcons</key>
+			<dict>
+				<key>UTTypeIconBadgeName</key>
+				<string>app_icon</string>
+				<key>UTTypeIconText</key>
+				<string>kdb</string>
+			</dict>
 			<key>UTTypeIdentifier</key>
 			<string>io.camb.hermit.vault.kdb</string>
 			<key>UTTypeTagSpecification</key>

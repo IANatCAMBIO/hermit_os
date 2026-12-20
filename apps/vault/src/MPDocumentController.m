@@ -31,6 +31,8 @@
 #import "KPKFormat+MPUTIDetection.h"
 
 #import "NSApplication+MPAdditions.h"
+#import "keepass_file_types.h"
+#import "vault_menu_bar.h"
 #import "vault_ui.h"
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -47,34 +49,34 @@
 
 @implementation MPDocumentController
 
+/*
+ * reviewUnsavedDocumentsWithAlertTitle:cancellable:delegate:didReviewAllSelector:contextInfo:
+ * — Quit (and Close All) asks about each unsaved database in a sheet on its
+ * window, and a window hidden into the menu bar cannot show one: bring those
+ * windows back first, then review as usual.
+ *
+ * Inputs: as NSDocumentController's
+ * Output: none; the review reports to the delegate as NSDocumentController's.
+ */
+- (void)reviewUnsavedDocumentsWithAlertTitle:(NSString *)title
+                                 cancellable:(BOOL)cancellable
+                                    delegate:(id)delegate
+                        didReviewAllSelector:(SEL)didReviewAllSelector
+                                 contextInfo:(void *)contextInfo {
+  [NSApp.mp_delegate.menu_bar show_hidden_windows];
+  [super reviewUnsavedDocumentsWithAlertTitle:title
+                                  cancellable:cancellable
+                                     delegate:delegate
+                         didReviewAllSelector:didReviewAllSelector
+                                  contextInfo:contextInfo];
+}
+
 - (BOOL)hasEditedDocuments {
   MPAppDelegate *delegate = NSApp.mp_delegate;
   if(delegate.isTerminating) {
     // store all open documents once?!
   }
   return [super hasEditedDocuments];
-}
-
-/*
- * database_content_types — the content types the open panel offers when
- * "Allow all files" is off: every type the system maps the kdb and kdbx
- * extensions to. Vault's own types are not enough: macOS gives a file the
- * type of whichever app claimed its extension first (MacPass, KeePassXC,
- * ...), so with one of those installed a .kdbx file is not Vault's type
- * and would be greyed out. What a chosen file is comes from its contents
- * (-typeForContentsOfURL:error:), so accepting all of them is safe.
- *
- * Inputs: none
- * Output: the types, Vault's own among them.
- */
-static NSArray<UTType *> *
-database_content_types(void)
-{
-  NSMutableOrderedSet<UTType *> *types = [NSMutableOrderedSet orderedSet];
-  for(NSString *extension in @[@"kdb", @"kdbx"]) {
-    [types addObjectsFromArray:[UTType typesWithTag:extension tagClass:UTTagClassFilenameExtension conformingToType:nil]];
-  }
-  return types.array;
 }
 
 /*
@@ -123,7 +125,7 @@ database_content_types(void)
  *   openPanel         — the panel AppKit is about to run
  *   inTypes           — the document types AppKit would allow: Vault's
  *                       own only, so they are replaced (see
- *                       database_content_types); super sets the panel's
+ *                       keepass_file_types); super sets the panel's
  *                       allowed types from this list
  *   completionHandler — called with the panel's result
  * Output: none
@@ -136,7 +138,7 @@ database_content_types(void)
   self.allowAllCheckBox.state = NSControlStateValueOff;
   self.showHiddenCheckBox.state = NSControlStateValueOff;
   self.openPanel.accessoryView = self.accessoryView;
-  NSArray<NSString *> *types = [database_content_types() valueForKey:NSStringFromSelector(@selector(identifier))];
+  NSArray<NSString *> *types = [keepass_file_types() valueForKey:NSStringFromSelector(@selector(identifier))];
   [super beginOpenPanel:openPanel forTypes:types completionHandler:completionHandler];
 }
 
@@ -145,7 +147,7 @@ database_content_types(void)
   BOOL allowAllFiles = HNHUIBoolForState(button.state);
   /* Toggle hidden to force a refresh */
   self.openPanel.showsHiddenFiles = !self.openPanel.showsHiddenFiles;
-  self.openPanel.allowedContentTypes = allowAllFiles ? @[] : database_content_types();
+  self.openPanel.allowedContentTypes = allowAllFiles ? @[] : keepass_file_types();
   self.openPanel.showsHiddenFiles = !self.openPanel.showsHiddenFiles;
 }
 

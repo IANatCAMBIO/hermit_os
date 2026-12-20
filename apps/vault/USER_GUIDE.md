@@ -14,6 +14,7 @@ The full reference for Vault. See [README.md](README.md) to install it and
 - [Auto-Type](#auto-type)
 - [Filling Browser](#filling-browser)
 - [Plugins](#plugins)
+- [The menu bar](#the-menu-bar)
 - [Preferences](#preferences)
 - [Database settings](#database-settings)
 - [Where things are kept](#where-things-are-kept)
@@ -24,7 +25,15 @@ The full reference for Vault. See [README.md](README.md) to install it and
 
 A database is one KeePass file. Vault reads and writes KeePass 2
 (`.kdbx`, versions 3.1, 4 and 4.1) and KeePass 1 (`.kdb`). A `.kdbx` file
-is written in the oldest version its contents allow. A `.kdb` database is
+is written in the oldest version its contents allow, but never in an older
+version than the file already has, as KeePassXC does: a KDBX 4.1 file
+stays 4.1 even if nothing in it needs more than 3.1. Argon2 key
+derivation, data from plugins and KeePassXC, and public custom data need
+KDBX 4; group tags, custom icon names, "exclude from reports" and an
+entry's or group's previous group (recorded when you move it) need 4.1.
+Moving an entry or group, or deleting one to the Recycle Bin, therefore
+makes a KDBX 3.1 or 4.0 file 4.1. A
+`.kdb` database is
 saved as `.kdb`; to convert it, use **Save As** and pick the format in the
 panel's **Format** menu, which warns when the chosen format cannot hold
 everything in the database. The format is the one KeePassXC, KeePass,
@@ -32,7 +41,27 @@ Strongbox and KeePassium use, so the same file opens on other platforms.
 
 - **File ▸ New Database** (⌥⌘N) makes a new database from KeePass's
   starter groups; you set its master password, a key file, or both, when
-  you first save it.
+  you first save it. It is KDBX 4, encrypted with AES-256, its key derived
+  with Argon2id (64 MiB of memory, 30 passes, 4 threads; about half a
+  second to unlock on an Apple M1).
+- **Upgrading an older database.** When you unlock a database in an older
+  format, Vault offers once per opening to upgrade it: a KeePass 1
+  (`.kdb`) file, a KDBX 3.1 file, a KDBX 4 file still on AES key
+  derivation, or Argon2 below 64 MiB or below 64 MiB × 30 passes of work
+  (MacPass's old Argon2 default was 1 MiB and 2 passes). The offer says
+  what the database uses now and what it will use. **Upgrade and Save**
+  sets Argon2 (Argon2id, or Argon2d at the same cost for a database
+  already on Argon2d) and saves the file as KDBX 4; the encryption is kept,
+  since AES-256, ChaCha20 and Twofish are all current. For a `.kdb` file
+  the button is **Upgrade and Save As…**: you name a new `.kdbx` file,
+  Vault works on that from then on, and the `.kdb` file is left as it was.
+  **Not Now** changes nothing. Tick **Don't ask again for this database**
+  to stop the offer for that file (stored, hashed, under
+  `DatabasesNotToUpgrade` in Vault's preferences; `defaults delete
+  io.camb.hermit.vault DatabasesNotToUpgrade` brings it back). No offer
+  comes for a read-only file, or while a master password change reminder
+  is showing. An upgraded database opens in KeePassXC 2.3 or later and
+  KeePass 2.35 or later, and not in older apps.
 - **File ▸ Open** (⌘O) opens a database. The panel shows `.kdbx` and `.kdb`
   files, whichever app macOS has given those extensions to; tick **Allow
   all files** to pick a database with another name, and **Show hidden
@@ -55,6 +84,19 @@ Strongbox and KeePassium use, so the same file opens on other platforms.
   version and discard yours, or keep yours and ignore the other; a
   checkbox makes the answer the default. Preferences ▸ General ▸ If file
   changes sets the default. A locked database just reloads.
+
+**File icons and the default app.** A database's icon in Finder, and in
+the title bar of its window, comes from the app macOS opens it with. Vault
+draws a page with its chest. When another KeePass app such as MacPass or
+KeePassXC is installed, macOS may give `.kdbx` files that app's type and
+icon. To make Vault the app and the chest the icon, click **Make Vault
+the Default App** in Preferences ▸ General ▸ KeePass Files: it sets Vault
+for every type macOS knows `.kdbx` and `.kdb` by (Vault's, MacPass's, and
+the one a file gets when an app such as KeePassXC claimed only the
+extension). The box says which apps open them now; the button is greyed
+out once Vault opens them all. Finder may take a moment, or a relaunch, to
+redraw icons it has already shown. To undo it, choose another app in a
+file's Get Info ▸ Open with and click Change All….
 
 ## Unlocking and locking
 
@@ -256,6 +298,35 @@ Browser's plugin and MacPass's AutotypeURL and MacPassHTTP; it is never
 downloaded, so a plugin it does not know loads only with **Force loading
 of incompatible Plugins** on.
 
+## The menu bar
+
+Vault keeps a treasure chest in the menu bar (Preferences ▸ General ▸
+Keep Vault in the menu bar; on by default):
+
+- **Minimize** (the yellow button, or Window ▸ Minimize, ⌘M) hides the
+  window into the menu bar instead of the Dock. A window with a question
+  open on it (a sheet) stays until you answer it.
+- While none of Vault's windows is open, whether hidden or closed, Vault
+  leaves the Dock and ⌘Tab and lives in the menu bar only. It comes back
+  to the Dock as soon as a window opens. Closing the last window never
+  quits Vault in this mode.
+- **Click the chest** to bring Vault back: the windows you hid, in the
+  order you left them, or with none the last database (when Reopen last
+  Database after Launch is on) or the welcome window. Click it again while
+  Vault is in front and its windows go back into the menu bar.
+- **Right-click or Control-click** it for its menu: Show Vault, Lock All
+  Databases, Password Generator, Preferences…, About Vault and Quit
+  Vault.
+
+Hiding a window does not lock its database; Lock All Databases, ⌘L or the
+Security preferences do. Quitting with unsaved changes (Autosave off)
+brings hidden windows back first so Vault can ask about them.
+
+Turn the setting off and Vault is an ordinary Dock app: the chest goes,
+hidden windows come back, and Minimize puts windows in the Dock. Double-
+clicking a title bar, when System Settings ▸ Desktop & Dock makes that
+minimize, still minimizes to the Dock either way.
+
 ## Preferences
 
 Vault ▸ Preferences…, ⌘,. The window is the Settings window every Hermit OS
@@ -265,6 +336,9 @@ settings; the window takes the tab's height and names it in its title.
 Plugins' list grows when you make the window taller.
 
 **General**
+- Keep Vault in the menu bar (on): see [The menu bar](#the-menu-bar).
+- KeePass Files: which apps open `.kdbx` and `.kdb` files, and **Make
+  Vault the Default App**; see [Databases](#databases).
 - Reopen last Database after Launch.
 - Enable Autosave (takes effect once documents are closed and reopened).
 - If file changes: Ask; Load Changed Version and Discard Mine; Keep My
@@ -308,10 +382,16 @@ Plugins' list grows when you make the window taller.
   colour stored in the file, and the file format (shown, not set).
 - **Security**: the encryption (AES, ChaCha20 or Twofish) and key
   derivation (AES, Argon2d or Argon2id) with its parameters: rounds for
-  AES; threads, iterations and memory for Argon2. For AES, **Generate
-  Parameters** picks the number of rounds that takes about one second on
-  this Mac; more is slower to unlock and slower to attack. It does nothing
-  for Argon2.
+  AES; threads, iterations and memory for Argon2. Choosing Argon2 fills in
+  the defaults new databases use: 64 MiB, 30 iterations, 4 threads.
+  **Generate Parameters** measures this Mac and fills in the cost that
+  takes about one second to unlock: the rounds for AES; for Argon2, the
+  iterations at the memory and threads shown, as KeePassXC does (on an
+  Apple M1, about 70 iterations at 64 MiB and 4 threads). More is slower
+  to unlock and slower to attack; a phone or an older computer that opens
+  the same file takes longer. The button is greyed out while it measures,
+  and nothing changes until you press OK. Choosing AES makes the file KDBX 3.1 only if
+  it is not already newer and nothing in it needs KDBX 4.
 - **Advanced**: Enable Entry History with its maximum size and number of
   items; Enable Recycle Bin and its group; the default user name for new
   entries; the template group; and the master key's recommended and
@@ -353,6 +433,7 @@ cache.
 | ⌘Y | Quick Look the selected attachment |
 | ⌥⌘P | Password Generator |
 | ⌥⌘T | Show or hide the toolbar |
+| ⌘M | Minimize into the menu bar (into the Dock with Keep Vault in the menu bar off) |
 | ⌘, | Preferences |
 | ⌃⌥M | Global Auto-Type (Preferences ▸ Integration) |
 
@@ -370,6 +451,11 @@ Vault is MacPass 0.8.2 with these changes:
   that select on mouse-down. Liquid Glass is off.
 - Its own identity (`io.camb.hermit.vault`): preferences, plugin folder
   and document types are separate from MacPass's, so both can be installed.
+- **Lives in the menu bar** (optional, on by default): Minimize hides a
+  window into it and Vault leaves the Dock while no window is open.
+- A treasure chest for its icon, and for its databases' icons: macOS
+  draws them as a page with the chest and the extension (KDBX, KDB), in
+  place of MacPass's padlock.
 - Browser's plugin is in Vault's plugin list, so it loads with no hidden
   setting. Vault never contacts macpass.app: there is no Browse Available
   Plugins and no download of MacPass's plugin list, and no question about
@@ -383,3 +469,10 @@ Vault is MacPass 0.8.2 with these changes:
   no longer crashes when a window cannot be captured; and the Autotype
   builder's Set button now sets the sequence.
 - The Reference Builder, which MacPass never showed, is gone.
+- **Current KeePass format by default**, following KeePassXC: new
+  databases are KDBX 4 with Argon2id at 64 MiB and 30 passes (MacPass made
+  KDBX 3.1 with AES key derivation, and its Argon2 default was 1 MiB and 2
+  passes); older databases are offered an upgrade when unlocked; saving
+  never writes an older KDBX version than the file had; and an entry's
+  previous group (KDBX 4.1) is saved instead of dropped, and only in 4.1
+  files.

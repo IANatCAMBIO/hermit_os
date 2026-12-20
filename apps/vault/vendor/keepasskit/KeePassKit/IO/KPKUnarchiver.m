@@ -15,13 +15,16 @@
 #import "KPKAESKeyDerivation.h"
 
 #import "KPKFormat.h"
+#import "KPKTree.h"
 #import "KPKErrors.h"
 
 @implementation KPKUnarchiver
 
 + (KPKTree *)unarchiveTreeData:(NSData *)data withKey:(KPKCompositeKey *)key error:(NSError *__autoreleasing *)error {
   KPKUnarchiver *unarchiver = [[KPKUnarchiver alloc] initWithData:data key:key error:error];
-  return [unarchiver tree:error];
+  KPKTree *tree = [unarchiver tree:error];
+  tree.fileVersion = [KPKFormat.sharedFormat fileVersionForData:data];
+  return tree;
 }
 
 - (instancetype)initWithData:(NSData *)data key:(KPKCompositeKey *)key error:(NSError * _Nullable __autoreleasing *)error {

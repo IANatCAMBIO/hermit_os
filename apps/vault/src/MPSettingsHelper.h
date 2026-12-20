@@ -64,6 +64,8 @@ APPKIT_EXTERN NSString *const kMPSettingsKeyLegacyHideURL;
 APPKIT_EXTERN NSString *const kMPSettingsKeyLastDatabasePath;                 // Path to the last opened Database. Workaround if users have disabled the feature in the OS
 APPKIT_EXTERN NSString *const kMPSettingsKeyRememeberdKeysForDatabases;       // NSDictionary of all db file urls and the corresponding key file url
 APPKIT_EXTERN NSString *const kMPSettingsKeyRememberKeyFilesForDatabases;     // YES if key files should be remembers
+APPKIT_EXTERN NSString *const kMPSettingsKeyShowInMenuBar;                  // Keep Vault in the menu bar: Minimize hides into it, no Dock icon without windows
+APPKIT_EXTERN NSString *const kMPSettingsKeyDatabasesNotToUpgrade;          // NSArray of hashed db paths whose upgrade offer was turned off
 
 /* Autotype */
 APPKIT_EXTERN NSString *const kMPSettingsKeySendCommandForControlKey;                   // Should MacPass swap control for command. This is useful in a cross platform environment

@@ -76,7 +76,7 @@
     _delegate = delegate;
     _tree = tree;
     _useRelativeDate = YES;
-    _fileVersion = KPKFileVersionMax(KPKMakeFileVersion(KPKDatabaseFormatKdbx, kKPKKdbxFileVersion3), tree.minimumVersion);
+    _fileVersion = tree.kdbxWriteVersion;
   }
   return self;
 }
@@ -244,7 +244,10 @@
     KPKAddXmlElement(groupElement, kKPKXmlTags, [group.tags componentsJoinedByString:@";"].kpk_xmlCompatibleString);
   }
   
-  KPKAddXmlElement(groupElement, kKPKXmlPreviousParentGroup, group.previousParent.kpk_encodedString);
+  if(group.previousParent) {
+    NSAssert(self.fileVersion.version >= kKPKKdbxFileVersion4_1, @"Previous parent groups require KDBX 4.1");
+    KPKAddXmlElement(groupElement, kKPKXmlPreviousParentGroup, group.previousParent.kpk_encodedString);
+  }
   
   DDXMLElement *customDataElement = [self _xmlCustomData:group.mutableCustomData];
   if(customDataElement) {
@@ -278,6 +281,13 @@
   
   if(!entry.checkPasswordQuality) {
     KPKAddXmlElement(entryElement, kKPKXmlQualityCheck, kKPKXmlFalse);
+  }
+  /*
+   History entries are copies and may carry a previous parent their entry no longer has; the
+   entry's own one sets the file version, so a history entry's is kept only in a 4.1 file.
+   */
+  if(entry.previousParent && self.fileVersion.version >= kKPKKdbxFileVersion4_1) {
+    KPKAddXmlElement(entryElement, kKPKXmlPreviousParentGroup, entry.previousParent.kpk_encodedString);
   }
   
   DDXMLElement *timesElement = [self _xmlTimeinfo:entry.timeInfo];

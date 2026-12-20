@@ -109,8 +109,7 @@
 - (instancetype)_initWithTree:(KPKTree *)tree key:(KPKCompositeKey *)key {
   self = [super _initWithTree:tree key:key];
   if(self) {
-    /* we write kdbx3 at minimum */
-    _fileVersion = KPKFileVersionMax(KPKMakeFileVersion(KPKDatabaseFormatKdbx, kKPKKdbxFileVersion3), self.tree.minimumVersion);
+    _fileVersion = self.tree.kdbxWriteVersion;
     
     NSArray *allEntries = [self.tree.allEntries arrayByAddingObjectsFromArray:self.tree.allHistoryEntries];
     NSMutableSet *tempBinaries = [[NSMutableSet alloc] init];

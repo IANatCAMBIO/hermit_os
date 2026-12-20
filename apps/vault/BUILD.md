@@ -69,7 +69,7 @@ to check a plugin's signature before loading it.
 |---|---|
 | `make` | build `Vault.app` in this folder (incremental) |
 | `make run` | build, then open it |
-| `make install` | build; quit an installed Vault that is running, copy to `~/Applications/Vault.app`, reopen it |
+| `make install` | build; quit an installed Vault that is running, copy to `~/Applications/Vault.app`, register it with Launch Services and unregister the bundles in the build tree (so file types and their icons come from the installed copy), reopen it |
 | `make clean` | remove `build/` and `Vault.app` |
 | `make test` | all four release checks below |
 | `make test-build` | from-scratch build of a copy of the sources, zero warnings, `plutil -lint`, executable present, `codesign --verify --strict` |
@@ -111,11 +111,16 @@ The sample databases are `tests/data/Test_Password_1234.kdb` and
 | `tests/unit/autotype_delay_test.m` | `{DELAY 200}` and `{DELAY=200}` parse to local and global delays; a delay waits as long as it says |
 | `tests/unit/custom_attribute_getter_test.m` | the dynamic getter for a custom field returns its value, nil for an unknown key |
 | `tests/unit/database_loading_test.m` | both samples load and unlock; a wrong password is refused with an error; the `.kdbx` tree is KDBX |
-| `tests/unit/document_test.m` | a new empty and a new untitled document |
+| `tests/unit/document_test.m` | a new empty and a new untitled document (Argon2id, so KDBX 4) |
+| `tests/unit/keepass_file_types_test.m` | the KeePass file types hold Vault's kdbx and kdb types and the type a .kdbx file actually gets, only types for those extensions, none twice; the apps opening them never include the program itself. Making Vault the default is not run: it would change the machine's real default apps |
+| `tests/unit/kdbx_format_test.m` | a new database is written as KDBX 4.0 with Argon2id at 64 MiB, 30 passes, 4 lanes; a file is never written in an older KDBX version than it was read at, and a copy keeps that; a moved entry or group makes the file KDBX 4.1 and its previous group is saved and read back; which databases are offered an upgrade (KeePass 1, KDBX 3.1, KDBX 4 on AES-KDF, weak Argon2), how they are described, and that an upgrade keeps Argon2d; Argon2's benchmark finds iterations for a delay at the key derivation's memory and threads, a derivation with them takes about that long, and invalid parameters give 0 |
 | `tests/unit/index_path_test.m` | `-[NSIndexPath containsIndexPath:]` |
 | `tests/unit/key_mapper_test.m` | characters map to keys and back on the current keyboard layout |
 | `tests/unit/pickchars_parser_test.m` | `{PICKCHARS}` options, valid and invalid, and down-arrow conversion |
 | `tests/unit/plugin_version_test.m` | plugin version strings: classification, splitting, comparison with wildcards |
+| `tests/features/database_upgrade_test.m` | unlocking the KDBX 3.1 sample offers the upgrade (its window is ordered in, fully transparent, as AppKit attaches sheets only to windows on screen); Upgrade and Save writes KDBX 4.0 with Argon2id and the entry intact; Not Now with Don't ask again leaves the file alone and stops the offer; a `.kdb` database saved as a new `.kdbx` file is KDBX 4 and the `.kdb` file is unchanged |
+| `tests/features/database_settings_test.m` | Database Settings ▸ Security: choosing Argon2id shows its defaults; Generate Parameters is disabled while it measures and fills in the iterations; OK puts them on the database, and unlocking with them takes about a second |
+| `tests/features/menu_bar_test.m` | with Keep Vault in the menu bar on (the default) the chest is in the menu bar at 20 points; Vault leaves the Dock with no window open; ⌘M and a window's Minimize button go to the menu bar object; Minimize hides the window and Vault leaves the Dock, Show Vault brings it back; closing the last window never quits; turning the setting off takes the chest away, brings hidden windows back and gives Minimize back to the window. Vault's Dock icon comes and goes while it runs |
 | `tests/features/database_test.m` | open and unlock both formats, wrong password, toolbar search, add an entry and a group, edit and undo, Save As and reopen, lock and unlock |
 | `tests/features/autotype_test.m` | an entry's default sequence becomes keystrokes; global Auto-Type picks entries by window title and by window association; the Auto-Type builder's Set Autotype Sequence writes to the entry |
 | `tests/features/password_generator_test.m` | the generator honours length, character classes, "ensure occurrence" and custom characters; entropy grows with length |
@@ -131,7 +136,7 @@ The sample databases are `tests/data/Test_Password_1234.kdb` and
 | `Vault.app` | the app |
 | `build/obj/` | objects, mirroring the source paths (`build/obj/vendor/…`, `build/obj/src/…`, `build/obj/shared_ui/…`) |
 | `build/include/` | links to each vendored library's headers, by library name |
-| `build/app_icon.icns`, `build/FileTypeIcon.icns` | the app and document icons |
+| `build/app_icon.icns` | the app icon |
 | `build/tests/`, `build/test-build/` | test programs, their scratch folders, the scratch build |
 | `build/ui/` | interface snapshots from `make test-ui` |
 
@@ -154,7 +159,12 @@ The sample databases are `tests/data/Test_Password_1234.kdb` and
   the Makefile.
 - **Resources.** `resources/` holds the Info.plist, the entitlements, the
   KeePass entry icons (PDF), `plugins.json`, the localizations
-  (`*.lproj`), the 1024 px app icon and the document icon's iconset.
+  (`*.lproj`), the 1024 px app icon, and `menu_bar_icon.png` (the same chest
+  cropped to its edges, 128 px, for the menu bar item). There is no
+  document icon file: the Info.plist asks macOS to draw .kdbx and .kdb
+  icons itself (`CFBundleTypeIconSystemGenerated`, and `UTTypeIcons` with
+  the app icon as badge and the extension as text), a page with the chest
+  on it.
   KeePassKit's strings are copied in as their own `KeePassKit.strings`
   table.
 - **Interface.** Every window and view is built in code. Localized text

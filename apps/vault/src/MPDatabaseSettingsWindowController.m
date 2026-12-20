@@ -740,21 +740,42 @@ algorithm_menu(NSArray *algorithms)
   [self dismissSheet:0];
 }
 
+/*
+ * benchmarkParametersForDelay: — Generate Parameters: measure this Mac
+ * and fill in the shown key derivation's cost for about one second of
+ * unlocking. AES gets its rounds. Argon2d and Argon2id keep the memory
+ * and threads in their fields and get their iterations, as KeePassXC's
+ * benchmark does. The button is disabled while the measurement runs on a
+ * background queue; nothing is saved until Save.
+ *
+ * Inputs:
+ *   sender — the Generate Parameters button
+ *
+ * Output: none
+ */
 - (IBAction)benchmarkParametersForDelay:(id)sender {
   NSUUID *selectedKdfUUID = self.keyDerivationSettingsTabView.selectedTabViewItem.identifier;
+  self.createKeyDerivationParametersButton.enabled = NO;
   if([selectedKdfUUID isEqual:[KPKAESKeyDerivation uuid]]) {
-    self.createKeyDerivationParametersButton.enabled = NO;
     [KPKAESKeyDerivation parametersForDelay:1 completionHandler:^(NSDictionary * _Nonnull options) {
       self.aesEncryptionRoundsTextField.integerValue = [options[KPKAESRoundsOption] unsignedInteger64Value];
       self.createKeyDerivationParametersButton.enabled = YES;
     }];
+    return;
   }
-  else if([selectedKdfUUID isEqual:[KPKArgon2DKeyDerivation uuid]]) {
-    // TODO: add benchmark
-  }
-  else if([selectedKdfUUID isEqual:[KPKArgon2IDKeyDerivation uuid]]) {
-    // TODO: add benchmark
-  }
+  BOOL argon2id = [selectedKdfUUID isEqual:[KPKArgon2IDKeyDerivation uuid]];
+  Class kdf_class = argon2id ? KPKArgon2IDKeyDerivation.class : KPKArgon2DKeyDerivation.class;
+  KPKArgon2DKeyDerivation *kdf = [[kdf_class alloc] initWithParameters:[kdf_class defaultParameters]];
+  kdf.memory = argon2id ? self.argon2idMemory : self.argon2dMemory;
+  kdf.threads = (argon2id ? self.argon2idThreadsTextField : self.argon2dThreadsTextField).intValue;
+  NSTextField *iterations_field = argon2id ? self.argon2idIterationsTextField : self.argon2dIterationsTextField;
+  [kdf iterationsForDelay:1 completionHandler:^(uint64_t iterations) {
+    /* 0: the memory or threads are outside Argon2's limits; leave the field as it was */
+    if(iterations > 0) {
+      iterations_field.integerValue = (NSInteger)iterations;
+    }
+    self.createKeyDerivationParametersButton.enabled = YES;
+  }];
 }
 
 - (void)updateView {
