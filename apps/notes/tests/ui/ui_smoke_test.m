@@ -2721,8 +2721,8 @@ test_day_planner(NotesLibrary *lib)
 /*
  * test_sidebar — the sidebar's rows (the views, the tags with their
  * emoji, all one flat list as in Tasks), menus and drops (onto a tag or
- * the Trash); the status bar follows the selection; the sidebar fits its
- * widest row.
+ * the Trash); the status bar and the window title follow the selection;
+ * the sidebar fits its widest row.
  *
  * Inputs:
  *   lib — the library (its window on screen)
@@ -2759,6 +2759,8 @@ test_sidebar(NotesLibrary *lib)
     pump(0.1);
     check(label_with_text(lib.window.contentView, @"#Crate") != nil,
           "the status bar shows the selected tag");
+    check([lib.window.title hasPrefix:@ON_APP_NAME " \xe2\x80\x94 "] && [lib.window.title hasSuffix:@"Crate"],
+          "the window is titled with the selected tag, as in Tasks");
 
     /* Mouse-down selection: a plain press selects, the delegate's veto holds. */
     press(sidebar_table, all, NSEventModifierFlagCommand);
