@@ -1,3 +1,5 @@
 # Build products: make clean removes both.
 build/
 Vault.app/
+# Finder's folder settings.
+.DS_Store

@@ -15,7 +15,8 @@ No external libraries. All runtime dependencies are macOS built-ins:
 | `mdfind` | Spotlight query to enumerate installed `.app` bundles |
 | `mdls` | Read per-app Spotlight metadata (bundle ID, name, version, size) |
 | `codesign` | Read team identifier (sensitivity=3 only); sign `AppCleaner.app` (Apple Development identity if present, else ad hoc) |
-| `plutil` | Stamp the build date into `Info.plist`; lint it in `make test-build` |
+| `sips`, `iconutil` | Build `build/app_icon.icns` from `resources/app_icon.png` (`make`); turn `block.png` into a stub's icon (CLI) |
+| `plutil` | Stamp the version and build date into `Info.plist`; lint it in `make test-build` |
 | `claude` | Claude Code, run with `-p` to review every orphan scan before its results are shown, and `auth status` to tell a missing sign-in from a refused one when that fails. Optional: without it a scan still completes, unfiltered and without notes, and says why |
 
 The GUI additionally links the Cocoa framework (macOS 14+, Xcode Command Line
@@ -24,12 +25,11 @@ Tools provide the SDK) and is compiled as Objective-C with ARC.
 ## Build
 
 ```sh
-make          # builds ./appcleaner and AppCleaner.app
+make          # builds build/appcleaner and AppCleaner.app
 make run      # builds and opens AppCleaner.app
 make install  # AppCleaner.app to $(APPDIR) (default ~/Applications); restarts a running copy
-sudo make install-cli  # the CLI to /usr/local/bin (root-owned)
-make icon     # regenerates AppCleaner.icns from the PNG (python3 + Pillow, iconutil)
-make clean    # removes object files, binaries, AppCleaner.app and build/
+sudo make install-cli  # the CLI to /usr/local/bin (root-owned), with ./block.png if present
+make clean    # removes AppCleaner.app and build/
 ```
 
 ## Tests
@@ -43,7 +43,7 @@ make test-build  # clean rebuild with -Werror, plutil -lint, codesign --verify
 make test-unit   # the orphan scanner and the string helpers it is built on
 ```
 
-`test-unit` builds `tests/orphan_test.c` against the engine objects and runs
+`test-unit` builds `tests/unit/orphan_test.c` against the engine objects and runs
 it. It points `HOME` at a scratch directory it creates under `/tmp`, seeds it
 with the cases it wants to check (a departed app's files, an installed app's
 files, a UUID directory, `.ssh`, an application bundle) and asserts only about
@@ -65,11 +65,14 @@ src/
   clean.c/h recursive deletion with dry-run support
   gui.m     AppCleaner.app: dropzone / list window, review panel, leftover
             scan, delete
-tests/
-  orphan_test.c  checks for orphan.c and the helpers it uses
-Info.plist  bundle metadata copied into AppCleaner.app (build date stamped by make)
-AppCleaner.icns  the app icon (committed; built by make_icon.py from the PNG)
-make_icon.py     icon generator behind `make icon`
   disk.c/h  disk usage analysis (du, caches, logs)
   util.c/h  string helpers, path expansion, size formatting
+resources/
+  Info.plist    bundle metadata copied into AppCleaner.app (version and build date stamped by make)
+  app_icon.png  the app icon, 1024 px; packed into build/app_icon.icns by
+                lib/make/app_icon.mk (sips and iconutil)
+tests/
+  unit/orphan_test.c  checks for orphan.c and the helpers it uses
+VERSION         the bundle version; edit it to change it
+build/          objects, the appcleaner tool, the icon and test binaries (generated)
 ```

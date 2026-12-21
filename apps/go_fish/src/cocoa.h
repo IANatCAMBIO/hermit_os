@@ -31,9 +31,9 @@ void gf_promptAccessibility(void);
 int  gf_hasScreenRecording(void);
 void gf_promptScreenRecording(void);
 
-// Lifecycle. iconBytes points to JPEG data for the menu-bar icon (may be NULL
-// to skip installing a status item).
-void gf_run(const void *iconBytes, int iconLen);
+// Lifecycle. The menu-bar icon is the bundle's app_icon.png; without it the
+// status item has no image.
+void gf_run(void);
 
 // Enumeration / release.
 // filterPID == 0 means all regular apps; otherwise only that pid's windows.

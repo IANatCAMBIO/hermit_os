@@ -29,7 +29,7 @@ quit first and reopened afterwards.
 
 | Command | What it does |
 |---|---|
-| `make` | build `AppCleaner.app` and the `appcleaner` command in this folder |
+| `make` | build `AppCleaner.app` in this folder and the `appcleaner` command in `build/` |
 | `make run` | build, then launch |
 | `make install` | build, then install the app to `~/Applications` (`APPDIR=/Applications` for every user) |
 | `sudo make install-cli` | install the `appcleaner` command to `/usr/local/bin` |

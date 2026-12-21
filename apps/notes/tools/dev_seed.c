@@ -1,7 +1,7 @@
 /* ===========================================================================
  * dev_seed.c — the development database, written through the core API
  *
- * `make seed` (tools/seed-dev.sh) builds dev/data/shared_data.db (the file
+ * `make seed` (tools/seed_dev.sh) builds dev/data/shared_data.db (the file
  * $HERMIT_SHARED_DB names) with this tool:
  * #tags on notes' bottom lines (a deployment's notes carry Work,
  * Deployments and its own, as the move from folders gave them; some tags

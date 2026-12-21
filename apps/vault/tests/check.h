@@ -179,7 +179,7 @@ check_scratch_url(NSString *name)
  * touching the original.
  *
  * Inputs:
- *   name — the sample's file name, such as Test_Password_1234.kdbx
+ *   name — the sample's file name, such as test_password_1234.kdbx
  *
  * Output: the copy's URL, or nil (and a failed check) when it could not
  * be made.
@@ -246,7 +246,7 @@ check_open_url(NSURL *url)
  * check_open_sample — open a scratch copy of a sample database, locked.
  *
  * Inputs:
- *   name — the sample's file name, such as Test_Password_1234.kdbx
+ *   name — the sample's file name, such as test_password_1234.kdbx
  *
  * Output: the locked document, or nil.
  */

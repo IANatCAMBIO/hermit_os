@@ -8,7 +8,7 @@
 #                   test-features test-ui (the UI tests)
 #   make ui-check   the windows built in-process: snapshots in dev/snapshots,
 #                   ownership and memory checks (part of test-ui)
-#   make bnbf-scan  build/bnbf-scan, the blob round-trip scan (tools/)
+#   make bnbf-scan  build/bnbf_scan, the blob round-trip scan (tools/)
 #   make install    install the bundle in ~/Applications
 #   make clean      remove build/ and the bundle (dev/ is kept)
 #   make clean-dev  remove dev/ (development and test data)
@@ -25,9 +25,14 @@ APP_NAME    := $(call ident,ON_APP_NAME)
 BUNDLE_NAME := $(call ident,ON_BUNDLE_NAME)
 BUNDLE_ID   := $(call ident,ON_BUNDLE_ID)
 DATA_ENV    := $(call ident,ON_DATA_DIR_ENV)
-APP_ICON    := icons/$(call ident,ON_APP_ICON)
-ifeq ($(and $(APP_NAME),$(BUNDLE_NAME),$(BUNDLE_ID),$(DATA_ENV),$(notdir $(APP_ICON))),)
+APP_ICON    := $(call ident,ON_APP_ICON)
+ifeq ($(and $(APP_NAME),$(BUNDLE_NAME),$(BUNDLE_ID),$(DATA_ENV),$(APP_ICON)),)
 $(error src/identity.h does not define every name the Makefile reads)
+endif
+# The app loads its icon by the name identity.h gives it, so that name must
+# be the one the shared icon recipe (lib/make/app_icon.mk) builds.
+ifneq ($(APP_ICON),app_icon.icns)
+$(error src/identity.h: ON_APP_ICON is "$(APP_ICON)", but the bundle ships app_icon.icns)
 endif
 
 BUNDLE   = $(BUNDLE_NAME).app
@@ -164,25 +169,29 @@ DEPS      = $(CORE_OBJS:.o=.d) $(UI_OBJS:.o=.d)
 
 all: $(BUNDLE)
 
+# The app icon: resources/app_icon.png packed into $(ICON) by the shared
+# recipe every Hermit OS app uses.
+include $(HERMIT_ROOT)/lib/make/app_icon.mk
+
 # Info.plist gets every name from src/identity.h, the version from VERSION
 # and the time the bundle was assembled as NotesBuildDate (UTC), shown in
-# the About panel. The app icon (APP_ICON, named in src/identity.h) is
-# copied into Contents/Resources, where Finder finds it through
-# CFBundleIconFile and the app loads it by name, and README.md, which Help
-# opens. Toolbar glyphs are SF Symbols and need no files.
-$(BUNDLE): $(APP_BIN) resources/Info.plist VERSION src/identity.h $(APP_ICON) README.md
+# the About panel. The app icon ($(ICON), named app_icon.icns in
+# src/identity.h) is copied into Contents/Resources, where Finder finds it
+# through CFBundleIconFile and the app loads it by name, and README.md, which
+# Help opens. Toolbar glyphs are SF Symbols and need no files.
+$(BUNDLE): $(APP_BIN) resources/Info.plist VERSION src/identity.h $(ICON) README.md
 	@rm -rf $(RSRC) && mkdir -p $(RSRC)  # fresh, so removed images do not linger
 	@cp resources/Info.plist $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleName -string "$(APP_NAME)" $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleDisplayName -string "$(APP_NAME)" $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleIdentifier -string "$(BUNDLE_ID)" $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleExecutable -string "$(BUNDLE_NAME)" $(CONTENTS)/Info.plist
-	@plutil -replace CFBundleIconFile -string "$(basename $(notdir $(APP_ICON)))" $(CONTENTS)/Info.plist
+	@plutil -replace CFBundleIconFile -string app_icon $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleShortVersionString -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleVersion -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace LSMinimumSystemVersion -string "$(LINK_MACOS)" $(CONTENTS)/Info.plist
 	@plutil -replace NotesBuildDate -string "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" $(CONTENTS)/Info.plist
-	@cp $(APP_ICON) README.md $(RSRC)/
+	@cp $(ICON) README.md $(RSRC)/
 	@$(call sign,$(BUNDLE))
 	@touch $(BUNDLE)  # codesign rewrites the binaries; keep the bundle newer
 
@@ -236,7 +245,7 @@ build/dev_seed: build/dev_seed.o $(CORE_OBJS)
 # written through the core API by build/dev_seed. It refuses to run while
 # an app holds dev/data.
 seed: build/dev_seed
-	@tools/seed-dev.sh "$(DEV_DATA)" "$(DEV_SHARED_DB)" build/dev_seed tests/fixtures/composition.png tests/fixtures/folder.png
+	@tools/seed_dev.sh "$(DEV_DATA)" "$(DEV_SHARED_DB)" build/dev_seed tests/data/composition.png tests/data/folder.png
 
 # The development database is seeded once, when it does not exist yet.
 $(DEV_SHARED_DB):
@@ -249,32 +258,40 @@ run: $(BUNDLE) $(DEV_SHARED_DB)
 	@$(DEV_ENV) $(APP_BIN)
 
 # ── Tests ───────────────────────────────────────────────────────────────────
-# The model tests link document.c and bnbf.c against GLib ALONE — which is
-# what proves the block model needs nothing else. Every other *_test.c
-# links the whole core. Each test gets its own data directory under dev/test.
+# tests/unit/: the model test (test_document.c) links document.c and bnbf.c
+# against GLib ALONE — which is what proves the block model needs nothing
+# else. Every other unit test (*_test.c) links the whole core. Each test
+# gets its own data directory under dev/test. Test names are unique across
+# tests/unit, tests/features and tests/ui, so each builds to build/<name>.
 TEST_DATA  = $(CURDIR)/dev/test
-TEST_SRCS  = $(wildcard tests/*_test.c)
-TEST_BINS  = $(patsubst tests/%.c,build/%,$(TEST_SRCS))
+TEST_SRCS  = $(wildcard tests/unit/*_test.c)
+TEST_BINS  = $(patsubst tests/unit/%.c,build/%,$(TEST_SRCS))
 
-build/test_document: tests/test_document.c src/document.c src/bnbf.c \
+build/test_document: tests/unit/test_document.c src/document.c src/bnbf.c \
                      src/document.h src/bnbf.h Makefile | build
 	$(CC) -std=c11 -O2 -Wall -Wextra -I src $(GLIB_CFLAGS) $(LDFLAGS) -o $@ \
-	    tests/test_document.c src/document.c src/bnbf.c $(GLIB_LIBS)
+	    tests/unit/test_document.c src/document.c src/bnbf.c $(GLIB_LIBS)
 
-build/%_test.o: tests/%_test.c Makefile | build
+build/%_test.o: tests/unit/%_test.c Makefile | build
 	$(CC) $(CFLAGS) -I tests -c -o $@ $<
 
 build/%_test: build/%_test.o $(CORE_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(CORE_LIBS)
 
-# UI tests (tests/*_test.m) link every app object except main.o, and run
-# from a bundle of their own that borrows the app's Resources, so
+# The Objective-C tests — the UI tests (tests/ui/*_test.m) and the feature
+# tests (tests/features/*_test.m) — link every app object except main.o, and
+# run from a bundle of their own that borrows the app's Resources, so
 # NSBundle.mainBundle finds the app icon.
-UI_TEST_SRCS = $(wildcard tests/*_test.m)
-UI_TEST_APPS = $(patsubst tests/%.m,build/%.app,$(UI_TEST_SRCS))
-APP_OBJS     = $(CORE_OBJS) $(filter-out build/main.o,$(UI_OBJS))
+UI_TEST_SRCS      = $(wildcard tests/ui/*_test.m)
+UI_TEST_APPS      = $(patsubst tests/ui/%.m,build/%.app,$(UI_TEST_SRCS))
+FEATURE_TEST_SRCS = $(wildcard tests/features/*_test.m)
+FEATURE_TEST_APPS = $(patsubst tests/features/%.m,build/%.app,$(FEATURE_TEST_SRCS))
+APP_OBJS          = $(CORE_OBJS) $(filter-out build/main.o,$(UI_OBJS))
 
-build/%_test.o: tests/%_test.m Makefile | build
+build/%_test.o: tests/ui/%_test.m Makefile | build
+	$(CC) $(MFLAGS) -I tests -c -o $@ $<
+
+build/%_test.o: tests/features/%_test.m Makefile | build
 	$(CC) $(MFLAGS) -I tests -c -o $@ $<
 
 build/%_test.app: build/%_test.o $(APP_OBJS) $(BUNDLE)
@@ -283,7 +300,7 @@ build/%_test.app: build/%_test.o $(APP_OBJS) $(BUNDLE)
 	@ln -s $(CURDIR)/$(RSRC) $@/Contents/Resources
 
 .PRECIOUS: build/%_test.o
--include $(TEST_BINS:=.d) $(UI_TEST_APPS:.app=.d)
+-include $(TEST_BINS:=.d) $(UI_TEST_APPS:.app=.d) $(FEATURE_TEST_APPS:.app=.d)
 
 # run_tests: run each test binary or app bundle in $(1) on a data directory
 # of its own under dev/test.
@@ -302,12 +319,12 @@ test-unit: build/test_document $(TEST_BINS)
 	$(call run_tests,$(TEST_BINS))
 	@echo "test-unit: ok"
 
-# test-ui: the UI tests (tests/*_test.m), run from bundles of their own.
+# test-ui: the UI tests (tests/ui/*_test.m), run from bundles of their own.
 test-ui: $(UI_TEST_APPS) $(BUNDLE)
 	$(call run_tests,$(UI_TEST_APPS))
 	@echo "test-ui: ok"
 
-# ui-check: the in-process UI test on its own (tests/ui_smoke_test.m): it
+# ui-check: the in-process UI test on its own (tests/ui/ui_smoke_test.m): it
 # builds the real windows on a test database, checks that closed windows
 # are released, that open/close cycles do not grow the heap and that no
 # full-size image is being held for a small view, and writes PNG snapshots
@@ -321,12 +338,12 @@ ui-check: build/ui_smoke_test.app
 	    HERMIT_SHARED_DB="$(TEST_DATA)/ui_smoke_test/shared_data.db" ./build/ui_smoke_test.app/Contents/MacOS/ui_smoke_test
 
 # bnbf-scan: round-trips every note blob of a database COPY through the
-# model and reports what the loader normalised (tools/bnbf-scan.c).
-build/bnbf-scan: tools/bnbf-scan.c src/document.c src/bnbf.c src/document.h src/bnbf.h Makefile | build
+# model and reports what the loader normalised (tools/bnbf_scan.c).
+build/bnbf_scan: tools/bnbf_scan.c src/document.c src/bnbf.c src/document.h src/bnbf.h Makefile | build
 	$(CC) -std=c11 -O2 -Wall -Wextra -I src $(PKG_CFLAGS) $(LDFLAGS) -o $@ \
-	    tools/bnbf-scan.c src/document.c src/bnbf.c $(PKG_LIBS)
+	    tools/bnbf_scan.c src/document.c src/bnbf.c $(PKG_LIBS)
 
-bnbf-scan: build/bnbf-scan
+bnbf-scan: build/bnbf_scan
 
 # ── Install ─────────────────────────────────────────────────────────────────
 # Per-user install: no sudo needed. The old bundle is removed first because
@@ -373,14 +390,16 @@ test-build:
 	@$(MAKE) all > $(BUILD_LOG) 2>&1 || { cat $(BUILD_LOG); exit 1; }
 	@! grep -q 'warning:' $(BUILD_LOG) || { grep 'warning:' $(BUILD_LOG); echo "test-build: warnings"; exit 1; }
 	@plutil -lint $(CONTENTS)/Info.plist >/dev/null
-	@test -x $(MACOS)/$(APP)
+	@test -x $(APP_BIN)
 	@codesign --verify --strict $(BUNDLE)
 	@echo "test-build: ok"
 
 # test-features: each user-visible feature driven through the app's own
-# code on seeded scratch data (tests/features/). None written yet.
-test-features:
-	@echo "test-features: no feature tests yet (tests/features/)"
+# code on scratch data (tests/features/*_test.m), run from bundles of their
+# own like the UI tests.
+test-features: $(FEATURE_TEST_APPS) $(BUNDLE)
+	$(call run_tests,$(FEATURE_TEST_APPS))
+	@echo "test-features: ok"
 
 clean:
 	@rm -rf build $(BUNDLE)

@@ -29,11 +29,32 @@ share one file in WAL mode.
 ```
 lib/shared_data/   the shared SQLite database module (schema, location, backups, checks)
 lib/shared_ui/     the shared AppKit interface pieces (tool panel, tables, About panel, ...)
-apps/<app>/        one app each: Makefile, README.md, BUILD.md, USER_GUIDE.md, src/, tests/
+lib/make/          Makefile fragments the apps include (app_icon.mk: the icon recipe)
+apps/<app>/        one app each, every one laid out the same way (below)
 mods/              system tweaks (need SIP off and Ammonia); not built into the apps
 tools/migrate/     the one-time camb.io → Hermit OS migration (make migrate)
 tools/git-hooks/   the pre-push hook (make hooks)
 ```
+
+Every app folder has the same layout; a folder that is not listed is not
+there, and an app leaves out the ones it has no use for:
+
+```
+Makefile VERSION README.md USER_GUIDE.md BUILD.md   (LICENSE.<project> only for
+                                                    inherited code under another licence)
+src/          the app's own code, flat
+resources/    exactly what the bundle ships: Info.plist, app_icon.png (1024 px), ...
+tests/        check.h, unit/, features/, ui/, data/ (fixtures)
+tools/        developer programs and scripts, never shipped
+docs/         developer documents and the README's images (docs/images/)
+vendor/       third-party code as published, with vendor/README.md
+skill/        the app's Claude Code skill, if it has one
+plugins/      plugins the app loads, if any
+build/ dev/   generated, gitignored
+```
+
+Every icon is `resources/app_icon.png`, built into `build/app_icon.icns`
+by `lib/make/app_icon.mk`.
 
 The apps compile the libraries in from source. Each app's Makefile sets
 `HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)`, and from it

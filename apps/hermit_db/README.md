@@ -126,4 +126,4 @@ The full reference is in [USER_GUIDE.md](USER_GUIDE.md).
 
 ## License
 
-BSD 3-Clause. See [LICENSE](LICENSE).
+BSD 3-Clause. See [LICENSE](../../LICENSE).

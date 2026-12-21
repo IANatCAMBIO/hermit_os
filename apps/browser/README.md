@@ -1,6 +1,6 @@
 # Browser
 
-![Browser](images/screenshot.png)
+![Browser](docs/images/screenshot.png)
 
 Browser is a small web browser for macOS that takes Safari's place in the
 Hermit OS desktop: Apple's WebKit engine under a plain Objective-C and AppKit
@@ -175,4 +175,4 @@ The complete reference is [USER_GUIDE.md](USER_GUIDE.md).
 
 ## License
 
-BSD 3-Clause; see [LICENSE](LICENSE).
+BSD 3-Clause; see [LICENSE](../../LICENSE).

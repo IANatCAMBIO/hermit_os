@@ -25,9 +25,10 @@ ident        = $(shell sed -n 's/^\#define $(1) *"\(.*\)"/\1/p' src/identity.h)
 APP_NAME    := $(call ident,CDB_APP_NAME)
 BUNDLE_NAME := $(call ident,CDB_BUNDLE_NAME)
 BUNDLE_ID   := $(call ident,CDB_BUNDLE_ID)
-APP_ICON    := icons/$(call ident,CDB_APP_ICON)
+ICON_SRC    := resources/$(call ident,CDB_APP_ICON)
+MENU_BAR_ICON := resources/$(call ident,CDB_MENU_BAR_ICON)
 BUILD_DATE_KEY := $(call ident,CDB_BUILD_DATE_KEY)
-ifeq ($(and $(APP_NAME),$(BUNDLE_NAME),$(BUNDLE_ID),$(notdir $(APP_ICON)),$(BUILD_DATE_KEY)),)
+ifeq ($(and $(APP_NAME),$(BUNDLE_NAME),$(BUNDLE_ID),$(notdir $(ICON_SRC)),$(notdir $(MENU_BAR_ICON)),$(BUILD_DATE_KEY)),)
 $(error src/identity.h does not define every name the Makefile reads)
 endif
 
@@ -131,23 +132,15 @@ DEPS      = $(CORE_OBJS:.o=.d) $(UI_OBJS:.o=.d)
 
 all: $(BUNDLE)
 
-ICON    = build/app_icon.icns
-ICONSET = build/app_icon.iconset
-
-# sips renders every iconset size from the PNG; iconutil packs them.
-$(ICON): $(APP_ICON) | build
-	@rm -rf $(ICONSET) && mkdir -p $(ICONSET)
-	@for s in 16 32 128 256 512; do \
-	    sips -z $$s $$s $< --out $(ICONSET)/icon_$${s}x$${s}.png >/dev/null; \
-	    sips -z $$((s * 2)) $$((s * 2)) $< --out $(ICONSET)/icon_$${s}x$${s}@2x.png >/dev/null; \
-	done
-	@iconutil -c icns -o $@ $(ICONSET)
+# The artwork is $(ICON_SRC), named in src/identity.h; the shared recipe
+# packs it into $(ICON).
+include $(HERMIT_ROOT)/lib/make/app_icon.mk
 
 # Info.plist gets every name from src/identity.h, the version from VERSION
 # and the time the bundle was assembled (UTC), shown in the About panel.
-# The icon PNG (the menu bar item and the About panel load it by name) and
-# the .icns (Finder, through CFBundleIconFile) go into Resources.
-$(BUNDLE): $(APP_BIN) resources/Info.plist VERSION src/identity.h $(APP_ICON) $(ICON)
+# The icon PNG (the About panel loads it by name), the menu bar item's PNG
+# and the .icns (Finder, through CFBundleIconFile) go into Resources.
+$(BUNDLE): $(APP_BIN) resources/Info.plist VERSION src/identity.h $(ICON_SRC) $(MENU_BAR_ICON) $(ICON)
 	@rm -rf $(RSRC) && mkdir -p $(RSRC)
 	@cp resources/Info.plist $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleName -string "$(APP_NAME)" $(CONTENTS)/Info.plist
@@ -159,7 +152,7 @@ $(BUNDLE): $(APP_BIN) resources/Info.plist VERSION src/identity.h $(APP_ICON) $(
 	@plutil -replace CFBundleVersion -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace LSMinimumSystemVersion -string "$(LINK_MACOS)" $(CONTENTS)/Info.plist
 	@plutil -replace $(BUILD_DATE_KEY) -string "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" $(CONTENTS)/Info.plist
-	@cp $(APP_ICON) $(RSRC)/
+	@cp $(ICON_SRC) $(MENU_BAR_ICON) $(RSRC)/
 	@cp -X $(ICON) $(RSRC)/
 	@$(call sign,$(BUNDLE))
 	@touch $(BUNDLE)  # codesign rewrites the binary; keep the bundle newer

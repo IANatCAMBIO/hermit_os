@@ -140,45 +140,29 @@ LDFLAGS    = $(FRAMEWORKS) -lxml2
 all: $(BUNDLE)
 
 # ── Bundle ────────────────────────────────────────────────────────────────
-ICON_SRC = resources/app_icon.png
-ICON     = build/app_icon.icns
-ICONSET  = build/app_icon.iconset
-
-# sips renders every iconset size from the 1024 px PNG and iconutil packs
-# them; each render is retried, as sips now and then fails to rename its
-# temporary file into the iconset.
-$(ICON): $(ICON_SRC) | build
-	@rm -rf $(ICONSET) && mkdir -p $(ICONSET)
-	@render() { \
-	    for try in 1 2 3; do \
-	        sips -z $$1 $$1 $< --out "$$2" >/dev/null 2>&1 && [ -s "$$2" ] && return 0; \
-	        sleep 1; \
-	    done; \
-	    echo "$@: could not render $$2 at $$1 px" >&2; \
-	    return 1; \
-	}; \
-	for s in 16 32 128 256 512; do \
-	    render $$s $(ICONSET)/icon_$${s}x$${s}.png || exit 1; \
-	    render $$((s * 2)) $(ICONSET)/icon_$${s}x$${s}@2x.png || exit 1; \
-	done
-	@iconutil -c icns -o $@ $(ICONSET)
+# The app icon, build/app_icon.icns ($(ICON)), is built from
+# resources/app_icon.png by the recipe every Hermit OS app shares. Included
+# after `all` so that stays the default goal.
+include $(HERMIT_ROOT)/lib/make/app_icon.mk
 
 # Bundle resources: the localizations, the KeePass entry icons (loaded by
 # name, so copied flat into Resources), the plugin list and the menu bar's
 # chest (the app icon's artwork cropped to its edges, as the menu bar item
-# shows it larger than the icon's margin would allow).
+# shows it larger than the icon's margin would allow). $(KEY_ICON), the
+# key, is the icon of .keyx files (Info.plist names it).
 # KeePassKit's Localizable.strings become their own table,
 # KeePassKit.strings, so they do not replace Vault's.
+KEY_ICON = build/key_file_icon.icns
 LPROJ_DIRS = $(wildcard resources/*.lproj)
 RESOURCE_FILES = $(shell find resources -type f -not -name '.DS_Store')
 
-$(BUNDLE): $(MACOS)/$(APP) $(RESOURCE_FILES) VERSION $(ICON) Makefile
+$(BUNDLE): $(MACOS)/$(APP) $(RESOURCE_FILES) VERSION $(ICON) $(KEY_ICON) Makefile
 	@rm -rf $(RSRC) && mkdir -p $(RSRC)
 	@cp resources/Info.plist $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleShortVersionString -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleVersion -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace VaultBuildDate -string "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" $(CONTENTS)/Info.plist
-	@cp -RX $(LPROJ_DIRS) resources/icons/*.pdf resources/plugins.json resources/menu_bar_icon.png $(ICON) $(RSRC)/
+	@cp -RX $(LPROJ_DIRS) resources/icons/*.pdf resources/plugins.json resources/menu_bar_icon.png $(ICON) $(KEY_ICON) $(RSRC)/
 	@for d in vendor/keepasskit/KeePassKit/Localization/*.lproj; do \
 	    mkdir -p $(RSRC)/$$(basename $$d) && \
 	    cp -X $$d/Localizable.strings $(RSRC)/$$(basename $$d)/KeePassKit.strings; \

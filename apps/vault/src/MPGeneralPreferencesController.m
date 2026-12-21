@@ -218,10 +218,10 @@
     text = [NSString stringWithFormat:GENERAL_STRING(@"default_app.failed", @"macOS did not make Vault the default: %@"), error.localizedDescription];
   }
   else if(others.count == 0) {
-    text = GENERAL_STRING(@"default_app.vault", @"Vault opens KeePass files (.kdbx and .kdb), and they show its icon.");
+    text = GENERAL_STRING(@"default_app.vault", @"Vault opens KeePass databases (.kdbx and .kdb) and key files (.keyx). Databases show its chest, key files its key.");
   }
   else {
-    text = [NSString stringWithFormat:GENERAL_STRING(@"default_app.other", @"Some KeePass files (.kdbx and .kdb) open in %@ instead of Vault. Make Vault the app for all of them, and they show its chest:"),
+    text = [NSString stringWithFormat:GENERAL_STRING(@"default_app.other", @"Some KeePass files (.kdbx, .kdb and .keyx) open in %@ instead of Vault. Make Vault the app for all of them: databases show its chest, key files its key."),
             [NSListFormatter localizedStringByJoiningStrings:others]];
   }
   self.default_app_note.stringValue = text;

@@ -9,8 +9,10 @@
 
 ## Dependencies
 
-Two JavaScript libraries are vendored in `resources/vendor/` and copied into
-the bundle; nothing is fetched at build or run time.
+Two JavaScript libraries are vendored in `vendor/` (one folder each, with
+its licence; `vendor/README.md` records upstream, version and local changes)
+and copied into the bundle's `Contents/Resources/vendor/`; nothing is
+fetched at build or run time.
 
 | File | Source | Version |
 |---|---|---|
@@ -18,7 +20,9 @@ the bundle; nothing is fetched at build or run time.
 | `mermaid.js` | npm `mermaid`, `dist/mermaid.min.js` | 12.2.0 |
 
 To update, `npm pack marked mermaid` in an empty scratch folder, extract, and
-copy those two files over (keep the `LICENSE.*` files current too).
+copy those two files over `vendor/marked/marked.js` and
+`vendor/mermaid/mermaid.js` (keep each folder's `LICENSE` and
+`vendor/README.md` current too).
 
 ## Targets
 
@@ -43,8 +47,10 @@ part of `make`, `run` or `install`.
 - `resources/viewer.html` — page and styles; `render(md, base)` draws markdown
   and mermaid blocks, `set_font(family, size)` restyles it.
 - `resources/Info.plist`, `VERSION` — bundle metadata (version is injected).
-- `resources/app_icon.png` — 1024 px icon; the Makefile turns it into
-  `build/app_icon.icns` with `sips` and `iconutil`.
+- `resources/app_icon.png` — 1024 px icon; the shared
+  `lib/make/app_icon.mk` turns it into `build/app_icon.icns` with `sips` and
+  `iconutil`.
+- `vendor/` — the third-party scripts, as published (`vendor/README.md`).
 
 ## Platform notes
 

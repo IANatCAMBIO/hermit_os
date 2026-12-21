@@ -9,8 +9,8 @@
  * bar, the due tints, a window placed in the screen's corner — is in
  * shared_look.h (shared_ui), under its names.
  *
- * Numbers come from the GTK build's inline CSS (porting/gtk_reference) and
- * from the Files look-and-feel spec (porting/FILES_PLAYBOOK.md §6).  Every
+ * Numbers come from the GTK build's inline CSS (docs/porting/gtk_reference) and
+ * from the Files look-and-feel spec (docs/porting/FILES_PLAYBOOK.md §6).  Every
  * UI module takes its metrics and colours from here, so a value exists
  * once and the panes cannot drift apart.
  *

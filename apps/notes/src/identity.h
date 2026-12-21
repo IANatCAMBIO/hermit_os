@@ -38,10 +38,10 @@
  * development build, run and test sets it to a folder under dev/.           */
 #define ON_DATA_DIR_ENV "NOTES_DATA_DIR"
 
-/* The app's icon: the one image file in the bundle's Resources (from
- * icons/), named to Finder by CFBundleIconFile and loaded by the app
- * (ui_util.h: on_ui_app_icon).                                              */
-#define ON_APP_ICON "Notes.icns"
+/* The app's icon: the one image file in the bundle's Resources (built from
+ * resources/app_icon.png by lib/make/app_icon.mk), named to Finder by
+ * CFBundleIconFile and loaded by the app (ui_util.h: on_ui_app_icon).      */
+#define ON_APP_ICON "app_icon.icns"
 
 /* File names inside the data directory.                                    */
 #define ON_CONFIG_FILENAME "notes.ini"

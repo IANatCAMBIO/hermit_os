@@ -169,4 +169,4 @@ Files manages, and keeping Files running for faster startup — is in
 
 ## License
 
-BSD 3-Clause License. Copyright © 2026 Ian Campbell. See `LICENSE`.
+BSD 3-Clause License. Copyright © 2026 Ian Campbell. See [LICENSE](../../LICENSE).

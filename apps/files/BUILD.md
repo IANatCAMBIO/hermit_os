@@ -57,12 +57,12 @@ macOS) to render the app icon; see [App icon](#app-icon).
 | Install         | `make install`  | Replaces `~/Applications/Files.app` with the new build; a running copy is sent SIGTERM, killed after 5 s, and reopened. A reopen LaunchServices refuses (it can still hold the bundle that was just replaced) is retried, and then reported rather than failing the install, which has already happened |
 | Test            | `make test`     | Release checks: `test-build`, `test-unit`, `test-features`, `test-ui` |
 | Test (build)    | `make test-build` | From-scratch build with zero warnings; valid `Info.plist`, executable and signature |
-| Test (unit)     | `make test-unit` | Builds and runs the nine engine tests in `tests/`: copy engine, sync domains, archive, listing, row order, sort, reveal, custom icon and default apps |
+| Test (unit)     | `make test-unit` | Builds and runs the nine engine tests in `tests/unit/`: copy engine, sync domains, archive, listing, row order, sort, reveal, custom icon and default apps |
 | Test (features) | `make test-features` | Feature tests (`tests/features/`); none written yet, so this target reports that and passes |
 | Test (UI)       | `make test-ui`  | Builds the real windows in process, checks the chrome, writes light and dark PNG snapshots to `build/snapshots` (`tests/ui/ui_check.m`) |
 | Clean           | `make clean`    | Removes `build/` and `Files.app`       |
 
-The tests are never run by a normal build. `make test-unit` links each `tests/*_test.m` against the app's objects (all but
+The tests are never run by a normal build. `make test-unit` links each `tests/unit/*_test.m` against the app's objects (all but
 `main.o`) and runs it. `file_ops_test` exercises the copy engine on a scratch
 folder in `$TMPDIR` and on a small HFS+ disk image it creates and mounts
 (`hdiutil`): locked files and folders, Keep Both, Replace, duplicate in
@@ -153,19 +153,21 @@ Files.app/
         └── git96.png       ← the git working-tree badge
 ```
 
-The Makefile's `IMAGES` names the images that go into `Resources/`, and the
-app loads each by name (`NSBundle pathForResource:ofType:`). They are named
-one by one rather than taken with a wildcard over `images/`, because that
-folder also holds `screenshot.png` for the README: a wildcard put the
-screenshot, and a leftover image nothing loads, inside every bundle. To
-bundle a new image, add it to `IMAGES`.
+The Makefile's `IMAGES` names the images in `resources/` that go into
+`Resources/`, and the app loads each by name (`NSBundle
+pathForResource:ofType:`). They are named one by one rather than taken with a
+wildcard over `resources/*.png`, because that folder also holds
+`app_icon.png`, the icon's source, which the bundle ships as the `.icns`
+built from it. To bundle a new image, put it in `resources/` and add it to
+`IMAGES`.
 
 ## App icon
 
 The app icon is `resources/app_icon.png`, a 1024×1024 PNG with a transparent
 background. `make` renders it at every size an iconset holds with `sips`,
 packs them into `build/app_icon.icns` with `iconutil` (both ship with macOS)
-and copies the `.icns` into `Resources/`. Each size is retried and checked,
+and copies the `.icns` into `Resources/`. The recipe is the one every
+Hermit OS app shares, `lib/make/app_icon.mk`, which the Makefile includes. Each size is retried and checked,
 because sips now and then cannot rename its temporary file into the iconset
 ("Error 13"), which otherwise left a size out of the icon or stopped the
 bundle from assembling with an error pointing somewhere else. Info.plist names it in
@@ -251,18 +253,19 @@ src/
                               the background queue, standard folder URLs,
                               the icon cache, size/date formatting, alerts
 tests/
-├── file_ops_test.m         — copy-engine tests (`make test-unit`)
-├── sync_domain_test.m      — which File Provider sync domain a path is
-│                             in, for cross-domain moves
-├── archive_test.m          — archive tests
-├── listing_test.m          — batched listing against Foundation's own
-│                             answers, fixture and startup-volume root
-├── row_order_test.m        — row order and membership through the
-│                             browser view
-├── sort_test.m             — default sort order tests
-├── reveal_test.m           — reveal name-matching tests
-├── custom_icon_test.m      — the icon well in Get Info
-├── default_apps_test.m     — file-type list tests
+├── unit/                   — engine tests (`make test-unit`)
+│   ├── file_ops_test.m         — copy-engine tests
+│   ├── sync_domain_test.m      — which File Provider sync domain a path is
+│   │                             in, for cross-domain moves
+│   ├── archive_test.m          — archive tests
+│   ├── listing_test.m          — batched listing against Foundation's own
+│   │                             answers, fixture and startup-volume root
+│   ├── row_order_test.m        — row order and membership through the
+│   │                             browser view
+│   ├── sort_test.m             — default sort order tests
+│   ├── reveal_test.m           — reveal name-matching tests
+│   ├── custom_icon_test.m      — the icon well in Get Info
+│   └── default_apps_test.m     — file-type list tests
 └── ui/
     └── ui_check.m          — the windows built in process: chrome,
                               light/dark snapshots, release (`make test-ui`)

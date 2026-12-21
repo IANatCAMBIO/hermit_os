@@ -1,7 +1,7 @@
 /* ===========================================================================
  * document.c — OnDocument, the block model of a note (implementation)
  *
- * See document.h for the API and BLOCK_MODEL.md for the design.  Three
+ * See document.h for the API and docs/BLOCK_MODEL.md for the design.  Three
  * parts: the OnText primitives (runs that tile a byte string), the block
  * and document containers, and the BNBF loader/saver — the loader is a
  * small line-oriented state machine over the record reader, the saver a

@@ -4,7 +4,7 @@ An experimental macOS-only **AppKit port** of the GTK4 Notes app (plain C +
 SQLite + a custom block document model with its own layout and rendering).
 The non-UI core is done; the UI is being written in parallel work packages.
 
-**Read `porting/INTERFACES.md` before touching anything.**  It is the
+**Read `docs/porting/INTERFACES.md` before touching anything.**  It is the
 contract: hard rules, file ownership, the frozen headers, commands and
 keyboard map, threading, the byte-offset rule, memory and ownership, test
 data, code style, verification.
@@ -28,8 +28,8 @@ data, code style, verification.
   `NOTES_DATA_DIR=$PWD/dev/data HERMIT_SHARED_DB=$PWD/dev/data/shared_data.db Notes.app/Contents/MacOS/Notes`.
 - Do not change `document.c`, `bnbf.c`, `db.c` behaviour lightly.  There
   is no command-line tool; the core API's behaviour is pinned by
-  `tests/core_api_test.c`, the sync with Tasks by
-  `tests/action_sync_test.c`.
+  `tests/unit/core_api_test.c`, the sync with Tasks by
+  `tests/unit/action_sync_test.c`.
 - A task is written only by the push (a save) and the pull
   (`action_sync.h`), each one transaction with the note; only the fields
   that changed on Notes' side are pushed (`note_task.seen_*`).
@@ -44,7 +44,7 @@ data, code style, verification.
 - No header bars, no native dialogs: ordinary title bars (only the library
   has an `NSToolbar`, expanded style); every message or question is a tool
   panel (`shared_tool_panel.h`, in `../../lib/shared_ui`), never `NSAlert` or a sheet.  Details:
-  `porting/INTERFACES.md` §11.
+  `docs/porting/INTERFACES.md` §11.
 
 ## Build and verify
 
@@ -72,10 +72,10 @@ make seed && make run   # the app on dev/data
   from — is at commit `51ec5a4` of the archived `IANatCAMBIO/Notes`
   repository (clone it, then `git show 51ec5a4:src/note_view.c`).  Its
   `docs/AGENTS.md` describes the GTK app, not this tree.
-- `porting/GTK_PORTING_MAP.md` — what the GTK app does, feature by feature.
-- `porting/FILES_PLAYBOOK.md` — how AppKit code is written here (the Files
+- `docs/porting/GTK_PORTING_MAP.md` — what the GTK app does, feature by feature.
+- `docs/porting/FILES_PLAYBOOK.md` — how AppKit code is written here (the Files
   app is the style reference).
-- `BLOCK_MODEL.md` — why the document model is the single mutation path.
+- `docs/BLOCK_MODEL.md` — why the document model is the single mutation path.
 
 ## Style (the owner's rules)
 
@@ -86,4 +86,4 @@ and opening brace of a function on their own lines.  Every function and
 method has a comment block: purpose, inputs, output/error convention.  No
 dead code, no commented-out code, no near-duplicate helpers.  ARC
 Objective-C in a C style; no nibs, no categories.  Details and the memory
-rules: `porting/INTERFACES.md` §9 and §11.
+rules: `docs/porting/INTERFACES.md` §9 and §11.

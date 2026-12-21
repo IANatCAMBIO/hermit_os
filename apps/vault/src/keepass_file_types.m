@@ -5,13 +5,18 @@
 #import "keepass_file_types.h"
 
 /*
- * keepass_file_types — see keepass_file_types.h for inputs and output.
+ * types_for_extensions — every type the system maps some extensions to.
+ *
+ * Inputs:
+ *   extensions — filename extensions, without the dot
+ *
+ * Output: the types, without repeats.
  */
-NSArray<UTType *> *
-keepass_file_types(void)
+static NSArray<UTType *> *
+types_for_extensions(NSArray<NSString *> *extensions)
 {
     NSMutableOrderedSet<UTType *> *types = [NSMutableOrderedSet orderedSet];
-    for (NSString *extension in @[@"kdbx", @"kdb"]) {
+    for (NSString *extension in extensions) {
         UTType *preferred = [UTType typeWithFilenameExtension:extension];
         if (preferred != nil) {
             [types addObject:preferred];
@@ -23,6 +28,24 @@ keepass_file_types(void)
 }
 
 /*
+ * keepass_file_types — see keepass_file_types.h for inputs and output.
+ */
+NSArray<UTType *> *
+keepass_file_types(void)
+{
+    return types_for_extensions(@[@"kdbx", @"kdb"]);
+}
+
+/*
+ * keepass_default_app_types — see keepass_file_types.h for inputs and output.
+ */
+NSArray<UTType *> *
+keepass_default_app_types(void)
+{
+    return types_for_extensions(@[@"kdbx", @"kdb", KEEPASS_KEY_FILE_EXTENSION]);
+}
+
+/*
  * keepass_file_types_other_apps — see keepass_file_types.h for inputs and output.
  */
 NSArray<NSString *> *
@@ -30,7 +53,7 @@ keepass_file_types_other_apps(void)
 {
     NSString *mine = NSBundle.mainBundle.bundleIdentifier;
     NSMutableSet<NSString *> *names = [NSMutableSet set];
-    for (UTType *type in keepass_file_types()) {
+    for (UTType *type in keepass_default_app_types()) {
         NSURL *app = [NSWorkspace.sharedWorkspace URLForApplicationToOpenContentType:type];
         NSBundle *bundle = app != nil ? [NSBundle bundleWithURL:app] : nil;
         if (bundle == nil || [bundle.bundleIdentifier isEqualToString:mine]) {
@@ -48,7 +71,7 @@ keepass_file_types_other_apps(void)
 void
 keepass_file_types_make_default(void (^done)(NSError *_Nullable error))
 {
-    NSArray<UTType *> *types   = keepass_file_types();
+    NSArray<UTType *> *types   = keepass_default_app_types();
     NSURL             *me      = NSBundle.mainBundle.bundleURL;
     dispatch_group_t   group   = dispatch_group_create();
     __block NSError   *first   = nil;

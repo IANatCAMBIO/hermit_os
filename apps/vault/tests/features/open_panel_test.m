@@ -102,8 +102,8 @@ main(int argc, const char *argv[])
         toggle_allow_all(controller, panel, NO);
         check(panel.allowedContentTypes.count == wanted.count, @"panel: turning it off again restricts it again");
 
-        check_content_type(controller, @"Test_Password_1234.kdbx", MPKdbxDocumentUTI);
-        check_content_type(controller, @"Test_Password_1234.kdb", MPKdbDocumentUTI);
+        check_content_type(controller, @"test_password_1234.kdbx", MPKdbxDocumentUTI);
+        check_content_type(controller, @"test_password_1234.kdb", MPKdbDocumentUTI);
         return check_result();
     }
 }

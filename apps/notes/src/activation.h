@@ -2,7 +2,7 @@
 
 /*
  * activation — cards that stand for something open it on a double-click
- * and on Return / keypad Enter (porting/INTERFACES.md §11, "Activation").
+ * and on Return / keypad Enter (docs/porting/INTERFACES.md §11, "Activation").
  * An NSCollectionView has no double-click at all; this subclass is the
  * app's one way of adding it (a table's is SharedTable, shared_ui.h).
  * Main thread only.

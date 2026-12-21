@@ -113,7 +113,7 @@ NSImage *shared_ui_symbol(NSString *name, CGFloat points);
  *
  * Inputs:
  *   resource — the file's name in the bundle, extension included
- *              (@"Tasks.icns", @"composition.png")
+ *              (@"app_icon.icns", @"documents.png")
  *   size     — edge length in points
  *
  * Output: the shared image (do not modify it), or nil when the bundle has

@@ -4,7 +4,7 @@
  * NotesNoteView is a custom NSView implementing NSTextInputClient.  It owns
  * an OnDocument (the note), lays it out with doc_layout.h and draws text,
  * images, tables and code blocks itself.  It is NOT an NSTextView —
- * BLOCK_MODEL.md explains why.
+ * docs/BLOCK_MODEL.md explains why.
  *
  * Input path: keyDown: → interpretKeyEvents: → insertText:replacementRange:
  * or doCommandBySelector:, then the editing primitives that wrap

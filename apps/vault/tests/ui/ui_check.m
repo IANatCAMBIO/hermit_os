@@ -510,7 +510,7 @@ main(int argc, const char *argv[])
         snapshot_dir = @(argv[1]);
         MPAppDelegate *delegate = check_launch_app();
 
-        MPDocument *document = check_open_sample(@"Test_Password_1234.kdbx");
+        MPDocument *document = check_open_sample(@"test_password_1234.kdbx");
         if (!check_unlock(document)) {
             return check_result();
         }
@@ -519,7 +519,7 @@ main(int argc, const char *argv[])
 
         /* Closing the database window closed its document, so the sheets
          * get a document of their own, unlocked as Vault requires. */
-        document = check_open_sample(@"Test_Password_1234.kdbx");
+        document = check_open_sample(@"test_password_1234.kdbx");
         if (!check_unlock(document)) {
             return check_result();
         }

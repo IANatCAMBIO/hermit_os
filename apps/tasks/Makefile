@@ -122,7 +122,7 @@ LINK_TARGET  := $(shell sw_vers -productVersion | cut -d. -f1).0
 DEFS     = -DTASKS_APP_NAME='"$(APP_NAME)"' \
            -DTASKS_BUNDLE_ID='"$(BUNDLE_ID)"' \
            -DTASKS_DATA_DIR_NAME='"$(DATA_DIR_NAME)"' \
-           -DTASKS_APP_ICON='"$(notdir $(APP_ICON))"'
+           -DTASKS_APP_ICON='"$(notdir $(ICON))"'
 COMMON   = -O2 -Wall -Wextra -Werror=unguarded-availability \
            -mmacosx-version-min=$(DEPLOY_TARGET) -I src -I $(SHARED_DATA_DIR)/src -I $(SHARED_UI_DIR)/src \
            -MMD -MP $(DEFS) $(PKG_CFLAGS)
@@ -158,34 +158,38 @@ OBJS      = $(CORE_OBJS) $(UI_OBJS)
 
 all: $(BUNDLE)
 
+# The app icon: resources/app_icon.png packed into build/app_icon.icns by
+# the one recipe every Hermit OS app shares (ICON, ICON_SRC).
+include $(HERMIT_ROOT)/lib/make/app_icon.mk
+
 # ── Bundle ───────────────────────────────────────────────────────────────
 # Info.plist gets the app's identity from the variables above, the version
 # from VERSION, the minimum system version from LINK_TARGET, and the time
 # the bundle was assembled as TasksBuildDate (UTC), shown in the About
 # panel.
-# The app's own icon is the one picture bundled: CFBundleIconFile names it
-# to Finder and the Dock, TASKS_APP_ICON (above) names it to the code
-# (src/ui_util.m).  The command icons are SF Symbols, which come with the
-# system.  HELP_PAGE is what Help > Tasks Help opens.  CHIME is the sound a
-# reminder plays (src/task_notify.m).
-APP_ICON   = icons/Tasks.icns
+# The app's own icon ($(ICON), from lib/make/app_icon.mk) is the one
+# picture bundled: CFBundleIconFile names it to Finder and the Dock,
+# TASKS_APP_ICON (above) names it to the code (src/ui_util.m).  The command
+# icons are SF Symbols, which come with the system.  HELP_PAGE is what
+# Help > Tasks Help opens.  CHIME is the sound a reminder plays
+# (src/task_notify.m loads it by this name).
 HELP_PAGE  = resources/help.html
-CHIME      = resources/tunetank.com_data-select-safely.wav
+CHIME      = resources/chime.wav
 PLIST      = $(CONTENTS)/Info.plist
 
-$(BUNDLE): $(MACOS)/$(APP) resources/Info.plist VERSION $(APP_ICON) $(HELP_PAGE) $(CHIME)
+$(BUNDLE): $(MACOS)/$(APP) resources/Info.plist VERSION $(ICON) $(HELP_PAGE) $(CHIME)
 	@rm -rf $(RSRC) && mkdir -p $(RSRC)  # fresh, so removed resources do not linger
 	@cp resources/Info.plist $(PLIST)
 	@plutil -replace CFBundleName -string "$(APP_NAME)" $(PLIST)
 	@plutil -replace CFBundleDisplayName -string "$(APP_NAME)" $(PLIST)
 	@plutil -replace CFBundleIdentifier -string "$(BUNDLE_ID)" $(PLIST)
 	@plutil -replace CFBundleExecutable -string "$(APP)" $(PLIST)
-	@plutil -replace CFBundleIconFile -string "$(basename $(notdir $(APP_ICON)))" $(PLIST)
+	@plutil -replace CFBundleIconFile -string "$(basename $(notdir $(ICON)))" $(PLIST)
 	@plutil -replace CFBundleShortVersionString -string "$(VERSION)" $(PLIST)
 	@plutil -replace CFBundleVersion -string "$(VERSION)" $(PLIST)
 	@plutil -replace LSMinimumSystemVersion -string "$(LINK_TARGET)" $(PLIST)
 	@plutil -replace TasksBuildDate -string "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" $(PLIST)
-	@cp $(APP_ICON) $(HELP_PAGE) $(CHIME) $(RSRC)/
+	@cp $(ICON) $(HELP_PAGE) $(CHIME) $(RSRC)/
 	@codesign --force --sign "$(CODESIGN_IDENTITY)" $(BUNDLE)
 	@touch $(BUNDLE)  # codesign rewrites the binary; keep the bundle newer than it
 
@@ -233,16 +237,16 @@ seed: build/seed
 	$(SANDBOX_ENV) build/seed
 
 # ── Tests ────────────────────────────────────────────────────────────────
-# tests/*_test.c, each linked against the core objects only — no AppKit —
+# tests/unit/*_test.c, each linked against the core objects only — no AppKit —
 # and run with TASKS_DATA_DIR set to a scratch directory that is emptied
 # first and HERMIT_SHARED_DB to a file inside it; every file a test
 # creates is inside it (each test then points both at a scratch folder of
 # its own, tests/check.h).  CoreFoundation (in SYS_LIBS) also serves the
 # run loop the main-loop tests spin.
-TEST_SRCS = $(wildcard tests/*_test.c)
-TEST_BINS = $(patsubst tests/%.c,build/%,$(TEST_SRCS))
+TEST_SRCS = $(wildcard tests/unit/*_test.c)
+TEST_BINS = $(patsubst tests/unit/%.c,build/%,$(TEST_SRCS))
 
-build/%_test: tests/%_test.c tests/check.h tests/fixture.h $(CORE_OBJS) Makefile | build
+build/%_test: tests/unit/%_test.c tests/check.h tests/fixture.h $(CORE_OBJS) Makefile | build
 	$(CC) $(CFLAGS) -I tests -c -o $@.o $<
 	$(CC) -o $@ $@.o $(CORE_OBJS) $(LDLIBS)
 
@@ -255,7 +259,7 @@ test-unit: $(TEST_BINS)
 	@echo "test-unit: ok"
 
 # ── UI check ─────────────────────────────────────────────────────────────
-# tools/ui_check.m linked against every app object but main.o: it builds
+# tests/ui/ui_check.m linked against every app object but main.o: it builds
 # the real windows against the sandbox, writes PNG snapshots of them to
 # dev/snapshots, and checks window ownership and memory from the inside
 # (needs no Screen Recording, Accessibility or Developer Tools permission).
@@ -265,9 +269,9 @@ UI_CHECK_APP  = build/ui_check.app/Contents
 UI_CHECK_BIN  = $(UI_CHECK_APP)/MacOS/ui_check
 UI_CHECK_OBJS = $(filter-out build/main.o,$(OBJS))
 
-$(UI_CHECK_BIN): tools/ui_check.m tests/check.h $(UI_CHECK_OBJS) $(APP_ICON) Makefile | build
+$(UI_CHECK_BIN): tests/ui/ui_check.m tests/check.h $(UI_CHECK_OBJS) $(ICON) Makefile | build
 	@rm -rf build/ui_check.app && mkdir -p $(UI_CHECK_APP)/MacOS $(UI_CHECK_APP)/Resources
-	@cp $(APP_ICON) $(UI_CHECK_APP)/Resources/
+	@cp $(ICON) $(UI_CHECK_APP)/Resources/
 	$(CC) $(OBJCFLAGS) -I tests -c -o build/ui_check.o $<
 	$(CC) -o $@ build/ui_check.o $(UI_CHECK_OBJS) $(LDFLAGS)
 

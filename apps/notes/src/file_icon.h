@@ -13,7 +13,8 @@
 /*
  * on_file_icon — the icon the system shows for a file of this name's type,
  * rendered at the size it will be drawn (never a larger representation than
- * `points` x `scale` pixels, per the image rule of porting/INTERFACES.md §9).
+ * `points` x `scale` pixels, per the image rule of
+ * docs/porting/INTERFACES.md §9).
  *
  * Inputs:
  *   name   — the file's name (UTF-8); only its extension matters, and an

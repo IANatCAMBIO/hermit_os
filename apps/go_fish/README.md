@@ -65,7 +65,7 @@ make run          # or: open go_fish.app
 ```
 
 `make` compiles the Objective-C sources, generates the app icon from
-`src/hook.png`, assembles `./go_fish.app`, and signs it. `make install`
+`resources/app_icon.png`, assembles `./go_fish.app`, and signs it. `make install`
 quits any running go_fish, replaces `~/Applications/go_fish.app` with the
 fresh build, and leaves it ready to launch. The bundle is self-contained, so
 you can also just move it wherever you like.
@@ -99,17 +99,18 @@ go_fish/
 ├── README.md
 ├── Makefile               # compiles ./src → ./go_fish.app; also `cert`, `run`, `test`
 ├── go_fish.app            # the built bundle (produced by make)
-├── docs/{USAGE,BUILDING}.md
-├── src/                   # Objective-C source + Info.plist + embedded hook.png
-└── test/                  # switcher state-machine tests (make test)
+├── USER_GUIDE.md, BUILD.md
+├── src/                   # Objective-C source
+├── resources/             # Info.plist, app_icon.png (icon and menu-bar hook), maui.png
+└── tests/unit/            # switcher state-machine tests (make test)
 ```
 
 ## Documentation
 
-- [docs/USAGE.md](docs/USAGE.md) — full keyboard/mouse reference, menu
+- [USER_GUIDE.md](USER_GUIDE.md) — full keyboard/mouse reference, menu
   items, auto-launch / "Start at boot", system shortcuts,
   configuration, troubleshooting
-- [docs/BUILDING.md](docs/BUILDING.md) — build requirements, code
+- [BUILD.md](BUILD.md) — build requirements, code
   signing, cross-compilation
 
 ## How it works
@@ -153,3 +154,6 @@ Written in Objective-C against AppKit, Accessibility, and CoreGraphics:
   cleanly (`exit 0`) after the 3rd failed preflight so a missing grant
   can't re-prompt on every login.
 
+## License
+
+BSD 3-Clause, with the rest of Hermit OS ([LICENSE](../../LICENSE)).

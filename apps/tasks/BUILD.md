@@ -92,7 +92,7 @@ file at 200 is refused by a Notes or Tasks built against an older
 | `make seed` | Recreate the sandbox test database: 45 tasks with a dozen tags (emojis, two favorites), three of them Notes action items (two in notes with a tag of their own) |
 | `make test` | The release checks: `test-build`, `test-unit`, `test-features`, `test-ui`. Never part of `make`, `run` or `install` |
 | `make test-build` | From-scratch build with zero warnings; valid `Info.plist`, executable and signature |
-| `make test-unit` | Build and run the core tests (`tests/*_test.c`); no window is opened |
+| `make test-unit` | Build and run the core tests (`tests/unit/*_test.c`); no window is opened |
 | `make test-features` | Feature tests (`tests/features/`); none written yet |
 | `make test-ui` | Same as `make ui-check` |
 | `make ui-check` | Build the real windows in-process against the sandbox: writes PNG snapshots to `dev/snapshots` and checks window ownership and memory |
@@ -119,8 +119,8 @@ Tasks.app/
 └── Contents/
     ├── Info.plist      resources/Info.plist + identity, version, build date
     ├── MacOS/Tasks
-    └── Resources/      Tasks.icns (the app's icon), help.html, the reminder chime (.wav)
-build/                  objects, dependency files, test binaries, seed, ui_check.app
+    └── Resources/      app_icon.icns (the app's icon), help.html, chime.wav (the reminder chime)
+build/                  objects, app_icon.icns, dependency files, test binaries, seed, ui_check.app
 dev/                    sandbox data, test scratch folders, snapshots
 ```
 
@@ -183,7 +183,7 @@ They work in scratch folders under `dev/test-data` and refuse to run unless
 `TASKS_DATA_DIR` names the sandbox and `HERMIT_SHARED_DB` a file inside it
 (`tests/check.h`).
 
-`make ui-check` is the interface's check; see `porting/INTERFACES.md` §9.7.
+`make ui-check` is the interface's check; see `docs/porting/INTERFACES.md` §9.7.
 
 ## Source layout
 
@@ -233,19 +233,31 @@ src/
   tag_field.[hm]       the field tags are typed into, with its list of matches
   editor_window.[hm]   task editor        (stub)
   settings_window.[hm] Settings           (stub)
-tests/                 core tests; check.h and fixture.h are the harness
+tests/
+  check.h, fixture.h   the harness the tests share
+  unit/*_test.c        core tests (make test-unit)
+  ui/ui_check.m        in-process window snapshots and ownership/memory checks (make ui-check)
 tools/
   seed.c               writes the sandbox test database
-  ui_check.m           in-process window snapshots and ownership/memory checks
   winshot.sh, winlist.swift   screenshot a window of the running app
-resources/Info.plist
-icons/                 artwork: Tasks.icns is the app's icon and the one file
-                       bundled; the PNGs are spares.  Command icons are SF Symbols
-porting/               the porting documents and the GTK reference sources
+resources/             exactly what the bundle ships, plus the Info.plist template:
+  Info.plist           the template; the Makefile stamps identity, version, build date
+  app_icon.png         the app's icon, 1024 px; lib/make/app_icon.mk packs it into
+                       build/app_icon.icns.  Command icons are SF Symbols
+  help.html            Help > Tasks Help
+  chime.wav            the reminder chime (see Credits)
+docs/
+  images/screenshot.png   the README's screenshot
+  porting/             the porting documents and the GTK reference sources
 ```
 
 Every `src/*.c` is compiled as core and every `src/*.m` as interface, so a
 file left in `src/` is built: delete what is no longer used.
+
+## Credits
+
+`resources/chime.wav`, the reminder chime, is "Data Select Safely" from
+tunetank.com (the file was `tunetank.com_data-select-safely.wav`).
 
 ## Platform notes
 

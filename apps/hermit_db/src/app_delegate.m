@@ -114,7 +114,7 @@ build_status_item
 {
     self.status_item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     NSStatusBarButton *button = self.status_item.button;
-    button.image  = shared_ui_app_icon(@CDB_APP_ICON, item_icon_size);
+    button.image  = shared_ui_app_icon(@CDB_MENU_BAR_ICON, item_icon_size);
     button.target = self;
     button.action = @selector(item_clicked:);
     [button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];

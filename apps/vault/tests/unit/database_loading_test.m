@@ -21,7 +21,7 @@
 static void
 check_kdb(void)
 {
-    MPDocument    *document = check_open_sample(@"Test_Password_1234.kdb");
+    MPDocument    *document = check_open_sample(@"test_password_1234.kdb");
     KPKFileVersion kdb      = { KPKDatabaseFormatKdb, kKPKKdbFileVersion };
 
     check_str(document.fileType, MPKdbDocumentUTI, @"kdb: the file is read as a KDB database");
@@ -41,7 +41,7 @@ check_kdb(void)
 static void
 check_kdb_wrong_password(void)
 {
-    MPDocument *document = check_open_sample(@"Test_Password_1234.kdb");
+    MPDocument *document = check_open_sample(@"test_password_1234.kdb");
     NSError    *error    = nil;
 
     check(![document unlockWithPassword:check_password_key(@"123") keyFileURL:nil error:&error],
@@ -60,7 +60,7 @@ check_kdb_wrong_password(void)
 static void
 check_kdbx(void)
 {
-    MPDocument *document = check_open_sample(@"Test_Password_1234.kdbx");
+    MPDocument *document = check_open_sample(@"test_password_1234.kdbx");
 
     check_str(document.fileType, MPKdbxDocumentUTI, @"kdbx: the file is read as a KDBX database");
     if (check_unlock(document)) {

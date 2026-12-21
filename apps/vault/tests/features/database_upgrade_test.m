@@ -86,7 +86,7 @@ reopened_tree(NSURL *url)
 static void
 check_upgrade_kdbx(void)
 {
-    NSURL                      *url        = check_sample_copy(@"Test_Password_1234.kdbx");
+    NSURL                      *url        = check_sample_copy(@"test_password_1234.kdbx");
     MPDocument                 *document   = check_open_url(url);
     MPDocumentWindowController *controller = unlock_in_window(document);
     if (!controller) {
@@ -128,7 +128,7 @@ check_upgrade_kdbx(void)
 static void
 check_dont_ask_again(void)
 {
-    NSURL                      *url        = check_sample_copy(@"Test_Password_1234.kdbx");
+    NSURL                      *url        = check_sample_copy(@"test_password_1234.kdbx");
     NSData                     *before     = [NSData dataWithContentsOfURL:url];
     MPDocument                 *document   = check_open_url(url);
     MPDocumentWindowController *controller = unlock_in_window(document);
@@ -168,7 +168,7 @@ check_dont_ask_again(void)
 static void
 check_upgrade_kdb(void)
 {
-    NSURL      *kdb_url  = check_sample_copy(@"Test_Password_1234.kdb");
+    NSURL      *kdb_url  = check_sample_copy(@"test_password_1234.kdb");
     NSData     *before   = [NSData dataWithContentsOfURL:kdb_url];
     MPDocument *document = check_open_url(kdb_url);
     if (!check_unlock(document)) {

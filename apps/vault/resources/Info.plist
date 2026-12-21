@@ -11,8 +11,8 @@
 			<array>
 				<string>kdbx</string>
 			</array>
-			<key>CFBundleTypeIconSystemGenerated</key>
-			<true/>
+			<key>CFBundleTypeIconFile</key>
+			<string>app_icon</string>
 			<key>CFBundleTypeName</key>
 			<string>KDBX Database</string>
 			<key>CFBundleTypeRole</key>
@@ -31,8 +31,8 @@
 			<array>
 				<string>kdb</string>
 			</array>
-			<key>CFBundleTypeIconSystemGenerated</key>
-			<true/>
+			<key>CFBundleTypeIconFile</key>
+			<string>app_icon</string>
 			<key>CFBundleTypeName</key>
 			<string>KDB Database</string>
 			<key>CFBundleTypeRole</key>
@@ -47,8 +47,8 @@
 			<string>MPDocument</string>
 		</dict>
 		<dict>
-			<key>CFBundleTypeIconSystemGenerated</key>
-			<true/>
+			<key>CFBundleTypeIconFile</key>
+			<string>app_icon</string>
 			<key>CFBundleTypeName</key>
 			<string>KDBX Database (MacPass)</string>
 			<key>CFBundleTypeRole</key>
@@ -63,8 +63,8 @@
 			<string>MPDocument</string>
 		</dict>
 		<dict>
-			<key>CFBundleTypeIconSystemGenerated</key>
-			<true/>
+			<key>CFBundleTypeIconFile</key>
+			<string>app_icon</string>
 			<key>CFBundleTypeName</key>
 			<string>KDB Database (MacPass)</string>
 			<key>CFBundleTypeRole</key>
@@ -84,8 +84,8 @@
 				<string>kdbx</string>
 				<string>kdb</string>
 			</array>
-			<key>CFBundleTypeIconSystemGenerated</key>
-			<true/>
+			<key>CFBundleTypeIconFile</key>
+			<string>app_icon</string>
 			<key>CFBundleTypeName</key>
 			<string>KeePass Database</string>
 			<key>CFBundleTypeRole</key>
@@ -94,6 +94,34 @@
 			<string>Alternate</string>
 			<key>NSDocumentClass</key>
 			<string>MPDocument</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeIconFile</key>
+			<string>key_file_icon</string>
+			<key>CFBundleTypeName</key>
+			<string>KeePass Key File</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>io.camb.hermit.vault.keyx</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>keyx</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>key_file_icon</string>
+			<key>CFBundleTypeName</key>
+			<string>KeePass Key File</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
 		</dict>
 	</array>
 	<key>CFBundleExecutable</key>
@@ -127,7 +155,7 @@
 	<key>NSDownloadsFolderUsageDescription</key>
 	<string>Vault accesses the Downloads folder to load and save your databases and/or key files there</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Vault is a fork of MacPass. Copyright © 2012-2026 Michael Starke (HicknHack Software GmbH) and the MacPass contributors; Vault changes © 2026 Ian Campbell. GPL 3.0.</string>
+	<string>Vault © 2026 Ian Campbell, BSD 3-Clause License. A fork of MacPass, © 2012-2026 Michael Starke (HicknHack Software GmbH) and the MacPass contributors; MacPass code: GPL 3.0.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>Vault needs access to Network Volumes to load and save your databases and/or key files there</string>
 	<key>NSPrincipalClass</key>
@@ -147,13 +175,8 @@
 			</array>
 			<key>UTTypeDescription</key>
 			<string>KDBX Database</string>
-			<key>UTTypeIcons</key>
-			<dict>
-				<key>UTTypeIconBadgeName</key>
-				<string>app_icon</string>
-				<key>UTTypeIconText</key>
-				<string>kdbx</string>
-			</dict>
+			<key>UTTypeIconFile</key>
+			<string>app_icon</string>
 			<key>UTTypeIdentifier</key>
 			<string>io.camb.hermit.vault.kdbx</string>
 			<key>UTTypeTagSpecification</key>
@@ -171,13 +194,8 @@
 			</array>
 			<key>UTTypeDescription</key>
 			<string>KDB Database</string>
-			<key>UTTypeIcons</key>
-			<dict>
-				<key>UTTypeIconBadgeName</key>
-				<string>app_icon</string>
-				<key>UTTypeIconText</key>
-				<string>kdb</string>
-			</dict>
+			<key>UTTypeIconFile</key>
+			<string>app_icon</string>
 			<key>UTTypeIdentifier</key>
 			<string>io.camb.hermit.vault.kdb</string>
 			<key>UTTypeTagSpecification</key>
@@ -185,6 +203,25 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>kdb</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>KeePass Key File</string>
+			<key>UTTypeIconFile</key>
+			<string>key_file_icon</string>
+			<key>UTTypeIdentifier</key>
+			<string>io.camb.hermit.vault.keyx</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>keyx</string>
 				</array>
 			</dict>
 		</dict>

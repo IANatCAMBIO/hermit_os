@@ -363,12 +363,12 @@ phase) and Objective-C written in a C style for the interface. No Xcode
 project, no nibs.
 
 - [BUILD.md](BUILD.md) — toolchain, dependencies, targets, platform notes.
-- [porting/INTERFACES.md](porting/INTERFACES.md) — the contract for the UI
+- [docs/porting/INTERFACES.md](docs/porting/INTERFACES.md) — the contract for the UI
   work: frozen headers, ownership rules, the command table, work packages.
-- [porting/GTK_PORTING_MAP.md](porting/GTK_PORTING_MAP.md) — what the GTK
+- [docs/porting/GTK_PORTING_MAP.md](docs/porting/GTK_PORTING_MAP.md) — what the GTK
   app does, feature by feature.
-- [porting/FILES_PLAYBOOK.md](porting/FILES_PLAYBOOK.md) — AppKit
+- [docs/porting/FILES_PLAYBOOK.md](docs/porting/FILES_PLAYBOOK.md) — AppKit
   conventions and lessons from the Files app.
-- `porting/gtk_reference/` — the GTK sources and documents, kept as the
+- `docs/porting/gtk_reference/` — the GTK sources and documents, kept as the
   behavioural reference until the port is complete. They describe the GTK
   app, not this one. The full GTK4 app is on the `gtk4-testing` branch.

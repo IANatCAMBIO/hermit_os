@@ -71,46 +71,20 @@ DEPS     = $(OBJS:.o=.d)
 
 all: $(BUNDLE)
 
+# The app icon (Info.plist CFBundleIconFile, and files_app_icon() in the
+# app): resources/app_icon.png packed into build/app_icon.icns by the one
+# recipe every Hermit OS app shares (ICON, ICON_SRC).
+include $(HERMIT_ROOT)/lib/make/app_icon.mk
+
 # Info.plist gets the executable's name from APP, the version from VERSION
 # and the time the bundle was assembled as FilesBuildDate (UTC), both shown
 # in the About panel.
 #
 # The images the app loads by name, copied into Contents/Resources. Named
-# one by one rather than taken with a wildcard over images/, which also
-# holds the README's screenshot: that put 741 KB of documentation, and a
-# leftover nothing loads, inside every bundle. Adding an image here is what
-# it takes to bundle it.
-IMAGES   = images/documents.png images/git96.png
-
-# The app icon (Info.plist CFBundleIconFile, and files_app_icon() in the
-# app) is built from resources/app_icon.png, a 1024x1024 PNG with a
-# transparent background: sips renders it at every size an iconset holds
-# and iconutil packs those into one .icns. Both tools ship with macOS.
-ICON_SRC = resources/app_icon.png
-ICON     = build/app_icon.icns
-ICONSET  = build/app_icon.iconset
-
-# sips now and then cannot rename its temporary file into the iconset
-# directory ("Error 13: an unknown error occurred"), which left the iconset
-# short of a size or two; iconutil then either failed or packed an icns
-# missing them, and the error surfaced further on as a bundle that would
-# not assemble. Each render is retried and its output checked, and a size
-# that still will not render stops the build where it went wrong.
-$(ICON): $(ICON_SRC) | build
-	@rm -rf $(ICONSET) && mkdir -p $(ICONSET)
-	@render() { \
-	    for try in 1 2 3; do \
-	        sips -z $$1 $$1 $< --out "$$2" >/dev/null 2>&1 && [ -s "$$2" ] && return 0; \
-	        sleep 1; \
-	    done; \
-	    echo "$@: could not render $$2 at $$1 px" >&2; \
-	    return 1; \
-	}; \
-	for s in 16 32 128 256 512; do \
-	    render $$s $(ICONSET)/icon_$${s}x$${s}.png || exit 1; \
-	    render $$((s * 2)) $(ICONSET)/icon_$${s}x$${s}@2x.png || exit 1; \
-	done
-	@iconutil -c icns -o $@ $(ICONSET)
+# one by one rather than taken with a wildcard over resources/*.png, which
+# also holds app_icon.png, the icon's source (the bundle ships the .icns
+# built from it). Adding an image here is what it takes to bundle it.
+IMAGES   = resources/documents.png resources/git96.png
 
 $(BUNDLE): $(MACOS)/$(APP) resources/Info.plist VERSION $(IMAGES) $(ICON)
 	@rm -rf $(RSRC) && mkdir -p $(RSRC)  # fresh, so removed images do not linger
@@ -180,13 +154,13 @@ install: all
 	    else echo "Files is installed but did not reopen; open it yourself"; fi; \
 	fi
 
-# Engine tests: tests/*_test.m linked against the app's objects (all but
+# Engine tests: tests/unit/*_test.m linked against the app's objects (all but
 # main.o), run against a scratch folder and a small disk image.
-TEST_SRCS = $(wildcard tests/*_test.m)
-TEST_BINS = $(patsubst tests/%.m,build/%,$(TEST_SRCS))
+TEST_SRCS = $(wildcard tests/unit/*_test.m)
+TEST_BINS = $(patsubst tests/unit/%.m,build/%,$(TEST_SRCS))
 APP_OBJS  = $(filter-out build/main.o,$(OBJS))
 
-build/%_test: tests/%_test.m $(APP_OBJS) Makefile | build
+build/%_test: tests/unit/%_test.m $(APP_OBJS) Makefile | build
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< $(APP_OBJS)
 
 test-unit: $(TEST_BINS)

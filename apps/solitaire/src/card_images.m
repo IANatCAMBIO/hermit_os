@@ -3,8 +3,8 @@
  * into an 8-bit alpha mask at the highest screen scale (a quarter of the
  * memory of a full-colour picture). On the board a card is a layer whose
  * white body and edge are layer properties, with a sublayer of the card's
- * colour cut to the shared mask; off the board (the win cascade, the app
- * icon) the same body, mask and colour are drawn with Core Graphics.
+ * colour cut to the shared mask; off the board (the win cascade)
+ * the same body, mask and colour are drawn with Core Graphics.
  */
 #import "card_images.h"
 
@@ -240,16 +240,15 @@ card_layer_show(CALayer *layer, int card)
 }
 
 /*
- * draw_with_mask — draw a card body and its character with Core Graphics.
+ * card_draw — draw a card with Core Graphics from its screen-scale mask.
  *
  * Inputs:
  *   ctx  — context to draw into, y up
  *   card — 0..51 for a face, CARD_BACK for the back
  *   rect — the card's rectangle in ctx's coordinates
- *   mask — the card's character mask, at any scale
  */
-static void
-draw_with_mask(CGContextRef ctx, int card, CGRect rect, CGImageRef mask)
+void
+card_draw(CGContextRef ctx, int card, CGRect rect)
 {
     CGPathRef body = CGPathCreateWithRoundedRect(CGRectInset(rect, CARD_EDGE_WIDTH / 2, CARD_EDGE_WIDTH / 2),
                                                  CARD_CORNER_RADIUS, CARD_CORNER_RADIUS, NULL);
@@ -262,59 +261,9 @@ draw_with_mask(CGContextRef ctx, int card, CGRect rect, CGImageRef mask)
     CGContextSetLineWidth(ctx, CARD_EDGE_WIDTH);
     CGContextSetStrokeColorWithColor(ctx, [NSColor colorWithWhite:0.0 alpha:CARD_EDGE_ALPHA].CGColor);
     CGContextStrokePath(ctx);
-    CGContextClipToMask(ctx, rect, mask);
+    CGContextClipToMask(ctx, rect, card_mask(card));
     CGContextSetFillColorWithColor(ctx, card_color(card).CGColor);
     CGContextFillRect(ctx, rect);
     CGContextRestoreGState(ctx);
     CGPathRelease(body);
-}
-
-/*
- * card_draw — draw a card with Core Graphics from its screen-scale mask.
- *
- * Inputs:
- *   ctx  — context to draw into, y up
- *   card — 0..51 for a face, CARD_BACK for the back
- *   rect — the card's rectangle in ctx's coordinates
- */
-void
-card_draw(CGContextRef ctx, int card, CGRect rect)
-{
-    draw_with_mask(ctx, card, rect, card_mask(card));
-}
-
-/*
- * card_render — draw one card into a new bitmap at any scale, for the app
- * icon. The mask is rendered at that scale too, never scaled up.
- *
- * Inputs:
- *   card  — 0..51 for a face, CARD_BACK for the back
- *   scale — pixels per point
- *
- * Output:
- *   a bitmap of card_size() points at that scale.
- */
-NSBitmapImageRep *
-card_render(int card, CGFloat scale)
-{
-    NSSize size = card_size();
-    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
-                                                                     pixelsWide:(NSInteger)ceil(size.width * scale)
-                                                                     pixelsHigh:(NSInteger)ceil(size.height * scale)
-                                                                  bitsPerSample:8
-                                                                samplesPerPixel:4
-                                                                       hasAlpha:YES
-                                                                       isPlanar:NO
-                                                                 colorSpaceName:NSDeviceRGBColorSpace
-                                                                    bytesPerRow:0
-                                                                   bitsPerPixel:0];
-    CGImageRef mask = mask_render(card, scale);
-
-    rep.size = size;
-    [NSGraphicsContext saveGraphicsState];
-    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
-    draw_with_mask(NSGraphicsContext.currentContext.CGContext, card, CGRectMake(0, 0, size.width, size.height), mask);
-    [NSGraphicsContext restoreGraphicsState];
-    CGImageRelease(mask);
-    return rep;
 }

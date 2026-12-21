@@ -116,8 +116,10 @@ preference, is in [USER_GUIDE.md](USER_GUIDE.md).
 
 ## License
 
-GPL 3.0 (see `LICENSE.txt`). Vault is a fork of MacPass, copyright ©
-2012-2026 Michael Starke (HicknHack Software GmbH) and the MacPass
-contributors; Vault's changes copyright © 2026 Ian Campbell, under the
-same license. The vendored libraries keep their own licenses; see
+BSD 3-Clause, with the rest of Hermit OS ([LICENSE](../../LICENSE)),
+copyright © 2026 Ian Campbell. Vault is a fork of MacPass, and the code
+that comes from MacPass stays under its license, GPL 3.0
+([LICENSE.macpass](LICENSE.macpass)), copyright © 2012-2026 Michael Starke
+(HicknHack Software GmbH) and the MacPass contributors. The vendored
+libraries keep their own licenses (KeePassKit's is GPL 3.0); see
 [vendor/README.md](vendor/README.md).

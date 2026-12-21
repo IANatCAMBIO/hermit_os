@@ -16,4 +16,3 @@ CGFloat card_image_scale(void);
 CALayer *card_layer_new(void);
 void card_layer_show(CALayer *layer, int card);
 void card_draw(CGContextRef ctx, int card, CGRect rect);
-NSBitmapImageRep *card_render(int card, CGFloat scale);

@@ -1,6 +1,6 @@
 # Tasks
 
-![Tasks: the task list and the day planner](images/screenshot.png)
+![Tasks: the task list and the day planner](docs/images/screenshot.png)
 
 Tasks is a task manager that replaces Reminders on macOS — a native AppKit
 app organised by tags rather than lists, with a Kanban board, subtasks,
@@ -152,4 +152,4 @@ rules, where the data lives and the keyboard shortcuts — is in
 
 ## License
 
-BSD 3-Clause — see [LICENSE](LICENSE).
+BSD 3-Clause — see [LICENSE](../../LICENSE).

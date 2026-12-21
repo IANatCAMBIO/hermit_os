@@ -85,7 +85,7 @@ it: the module opens it with `dlopen` when the setting is turned on, looks
 every class up by name and checks every selector it sends before the first
 call, so a macOS that changed the framework turns the feature off with a
 message in Settings instead of crashing. The attributed-text classes it
-needs are the ones `tests/apple_notes_test.m` loads too; that test opens no
+needs are the ones `tests/features/apple_notes_test.m` loads too; that test opens no
 store. Writing to the store needs Full Disk Access for the app (for `make
 run`, the terminal's grant applies).
 
@@ -96,11 +96,11 @@ run`, the terminal's grant applies).
 | `make seed` | wipes and rebuilds the development database `dev/data/shared_data.db` with `build/dev_seed` (refuses while an app holds `dev/data`) |
 | `make test` | The release checks: `test-build`, `test-unit`, `test-features`, `test-ui`. Never part of `make`, `run` or `install` |
 | `make test-build` | From-scratch build with zero warnings; valid `Info.plist`, executable and signature |
-| `make test-unit` | `build/test_document` (the model, GLib only) and every `tests/*_test.c` (core); each with its own `dev/test/<name>/` and `HERMIT_SHARED_DB` inside it |
-| `make test-features` | Feature tests (`tests/features/`); none written yet |
-| `make test-ui` | Every `tests/*_test.m` (UI, in-process), each with its own `dev/test/<name>/` |
+| `make test-unit` | `build/test_document` (the model, GLib only) and every `tests/unit/*_test.c` (core); each with its own `dev/test/<name>/` and `HERMIT_SHARED_DB` inside it |
+| `make test-features` | Every `tests/features/*_test.m` (a feature through the app's own code), each with its own `dev/test/<name>/` |
+| `make test-ui` | Every `tests/ui/*_test.m` (UI, in-process), each with its own `dev/test/<name>/` |
 | `make ui-check` | the in-process UI test alone: window snapshots (light and dark) in `dev/snapshots`, ownership and memory checks |
-| `make bnbf-scan` | `build/bnbf-scan`, the blob round-trip scan for a database COPY |
+| `make bnbf-scan` | `build/bnbf_scan`, the blob round-trip scan for a database COPY |
 | `make install` | copies the bundle to `~/Applications`, replacing an installed copy (a running one is sent SIGTERM, which saves open notes, killed after 5 s, and reopened) |
 | `make clean` | removes `build/` and the bundle |
 | `make clean-dev` | removes `dev/` (development data, test data, snapshots) |
@@ -112,7 +112,7 @@ Notes.app/Contents/
   Info.plist            resources/Info.plist + names from src/identity.h,
                         version from VERSION, NotesBuildDate, LSMinimumSystemVersion
   MacOS/Notes           every src/*.c and every src/*.m
-  Resources/            icons/Notes.icns (the app icon), README.md
+  Resources/            app_icon.icns (the app icon, from resources/app_icon.png), README.md
 build/                  objects, dependency files, test programs, dev_seed
 dev/                    (gitignored) data/, test/, snapshots/
 ```
@@ -151,7 +151,8 @@ change forces a re-sign.
 | `core_api_test` | the core API end to end on one database: notes from text, the day planner's day and the note made for an occurrence of a calendar event (title, Attendees: line, attendee bullets, found again, one per occurrence, made afresh over a trashed one), the `!` action-line rules and their task rows (uids, ISO and M/D/YY due dates, done/undone/due, a renamed row re-rendered into the line), tags (given tags appended as CamelCase #words, the old Tags field written into the text once, emoji, favorites, the two scopes, per-note names), pins, the Trash (tags kept), the search query language, the whole-database counts, images by ordinal and their `note_file` rows (stored by the save, read by the load, freed with the line, a version 8 note moved once at launch with its modified time kept), Markdown/HTML export |
 | `lifted_logic_test` | the app lock between real processes (busy while held, free once the holder dies, released by shutdown), `action_edit` (headless and live), `search_job`, the open policy (the file `$HERMIT_SHARED_DB` names, WAL; an old `notes.db` refused byte for byte untouched; a missing database refused and never created), shutdown order (and its refusal while an editor cannot save), an unreadable note never treated as empty, export file names and the flat export's tags line, the tag-scoped search |
 | `utf_index_test` | UTF-8 byte ↔ UTF-16 unit offsets |
-| `ui_probe_test` (app objects, in-process) | the `tests/ui/*.txt` scripts replayed against the note view: typing, keys, clicks, the input method, tables, find, tags |
+| `apple_notes_test` (app objects, in-process; `make test-features`) | the Apple Notes converter, headless: every block kind as the paragraph style the mapping names, the tag line, check items, inline styles, action-line colour, inline objects kept in place, every paragraph byte for byte the block's UTF-8; NotesShared is loaded for its text classes but no store is opened |
+| `ui_probe_test` (app objects, in-process) | the `tests/ui/scripts/*.txt` scripts replayed against the note view: typing, keys, clicks, the input method, tables, find, tags |
 | `ui_smoke_test` (app objects, in-process; also `make ui-check`) | library and editor windows on a test database: hooks installed, save on close, flush, blank-note deletion, an unreadable note refused, Quick Note, a failed save never dropped, an outside rename reconciled into an open editor (undoable, caret/selection/scroll kept), an outside rewrite of an open note reloaded or (unsaved edits) offered for Reload, a same-second same-size rewrite caught by the blob hash before the autosave, refused titles pushed back from an open note, a rolled-back pull leaving the editor dirty, no library refresh inside a transaction, permanent delete only of what is still in the Trash, closed windows deallocated, no heap growth over 40 open/close cycles, no megabyte image regions (with a control); the editor's speed on a 700-block note (first layout, a keystroke, a frame, printed as `layout speed:`, with ceilings that catch a whole-note relayout or a frame that typesets anew) and that a keystroke repaints its own line's band, a new kind everything below; an editor restored from the Dock draws its whole page again; the day planner (hidden until ⇧⌘D, remembered, today's scheduled tasks, no calendar read while it is off, an event's note made — Attendees: line, bullets, a blank line, caret on the empty line below that — then reopened, read-only); writes light and dark snapshots to `dev/snapshots` |
 
 Each test runs with `NOTES_DATA_DIR` set to its own folder under
@@ -159,19 +160,27 @@ Each test runs with `NOTES_DATA_DIR` set to its own folder under
 `tests/check.h` refuses to run unless both are under `dev/test/`.  Run one `make test`
 at a time: concurrent runs share those folders.
 
-**Tools.**  `tools/dev_seed.c` and `tools/seed-dev.sh` fill
+**Tools.**  `tools/dev_seed.c` and `tools/seed_dev.sh` fill
 `dev/data/shared_data.db` (`make seed`) through the core API, holding the
 app lock while they write (both refuse without `NOTES_DATA_DIR` and
 `HERMIT_SHARED_DB`);
-`tools/bnbf-scan.c` round-trips every note of a database COPY through the
+`tools/bnbf_scan.c` round-trips every note of a database COPY through the
 model and reports what the loader repaired (`make bnbf-scan`).
 
-**Icons.**  The one bundled image is the app icon, `icons/Notes.icns`
-(named by `ON_APP_ICON` in `src/identity.h`).
+**Icons.**  The one bundled image is the app icon.  Its source is
+`resources/app_icon.png` (1024 px, transparent); `make` packs it into
+`build/app_icon.icns` with the shared recipe `lib/make/app_icon.mk` and
+copies that into `Contents/Resources` as `app_icon.icns`, the name
+`ON_APP_ICON` in `src/identity.h` gives it (the Makefile stops if the two
+disagree).  The app loads it with `on_ui_app_icon()` (`src/ui_util.h`),
+decoded at the size it is drawn, never at the file's full size.
 Toolbar and format-bar glyphs are SF Symbols drawn by the system
-(`shared_ui_symbol`, `src/ui_util.h`), so they need no files and no artwork
-tools; the retired toolbar PNGs are kept in `icons/unused/` (see
-`icons/README.md`).
+(`shared_ui_symbol`, `lib/shared_ui/src/shared_ui.h`), template images the
+toolbar tints for light and dark mode and the disabled look, so they need
+no files and no artwork tools.  A command's symbol is the `icon` column of
+the command table in `src/commands.m`; a toggle's second face is named in
+its validate function, and names what a click will do, not the state on
+screen.  To change a glyph, change the symbol name there.
 
 **Memory tools.**  Apple's `leaks`, `vmmap`, `footprint`, `sample` and `lldb`
 need to inspect another process; on a Mac with developer mode off

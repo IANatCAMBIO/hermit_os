@@ -33,7 +33,7 @@ app.
 
 | Target | Does |
 |---|---|
-| `make` | builds `hermit_db.app` in this app's folder; incremental, header dependencies via `-MMD -MP`; the icon set from `icons/lantern.png` with `sips` + `iconutil` |
+| `make` | builds `hermit_db.app` in this app's folder; incremental, header dependencies via `-MMD -MP`; the icon from `resources/app_icon.png` with the shared `lib/make/app_icon.mk` (`sips` + `iconutil`) |
 | `make run` | builds, then runs the daemon in the foreground on `dev/data/shared_data.db` (`HERMIT_SHARED_DB`), log on the terminal |
 | `make install` | builds; stops a running installed copy (SIGTERM, an ordinary Quit; SIGKILL after 5 s), copies the bundle to `~/Applications`, reopens it if it was running; then `make -C skill install`, the symlink `~/.claude/skills/hermit_data` |
 | `make clean` | removes `build/` and the bundle |
@@ -93,8 +93,9 @@ src/
   db_window.[hm]   the window under the lantern
   app_delegate.[hm] the menu bar item, its menu, the signals, the lifetime
   main.m
-icons/lantern.png  the artwork (the .icns is built from it)
 resources/Info.plist
+resources/app_icon.png  the artwork, the lantern (the .icns is built from it)
+resources/menu_bar_icon.png  the lantern without its glow, 128 px, for the menu bar
 tests/             check.h, unit/, features/, ui/
 skill/             the hermit_data agent skill: SKILL.md, reference/,
                    scripts/ (Python), its own Makefile, tests and docs

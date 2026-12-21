@@ -12,7 +12,7 @@
  * so the dragged position sticks; a header click re-sorts from the saved
  * order.  The row text comes from row_text.h and nowhere else.
  *
- * Behavioural reference: porting/gtk_reference/task_list.c.
+ * Behavioural reference: docs/porting/gtk_reference/task_list.c.
  */
 /* The pasteboard type of a dragged row: one item per row, its content the
  * task id as decimal text.  Read by the list's own drop (a reorder) and by

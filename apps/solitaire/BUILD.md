@@ -13,20 +13,21 @@
 | Path                 | What                                              |
 |----------------------|---------------------------------------------------|
 | `src/game.[ch]`      | Klondike rules and Standard scoring values in plain C. No AppKit. |
-| `src/card_images.[hm]` | The 53 cards: each card's Unicode character rendered once into a shared 8-bit alpha mask at the highest screen scale. On the board a card is a layer whose white body and edge are layer properties, with a sublayer of the card's colour cut to the mask; the win cascade and the icon draw the same body, mask and colour with Core Graphics. The font size (`CARD_FONT_SIZE`, 115 pt) and ink inset (`CARD_LABEL_INSET`, 3 pt) live here; the card size, and so the window size, follow from them. |
+| `src/card_images.[hm]` | The 53 cards: each card's Unicode character rendered once into a shared 8-bit alpha mask at the highest screen scale. On the board a card is a layer whose white body and edge are layer properties, with a sublayer of the card's colour cut to the mask; the win cascade draws the same body, mask and colour with Core Graphics. The font size (`CARD_FONT_SIZE`, 115 pt) and ink inset (`CARD_LABEL_INSET`, 3 pt) live here; the card size, and so the window size, follow from them. |
 | `src/board_view.[hm]`| The table: card layers (plain `CALayer`s showing the shared pictures), click/drag/double-click handling, cursors, score, game clock, one-step undo, Game menu actions. |
 | `src/cascade_view.[hm]` | The win animation: a transparent overlay stamping each bouncing card into a never-cleared bitmap to leave the trail. |
 | `src/high_scores.[hm]` | Top-three winning scores in the user defaults, and the leaderboard text for the About panel. |
 | `src/main.m`         | App delegate, menu bar, window with the score/time status bar. |
-| `test/test_game.c`   | Unit tests for `game.c`.                          |
-| `tools/make_icon.m` | Build-time tool that renders the app icon (the ace of spades) at every size with the game's own `card_render`, for `iconutil`. |
-| `Info.plist`         | Bundle metadata.                                  |
+| `tests/unit/game_test.c` | Unit tests for `game.c`.                          |
+| `resources/app_icon.png` | The app icon, 1024 px, transparent; `lib/make/app_icon.mk` packs it into `build/app_icon.icns`. |
+| `resources/Info.plist` | Bundle metadata; `make` stamps the version.     |
+| `VERSION`            | The bundle version; edit it to change it.         |
 
 ## Targets
 
 | Target         | Effect                                                    |
 |----------------|-----------------------------------------------------------|
-| `make`         | Build `Solitaire.app` (objects, the icon tool and `Solitaire.icns` go in `build/`), ad-hoc signed. |
+| `make`         | Build `Solitaire.app` (objects and `app_icon.icns` go in `build/`), ad-hoc signed. |
 | `make run`     | Build and open the app.                                   |
 | `make install` | Build and copy the app to `$(PREFIX)` (default `~/Applications`). |
 | `make test`    | Build and run the rules unit tests.                       |

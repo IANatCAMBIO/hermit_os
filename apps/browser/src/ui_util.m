@@ -10,18 +10,14 @@
 
 NSNotificationName const browser_store_changed_note = @"browser_store_changed";
 
-/* Where Safari is, for its version (browser_context's safari_version).     */
+/* Where Safari is, for its version (browser_installed_safari_version).     */
 static NSString *const safari_path = @"/Applications/Safari.app";
 
 /*
- * installed_safari_version — Safari's CFBundleShortVersionString, or the
- * system's major.minor when Safari's bundle cannot be read.
- *
- * Output:
- *   the version, never nil.
+ * browser_installed_safari_version — see ui_util.h.
  */
-static NSString *
-installed_safari_version(void)
+NSString *
+browser_installed_safari_version(void)
 {
     NSString *version = [NSBundle bundleWithPath:safari_path].infoDictionary[@"CFBundleShortVersionString"];
     if ([version isKindOfClass:NSString.class] && version.length > 0) {
@@ -60,7 +56,7 @@ init_with_store:(browser_store *)store
     _favicons = [[browser_favicons alloc] init_with_directory:browser_string(dir)];
     free(dir);
     _control = [[browser_control alloc] init_with_context:self];
-    _safari_version = installed_safari_version();
+    _safari_version = browser_installed_safari_version();
     return self;
 }
 

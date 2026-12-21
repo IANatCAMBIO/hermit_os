@@ -2,9 +2,10 @@
  * check.h — the test harness: a failure counter, a run-loop pump, a
  * date helper and where a note's text lines land
  *
- * Each tests/<name>_test.c is a plain main() linked against the core.  It
- * calls check() for every expectation and returns check_result() — non-zero
- * if any failed — so `make test` stops at the first failing program.
+ * Each tests/unit/<name>_test.c is a plain main() linked against the
+ * core.  It calls check() for every expectation and returns
+ * check_result() — non-zero if any failed — so `make test` stops at the
+ * first failing program.
  *
  * Every test runs with NOTES_DATA_DIR pointing at its own folder under
  * dev/test, and HERMIT_SHARED_DB at a database file under dev/test too

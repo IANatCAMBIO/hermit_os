@@ -23,6 +23,7 @@
 #import "MPPasswordEditWindowController.h"
 #import "MPDocument.h"
 #import "MPPathControl.h"
+#import "keepass_file_types.h"
 #import "vault_ui.h"
 
 #import "HNHUi/HNHUi.h"
@@ -290,7 +291,7 @@ typedef NS_ENUM(NSUInteger, MPPasswordEditKeyError) {
     }
     else if(fileVersion.version <= kKPKKdbxFileVersion4_1) {
         keyFileType = KPKKeyFileTypeXMLVersion2;
-        fileTypes = @[@"keyx"];
+        fileTypes = @[KEEPASS_KEY_FILE_EXTENSION];
     }
     else {
       return;

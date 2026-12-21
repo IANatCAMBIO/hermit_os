@@ -86,12 +86,13 @@ Strongbox and KeePassium use, so the same file opens on other platforms.
   changes sets the default. A locked database just reloads.
 
 **File icons and the default app.** A database's icon in Finder, and in
-the title bar of its window, comes from the app macOS opens it with. Vault
-draws a page with its chest. When another KeePass app such as MacPass or
+the title bar of its window, comes from the app macOS opens it with. With
+Vault that is its chest for `.kdbx` and `.kdb` databases, and a key for
+`.keyx` key files. When another KeePass app such as MacPass or
 KeePassXC is installed, macOS may give `.kdbx` files that app's type and
-icon. To make Vault the app and the chest the icon, click **Make Vault
+icon. To make Vault the app for all three, with its icons, click **Make Vault
 the Default App** in Preferences ▸ General ▸ KeePass Files: it sets Vault
-for every type macOS knows `.kdbx` and `.kdb` by (Vault's, MacPass's, and
+for every type macOS knows `.kdbx`, `.kdb` and `.keyx` by (Vault's, MacPass's, and
 the one a file gets when an app such as KeePassXC claimed only the
 extension). The box says which apps open them now; the button is greyed
 out once Vault opens them all. Finder may take a moment, or a relaunch, to
@@ -102,7 +103,9 @@ file's Get Info ▸ Open with and click Change All….
 
 A database opens locked. Enter its master password, choose its key file
 (drag one onto the path control, or click it), or both, and click
-**Unlock** (Return). A wrong password shakes the window.
+**Unlock** (Return). A wrong password shakes the window. Opening a `.keyx`
+file from Finder chooses it for the frontmost locked database; with none
+on screen, Vault says to open the database first.
 
 **File ▸ Lock** (⌘L) locks the front database, saving unsaved changes
 first: the window keeps its place and asks for the password again. A
@@ -337,8 +340,8 @@ Plugins' list grows when you make the window taller.
 
 **General**
 - Keep Vault in the menu bar (on): see [The menu bar](#the-menu-bar).
-- KeePass Files: which apps open `.kdbx` and `.kdb` files, and **Make
-  Vault the Default App**; see [Databases](#databases).
+- KeePass Files: which apps open `.kdbx`, `.kdb` and `.keyx` files, and
+  **Make Vault the Default App**; see [Databases](#databases).
 - Reopen last Database after Launch.
 - Enable Autosave (takes effect once documents are closed and reopened).
 - If file changes: Ask; Load Changed Version and Discard Mine; Keep My
@@ -453,9 +456,8 @@ Vault is MacPass 0.8.2 with these changes:
   and document types are separate from MacPass's, so both can be installed.
 - **Lives in the menu bar** (optional, on by default): Minimize hides a
   window into it and Vault leaves the Dock while no window is open.
-- A treasure chest for its icon, and for its databases' icons: macOS
-  draws them as a page with the chest and the extension (KDBX, KDB), in
-  place of MacPass's padlock.
+- A treasure chest for its icon and its databases' icons, in place of
+  MacPass's padlock, and a key for `.keyx` key files, which it also opens.
 - Browser's plugin is in Vault's plugin list, so it loads with no hidden
   setting. Vault never contacts macpass.app: there is no Browse Available
   Plugins and no download of MacPass's plugin list, and no question about

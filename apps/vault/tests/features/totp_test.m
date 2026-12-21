@@ -41,7 +41,7 @@ main(int argc, const char *argv[])
     @autoreleasepool {
         check_setup();
 
-        MPDocument *document = check_open_sample(@"Test_Password_1234.kdbx");
+        MPDocument *document = check_open_sample(@"test_password_1234.kdbx");
         if (!check_unlock(document)) {
             return check_result();
         }

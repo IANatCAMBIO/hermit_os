@@ -211,6 +211,11 @@
   [self _reset];
 }
 
+/* use_key_file: — see MPPasswordInputController.h. */
+- (void)use_key_file:(NSURL *)key_url {
+  self.keyPathControl.URL = key_url;
+}
+
 #pragma mark Properties
 - (void)setEnablePassword:(BOOL)enablePassword {
   if(_enablePassword != enablePassword) {

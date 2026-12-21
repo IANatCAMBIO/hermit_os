@@ -30,6 +30,6 @@
     <key>UIDesignRequiresCompatibility</key>
     <true/>
     <key>CFBundleIconFile</key>
-    <string>Tasks</string>
+    <string>app_icon</string>
 </dict>
 </plist>

@@ -1,7 +1,8 @@
 /*
  * keepass_file_types_test — the KeePass file types: the list holds Vault's
  * own kdbx and kdb types and the type a .kdbx file actually gets, and only
- * types for those extensions; the apps that open them are named, never
+ * types for those extensions; the default-app types add .keyx key files;
+ * the apps that open them are named, never
  * this program itself.  Making Vault the default is not run: it would
  * change the user's real default apps.
  */
@@ -34,6 +35,12 @@ main(int argc, const char *argv[])
             only_keepass = only_keepass && ([extensions containsObject:@"kdbx"] || [extensions containsObject:@"kdb"]);
         }
         check(only_keepass, @"types: each is a type for .kdbx or .kdb");
+
+        NSArray<UTType *> *app_types = keepass_default_app_types();
+        check([[NSSet setWithArray:types] isSubsetOfSet:[NSSet setWithArray:app_types]],
+              @"default app: every database type is among its types");
+        check([app_types containsObject:[UTType typeWithFilenameExtension:KEEPASS_KEY_FILE_EXTENSION]],
+              @"default app: so is the type a .keyx file gets");
 
         NSArray<NSString *> *others = keepass_file_types_other_apps();
         NSString *me = NSRunningApplication.currentApplication.localizedName;

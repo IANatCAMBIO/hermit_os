@@ -49,10 +49,10 @@
  * table attachment of plain-text cells.  The tag line becomes the line
  * under the title, led by 🏷️, then one Apple hashtag per tag.
  *
- * OFFSETS.  Nothing here converts an index (porting/INTERFACES.md §8): the
- * attributed string is built by appending each run's bytes as an NSString,
- * so the one place a position matters, the action mark, splits a run at a
- * byte offset the walk already stands on.
+ * OFFSETS.  Nothing here converts an index (docs/porting/INTERFACES.md
+ * §8): the attributed string is built by appending each run's bytes as an
+ * NSString, so the one place a position matters, the action mark, splits a
+ * run at a byte offset the walk already stands on.
  *
  * NEEDS Full Disk Access: Notes' store is in a protected group container.
  * Without it the setting stays on but the status says what to grant.

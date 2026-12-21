@@ -4,6 +4,9 @@ APP      := Solitaire.app
 BUILD    := build
 PREFIX   ?= $(HOME)/Applications
 
+# The bundle version (CFBundleShortVersionString); edit VERSION to change it.
+VERSION  := $(strip $(shell cat VERSION))
+
 CC       := clang
 MINOS    := -mmacosx-version-min=14.0
 WARN     := -Wall -Wextra -Werror -Os -flto $(MINOS)
@@ -17,6 +20,11 @@ OBJS := $(BUILD)/game.o $(BUILD)/card_images.o $(BUILD)/cascade_view.o $(BUILD)/
 
 all: $(APP)
 
+# The app icon: resources/app_icon.png packed into build/app_icon.icns
+# ($(ICON)) by the one recipe every Hermit OS app shares.
+HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
+include $(HERMIT_ROOT)/lib/make/app_icon.mk
+
 $(BUILD):
 	mkdir -p $(BUILD)
 
@@ -26,23 +34,15 @@ $(BUILD)/%.o: src/%.c src/game.h | $(BUILD)
 $(BUILD)/%.o: src/%.m src/*.h | $(BUILD)
 	$(CC) $(OBJCFLAGS) -c $< -o $@
 
-$(APP): $(OBJS) Info.plist $(BUILD)/Solitaire.icns
+$(APP): $(OBJS) resources/Info.plist VERSION $(ICON)
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
-	cp Info.plist $(APP)/Contents/Info.plist
-	cp $(BUILD)/Solitaire.icns $(APP)/Contents/Resources/Solitaire.icns
+	cp resources/Info.plist $(APP)/Contents/Info.plist
+	plutil -replace CFBundleShortVersionString -string "$(VERSION)" $(APP)/Contents/Info.plist
+	plutil -replace CFBundleVersion -string "$(VERSION)" $(APP)/Contents/Info.plist
+	cp $(ICON) $(APP)/Contents/Resources/app_icon.icns
 	$(CC) $(LDFLAGS) $(OBJS) -o $(APP)/Contents/MacOS/Solitaire
 	strip -x $(APP)/Contents/MacOS/Solitaire
 	codesign --force --sign - $(APP)
-
-# App icon: the ace of spades, rendered at every size by a build-time tool
-# that shares the game's card drawing code.
-$(BUILD)/make_icon: tools/make_icon.m $(BUILD)/card_images.o $(BUILD)/game.o src/card_images.h | $(BUILD)
-	$(CC) $(OBJCFLAGS) -Isrc tools/make_icon.m $(BUILD)/card_images.o $(BUILD)/game.o $(LDFLAGS) -o $@
-
-$(BUILD)/Solitaire.icns: $(BUILD)/make_icon
-	rm -rf $(BUILD)/Solitaire.iconset
-	$(BUILD)/make_icon $(BUILD)/Solitaire.iconset
-	iconutil -c icns $(BUILD)/Solitaire.iconset -o $@
 
 run: $(APP)
 	open $(APP)
@@ -52,11 +52,11 @@ install: $(APP)
 	rm -rf $(PREFIX)/$(APP)
 	cp -R $(APP) $(PREFIX)/
 
-test: $(BUILD)/test_game
-	$(BUILD)/test_game
+test: $(BUILD)/game_test
+	$(BUILD)/game_test
 
-$(BUILD)/test_game: test/test_game.c src/game.c src/game.h | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc test/test_game.c src/game.c -o $@
+$(BUILD)/game_test: tests/unit/game_test.c src/game.c src/game.h | $(BUILD)
+	$(CC) $(CFLAGS) -Isrc tests/unit/game_test.c src/game.c -o $@
 
 clean:
 	rm -rf $(BUILD) $(APP)

@@ -17,7 +17,7 @@
  * The module owns its one window: created on first open, released when it
  * closes.
  *
- * Behavioural reference: porting/gtk_reference/settings_window.c.
+ * Behavioural reference: docs/porting/gtk_reference/settings_window.c.
  * Main thread only.
  */
 

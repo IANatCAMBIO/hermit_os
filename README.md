@@ -26,7 +26,8 @@ Mac that you can read, back up and move.
 
 Shared code lives in [lib/](lib): `shared_data`, the one SQLite database
 module Notes, Tasks, Browser and the Database Manager compile in, and
-`shared_ui`, the interface pieces the apps share. [mods/](mods) holds
+`shared_ui`, the interface pieces the apps share, and `make`, the
+Makefile fragments they include (the icon recipe). [mods/](mods) holds
 optional system tweaks (a classic cursor, title bar and window-corner
 tweaks) and a vendored copy of the Ammonia tweak loader they run under.
 
@@ -119,9 +120,10 @@ authored or committed by anyone other than IANatCAMBIO.
 ## License
 
 The apps, libraries and the classic_cursor and DesktopTweaks mods are
-under the BSD 3-Clause license ([LICENSE](LICENSE)), except go_fish and
-Vault, which are GPL 3.0 ([apps/go_fish/LICENSE](apps/go_fish/LICENSE),
-[apps/vault/LICENSE.txt](apps/vault/LICENSE.txt)); Vault is a fork of
-MacPass and keeps its license. Ammonia, in
+under the BSD 3-Clause license ([LICENSE](LICENSE)). Vault is a fork of
+MacPass: the code that comes from MacPass stays under MacPass's own
+license, GPL 3.0
+([apps/vault/LICENSE.macpass](apps/vault/LICENSE.macpass)), and vendored
+libraries keep theirs. Ammonia, in
 [mods/ammonia](mods/ammonia), is a modified copy of a project that publishes
 no license; see its [NOTICE](mods/ammonia/NOTICE.md).

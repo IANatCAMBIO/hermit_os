@@ -1,10 +1,17 @@
 APP       := go_fish.app
 BIN       := $(APP)/Contents/MacOS/go_fish
-ICNS      := $(APP)/Contents/Resources/AppIcon.icns
 PLIST     := $(APP)/Contents/Info.plist
-EMBED_H   := src/hook_png.h src/maui_png.h
+# What Contents/Resources holds: the packed icon, plus the two PNGs the code
+# loads by name (app_icon.png for the menu-bar hook, maui.png for About).
+RES       := $(APP)/Contents/Resources/app_icon.icns \
+             $(APP)/Contents/Resources/app_icon.png \
+             $(APP)/Contents/Resources/maui.png
 CERT_NAME := go_fish Dev
 INSTALL_DIR := $(HOME)/Applications
+
+# The bundle version (CFBundleShortVersionString), shown in the About window;
+# edit VERSION to change it.
+VERSION   := $(strip $(shell cat VERSION))
 
 # The Settings window and the helpers it is built with are lib/shared_ui's,
 # compiled in from source like every Hermit OS app's (shared_settings.h).
@@ -30,6 +37,11 @@ TEST_BIN := build/switcher_test
 .PHONY: all clean run cert test install
 
 all: $(APP)
+
+include $(HERMIT_ROOT)/lib/make/app_icon.mk
+
+build:
+	@mkdir -p build
 
 # Create a stable self-signed code-signing certificate in the login keychain.
 # Run once: after this, Accessibility permissions survive every rebuild.
@@ -57,10 +69,10 @@ cert:
 		echo "Done. Rebuild the app to use it."; \
 	fi
 
-# Top-level phony depends on the binary, plist, and icon.
+# Top-level phony depends on the binary, plist, and resources.
 # Signs with the stable local cert if it exists; falls back to ad-hoc and
 # reminds the user to run 'make cert' once if they want permissions to persist.
-$(APP): $(BIN) $(PLIST) $(ICNS)
+$(APP): $(BIN) $(PLIST) $(RES)
 	@if security find-identity -v -p codesigning 2>/dev/null | grep -q '"$(CERT_NAME)"'; then \
 		codesign --force --deep --sign "$(CERT_NAME)" $@; \
 	else \
@@ -71,41 +83,27 @@ $(APP): $(BIN) $(PLIST) $(ICNS)
 	@echo "Run with: open $@   (or: ./$(BIN) for console logs)"
 
 # Compile go_fish's three translation units and the shared ones in one clang
-# invocation.  Depends on generated hook_png.h and all ObjC sources.
-$(BIN): $(SRCS) $(SHARED_UI_SRCS) $(wildcard $(SHARED_UI_DIR)/src/*.h) $(EMBED_H) Makefile | $(APP)/Contents/MacOS
+# invocation.  Depends on all ObjC sources.
+$(BIN): $(SRCS) $(SHARED_UI_SRCS) $(wildcard $(SHARED_UI_DIR)/src/*.h) Makefile | $(APP)/Contents/MacOS
 	clang $(CFLAGS) $(FWORKS) $(SRCS) $(SHARED_UI_SRCS) -o $@
 
 # Bundle directories are created as order-only prerequisites.
-$(APP)/Contents/MacOS $(APP)/Contents/Resources:
+$(APP)/Contents $(APP)/Contents/MacOS $(APP)/Contents/Resources:
 	mkdir -p $@
 
-# Info.plist is just a copy from src/.
-$(PLIST): src/Info.plist | $(APP)/Contents
-	mkdir -p $(APP)/Contents
+# Info.plist is copied from resources/ and given the version from VERSION.
+$(PLIST): resources/Info.plist VERSION | $(APP)/Contents
+	cp $< $@
+	plutil -replace CFBundleShortVersionString -string "$(VERSION)" $@
+	plutil -replace CFBundleVersion -string "$(VERSION)" $@
+
+# The icon is packed by lib/make/app_icon.mk into $(ICON); the bundle gets a
+# copy, and the PNGs go in as they are.
+$(APP)/Contents/Resources/app_icon.icns: $(ICON) | $(APP)/Contents/Resources
 	cp $< $@
 
-# Embed a PNG as a C byte array (<name>_png[] / <name>_png_len): hook.png for
-# the menu-bar icon, maui.png for the About window. xxd must run from src/ so
-# the symbol is named from the bare filename rather than the full path.
-src/%_png.h: src/%.png
-	( cd src && xxd -i $*.png > $*_png.h )
-
-# Build the .icns from hook.png via a temporary .iconset.
-$(ICNS): src/hook.png | $(APP)/Contents/Resources
-	$(eval ICONSET := $(shell mktemp -d)/AppIcon.iconset)
-	mkdir -p $(ICONSET)
-	sips -z 16   16   src/hook.png --out $(ICONSET)/icon_16x16.png      >/dev/null
-	sips -z 32   32   src/hook.png --out $(ICONSET)/icon_16x16@2x.png   >/dev/null
-	sips -z 32   32   src/hook.png --out $(ICONSET)/icon_32x32.png      >/dev/null
-	sips -z 64   64   src/hook.png --out $(ICONSET)/icon_32x32@2x.png   >/dev/null
-	sips -z 128  128  src/hook.png --out $(ICONSET)/icon_128x128.png    >/dev/null
-	sips -z 256  256  src/hook.png --out $(ICONSET)/icon_128x128@2x.png >/dev/null
-	sips -z 256  256  src/hook.png --out $(ICONSET)/icon_256x256.png    >/dev/null
-	sips -z 512  512  src/hook.png --out $(ICONSET)/icon_256x256@2x.png >/dev/null
-	sips -z 512  512  src/hook.png --out $(ICONSET)/icon_512x512.png    >/dev/null
-	sips -z 1024 1024 src/hook.png --out $(ICONSET)/icon_512x512@2x.png >/dev/null
-	iconutil -c icns $(ICONSET) -o $@
-	rm -rf $(shell dirname $(ICONSET))
+$(APP)/Contents/Resources/%.png: resources/%.png | $(APP)/Contents/Resources
+	cp $< $@
 
 run: all
 	open $(APP)
@@ -121,14 +119,13 @@ install: all
 	@echo "Installed $(INSTALL_DIR)/$(APP)"
 
 # Switcher state-machine tests. Links the real src/switcher.m against stub
-# gf_* backend functions (test/switcher_test.m), so no AX permission, no
+# gf_* backend functions (tests/unit/switcher_test.m), so no AX permission, no
 # window server, and no UI are involved.
 test: $(TEST_BIN)
 	@./$(TEST_BIN)
 
-$(TEST_BIN): test/switcher_test.m src/switcher.m src/switcher.h src/cocoa.h
-	@mkdir -p build
-	clang $(CFLAGS) -framework Foundation test/switcher_test.m src/switcher.m -o $@
+$(TEST_BIN): tests/unit/switcher_test.m src/switcher.m src/switcher.h src/cocoa.h | build
+	clang $(CFLAGS) -framework Foundation tests/unit/switcher_test.m src/switcher.m -o $@
 
 clean:
-	rm -rf $(APP) $(EMBED_H) build
+	rm -rf $(APP) build

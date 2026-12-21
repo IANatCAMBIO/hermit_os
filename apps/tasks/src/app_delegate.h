@@ -14,7 +14,7 @@
  * build_menu_bar — build the whole menu bar in code and install it as the
  * application's main menu: the App, File, Edit, View, Window and Help
  * menus, holding every command in the command table (commands.h).  Called
- * once at launch; declared here so that tools/ui_check.m can check the
+ * once at launch; declared here so that tests/ui/ui_check.m can check the
  * menus without launching the app.
  */
 - (void)build_menu_bar;

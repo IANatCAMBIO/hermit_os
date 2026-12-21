@@ -33,6 +33,16 @@ extern NSNotificationName const browser_store_changed_note;
 void browser_store_touched(void);
 
 /*
+ * browser_installed_safari_version — Safari's CFBundleShortVersionString,
+ * or the system's major.minor when Safari's bundle cannot be read.  Reads
+ * the disk: windows use browser_context's safari_version, read once.
+ *
+ * Output:
+ *   the version, never nil.
+ */
+NSString *browser_installed_safari_version(void);
+
+/*
  * browser_context — what every window is given: the one store, the one
  * content blocker, the one plugin set.  Owned by the app delegate for the
  * life of the app.

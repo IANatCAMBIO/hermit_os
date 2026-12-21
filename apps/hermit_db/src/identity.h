@@ -22,11 +22,15 @@
 /* CFBundleIdentifier; also the login item's identity (SMAppService).       */
 #define CDB_BUNDLE_ID "io.camb.hermit.db"
 
-/* The app's icon, the one image file in the bundle's Resources (from
- * icons/): the lantern.  Finder gets it as an .icns through CFBundleIconFile
- * (the Makefile builds that from the PNG); the menu bar item and the About
- * panel load the PNG by this name (shared_ui_app_icon).                     */
-#define CDB_APP_ICON "lantern.png"
+/* The app's icon, resources/app_icon.png: the lantern and its glow.  Finder
+ * gets it as an .icns through CFBundleIconFile (the Makefile builds that
+ * from the PNG); the About panel loads the PNG by this name
+ * (shared_ui_app_icon).                                                     */
+#define CDB_APP_ICON "app_icon.png"
+
+/* The menu bar item's artwork, resources/menu_bar_icon.png: the lantern
+ * without its glow, filling the image, so it is legible at that size.       */
+#define CDB_MENU_BAR_ICON "menu_bar_icon.png"
 
 /* The lock that keeps the daemon to one copy per database: a file beside
  * the database, held with flock() for the life of the process.             */

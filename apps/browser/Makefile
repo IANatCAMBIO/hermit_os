@@ -27,8 +27,8 @@ APP_NAME    := $(call ident,BROWSER_APP_NAME)
 BUNDLE_NAME := $(call ident,BROWSER_BUNDLE_NAME)
 BUNDLE_ID   := $(call ident,BROWSER_BUNDLE_ID)
 BUILD_DATE_KEY := $(call ident,BROWSER_BUILD_DATE_KEY)
-APP_ICON    := icons/$(call ident,BROWSER_APP_ICON)
-ifeq ($(and $(APP_NAME),$(BUNDLE_NAME),$(BUNDLE_ID),$(BUILD_DATE_KEY),$(notdir $(APP_ICON))),)
+ICON_SRC    := resources/$(call ident,BROWSER_APP_ICON)
+ifeq ($(and $(APP_NAME),$(BUNDLE_NAME),$(BUNDLE_ID),$(BUILD_DATE_KEY),$(notdir $(ICON_SRC))),)
 $(error src/identity.h does not define every name the Makefile reads)
 endif
 
@@ -133,23 +133,14 @@ DEPS      = $(CORE_OBJS:.o=.d) $(UI_OBJS:.o=.d)
 all: $(BUNDLE)
 
 # ── The icon ─────────────────────────────────────────────────────────────
-# The artwork is $(APP_ICON), a globe on a transparent 1024 px square; sips
-# renders every iconset size from it and iconutil packs them.  The PNG also
+# The artwork is $(ICON_SRC), a crystal ball on a transparent 1024 px square, named
+# in src/identity.h; the shared recipe packs it into $(ICON).  The PNG also
 # ships in Resources: the Dock tile and the About panel load it by name.
-ICON      = build/app_icon.icns
-ICONSET   = build/app_icon.iconset
-
-$(ICON): $(APP_ICON) | build
-	@rm -rf $(ICONSET) && mkdir -p $(ICONSET)
-	@for s in 16 32 128 256 512; do \
-	    sips -z $$s $$s $< --out $(ICONSET)/icon_$${s}x$${s}.png >/dev/null; \
-	    sips -z $$((s * 2)) $$((s * 2)) $< --out $(ICONSET)/icon_$${s}x$${s}@2x.png >/dev/null; \
-	done
-	@iconutil -c icns -o $@ $(ICONSET)
+include $(HERMIT_ROOT)/lib/make/app_icon.mk
 
 # Info.plist gets every name from src/identity.h, the version from VERSION
 # and the time the bundle was assembled (UTC), shown in the About panel.
-$(BUNDLE): $(APP_BIN) resources/Info.plist resources/help.html resources/new_tab.html VERSION src/identity.h $(APP_ICON) $(ICON)
+$(BUNDLE): $(APP_BIN) resources/Info.plist resources/help.html resources/new_tab.html VERSION src/identity.h $(ICON_SRC) $(ICON)
 	@rm -rf $(RSRC) && mkdir -p $(RSRC)
 	@cp resources/Info.plist $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleName -string "$(APP_NAME)" $(CONTENTS)/Info.plist
@@ -161,7 +152,7 @@ $(BUNDLE): $(APP_BIN) resources/Info.plist resources/help.html resources/new_tab
 	@plutil -replace CFBundleVersion -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace LSMinimumSystemVersion -string "$(LINK_MACOS)" $(CONTENTS)/Info.plist
 	@plutil -replace $(BUILD_DATE_KEY) -string "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" $(CONTENTS)/Info.plist
-	@cp $(APP_ICON) resources/help.html resources/new_tab.html $(RSRC)/
+	@cp $(ICON_SRC) resources/help.html resources/new_tab.html $(RSRC)/
 	@cp -X $(ICON) $(RSRC)/
 	@$(call sign,$(BUNDLE))
 	@touch $(BUNDLE)  # codesign rewrites the binary; keep the bundle newer
@@ -309,7 +300,9 @@ test-build:
 # loads, and the app's design setting (UIDesignRequiresCompatibility, read
 # from resources/Info.plist), so it lays out and draws as the app does.
 UNIT_BINS    = $(patsubst tests/unit/%.c,build/unit_%,$(wildcard tests/unit/*_test.c))
-FEATURE_BINS = $(patsubst tests/features/%.m,build/feature_%,$(wildcard tests/features/*_test.m))
+# The Acid3 test (test-acid3, below) needs the network: it is not one of them.
+ACID3_SRC    = tests/features/acid3_test.m
+FEATURE_BINS = $(patsubst tests/features/%.m,build/feature_%,$(filter-out $(ACID3_SRC),$(wildcard tests/features/*_test.m)))
 UI_CHECK     = build/ui_check.app
 
 build/unit_%: tests/unit/%.c tests/check.h $(CORE_OBJS) Makefile | build
@@ -361,15 +354,16 @@ test-ui: $(UI_CHECK)
 	$(call run_tests,$(UI_CHECK),$(CURDIR)/dev/snapshots)
 	@echo "test-ui: ok"
 
-# test-acid3: tools/acid3.m loads the Acid3 test in a WKWebView built as
-# the app builds its own and prints the score and the page's own report.
-# 100/100 passes, as does 97/100 with only the three tests every current
-# engine fails because their specifications changed (see the tool).  Not
-# part of `make test`: it needs the network and the test's site.
+# test-acid3: tests/features/acid3_test.m loads the Acid3 test in a
+# WKWebView built as the app builds its own and prints the score and the
+# page's own report.  100/100 passes, as does 97/100 with only the three
+# tests every current engine fails because their specifications changed
+# (see the test).  Not part of `make test` (FEATURE_BINS leaves it out): it
+# needs the network and the test's site.
 ACID3 = build/acid3
 
-$(ACID3): tools/acid3.m Makefile | build
-	$(CC) $(MFLAGS) $(LDFLAGS) -o $@ $< -framework Cocoa -framework WebKit
+$(ACID3): $(ACID3_SRC) $(APP_OBJS) Makefile | build
+	$(CC) $(MFLAGS) $(LDFLAGS) -o $@ $< $(APP_OBJS) $(APP_LIBS)
 
 test-acid3: $(ACID3)
 	@$(ACID3)

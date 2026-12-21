@@ -31,5 +31,16 @@ typedef BOOL (^passwordInputCompletionBlock)(KPKCompositeKey *key, NSURL* keyFil
 
 - (void)requestPasswordWithMessage:(NSString *)message cancelLabel:(NSString *)cancelLabel completionHandler:(passwordInputCompletionBlock)completionHandler;
 
+/*
+ * use_key_file: — choose a key file, as dropping it on the path control
+ * does. The database stays locked until the user clicks Unlock.
+ *
+ * Inputs:
+ *   key_url — the key file
+ *
+ * Output: none
+ */
+- (void)use_key_file:(NSURL *)key_url;
+
 
 @end

@@ -36,7 +36,7 @@ carries are listed in [vendor/README.md](vendor/README.md):
 | HNHUi | MacPass's own controls (token fields, sheets, the password field) |
 | DDHotKey | the global Auto-Type shortcut |
 
-KeePassKit is GPL 3, like Vault; the others are MIT, CC0/Apache 2.0 or
+KeePassKit is GPL 3, like the MacPass code; the others are MIT, CC0/Apache 2.0 or
 similarly permissive. Each library's licence stays in its folder.
 
 **Hermit OS shared interface:** `lib/shared_ui` in this repository (the
@@ -102,7 +102,7 @@ Vault's own preferences (`io.camb.hermit.vault`) are never read or
 written. A test that hangs is
 killed after 120 seconds and fails.
 
-The sample databases are `tests/data/Test_Password_1234.kdb` and
+The sample databases are `tests/data/test_password_1234.kdb` and
 `.kdbx` (password `1234`); tests open scratch copies, never the originals.
 
 | Program | What it checks |
@@ -112,7 +112,7 @@ The sample databases are `tests/data/Test_Password_1234.kdb` and
 | `tests/unit/custom_attribute_getter_test.m` | the dynamic getter for a custom field returns its value, nil for an unknown key |
 | `tests/unit/database_loading_test.m` | both samples load and unlock; a wrong password is refused with an error; the `.kdbx` tree is KDBX |
 | `tests/unit/document_test.m` | a new empty and a new untitled document (Argon2id, so KDBX 4) |
-| `tests/unit/keepass_file_types_test.m` | the KeePass file types hold Vault's kdbx and kdb types and the type a .kdbx file actually gets, only types for those extensions, none twice; the apps opening them never include the program itself. Making Vault the default is not run: it would change the machine's real default apps |
+| `tests/unit/keepass_file_types_test.m` | the KeePass file types hold Vault's kdbx and kdb types and the type a .kdbx file actually gets, only types for those extensions, none twice; the types Vault is made the default for add .keyx; the apps opening them never include the program itself. Making Vault the default is not run: it would change the machine's real default apps |
 | `tests/unit/kdbx_format_test.m` | a new database is written as KDBX 4.0 with Argon2id at 64 MiB, 30 passes, 4 lanes; a file is never written in an older KDBX version than it was read at, and a copy keeps that; a moved entry or group makes the file KDBX 4.1 and its previous group is saved and read back; which databases are offered an upgrade (KeePass 1, KDBX 3.1, KDBX 4 on AES-KDF, weak Argon2), how they are described, and that an upgrade keeps Argon2d; Argon2's benchmark finds iterations for a delay at the key derivation's memory and threads, a derivation with them takes about that long, and invalid parameters give 0 |
 | `tests/unit/index_path_test.m` | `-[NSIndexPath containsIndexPath:]` |
 | `tests/unit/key_mapper_test.m` | characters map to keys and back on the current keyboard layout |
@@ -122,6 +122,7 @@ The sample databases are `tests/data/Test_Password_1234.kdb` and
 | `tests/features/database_settings_test.m` | Database Settings ▸ Security: choosing Argon2id shows its defaults; Generate Parameters is disabled while it measures and fills in the iterations; OK puts them on the database, and unlocking with them takes about a second |
 | `tests/features/menu_bar_test.m` | with Keep Vault in the menu bar on (the default) the chest is in the menu bar at 20 points; Vault leaves the Dock with no window open; ⌘M and a window's Minimize button go to the menu bar object; Minimize hides the window and Vault leaves the Dock, Show Vault brings it back; closing the last window never quits; turning the setting off takes the chest away, brings hidden windows back and gives Minimize back to the window. Vault's Dock icon comes and goes while it runs |
 | `tests/features/database_test.m` | open and unlock both formats, wrong password, toolbar search, add an entry and a group, edit and undo, Save As and reopen, lock and unlock |
+| `tests/features/key_file_test.m` | a .keyx file opened from Finder is chosen on a locked database's unlock screen, which stays locked; with none open it opens no document |
 | `tests/features/autotype_test.m` | an entry's default sequence becomes keystrokes; global Auto-Type picks entries by window title and by window association; the Auto-Type builder's Set Autotype Sequence writes to the entry |
 | `tests/features/password_generator_test.m` | the generator honours length, character classes, "ensure occurrence" and custom characters; entropy grows with length |
 | `tests/features/totp_test.m` | an `otpauth://` URL saved to an entry gives the RFC 6238 test codes |
@@ -136,7 +137,8 @@ The sample databases are `tests/data/Test_Password_1234.kdb` and
 | `Vault.app` | the app |
 | `build/obj/` | objects, mirroring the source paths (`build/obj/vendor/…`, `build/obj/src/…`, `build/obj/shared_ui/…`) |
 | `build/include/` | links to each vendored library's headers, by library name |
-| `build/app_icon.icns` | the app icon |
+| `build/app_icon.icns` | the app icon, also the databases' |
+| `build/key_file_icon.icns` | the icon of .keyx key files |
 | `build/tests/`, `build/test-build/` | test programs, their scratch folders, the scratch build |
 | `build/ui/` | interface snapshots from `make test-ui` |
 
@@ -159,12 +161,16 @@ The sample databases are `tests/data/Test_Password_1234.kdb` and
   the Makefile.
 - **Resources.** `resources/` holds the Info.plist, the entitlements, the
   KeePass entry icons (PDF), `plugins.json`, the localizations
-  (`*.lproj`), the 1024 px app icon, and `menu_bar_icon.png` (the same chest
-  cropped to its edges, 128 px, for the menu bar item). There is no
-  document icon file: the Info.plist asks macOS to draw .kdbx and .kdb
-  icons itself (`CFBundleTypeIconSystemGenerated`, and `UTTypeIcons` with
-  the app icon as badge and the extension as text), a page with the chest
-  on it.
+  (`*.lproj`), the 1024 px app icon (turned into `build/app_icon.icns` by
+  the recipe the Hermit OS apps share, `lib/make/app_icon.mk`), and
+  `menu_bar_icon.png` (the same chest cropped to its edges, 128 px, for
+  the menu bar item). `key_file_icon.png` (1024 px) is
+  the key, built into `build/key_file_icon.icns` the same way. The
+  Info.plist names an icon file for every document type, `app_icon` for
+  .kdbx and .kdb and `key_file_icon` for .keyx (`CFBundleTypeIconFile`, and
+  `UTTypeIconFile` on Vault's own types). It must be an icon file:
+  with an icon drawn by macOS (`CFBundleTypeIconSystemGenerated`), a file
+  whose type MacPass declared kept MacPass's padlock although Vault opened it.
   KeePassKit's strings are copied in as their own `KeePassKit.strings`
   table.
 - **Interface.** Every window and view is built in code. Localized text

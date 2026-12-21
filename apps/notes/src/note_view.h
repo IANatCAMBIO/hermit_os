@@ -9,8 +9,8 @@
  *
  * The note is an OnDocument.  The view lays it out with doc_layout.h and
  * draws text, images, tables and code blocks itself — it is a custom view
- * over the block model, NOT an NSTextView (BLOCK_MODEL.md says why), and no
- * subview ever lives inside it.  The window that hosts it
+ * over the block model, NOT an NSTextView (docs/BLOCK_MODEL.md says why),
+ * and no subview ever lives inside it.  The window that hosts it
  * (editor_window.m) supplies the chrome — toolbar, find field, autosave,
  * status bar, the image viewer — puts the view in an NSScrollView, and
  * never touches the document except through the functions below.
@@ -272,7 +272,7 @@ void on_note_view_settings_changed(NotesNoteView *view);
 /*
  * THE KEYBOARD AND POINTER AS FUNCTION CALLS — what keyDown:, the input
  * method and mouseDown: do, callable, so the UI probe can replay the
- * scripts in tests/ui/ against the real view and check the document
+ * scripts in tests/ui/scripts/ against the real view and check the document
  * and the caret.  They run the same code as real events.
  *
  * on_note_view_feed_key   — a key press after the input method passed on

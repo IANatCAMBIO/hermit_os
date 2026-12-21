@@ -31,6 +31,7 @@
 #import "MPDocumentWindowController.h"
 #import "MPLockDaemon.h"
 #import "MPPasswordCreatorViewController.h"
+#import "MPPasswordInputController.h"
 #import "MPPluginHost.h"
 #import "MPSettingsHelper.h"
 #import "MPPreferencesWindowController.h"
@@ -43,7 +44,9 @@
 #import "MPPlugin.h"
 #import "MPEntryContextMenuDelegate.h"
 #import "MPAutotypeDoctor.h"
+#import "keepass_file_types.h"
 #import "vault_menu_bar.h"
+#import "vault_ui.h"
 #import "shared_ui.h"
 
 #import "NSApplication+MPAdditions.h"
@@ -219,9 +222,48 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
   return NSTerminateNow;
 }
 
+/*
+ * open_key_file: — a key file opened from Finder: choose it on the unlock
+ * screen of the frontmost locked database, or, with none on screen, say
+ * what the file is for. It is never read as a database.
+ *
+ * Inputs:
+ *   key_url — the key file
+ *
+ * Output: none
+ */
+- (void)open_key_file:(NSURL *)key_url {
+  for(NSDocument *document in NSApp.orderedDocuments) {
+    if(![document isKindOfClass:MPDocument.class] || !((MPDocument *)document).encrypted) {
+      continue;
+    }
+    MPDocumentWindowController *window_controller = document.windowControllers.firstObject;
+    [window_controller.passwordInputController use_key_file:key_url];
+    [window_controller.window makeKeyAndOrderFront:nil];
+    return;
+  }
+  NSString *title = VAULT_UI_STRING(@"Localizable", @"key_file.opened.title", @"\u201c%@\u201d is a key file");
+  NSString *message = VAULT_UI_STRING(@"Localizable", @"key_file.opened.message", @"It unlocks a KeePass database. Open the database first, then choose this file as its key file.");
+  shared_ui_notice(nil, [NSString stringWithFormat:title, key_url.lastPathComponent], message, nil);
+}
+
+/*
+ * application:openFile: — a file opened from Finder: a key file goes to
+ * open_key_file:, anything else is opened as a database.
+ *
+ * Inputs:
+ *   sender   — NSApplication (unused)
+ *   filename — the file's path
+ *
+ * Output: YES; a database that fails to open reports it itself.
+ */
 - (BOOL)application:(NSApplication *)sender openFile:(NSString *)filename {
-  _shouldOpenFile = YES;
   NSURL *fileURL = [NSURL fileURLWithPath:filename];
+  if([fileURL.pathExtension caseInsensitiveCompare:KEEPASS_KEY_FILE_EXTENSION] == NSOrderedSame) {
+    [self open_key_file:fileURL];
+    return YES;
+  }
+  _shouldOpenFile = YES;
   [NSDocumentController.sharedDocumentController openDocumentWithContentsOfURL:fileURL
                                                                        display:YES
                                                              completionHandler:^(NSDocument * _Nullable document, BOOL documentWasAlreadyOpen, NSError * _Nullable error){}];

@@ -17,7 +17,7 @@
  * task, each removed from the registry (and so released) when its window
  * closes.  Nothing outside holds an editor.
  *
- * Behavioural reference: porting/gtk_reference/editor_window.c.
+ * Behavioural reference: docs/porting/gtk_reference/editor_window.c.
  * Main thread only.
  */
 

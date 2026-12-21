@@ -42,13 +42,15 @@ src/            the app: C core (store, url_input, filter_list, firefox_import,
 src/plugin_api.h  the native plugin ABI (ships with the app's sources)
 src/vault_protocol.h  what Browser and its Vault plugin say to each other
 vault_plugin/ the Vault plugin (Objective-C, loaded by Vault)
-resources/      Info.plist, help.html
-icons/          globe.png, the app icon (a transparent 1024 px PNG)
-tools/          seed.c (sandbox data), acid3.m
+resources/      Info.plist, help.html, new_tab.html, app_icon.png (the app
+                icon, a transparent 1024 px PNG; lib/make/app_icon.mk
+                packs it into build/app_icon.icns)
+tools/          seed.c (sandbox data)
 plugins/example a script plugin to copy
 skill/          SKILL.md, the Claude Code skill for the control socket
                 (make install copies it to ~/.claude/skills/hermit-browser)
-tests/          check.h, unit/, features/, ui/
+tests/          check.h, unit/, features/ (with acid3_test.m), ui/
+docs/images/    the README's screenshot
 dev/            sandbox data for make run and the tests (not in git)
 ```
 

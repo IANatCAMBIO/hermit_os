@@ -37,29 +37,22 @@ SRCS     = $(wildcard src/*.m)
 OBJS     = $(patsubst src/%.m,build/%.o,$(SRCS))
 DEPS     = $(OBJS:.o=.d)
 
-# Page and scripts the app loads from Contents/Resources.
-VIEWER   = resources/viewer.html
-VENDOR   = $(wildcard resources/vendor/*)
+# Page and scripts the app loads from Contents/Resources.  Each library
+# under vendor/ (vendor/README.md) is vendor/<lib>/<lib>.js plus its
+# LICENSE; the bundle holds them as vendor/<lib>.js and vendor/LICENSE.<lib>,
+# where viewer.html loads the scripts.
+VIEWER      = resources/viewer.html
+VENDOR_LIBS = marked mermaid
+VENDOR      = $(foreach l,$(VENDOR_LIBS),vendor/$(l)/$(l).js vendor/$(l)/LICENSE)
 
 .PHONY: all run install clean test test-build test-unit test-features test-ui
 
 all: $(BUNDLE)
 
 # The app icon (Info.plist CFBundleIconFile) is built from
-# resources/app_icon.png, a 1024x1024 PNG with a transparent background:
-# sips renders it at every size an iconset holds and iconutil packs those
-# into one .icns. Both tools ship with macOS.
-ICON_SRC = resources/app_icon.png
-ICON     = build/app_icon.icns
-ICONSET  = build/app_icon.iconset
-
-$(ICON): $(ICON_SRC) | build
-	@rm -rf $(ICONSET) && mkdir -p $(ICONSET)
-	@for s in 16 32 128 256 512; do \
-	    sips -z $$s $$s $< --out $(ICONSET)/icon_$${s}x$${s}.png >/dev/null; \
-	    sips -z $$((s * 2)) $$((s * 2)) $< --out $(ICONSET)/icon_$${s}x$${s}@2x.png >/dev/null; \
-	done
-	@iconutil -c icns -o $@ $(ICONSET)
+# resources/app_icon.png by the shared recipe into $(ICON).
+HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
+include $(HERMIT_ROOT)/lib/make/app_icon.mk
 
 $(BUNDLE): $(MACOS)/$(APP) resources/Info.plist VERSION $(VIEWER) $(VENDOR) $(ICON)
 	@rm -rf $(RSRC) && mkdir -p $(RSRC)/vendor  # fresh, so removed files do not linger
@@ -68,7 +61,10 @@ $(BUNDLE): $(MACOS)/$(APP) resources/Info.plist VERSION $(VIEWER) $(VENDOR) $(IC
 	@plutil -replace CFBundleShortVersionString -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleVersion -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@cp -X $(VIEWER) $(ICON) $(RSRC)/
-	@cp -X $(VENDOR) $(RSRC)/vendor/
+	@for l in $(VENDOR_LIBS); do \
+	    cp -X vendor/$$l/$$l.js $(RSRC)/vendor/ && \
+	    cp -X vendor/$$l/LICENSE $(RSRC)/vendor/LICENSE.$$l || exit 1; \
+	done
 	@codesign --force --sign "$(CODESIGN_IDENTITY)" $(BUNDLE)
 	@touch $(BUNDLE)  # codesign rewrites the binary; keep the bundle newer than it
 

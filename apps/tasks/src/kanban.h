@@ -12,7 +12,7 @@
  * every show_rows:).  A card's text comes from row_text.h and nowhere else
  * (card_text adds the ⏰ of a scheduled task).
  *
- * Behavioural reference: porting/gtk_reference/kanban.c.
+ * Behavioural reference: docs/porting/gtk_reference/kanban.c.
  */
 /* The pasteboard type of a card drag: one item, its content the dragged
  * task ids as comma-separated decimal text.  The board's own drop goes by

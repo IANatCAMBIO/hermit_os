@@ -63,14 +63,14 @@ group_titled(MPDocument *document, NSString *title)
 static void
 check_open_both_formats(void)
 {
-    MPDocument *kdbx = check_open_sample(@"Test_Password_1234.kdbx");
+    MPDocument *kdbx = check_open_sample(@"test_password_1234.kdbx");
     if (check_unlock(kdbx)) {
         KPKEntry *entry = entry_titled(kdbx, @"Entry");
         check(entry != nil && [entry.username isEqualToString:@"Username"]
                   && [entry.password isEqualToString:@"password"] && [entry.url isEqualToString:@"URL"],
               @"open: the KDBX sample shows its entry with user name, password and URL");
     }
-    MPDocument *kdb = check_open_sample(@"Test_Password_1234.kdb");
+    MPDocument *kdb = check_open_sample(@"test_password_1234.kdb");
     if (check_unlock(kdb)) {
         check(group_titled(kdb, @"Internet") != nil && group_titled(kdb, @"eMail") != nil,
               @"open: the KDB sample shows its groups Internet and eMail");
@@ -87,7 +87,7 @@ check_open_both_formats(void)
 static void
 check_wrong_password(void)
 {
-    MPDocument *document = check_open_sample(@"Test_Password_1234.kdbx");
+    MPDocument *document = check_open_sample(@"test_password_1234.kdbx");
     NSError    *error    = nil;
 
     check(![document unlockWithPassword:check_password_key(@"wrong") keyFileURL:nil error:&error]
@@ -275,7 +275,7 @@ main(int argc, const char *argv[])
         check_open_both_formats();
         check_wrong_password();
 
-        MPDocument *document = check_open_sample(@"Test_Password_1234.kdbx");
+        MPDocument *document = check_open_sample(@"test_password_1234.kdbx");
         if (check_unlock(document)) {
             [document makeWindowControllers];
             MPDocumentWindowController *controller = document.windowControllers.firstObject;

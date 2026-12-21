@@ -6,7 +6,7 @@
  * text and the RUNS of inline flags over it; the block boundary IS the
  * newline, so no text block contains one.  This is the shape BNBF
  * (bnbf.h) already has — a flat record stream whose lines carry a
- * paragraph style — made explicit, and it is what BLOCK_MODEL.md
+ * paragraph style — made explicit, and it is what docs/BLOCK_MODEL.md
  * specifies; read that first.
  *
  * Loading and saving are on_document_from_bnbf() / on_document_to_bnbf().
@@ -59,7 +59,7 @@ typedef enum {
     ON_OBJECT_FILE,                  /* an attached file: `file_id`, `file_name` */
 } OnObjectKind;
 
-/* An object INSIDE a line of text (see BLOCK_MODEL.md, "Inline images"):
+/* An object INSIDE a line of text (see docs/BLOCK_MODEL.md, "Inline images"):
  * the text carries U+FFFC at `offset`, this is what it stands for — a
  * picture, or an attached file (a tile with the file's icon and name that
  * flows in the line, so several sit side by side).                        */
@@ -254,7 +254,7 @@ void on_document_free(OnDocument *d);
 guint    on_document_n_blocks(const OnDocument *d);
 OnBlock *on_document_block(const OnDocument *d, guint i);
 
-/* on_document_check() — verify every invariant BLOCK_MODEL.md lists.
+/* on_document_check() — verify every invariant docs/BLOCK_MODEL.md lists.
  * A TAGS block anywhere but block 0 is a failure; a document without one
  * (a clipboard fragment) is not.
  * Returns TRUE when they hold; otherwise FALSE with the first failure

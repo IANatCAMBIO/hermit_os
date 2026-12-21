@@ -248,7 +248,7 @@ make ui-check # the UI test alone; window snapshots in dev/snapshots
 ```
 
 See [BUILD.md](BUILD.md) for the build and
-[porting/INTERFACES.md](porting/INTERFACES.md) for how the code is
+[docs/porting/INTERFACES.md](docs/porting/INTERFACES.md) for how the code is
 organised. The GTK sources this port is written from are in git at the
 last GTK commit, `51ec5a4`.
 

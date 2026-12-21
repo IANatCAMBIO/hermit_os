@@ -185,13 +185,13 @@ check_previous_parent(void)
 static void
 check_upgrade_verdicts(void)
 {
-    MPDocument *kdb = check_open_sample(@"Test_Password_1234.kdb");
+    MPDocument *kdb = check_open_sample(@"test_password_1234.kdb");
     if (check_unlock(kdb)) {
         check(database_upgrade_is_needed(kdb.tree), @"upgrade: a KeePass 1 database is offered one");
         check_str(database_upgrade_describe_current(kdb.tree), @"KeePass 1 (.kdb)", @"upgrade: KeePass 1 is named");
     }
 
-    MPDocument *kdbx = check_open_sample(@"Test_Password_1234.kdbx");
+    MPDocument *kdbx = check_open_sample(@"test_password_1234.kdbx");
     if (!check_unlock(kdbx)) {
         return;
     }
