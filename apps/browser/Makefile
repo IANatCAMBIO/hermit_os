@@ -140,7 +140,14 @@ include $(HERMIT_ROOT)/lib/make/app_icon.mk
 
 # Info.plist gets every name from src/identity.h, the version from VERSION
 # and the time the bundle was assembled (UTC), shown in the About panel.
-$(BUNDLE): $(APP_BIN) resources/Info.plist resources/help.html resources/new_tab.html VERSION src/identity.h $(ICON_SRC) $(ICON)
+# The Vault fill button's icon: Vault's own menu bar chest, from its folder,
+# at three pixels a point for the button's 20 pt.
+VAULT_ICON = build/vault_icon.png
+
+$(VAULT_ICON): $(HERMIT_ROOT)/apps/vault/resources/menu_bar_icon.png Makefile | build
+	@sips -Z 60 $< --out $@ >/dev/null
+
+$(BUNDLE): $(APP_BIN) resources/Info.plist resources/help.html resources/new_tab.html VERSION src/identity.h $(ICON_SRC) $(ICON) $(VAULT_ICON)
 	@rm -rf $(RSRC) && mkdir -p $(RSRC)
 	@cp resources/Info.plist $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleName -string "$(APP_NAME)" $(CONTENTS)/Info.plist
@@ -152,7 +159,7 @@ $(BUNDLE): $(APP_BIN) resources/Info.plist resources/help.html resources/new_tab
 	@plutil -replace CFBundleVersion -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace LSMinimumSystemVersion -string "$(LINK_MACOS)" $(CONTENTS)/Info.plist
 	@plutil -replace $(BUILD_DATE_KEY) -string "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" $(CONTENTS)/Info.plist
-	@cp $(ICON_SRC) resources/help.html resources/new_tab.html $(RSRC)/
+	@cp $(ICON_SRC) $(VAULT_ICON) resources/help.html resources/new_tab.html $(RSRC)/
 	@cp -X $(ICON) $(RSRC)/
 	@$(call sign,$(BUNDLE))
 	@touch $(BUNDLE)  # codesign rewrites the binary; keep the bundle newer

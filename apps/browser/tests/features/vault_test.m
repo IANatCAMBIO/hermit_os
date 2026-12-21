@@ -1,9 +1,9 @@
 /*
  * vault_test — filling from Vault, through a real browser window and a
  * stand-in for the plugin: a thread answering vault_protocol.h on a
- * scratch socket.  Which fields are offered, that nothing is asked while
- * the setting is off or the page is not HTTPS, that the panel leaves the
- * keyboard alone, and that choosing an entry fills the form and submits
+ * scratch socket.  Which fields get a fill button, that Vault is asked
+ * nothing until one is clicked, that a click fills that field alone, from
+ * a menu when there are several entries, and that a script's click does
  * nothing.  Pages are given an https://login.example.com address; nothing
  * is fetched.
  */
@@ -23,14 +23,27 @@
 
 static NSMutableArray<NSDictionary *> *asked;    /* the requests served; guarded by itself */
 static BOOL                            locked;   /* what the stand-in says of the database */
+static BOOL                            single;   /* the stand-in has one entry, not two */
+static NSMenu                         *popped;   /* the menu last popped up */
 
 /*
  * always_yes — stands for -[NSWindow isKeyWindow]: a test program is never
- * the active app, and the panel is shown only in the window in use.
+ * the active app, and WebKit takes clicks only in the window in use.
  */
 static BOOL
 always_yes(id self, SEL cmd)
 {
+    return YES;
+}
+
+/*
+ * keep_menu — stands for -[NSMenu popUpMenuPositioningItem:atLocation:inView:],
+ * which would wait for the user: keeps the menu in popped.
+ */
+static BOOL
+keep_menu(NSMenu *self, SEL cmd, NSMenuItem *item, NSPoint at, NSView *view)
+{
+    popped = self;
     return YES;
 }
 
@@ -55,9 +68,9 @@ serve(int fd)
         NSDictionary *request = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
         NSDictionary *answer;
         if ([request[@"op"] isEqual:@"list"]) {
-            answer = @{ @"ok": @YES, @"locked": @(locked), @"entries": locked ? @[] : @[
-                @{ @"id": @"A", @"title": @"Work", @"username": @"ann", @"password": @YES, @"otp": @YES },
-                @{ @"id": @"B", @"title": @"Home", @"username": @"bob", @"password": @YES, @"otp": @NO }] };
+            NSDictionary *work = @{ @"id": @"A", @"title": @"Work", @"username": @"ann", @"password": @YES, @"otp": @YES };
+            NSDictionary *home = @{ @"id": @"B", @"title": @"Home", @"username": @"bob", @"password": @YES, @"otp": @NO };
+            answer = @{ @"ok": @YES, @"locked": @(locked), @"entries": locked ? @[] : (single ? @[work] : @[work, home]) };
         } else if ([request[@"want"] isEqual:@"otp"]) {
             answer = @{ @"ok": @YES, @"otp": @"123456" };
         } else {
@@ -102,63 +115,121 @@ run_js(WKWebView *view, NSString *script)
     return result;
 }
 
-/*
- * panel_of — the suggestions a tab is showing.
- *
- * Output:
- *   the panel, or nil.
- */
-static NSPanel *
-panel_of(browser_window *tab)
-{
-    return [tab valueForKeyPath:@"vault.panel"];
-}
+/* Where the fill button beside a field is, in the page: "x y" of its
+ * middle, or "" when it has none.  doc is the field's document.            */
+static NSString *const button_script =
+    @"(function (doc, id) { var f = doc.getElementById(id).getBoundingClientRect(), out = '';"
+    @" doc.querySelectorAll('div').forEach(function (d) { var r = d.getBoundingClientRect();"
+    @"  if (d.style.zIndex === '2147483647' && d.style.visibility === 'visible' && Math.abs(r.top + r.height / 2 - f.top - f.height / 2) < 1"
+    @"      && r.left > f.right - 30 && r.left < f.right + 10) { out = (r.left + r.width / 2) + ' ' + (r.top + r.height / 2); } });"
+    @" return out; })(%@, '%@')";
 
 /*
- * rows_of — a panel's entries.
- *
- * Output:
- *   its buttons, top to bottom.
- */
-static NSArray<NSButton *> *
-rows_of(NSPanel *panel)
-{
-    return ((NSStackView *)panel.contentView.subviews.firstObject).arrangedSubviews;
-}
-
-/*
- * open_page — put a page in the tab, then focus one of its fields.
+ * button_at — where a field's fill button is, waiting for it to appear.
  *
  * Inputs:
- *   tab   — the tab
- *   body  — the page's body
- *   base  — its address
- *   field — the id of the field to focus
+ *   doc — JavaScript for the field's document
+ *
+ * Output:
+ *   "x y" in that document's viewport, or "" when there is none.
+ */
+static NSString *
+button_at(browser_window *tab, NSString *doc, NSString *field)
+{
+    __block NSString *at = @"";
+    check_wait(^int {
+        at = run_js(tab.web_view, [NSString stringWithFormat:button_script, doc, field]);
+        return at.length > 0;
+    }, 0.7);
+    return at;
+}
+
+/*
+ * open_page — put a page in the tab and wait for it.
+ *
+ * Inputs:
+ *   tab  — the tab
+ *   body — the page's body
+ *   base — its address
  */
 static void
-open_page(browser_window *tab, NSString *body, NSString *base, NSString *field)
+open_page(browser_window *tab, NSString *body, NSString *base)
 {
     [tab.web_view loadHTMLString:[NSString stringWithFormat:@"<!DOCTYPE html><title>t</title>%@"
                                   @"<script>var sent=0;addEventListener('submit',e=>{sent++;e.preventDefault()})</script>", body]
                          baseURL:[NSURL URLWithString:base]];
     check_spin(0.1);
     check_wait(^int { return !tab.web_view.loading; }, 10);
-    run_js(tab.web_view, [NSString stringWithFormat:@"document.getElementById('%@').focus();1", field]);
 }
 
 /*
- * offered — does focusing a field bring up the panel?
+ * has_button — does a field of a page get a fill button?
+ */
+static BOOL
+has_button(browser_window *tab, NSString *body, NSString *base, NSString *field)
+{
+    open_page(tab, body, base);
+    return button_at(tab, @"document", field).length > 0;
+}
+
+/*
+ * click_at — a real click in the web view, handed to it directly: a
+ * test's window does not pass mouse events on.
+ *
+ * Inputs:
+ *   at — "x y" in the page's viewport
+ *   dx, dy — added to it: where a frame's viewport starts
+ */
+static void
+click_at(browser_window *tab, NSString *at, double dx, double dy)
+{
+    NSArray<NSString *> *xy    = [at componentsSeparatedByString:@" "];
+    NSPoint              point = NSMakePoint(xy.firstObject.doubleValue + dx, xy.lastObject.doubleValue + dy);
+    NSPoint              where = [tab.web_view convertPoint:point toView:nil];
+    NSEvent *(^event)(NSEventType, float) = ^(NSEventType type, float pressure) {
+        return [NSEvent mouseEventWithType:type location:where modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+                              windowNumber:tab.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:pressure];
+    };
+    [tab.window makeFirstResponder:tab.web_view];
+    [tab.web_view mouseDown:event(NSEventTypeLeftMouseDown, 1)];
+    [tab.web_view mouseUp:event(NSEventTypeLeftMouseUp, 0)];
+}
+
+/*
+ * menu_after — click a field's fill button and wait for a menu.
  *
  * Output:
- *   the titles of its rows joined by ", ", or "" when it stays down.
+ *   the titles of its items joined by ", ", or "" when none came.
  */
 static NSString *
-offered(browser_window *tab, NSString *body, NSString *base, NSString *field)
+menu_after(browser_window *tab, NSString *field)
 {
-    open_page(tab, body, base, field);
-    check_wait(^int { return panel_of(tab) != nil; }, 0.7);
-    NSPanel *panel = panel_of(tab);
-    return panel == nil ? @"" : [[rows_of(panel) valueForKey:@"title"] componentsJoinedByString:@", "];
+    popped = nil;
+    click_at(tab, button_at(tab, @"document", field), 0, 0);
+    check_wait(^int { return popped != nil; }, 2);
+    return [[popped.itemArray valueForKey:@"title"] componentsJoinedByString:@", "] ?: @"";
+}
+
+/*
+ * choose — choose an item of the menu last popped up.
+ */
+static void
+choose(NSInteger index)
+{
+    NSMenuItem *item = popped.itemArray[(NSUInteger)index];
+    [NSApp sendAction:item.action to:item.target from:item];
+}
+
+/*
+ * wait_js — wait for a JavaScript expression to have a value.
+ *
+ * Output:
+ *   whether it came to it.
+ */
+static BOOL
+wait_js(browser_window *tab, NSString *script, NSString *value)
+{
+    return check_wait(^int { return [run_js(tab.web_view, script) isEqualToString:value]; }, 3);
 }
 
 int
@@ -169,6 +240,7 @@ main(void)
         check_scratch_dir(scratch, sizeof scratch);
         [NSApplication sharedApplication];
         class_replaceMethod(NSWindow.class, @selector(isKeyWindow), (IMP)always_yes, "B@:");
+        class_replaceMethod(NSMenu.class, @selector(popUpMenuPositioningItem:atLocation:inView:), (IMP)keep_menu, "B@:@{CGPoint=dd}@");
 
         /* The socket's path must fit sun_path, which a deep checkout's
          * scratch folder may not. */
@@ -197,34 +269,94 @@ main(void)
                           @"<input type=checkbox><input type=submit></form>";
         NSString *both  = @"Work — ann, Home — bob";
 
+        NSString *secret = @"p\"'\\ä</script>";
+
         /* Off, as it starts. */
         check(!context.vault.enabled, "setting: off until turned on");
-        check([offered(tab, login, site, @"u") isEqualToString:@""] && asked_count() == 0, "off: a sign-in form asks Vault nothing");
+        check(!has_button(tab, login, site, @"u"), "off: a sign-in form has no buttons");
 
         /* Turned on with the page open. */
         context.vault.enabled = YES;
-        check(check_wait(^int { return panel_of(tab) != nil; }, 2), "on: the open page's focused field is offered at once");
+        check(button_at(tab, @"document", @"u").length > 0, "on: the open page gets its buttons at once");
 
         /* Which fields. */
-        check([offered(tab, login, site, @"u") isEqualToString:both], "fields: the user name of a sign-in form");
-        check([offered(tab, login, site, @"p") isEqualToString:both], "fields: its password");
-        check([offered(tab, @"<input id=u name=q1><input type=password>", site, @"u") isEqualToString:both],
-              "fields: unmarked ones outside a form, by their place");
-        check([offered(tab, @"<form><input id=u name=username></form>", site, @"u") isEqualToString:both], "fields: a user name alone");
-        check([offered(tab, @"<form><input id=c name='credentials.totp'></form>", site, @"c") isEqualToString:@"Work — ann"],
-              "fields: a code offers only the entry that has one");
-        check([offered(tab, @"<form><input id=s name=search2></form>", site, @"s") isEqualToString:@""], "fields: not any text field");
-        check([offered(tab, @"<form><input id=e type=email><input id=n type=password><input type=password></form>", site, @"e") isEqualToString:@""],
+        check(has_button(tab, login, site, @"u") && button_at(tab, @"document", @"p").length > 0, "fields: the user name and password of a sign-in form");
+        check(has_button(tab, @"<input id=u name=q1><input id=p type=password>", site, @"u"), "fields: unmarked ones outside a form, by their place");
+        check(has_button(tab, @"<form><input id=u name=username></form>", site, @"u"), "fields: a user name alone");
+        check(has_button(tab, @"<form><input id=c name='credentials.totp'></form>", site, @"c"), "fields: a one-time code");
+        check(!has_button(tab, @"<form><input id=s name=search2></form>", site, @"s"), "fields: not any text field");
+        check(!has_button(tab, @"<form><input id=e type=email><input id=n type=password><input type=password></form>", site, @"e"),
               "fields: not a sign-up form, two passwords");
-        check([offered(tab, @"<form><input id=e type=email><input id=n type=password autocomplete=new-password></form>", site, @"n") isEqualToString:@""],
+        check(!has_button(tab, @"<form><input id=e type=email><input id=n type=password autocomplete=new-password></form>", site, @"n"),
               "fields: not a new password");
+        check(!has_button(tab, login, @"http://login.example.com/", @"u"), "pages: none over HTTP");
+        check(!has_button(tab, @"<div style='opacity:0'><input id=p type=password></div>", site, @"p"), "fields: not one the page has faded out");
 
-        /* Which pages. */
+        /* The buttons follow the page. */
+        open_page(tab, @"<div id=d></div>", site);
+        run_js(tab.web_view, @"d.innerHTML='<input id=u name=username><p><input id=p type=password>';1");
+        check(button_at(tab, @"document", @"p").length > 0, "page: a form added later gets its buttons");
+        run_js(tab.web_view, @"d.style.paddingTop='90px';1");
+        check_spin(0.4);
+        check(button_at(tab, @"document", @"p").length > 0, "page: a button moves with its field");
+        run_js(tab.web_view, @"d.innerHTML='';1");
+        check_spin(0.4);
+        check([run_js(tab.web_view, @"document.querySelectorAll('html > div').length") isEqualToString:@"0"], "page: and goes with it");
+        open_page(tab, @"<dialog id=d style='transform:translate(9px,9px)'><input id=p type=password></dialog><script>d.showModal()</script>", site);
+        single = YES;
+        click_at(tab, button_at(tab, @"document", @"p"), 0, 0);
+        check(wait_js(tab, @"p.value", secret), "page: a button works in a modal dialog");
+
+        /* Vault is asked on a click, and only on a real one. */
         NSUInteger before = asked_count();
-        check([offered(tab, login, @"http://login.example.com/", @"u") isEqualToString:@""] && asked_count() == before, "pages: HTTP asks Vault nothing");
-        offered(tab, login, @"https://login.example.com:8443/", @"u");
+        open_page(tab, login, site);
+        run_js(tab.web_view, @"u.focus();1");
+        button_at(tab, @"document", @"u");
+        run_js(tab.web_view, @"document.querySelectorAll('html > div').forEach(d=>{d.click();d.dispatchEvent(new MouseEvent('click',{bubbles:true}))});1");
+        check_spin(0.4);
+        check(asked_count() == before, "ask: focus and a script's click ask Vault nothing");
+
+        /* One entry fills at once, one field a click. */
+        popped = nil;
+        click_at(tab, button_at(tab, @"document", @"u"), 0, 0);
+        check(wait_js(tab, @"u.value", @"ann"), "one entry: a click fills the user name");
+        check([run_js(tab.web_view, @"p.value") isEqualToString:@""], "one entry: and leaves the password alone");
+        check([run_js(tab.web_view, @"document.activeElement.id") isEqualToString:@"u"], "one entry: the field keeps the focus");
+        click_at(tab, button_at(tab, @"document", @"p"), 0, 0);
+        check(wait_js(tab, @"p.value", secret), "one entry: the password's button fills it, every character kept");
+        check(popped == nil, "one entry: no menu");
+        check([run_js(tab.web_view, @"sent") isEqualToString:@"0"], "one entry: nothing submitted");
+
+        /* Several are offered in a menu. */
+        single = NO;
+        open_page(tab, login, @"https://login.example.com:8443/");
+        check([menu_after(tab, @"p") isEqualToString:both], "several: a menu of them");
         NSDictionary *last = asked.lastObject;
-        check([last[@"host"] isEqual:@"login.example.com"] && [last[@"port"] isEqual:@8443], "pages: the site asked about is the page's, port and all");
+        check([last[@"host"] isEqual:@"login.example.com"] && [last[@"port"] isEqual:@8443], "several: the site asked about is the page's, port and all");
+        choose(1);
+        check(wait_js(tab, @"p.value", secret) && [run_js(tab.web_view, @"u.value") isEqualToString:@""], "several: the choice fills that field alone");
+        check([asked.lastObject[@"id"] isEqual:@"B"] && [asked.lastObject[@"want"] isEqual:@"login"], "several: only the chosen entry was asked for");
+
+        /* The command fills the whole form. */
+        open_page(tab, login, site);
+        popped = nil;
+        [(browser_vault_tab *)[tab valueForKey:@"vault"] fill];
+        check(check_wait(^int { return popped != nil; }, 2), "command: a menu");
+        choose(0);
+        check(wait_js(tab, @"u.value", @"ann") && wait_js(tab, @"p.value", secret), "command: the user name and password together");
+
+        /* One-time codes: one of the two entries has one. */
+        open_page(tab, @"<form><input id=c autocomplete=one-time-code></form>", site);
+        click_at(tab, button_at(tab, @"document", @"c"), 0, 0);
+        check(wait_js(tab, @"c.value", @"123456"), "code: filled from the one entry that has one");
+        NSMutableString *boxes = [NSMutableString stringWithString:@"<form>"];
+        for (int i = 0; i < 6; i++) {
+            [boxes appendFormat:@"<input id=b%d maxlength=1 style='width:30px' aria-label='verification code'>", i];
+        }
+        open_page(tab, [boxes stringByAppendingString:@"</form>"], site);
+        click_at(tab, button_at(tab, @"document", @"b5"), 0, 0);
+        check(wait_js(tab, @"[b0,b1,b2,b3,b4,b5].map(b=>b.value).join('-')", @"1-2-3-4-5-6"), "code: split over boxes");
+        check([run_js(tab.web_view, @"document.querySelectorAll('html > div').length") isEqualToString:@"1"], "code: one button for all the boxes");
 
         /* Frames: which are one site with the page, and a form in one. */
         check(browser_vault_same_site(@"client.schwab.com", @"sws-gateway-nr.schwab.com"), "frames: a sibling host is the same site");
@@ -234,76 +366,30 @@ main(void)
               "frames: nor two hosts under a shared suffix");
         check(!browser_vault_same_site(@"10.0.0.1", @"0.0.1") && browser_vault_same_site(@"10.0.0.1", @"10.0.0.1"),
               "frames: an IP address is only itself");
-        NSString *framed = [NSString stringWithFormat:@"<iframe id=f srcdoc=\"%@\"></iframe>",
-                            [login stringByReplacingOccurrencesOfString:@"'" withString:@"&#39;"]];
-        [tab.web_view loadHTMLString:[@"<!DOCTYPE html><title>t</title>" stringByAppendingString:framed] baseURL:[NSURL URLWithString:site]];
-        check_spin(0.1);
-        check_wait(^int { return !tab.web_view.loading && [run_js(tab.web_view, @"!!(f.contentDocument && f.contentDocument.getElementById('u'))") isEqualToString:@"1"]; }, 10);
-        check_spin(0.3);
-        run_js(tab.web_view, @"f.contentWindow.focus();f.contentDocument.getElementById('u').focus();1");
-        check(check_wait(^int { return panel_of(tab) != nil; }, 2), "frames: a sign-in form in the page's own frame is offered");
+        single = YES;
+        open_page(tab, [NSString stringWithFormat:@"<iframe id=f style='border:0;position:absolute;left:40px;top:50px;width:500px' srcdoc=\"%@\"></iframe>", login], site);
+        check_wait(^int { return [run_js(tab.web_view, @"!!(f.contentDocument && f.contentDocument.getElementById('p'))") isEqualToString:@"1"]; }, 5);
+        click_at(tab, button_at(tab, @"f.contentDocument", @"p"), 40, 50);
+        check(wait_js(tab, @"f.contentDocument.getElementById('p').value", secret), "frames: a button in the page's own frame fills it");
         check([asked.lastObject[@"host"] isEqual:@"login.example.com"], "frames: the site asked about is the page's");
-        [rows_of(panel_of(tab)).firstObject performClick:nil];
-        check(check_wait(^int { return [run_js(tab.web_view, @"f.contentDocument.getElementById('p').value") length] > 0; }, 3),
-              "frames: the password goes into the frame");
-        check([run_js(tab.web_view, @"f.contentDocument.getElementById('u').value") isEqualToString:@"ann"], "frames: and the user name");
-        run_js(tab.web_view, @"f.contentDocument.getElementById('u').blur();1");
-        check_wait(^int { return panel_of(tab) == nil; }, 2);
-        run_js(tab.web_view, @"f.contentDocument.getElementById('u').focus();1");
-        check_spin(0.5);
-        check(panel_of(tab) == nil, "frames: a filled field is not offered again");
 
-        /* The panel. */
-        offered(tab, login, site, @"u");
-        NSPanel *panel = panel_of(tab);
-        check(panel.parentWindow == tab.window && !panel.canBecomeKeyWindow, "panel: over the window, never takes the keyboard");
-        run_js(tab.web_view, @"document.activeElement.blur();1");
-        check(check_wait(^int { return panel_of(tab) == nil; }, 2), "panel: gone when the field loses focus");
-
-        /* Filling. */
-        offered(tab, login, site, @"u");
-        [rows_of(panel_of(tab)).firstObject performClick:nil];
-        check(panel_of(tab) == nil, "fill: the panel goes on a choice");
-        check_wait(^int { return [run_js(tab.web_view, @"p.value") length] > 0; }, 3);
-        check([run_js(tab.web_view, @"u.value") isEqualToString:@"ann"], "fill: the user name in its field");
-        check([run_js(tab.web_view, @"p.value") isEqualToString:@"p\"'\\ä</script>"], "fill: the password in its own, every character kept");
-        check([run_js(tab.web_view, @"sent") isEqualToString:@"0"], "fill: nothing submitted");
-        check([asked.lastObject[@"id"] isEqual:@"A"] && [asked.lastObject[@"want"] isEqual:@"login"], "fill: only the chosen entry was asked for");
-
-        offered(tab, @"<form><input id=c autocomplete=one-time-code></form>", site, @"c");
-        [rows_of(panel_of(tab)).firstObject performClick:nil];
-        check_wait(^int { return [run_js(tab.web_view, @"c.value") length] > 0; }, 3);
-        check([run_js(tab.web_view, @"c.value") isEqualToString:@"123456"], "fill: a one-time code");
-
-        NSMutableString *boxes = [NSMutableString stringWithString:@"<form>"];
-        for (int i = 0; i < 6; i++) {
-            [boxes appendFormat:@"<input id=b%d maxlength=1 aria-label='verification code'>", i];
-        }
-        offered(tab, [boxes stringByAppendingString:@"</form>"], site, @"b0");
-        [rows_of(panel_of(tab)).firstObject performClick:nil];
-        check_wait(^int { return [run_js(tab.web_view, @"b5.value") length] > 0; }, 3);
-        check([run_js(tab.web_view, @"[b0,b1,b2,b3,b4,b5].map(b=>b.value).join('-')") isEqualToString:@"1-2-3-4-5-6"],
-              "fill: a code split over boxes");
-
-        /* The page goes elsewhere between the choice and the answer. */
-        offered(tab, login, site, @"u");
-        NSButton *row = rows_of(panel_of(tab)).firstObject;
-        open_page(tab, login, @"https://evil.example.net/", @"p");
-        [row performClick:nil];
+        /* The page goes elsewhere between the menu and the choice. */
+        single = NO;
+        open_page(tab, login, site);
+        menu_after(tab, @"p");
+        open_page(tab, login, @"https://evil.example.net/");
+        choose(0);
         check_spin(0.7);
-        check([run_js(tab.web_view, @"u.value+p.value") isEqualToString:@""], "fill: never into another site's page");
+        check([run_js(tab.web_view, @"u.value+p.value") isEqualToString:@""], "elsewhere: never into another site's page");
 
         /* Locked, and off again. */
         locked = YES;
-        check([offered(tab, login, site, @"u") isEqualToString:@""], "locked: no panel");
+        open_page(tab, login, site);
+        check([menu_after(tab, @"u") isEqualToString:@"Vault is locked"], "locked: the menu says so");
         locked = NO;
-        offered(tab, login, site, @"u");
         context.vault.enabled = NO;
-        check(panel_of(tab) == nil, "off again: the panel goes");
-        before = asked_count();
-        run_js(tab.web_view, @"p.focus();1");
-        check_spin(0.5);
-        check(asked_count() == before, "off again: the open page asks nothing more");
+        check_spin(0.4);
+        check(button_at(tab, @"document", @"u").length == 0, "off again: the open page loses its buttons");
         [tab.window close];
         unlink(address.sun_path);
         rmdir(path);

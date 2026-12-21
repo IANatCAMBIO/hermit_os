@@ -312,8 +312,8 @@ autofill_rows
     card_buttons.translatesAutoresizingMaskIntoConstraints = NO;
     return @[
         self.vault_switch,
-        shared_ui_note(@"Needs Vault with Browser’s plugin, and an unlocked database. Entries whose URL is the site, or a domain it is under, are offered "
-                       @"under a sign-in or code field, and by Edit ▸ Fill from Vault. Off, Browser never contacts Vault.", content_w),
+        shared_ui_note(@"Needs Vault with Browser’s plugin, and an unlocked database. A fill button beside each sign-in or code field, and "
+                       @"Edit ▸ Fill from Vault, offer the entries whose URL is the site, or a domain it is under. Off, Browser never contacts Vault.", content_w),
         self.autofill_switch,
         shared_ui_note(@"Edit ▸ Fill Address and Fill Payment Card fill the form around the focused field at any time. "
                        @"Addresses are kept in the shared Hermit OS database; a card’s number is kept in your macOS "

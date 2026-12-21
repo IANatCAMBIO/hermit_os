@@ -4,7 +4,6 @@
 
 #import "vault.h"
 #import "autofill.h"
-#import "look.h"
 #import "ui_util.h"
 
 #include "vault_protocol.h"
@@ -17,6 +16,9 @@
 
 /* ── The page script ────────────────────────────────────────────────────── */
 
+/* Stands in page_script for the button's icon, a PNG in base64.           */
+#define ICON_MARK "@vault_icon@"
+
 /* Which fields are ours.  A field is a one-time code's when its
  * autocomplete or its name and label say so; a sign-in field when it is the
  * one password of its form, the text field before that password, or a
@@ -25,19 +27,34 @@
  * up, changing a password) are left alone.  A code split over boxes of one
  * character is filled a character to a box.  It runs in every frame: a
  * sign-in form is often a frame of the site's own (client.schwab.com's is
- * sws-gateway-nr.schwab.com).  A field of ours posts whenever it takes
- * focus, saying whether it is empty, so the command knows which frame has
- * the keyboard; the panel is offered only for an empty one.  The command's
- * request answers 'frame' when the focus is in a frame.                  */
+ * sws-gateway-nr.schwab.com).
+ *
+ * Each field of ours on an HTTPS page has a fill button: just right of it,
+ * or inside its right end where the window ends or another control is in
+ * the way.  A button is a host element in a closed shadow root, fixed over
+ * the page beside the field, so it moves nothing in the page's layout; in
+ * an open dialog it is the dialog's child, as everything outside one is
+ * inert.  scan() finds the fields again after the page changes, at most
+ * every SCAN_MS; place() moves the buttons on every scroll and resize.
+ * Styles are set through the CSSOM, which a page's content security policy
+ * does not stop.  Only a real click counts, and not on a button the page
+ * has faded out: a script in the page can have nothing filled.
+ *
+ * A field of ours also posts 'focus' when it takes focus, so the command
+ * knows which frame has the keyboard.  The command's request answers
+ * 'frame' when the focus is in a frame.                                    */
 static NSString *const page_script =
     @"(function () {\n"
-    @"  if (window.__browser_vault_fill) { return; }\n"
+    @"  if (window.__browser_vault_show) { window.__browser_vault_show(true); return; }\n"
     @"  var set_value = window.__browser_autofill_set, hint_of = window.__browser_autofill_hint;\n"
     @"  var TEXT = ['text', 'email', 'tel', 'number'];\n"
     @"  var CODE = /totp|(^|[^a-z])otp([^a-z]|$)|one.?time|2fa|mfa|two.?factor|(verification|authenticat\\w*).{0,12}code|enter.?code/i;\n"
     @"  var USER = /user.?(name|id)|login|log.?in|sign.?in|identifier/i;\n"
     @"  var SIGN_IN_PAGE = /log.?in|sign.?in|auth|sso|session/i;\n"
-    @"  var target = null;\n"
+    @"  var TITLES = { username: 'Fill user name from Vault', password: 'Fill password from Vault', otp: 'Fill one-time code from Vault' };\n"
+    @"  var ICON = '" ICON_MARK "', icon = null;\n"
+    @"  var SIZE = 20, GAP = 4, SCAN_MS = 150;\n"
+    @"  var target = null, shown = true, timer = 0, frame = 0, buttons = new Map();\n"
     @"  function type_of(el) { return (el.type || 'text').toLowerCase(); }\n"
     @"  function tokens_of(el) { return (el.getAttribute('autocomplete') || '').toLowerCase().split(/\\s+/); }\n"
     @"  function has(el, token) { return tokens_of(el).indexOf(token) >= 0; }\n"
@@ -45,12 +62,10 @@ static NSString *const page_script =
     @"    return el instanceof HTMLInputElement && !el.disabled && !el.readOnly && el.getClientRects().length > 0\n"
     @"      && (type_of(el) === 'password' || TEXT.indexOf(type_of(el)) >= 0);\n"
     @"  }\n"
-    @"  function fields_around(el) {\n"
-    @"    return Array.prototype.filter.call((el.form || document).querySelectorAll('input'), usable);\n"
-    @"  }\n"
+    @"  function scope_of(el) { return el.form || document; }\n"
+    @"  function fields_in(scope) { return Array.prototype.filter.call(scope.querySelectorAll('input'), usable); }\n"
     @"  function is_code(el) { return has(el, 'one-time-code') || (!has(el, 'current-password') && CODE.test(hint_of(el))); }\n"
-    @"  function login_of(el) {\n"
-    @"    var all = fields_around(el).filter(function (f) { return !is_code(f); });\n"
+    @"  function login_among(all) {\n"
     @"    var passwords = all.filter(function (f) { return type_of(f) === 'password' && !has(f, 'new-password'); });\n"
     @"    var marked = passwords.filter(function (f) { return has(f, 'current-password'); });\n"
     @"    var fresh = all.some(function (f) { return has(f, 'new-password'); });\n"
@@ -65,40 +80,146 @@ static NSString *const page_script =
     @"               || (type_of(texts[0]) === 'email' && SIGN_IN_PAGE.test(location.pathname)))) {\n"
     @"      user = texts[0];\n"
     @"    }\n"
-    @"    return el === user || el === password ? { kind: 'login', username: user, password: password } : null;\n"
+    @"    return user || password ? { kind: 'login', username: user, password: password } : null;\n"
     @"  }\n"
-    @"  function target_of(el) {\n"
-    @"    if (!usable(el)) { return null; }\n"
-    @"    if (!is_code(el)) { return login_of(el); }\n"
-    @"    var boxes = [el];\n"
-    @"    if (el.maxLength === 1) { boxes = fields_around(el).filter(function (f) { return f.maxLength === 1; }); }\n"
-    @"    return { kind: 'otp', boxes: boxes };\n"
+    /* The fields of ours in a form, or outside any (the document): a list
+     * of { el, field, target }, in the order the command prefers them. */
+    @"  function ours_in(scope) {\n"
+    @"    var codes = [], others = [], out = [];\n"
+    @"    fields_in(scope).forEach(function (f) { (is_code(f) ? codes : others).push(f); });\n"
+    @"    function add(el, field, t) { if (el && scope_of(el) === scope) { out.push({ el: el, field: field, target: t }); } }\n"
+    @"    var login = login_among(others);\n"
+    @"    if (login) { add(login.username, 'username', login); add(login.password, 'password', login); }\n"
+    @"    var boxes = codes.filter(function (f) { return f.maxLength === 1; });\n"
+    @"    codes.forEach(function (f) { add(f, 'otp', { kind: 'otp', boxes: f.maxLength === 1 ? boxes : [f] }); });\n"
+    @"    return out;\n"
     @"  }\n"
-    @"  function post(kind, el, forced) {\n"
-    @"    var r = el ? el.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };\n"
-    @"    window.webkit.messageHandlers." VAULT_HANDLER ".postMessage({ kind: kind, forced: !!forced, empty: !(el && el.value),\n"
+    @"  function ours(el) {\n"
+    @"    return usable(el) ? ours_in(scope_of(el)).filter(function (o) { return o.el === el; })[0] || null : null;\n"
+    @"  }\n"
+    @"  function all_ours() {\n"
+    @"    var out = [];\n"
+    @"    new Set(fields_in(document).map(scope_of)).forEach(function (scope) { out = out.concat(ours_in(scope)); });\n"
+    @"    return out;\n"
+    @"  }\n"
+    /* field: the button's one field, or 'all' for the command. */
+    @"  function post(kind, field, r) {\n"
+    @"    window.webkit.messageHandlers." VAULT_HANDLER ".postMessage({ kind: kind, field: field,\n"
     @"      x: r.left, y: r.top, w: r.width, h: r.height });\n"
     @"  }\n"
-    @"  function offer(el) {\n"
-    @"    var t = el ? target_of(el) : null;\n"
-    @"    if (t) { target = t; post(t.kind, el, false); }\n"
+    @"  function report_focus(el) { if (ours(el)) { post('focus', '', el.getBoundingClientRect()); } }\n"
+    @"  function faded(el) {\n"
+    @"    for (; el; el = el.parentElement) { if (Number(getComputedStyle(el).opacity) < 0.9) { return true; } }\n"
+    @"    return false;\n"
     @"  }\n"
-    @"  function withdraw() { post('none', null, false); }\n"
-    @"  document.addEventListener('focusin', function (e) { offer(e.target); }, true);\n"
-    @"  document.addEventListener('focusout', withdraw, true);\n"
-    @"  document.addEventListener('input', withdraw, true);\n"
-    @"  window.addEventListener('scroll', withdraw, true);\n"
-    @"  window.addEventListener('resize', withdraw, true);\n"
-    @"  window.__browser_vault_request = function () {\n"
-    @"    var el = document.activeElement, t = el ? target_of(el) : null;\n"
-    @"    if (el && (el.tagName === 'IFRAME' || el.tagName === 'FRAME')) { return 'frame'; }\n"
-    @"    if (!t) {\n"
-    @"      var all = document.querySelectorAll('input');\n"
-    @"      for (var i = 0; i < all.length && !t; i++) { el = all[i]; t = target_of(el); }\n"
+    /* Important, as the reset in make_button is, which keeps the page's own
+     * rules off the host. */
+    @"  function move(b) {\n"
+    @"    b.host.style.setProperty('left', b.x + 'px', 'important');\n"
+    @"    b.host.style.setProperty('top', b.y + 'px', 'important');\n"
+    @"  }\n"
+    /* Drawn, not an <img>: a page's content security policy may refuse one. */
+    @"  function draw_icon(canvas) {\n"
+    @"    icon = icon || createImageBitmap(new Blob([Uint8Array.from(atob(ICON), function (c) { return c.charCodeAt(0); })], { type: 'image/png' }));\n"
+    @"    icon.then(function (image) {\n"
+    @"      canvas.width = image.width;\n"
+    @"      canvas.height = image.height;\n"
+    @"      canvas.getContext('2d').drawImage(image, 0, 0);\n"
+    @"    }, function () {});\n"
+    @"  }\n"
+    @"  function make_button(field) {\n"
+    @"    var host = document.createElement('div'), button = document.createElement('button'), canvas = document.createElement('canvas');\n"
+    @"    var made = { host: host, x: 0, y: 0, ours: null };\n"
+    @"    host.style.cssText = 'all:initial!important;position:fixed!important;width:' + SIZE + 'px!important;height:' + SIZE\n"
+    @"      + 'px!important;z-index:2147483647!important';\n"
+    @"    button.type = 'button';\n"
+    @"    button.tabIndex = -1;\n"
+    @"    button.title = TITLES[field];\n"
+    @"    button.setAttribute('aria-label', TITLES[field]);\n"
+    @"    button.style.cssText = 'all:unset;display:block;width:100%;height:100%;cursor:pointer';\n"
+    @"    canvas.style.cssText = 'display:block;width:100%;height:100%';\n"
+    @"    draw_icon(canvas);\n"
+    @"    button.appendChild(canvas);\n"
+    @"    host.attachShadow({ mode: 'closed' }).appendChild(button);\n"
+    @"    move(made);\n"
+    /* The field keeps the focus, and a press is no click outside to a
+     * dialog that closes on one. */
+    @"    ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(function (name) {\n"
+    @"      button.addEventListener(name, function (e) { e.preventDefault(); e.stopPropagation(); });\n"
+    @"    });\n"
+    @"    button.addEventListener('click', function (e) {\n"
+    @"      e.preventDefault();\n"
+    @"      e.stopPropagation();\n"
+    @"      if (!e.isTrusted || faded(host)) { return; }\n"
+    @"      target = made.ours.target;\n"
+    @"      post(target.kind, made.ours.field, host.getBoundingClientRect());\n"
+    @"    });\n"
+    @"    return made;\n"
+    @"  }\n"
+    /* A button's spot, or null while its field is out of sight: scrolled
+     * away, clipped by what holds it, or faded out.  A moved ancestor (a
+     * dialog with a transform) shifts what 'fixed' means, so a button is
+     * moved by how far it is from where it should be. */
+    @"  function spot_for(el) {\n"
+    @"    var r = el.getBoundingClientRect(), y = r.top + r.height / 2, x = r.right + GAP;\n"
+    @"    if (r.width < SIZE * 2 && !(el.maxLength === 1) || document.elementsFromPoint(r.right - GAP, y).indexOf(el) < 0 || faded(el)) { return null; }\n"
+    @"    var taken = document.elementsFromPoint(x + SIZE / 2, y).some(function (e) { return e !== el && /^(INPUT|BUTTON|SELECT|A)$/.test(e.tagName); });\n"
+    @"    if (taken || x + SIZE > document.documentElement.clientWidth) { x = r.right - SIZE - GAP; }\n"
+    @"    return { x: x, y: y - SIZE / 2 };\n"
+    @"  }\n"
+    @"  function place() {\n"
+    @"    frame = 0;\n"
+    @"    buttons.forEach(function (b, el) {\n"
+    @"      var spot = spot_for(el), r = b.host.getBoundingClientRect();\n"
+    @"      b.host.style.setProperty('visibility', spot ? 'visible' : 'hidden', 'important');\n"
+    @"      if (!spot) { return; }\n"
+    @"      b.x += spot.x - r.left;\n"
+    @"      b.y += spot.y - r.top;\n"
+    @"      move(b);\n"
+    @"    });\n"
+    /* Our own changes are not the page's: without this every scan would
+     * bring on the next. */
+    @"    changes.takeRecords();\n"
+    @"  }\n"
+    @"  function scan() {\n"
+    @"    timer = 0;\n"
+    @"    var found = new Map();\n"
+    @"    if (shown && window.origin.indexOf('https://') === 0) {\n"
+    @"      all_ours().forEach(function (o) {\n"
+    /* A split code has one button, after its last box. */
+    @"        if (o.field !== 'otp' || o.target.boxes[o.target.boxes.length - 1] === o.el) { found.set(o.el, o); }\n"
+    @"      });\n"
     @"    }\n"
-    @"    if (!t) { return false; }\n"
-    @"    target = t;\n"
-    @"    post(t.kind, el, true);\n"
+    @"    buttons.forEach(function (b, el) {\n"
+    @"      var o = found.get(el);\n"
+    @"      if (!o || o.field !== b.ours.field) { b.host.remove(); sizes.unobserve(el); buttons.delete(el); }\n"
+    @"    });\n"
+    @"    found.forEach(function (o, el) {\n"
+    @"      var b = buttons.get(el), parent = el.closest('dialog, [popover]') || document.documentElement;\n"
+    @"      if (!b) { b = make_button(o.field); buttons.set(el, b); sizes.observe(el); }\n"
+    @"      b.ours = o;\n"
+    @"      if (b.host.parentNode !== parent) { parent.appendChild(b.host); }\n"
+    @"    });\n"
+    @"    place();\n"
+    @"  }\n"
+    @"  function scan_soon() { if (!timer) { timer = setTimeout(scan, SCAN_MS); } }\n"
+    @"  function place_soon() { if (!frame && buttons.size) { frame = requestAnimationFrame(place); } }\n"
+    @"  var changes = new MutationObserver(scan_soon), sizes = new ResizeObserver(place_soon);\n"
+    @"  changes.observe(document, { childList: true, subtree: true, attributes: true,\n"
+    @"    attributeFilter: ['type', 'class', 'style', 'hidden', 'disabled', 'readonly', 'autocomplete', 'open'] });\n"
+    @"  sizes.observe(document.documentElement);\n"
+    @"  window.addEventListener('scroll', place_soon, true);\n"
+    @"  window.addEventListener('resize', place_soon);\n"
+    @"  ['load', 'transitionend', 'animationend'].forEach(function (name) { window.addEventListener(name, scan_soon, true); });\n"
+    @"  document.addEventListener('focusin', function (e) { report_focus(e.target); }, true);\n"
+    @"  window.__browser_vault_show = function (on) { shown = on; scan(); };\n"
+    @"  window.__browser_vault_request = function () {\n"
+    @"    var el = document.activeElement;\n"
+    @"    if (el && (el.tagName === 'IFRAME' || el.tagName === 'FRAME')) { return 'frame'; }\n"
+    @"    var o = ours(el) || all_ours()[0];\n"
+    @"    if (!o) { return false; }\n"
+    @"    target = o.target;\n"
+    @"    post(target.kind, 'all', o.el.getBoundingClientRect());\n"
     @"    return true;\n"
     @"  };\n"
     @"  window.__browser_vault_fill = function (origin, values) {\n"
@@ -115,8 +236,13 @@ static NSString *const page_script =
     @"    }\n"
     @"    return filled;\n"
     @"  };\n"
-    @"  offer(document.activeElement);\n"
+    @"  report_focus(document.activeElement);\n"
+    @"  scan();\n"
     @"})();\n";
+
+/* Takes the fill buttons out of a frame that has the script, which stays
+ * in it, idle; page_script run again brings them back.                    */
+static NSString *const hide_script = @"window.__browser_vault_show && window.__browser_vault_show(false); 0";
 
 /* ── Talking to Vault ───────────────────────────────────────────────────── */
 
@@ -248,19 +374,27 @@ setEnabled:(BOOL)enabled
 + (WKUserScript *)
 user_script
 {
-    return [[WKUserScript alloc] initWithSource:page_script injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
+    static NSString       *source;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSURL    *url  = [NSBundle.mainBundle URLForResource:@"vault_icon" withExtension:@"png"];
+        NSString *icon = url != nil ? [[NSData dataWithContentsOfURL:url] base64EncodedStringWithOptions:0] : nil;
+        source = [page_script stringByReplacingOccurrencesOfString:@ICON_MARK withString:icon ?: @""];
+    });
+    return [[WKUserScript alloc] initWithSource:source injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
                                forMainFrameOnly:NO inContentWorld:WKContentWorld.defaultClientWorld];
 }
 
 @end
 
 /*
- * vault_offer — what a set of suggestions was made for.  Every row and
- * menu item carries its own, so one clicked after the page went elsewhere
+ * vault_offer — what a set of entries was offered for.  Every menu item
+ * carries its own, so one clicked after the page went elsewhere
  * still means the site it was offered on.
  */
 @interface vault_offer : NSObject
 @property (nonatomic, copy)   NSString *kind;     /* "login" or "otp" */
+@property (nonatomic, copy)   NSString *field;    /* the one to fill: "username", "password" or "otp"; "all" for the command */
 @property (nonatomic, copy)   NSString *host;     /* the site, the page's as WebKit reported it */
 @property (nonatomic, assign) NSInteger port;
 @property (nonatomic, copy)   NSString *entry_id;
@@ -284,6 +418,7 @@ offer_for_entry:(NSDictionary *)entry
 {
     vault_offer *offer = [[vault_offer alloc] init];
     offer.kind     = self.kind;
+    offer.field    = self.field;
     offer.host     = self.host;
     offer.port     = self.port;
     offer.entry_id = entry[@"id"];
@@ -294,34 +429,7 @@ offer_for_entry:(NSDictionary *)entry
 
 @end
 
-/* ── The panel ──────────────────────────────────────────────────────────── */
-
-/*
- * vault_row — one entry in the panel: a button that takes its first
- * click, since the panel is never the key window.
- */
-@interface vault_row : NSButton
-@property (nonatomic, strong) vault_offer *offer;
-@end
-
-@implementation vault_row
-
-/*
- * acceptsFirstMouse: — see the class.
- *
- * Inputs:
- *   event — the click (unused)
- *
- * Output:
- *   YES.
- */
-- (BOOL)
-acceptsFirstMouse:(NSEvent *)event
-{
-    return YES;
-}
-
-@end
+/* ── One tab ────────────────────────────────────────────────────────────── */
 
 /*
  * entry_label — how an entry is named to the user.
@@ -340,61 +448,6 @@ entry_label(NSDictionary *entry)
         return title.length > 0 ? title : (username.length > 0 ? username : @"Untitled entry");
     }
     return [NSString stringWithFormat:@"%@ — %@", title, username];
-}
-
-/*
- * make_panel — the suggestions: a borderless panel that takes neither the
- * keyboard nor the app's activation, a row per entry.
- *
- * Inputs:
- *   entries — the entries to offer, at least one
- *   offer   — what they are offered for
- *   target  — told of a click ...
- *   action  — ... with this, the vault_row as sender
- *
- * Output:
- *   the panel, sized to its rows, not shown.
- */
-static NSPanel *
-make_panel(NSArray<NSDictionary *> *entries, vault_offer *offer, id target, SEL action)
-{
-    NSStackView *rows = [[NSStackView alloc] initWithFrame:NSZeroRect];
-    rows.orientation = NSUserInterfaceLayoutOrientationVertical;
-    rows.alignment   = NSLayoutAttributeLeading;
-    rows.spacing     = browser_look_vault_gap;
-    rows.edgeInsets  = NSEdgeInsetsMake(browser_look_vault_pad, browser_look_vault_pad, browser_look_vault_pad, browser_look_vault_pad);
-    rows.translatesAutoresizingMaskIntoConstraints = NO;
-    for (NSDictionary *entry in entries) {
-        if (rows.arrangedSubviews.count == browser_look_vault_rows) {
-            break;
-        }
-        vault_row *row = [vault_row buttonWithTitle:entry_label(entry) image:shared_ui_symbol(@"key.fill", 0) target:target action:action];
-        row.bordered      = NO;
-        row.offer         = [offer offer_for_entry:entry];
-        row.toolTip       = @"Fill from Vault";
-        row.lineBreakMode = NSLineBreakByTruncatingTail;
-        [row.widthAnchor constraintLessThanOrEqualToConstant:browser_look_vault_max_w].active = YES;
-        [rows addArrangedSubview:row];
-    }
-    NSVisualEffectView *back = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
-    back.material            = NSVisualEffectMaterialMenu;
-    back.state               = NSVisualEffectStateActive;
-    back.wantsLayer          = YES;
-    back.layer.cornerRadius  = browser_look_vault_radius;
-    back.layer.masksToBounds = YES;
-    [back addSubview:rows];
-    [NSLayoutConstraint activateConstraints:@[
-        [rows.topAnchor constraintEqualToAnchor:back.topAnchor], [rows.bottomAnchor constraintEqualToAnchor:back.bottomAnchor],
-        [rows.leadingAnchor constraintEqualToAnchor:back.leadingAnchor], [rows.trailingAnchor constraintEqualToAnchor:back.trailingAnchor]]];
-    NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSZeroRect styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
-                                                  backing:NSBackingStoreBuffered defer:NO];
-    panel.releasedWhenClosed = NO;
-    panel.opaque             = NO;
-    panel.backgroundColor    = NSColor.clearColor;
-    panel.hasShadow          = YES;
-    panel.contentView        = back;
-    [panel setContentSize:back.fittingSize];
-    return panel;
 }
 
 /*
@@ -448,14 +501,11 @@ browser_vault_same_site(NSString *a, NSString *b)
     }
 }
 
-/* ── One tab ────────────────────────────────────────────────────────────── */
-
 @interface browser_vault_tab ()
 @property (nonatomic, strong) browser_vault *vault;
 @property (nonatomic, weak)   WKWebView       *web_view;
-@property (nonatomic, strong) NSPanel         *panel;
 @property (nonatomic, assign) NSUInteger       turn;      /* counts offers: an answer to an older one is dropped */
-@property (nonatomic, assign) NSPoint          at;        /* the field's lower-left corner in the web view */
+@property (nonatomic, assign) NSPoint          at;        /* the button's or field's lower-left corner in the web view */
 @property (nonatomic, strong) WKFrameInfo     *focus_frame; /* the frame whose field of ours last took focus */
 @end
 
@@ -476,15 +526,23 @@ init_with_vault:(browser_vault *)vault web_view:(WKWebView *)web_view
 }
 
 /*
- * dismiss — see vault.h.
+ * cancel — see vault.h.
  */
 - (void)
-dismiss
+cancel
 {
     self.turn++;
-    [self.panel.parentWindow removeChildWindow:self.panel];
-    [self.panel orderOut:nil];
-    self.panel = nil;
+}
+
+/*
+ * setting_changed — see vault.h.
+ */
+- (void)
+setting_changed
+{
+    [self cancel];
+    [self.web_view evaluateJavaScript:self.vault.enabled ? [browser_vault user_script].source : hide_script inFrame:nil
+                       inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
 }
 
 /*
@@ -493,16 +551,18 @@ dismiss
 - (void)
 message:(NSDictionary *)body frame:(WKFrameInfo *)frame
 {
-    [self dismiss];
-    NSString *kind = body[@"kind"];
-    if (!self.vault.enabled || !([kind isEqual:@"login"] || [kind isEqual:@"otp"])) {
+    if (!self.vault.enabled) {
+        /* Switched off since this frame loaded; setting_changed reaches
+         * only the main one. */
+        [self.web_view evaluateJavaScript:hide_script inFrame:frame inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
         return;
     }
     self.focus_frame = frame;
-    BOOL forced = [body[@"forced"] isEqual:@YES];
-    if (!forced && ![body[@"empty"] isEqual:@YES]) {
+    NSString *kind = body[@"kind"];
+    if (!([kind isEqual:@"login"] || [kind isEqual:@"otp"])) {
         return;
     }
+    [self cancel];
     /* The site asked about is the page's, as WebKit reports it: that is
      * the one the user sees and what an entry's URL is written for.  A
      * frame is served only when it is part of that site. */
@@ -516,6 +576,7 @@ message:(NSDictionary *)body frame:(WKFrameInfo *)frame
     }
     vault_offer *offer = [[vault_offer alloc] init];
     offer.kind   = kind;
+    offer.field  = body[@"field"];
     offer.host   = frame.isMainFrame ? origin.host : page.host;
     offer.port   = frame.isMainFrame ? (origin.port != 0 ? origin.port : 443) : (page.port != nil ? page.port.integerValue : 443);
     offer.frame  = frame;
@@ -529,26 +590,24 @@ message:(NSDictionary *)body frame:(WKFrameInfo *)frame
         }
         tab.at = at;
         if (note != nil) {
-            if (forced) {
-                [tab show_menu:@[] offer:nil note:note];
-            }
+            [tab show_menu:@[] offer:nil note:note];
             return;
         }
-        [tab list_for:offer forced:forced];
+        [tab list_for:offer];
     });
 }
 
 /*
- * list_for:forced: — ask Vault which entries are for the offer's site and
- * show them: in the panel for a field taking focus, in a menu for the
- * command, which also says why when there are none.
+ * list_for: — ask Vault which entries are for the offer's site and have
+ * what it wants.  A button with one entry to its name fills at once;
+ * otherwise they are shown in a menu, which also says why when there are
+ * none.
  *
  * Inputs:
- *   offer  — what is being offered for, its entry not yet chosen
- *   forced — whether the command asked
+ *   offer — what is being offered for, its entry not yet chosen
  */
 - (void)
-list_for:(vault_offer *)offer forced:(BOOL)forced
+list_for:(vault_offer *)offer
 {
     NSUInteger turn = self.turn;
     __weak browser_vault_tab *weak_self = self;
@@ -557,46 +616,28 @@ list_for:(vault_offer *)offer forced:(BOOL)forced
         if (tab == nil || tab.turn != turn) {
             return;
         }
-        NSString *wanted = [offer.kind isEqualToString:@"otp"] ? @"otp" : @"password";
+        BOOL otp = [offer.kind isEqualToString:@"otp"], username = [offer.field isEqual:@"username"];
         NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
         for (NSDictionary *entry in answer[@"entries"]) {
-            if ([entry[wanted] boolValue]) {
+            if (username ? [entry[@"username"] length] > 0 : [entry[otp ? @"otp" : @"password"] boolValue]) {
                 [entries addObject:entry];
             }
         }
-        if (!forced) {
-            [tab show_panel:entries offer:offer];
+        if (entries.count == 1 && ![offer.field isEqual:@"all"]) {
+            [tab fill_offer:[offer offer_for_entry:entries.firstObject]];
             return;
         }
-        NSString *none = [wanted isEqualToString:@"otp"] ? @"No Vault entry for %@ has a one-time code" : @"No Vault entry has the URL %@";
+        NSString *none = otp ? @"No Vault entry for %@ has a one-time code"
+                             : (username ? @"No Vault entry for %@ has a user name" : @"No Vault entry for %@ has a password");
+        if ([answer[@"entries"] count] == 0) {
+            none = @"No Vault entry has the URL %@";
+        }
         [tab show_menu:entries offer:offer note:error ?: ([answer[@"locked"] boolValue] ? @"Vault is locked" : [NSString stringWithFormat:none, offer.host])];
     });
 }
 
 /*
- * show_panel:offer: — the suggestions under the field; nothing when there are
- * none or the tab is not the window in use.
- *
- * Inputs:
- *   entries — the entries
- *   offer   — what they are offered for
- */
-- (void)
-show_panel:(NSArray<NSDictionary *> *)entries offer:(vault_offer *)offer
-{
-    NSWindow *window = self.web_view.window;
-    if (entries.count == 0 || !window.isKeyWindow) {
-        return;
-    }
-    self.panel = make_panel(entries, offer, self, @selector(row_chosen:));
-    NSPoint corner = [window convertPointToScreen:[self.web_view convertPoint:self.at toView:nil]];
-    [self.panel setFrameTopLeftPoint:NSMakePoint(corner.x, corner.y - browser_look_vault_drop)];
-    [window addChildWindow:self.panel ordered:NSWindowAbove];
-}
-
-/*
- * show_menu:offer:note: — the command's answer: the entries in a menu under the
- * field.
+ * show_menu:offer:note: — the entries in a menu under the button or field.
  *
  * Inputs:
  *   entries — the entries
@@ -621,18 +662,6 @@ show_menu:(NSArray<NSDictionary *> *)entries offer:(vault_offer *)offer note:(NS
 }
 
 /*
- * row_chosen: — an entry was clicked in the panel.
- *
- * Inputs:
- *   sender — its row
- */
-- (void)
-row_chosen:(vault_row *)sender
-{
-    [self fill_offer:sender.offer];
-}
-
-/*
  * item_chosen: — an entry was chosen in the menu.
  *
  * Inputs:
@@ -647,7 +676,8 @@ item_chosen:(NSMenuItem *)sender
 /*
  * fill_offer: — fetch the chosen entry's values and put them in the field's
  * frame, if it is still the same site: the script compares the frame's
- * origin with the one the offer was made for at the moment it fills.
+ * origin with the one the offer was made for at the moment it fills.  A
+ * button's page is given the one value it asked for.
  *
  * Inputs:
  *   offer — the entry and what it was offered for
@@ -655,7 +685,7 @@ item_chosen:(NSMenuItem *)sender
 - (void)
 fill_offer:(vault_offer *)offer
 {
-    [self dismiss];
+    [self cancel];
     __weak browser_vault_tab *weak_self = self;
     ask(@{ @"op": @"get", @"host": offer.host, @"port": @(offer.port), @"id": offer.entry_id, @"want": offer.kind },
         ^(NSDictionary *answer, NSString *error) {
@@ -664,8 +694,10 @@ fill_offer:(vault_offer *)offer
             [tab show_menu:@[] offer:nil note:error];
             return;
         }
+        NSString     *value  = answer[offer.field];
+        NSDictionary *values = [offer.field isEqual:@"all"] ? answer : (value != nil ? @{ offer.field: value } : @{});
         [tab.web_view callAsyncJavaScript:@"return window.__browser_vault_fill(origin, values)"
-                                arguments:@{ @"origin": offer.origin, @"values": answer } inFrame:offer.frame
+                                arguments:@{ @"origin": offer.origin, @"values": values } inFrame:offer.frame
                            inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
     });
 }

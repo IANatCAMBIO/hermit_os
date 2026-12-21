@@ -140,9 +140,9 @@ Everything is reversible:
   payment cards fill forms from a menu under the field, or on demand with
   ⌥⌘A and ⌥⌘C. Card numbers live in the macOS Keychain, not in the
   database; passwords are left to the password manager you already use.
-- **Vault, without auto-type.** With the optional plugin, Vault entries
-  for the site you are on are offered under a sign-in form or a one-time
-  code field and filled straight into it: no keystrokes to go astray. Off
+- **Vault, without auto-type.** With the optional plugin, a small chest
+  button beside each user name, password and one-time code field fills it
+  straight from the site's Vault entry: no keystrokes to go astray. Off
   unless you turn it on.
 - **Native tabs, private windows.** Tabs are macOS window tabs (drag them
   between windows, ⌃⌘Tab cycles). A private window keeps no history and

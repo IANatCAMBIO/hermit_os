@@ -494,7 +494,7 @@ static NSUInteger last_tab_id;
 /*
  * userContentController:didReceiveScriptMessage: — a link hover from the
  * status script, the element picker's pick, a form from autofill's, a
- * sign-in field from Vault's or a console line.
+ * fill button from Vault's or a console line.
  *
  * Inputs:
  *   controller — the page's controller (unused)
@@ -2076,14 +2076,9 @@ store_changed:(NSNotification *)note
         }
     }
     if (self.context.vault.enabled != self.vault_script) {
-        /* Vault was switched: as above.  Off, a script already in the
-         * page stays until it goes, and its messages are ignored. */
+        /* Vault was switched: as above. */
         [self install_user_scripts:self.web_view.configuration.userContentController];
-        [self.vault dismiss];
-        if (self.vault_script) {
-            [self.web_view evaluateJavaScript:[browser_vault user_script].source inFrame:nil
-                               inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
-        }
+        [self.vault setting_changed];
     }
     [self apply_toolbar];
     [self.window.toolbar validateVisibleItems];
@@ -2310,7 +2305,7 @@ webView:(WKWebView *)view didStartProvisionalNavigation:(WKNavigation *)navigati
 webView:(WKWebView *)view didCommitNavigation:(WKNavigation *)navigation
 {
     prewarm_web_process(view);
-    [self.vault dismiss];
+    [self.vault cancel];
     [self apply_site_zoom];
     self.reader_on = NO;
     [self clear_console];
@@ -3148,7 +3143,7 @@ windowWillClose:(NSNotification *)note
         [self write_title:nil];
     }
     [self finish_load:NO];
-    [self.vault dismiss];
+    [self.vault cancel];
     [self.web_view stopLoading];
     /* A download this tab was following would finish unseen (the delegate
      * goes with the tab) and never reach the record: stop it. */

@@ -3,15 +3,15 @@
  *
  * Vault runs Browser's plugin (vault_plugin/), which answers on a local
  * socket (vault_protocol.h).  While the setting is on, a user script
- * watches every page for a sign-in field or a one-time-code field taking
- * focus; the tab then asks Vault which entries are for that site and, if
- * there are any, shows them in a small panel under the field.  Choosing one
- * asks for its values and fills them in.  Nothing is ever submitted.
+ * puts a small fill button beside every sign-in and one-time-code field.
+ * Only a click on one asks Vault which entries are for that site: the one
+ * there is fills that field at once, several are offered in a menu, and
+ * with none the menu says why.  Nothing is ever submitted.
  *
- * The panel never takes the keyboard: a menu popped up by a field's focus
- * would swallow what is being typed (a password manager's auto-type, above
- * all).  Edit ▸ Fill from Vault offers the same entries in an ordinary
- * menu, and says why when there are none.
+ * Nothing opens by itself: a menu popped up by a field's focus would
+ * swallow what is being typed (a password manager's auto-type, above all).
+ * Edit ▸ Fill from Vault offers the same entries in the same menu, and
+ * fills the user name and password together.
  *
  * Only HTTPS is served, and the site asked about is the page's, as WebKit
  * reports it, never one the page names.  A field in a frame is served when
@@ -47,7 +47,7 @@
 @property (nonatomic, assign) BOOL enabled;
 
 /*
- * user_script — the page script, for the main frame, at document end, in
+ * user_script — the page script, for every frame, at document end, in
  * the client world.  It uses helpers of autofill's script, which must be
  * added before it.
  *
@@ -88,12 +88,14 @@ BOOL browser_vault_same_site(NSString *a, NSString *b);
 - (instancetype)init_with_vault:(browser_vault *)vault web_view:(WKWebView *)web_view;
 
 /*
- * message:frame: — the page script's message: a field took focus, or the
- * panel should go.  Ignored while the integration is off.
+ * message:frame: — the page script's message: a fill button was clicked,
+ * the command found its field, or a field took focus.  While the
+ * integration is off, only takes the buttons out of the frame.
  *
  * Inputs:
- *   body  — {"kind": "login", "otp" or "none", "forced", "empty", "x", "y",
- *           "w", "h"}: the field's rectangle in its frame's viewport
+ *   body  — {"kind": "login", "otp" or "focus", "field": "username",
+ *           "password", "otp" or "all" (the command), "x", "y", "w", "h"}:
+ *           the button's or field's rectangle in its frame's viewport
  *   frame — where it came from
  */
 - (void)message:(NSDictionary *)body frame:(WKFrameInfo *)frame;
@@ -106,9 +108,16 @@ BOOL browser_vault_same_site(NSString *a, NSString *b);
 - (void)fill;
 
 /*
- * dismiss — take the panel down and drop answers still on their way: the
- * page is going, or the tab is.
+ * cancel — drop answers still on their way: the page is going, or the
+ * tab is.
  */
-- (void)dismiss;
+- (void)cancel;
+
+/*
+ * setting_changed — the integration was switched: put the fill buttons in
+ * the open page, or take them out.  A frame in it gets them when it next
+ * loads, and loses them at the first click or focus in it.
+ */
+- (void)setting_changed;
 
 @end

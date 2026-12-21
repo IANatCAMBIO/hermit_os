@@ -328,12 +328,16 @@ not shown.
 3. Tick Settings ▸ Autofill ▸ "Fill sign-in forms and one-time codes from
    Vault".
 
-**Using it.** Click in a sign-in field, or a field asking for a one-time
-code: entries for the site appear in a small panel under it. Click one to
-fill the user name and password, or the code. The panel never takes the
-keyboard, so you can ignore it and type. Edit ▸ Fill from Vault (⌥⌘P)
-offers the same entries in a menu, and says why when there are none. You
-press Sign In yourself: Browser never submits the form.
+**Using it.** Each user name, password and one-time code field has a small
+chest button, Vault's menu bar icon, to its right (inside its right end when
+there is no room beside it). Click it to fill that field. If the site has several entries in Vault,
+a menu asks which; if it has none, or Vault is locked or not running, the
+menu says so. Nothing appears when you just click in a field, and Vault is
+not asked anything until you click a button. Edit ▸ Fill from Vault (⌥⌘P)
+offers the entries in a menu and fills the user name and password together.
+You press Sign In yourself: Browser never submits the form.
+
+Only a real click works the button: a script in the page cannot press it.
 
 - **Which entries.** Those whose URL in Vault has the page's host, or a
   domain the page is under, and the same port. On
@@ -345,10 +349,11 @@ press Sign In yourself: Browser never submits the form.
   register under, such as `co.uk`, match nothing but themselves. Entries in
   the trash and templates are left out.
 - **One-time codes** are those Vault itself shows for the entry (TOTP and
-  Steam). Only entries that have one are offered for a code field, and a
-  code split over several boxes is filled a digit to a box.
+  Steam). Only entries that have one are offered for a code field. A code
+  split over several boxes has one button, after the last, and is filled a
+  digit to a box.
 - **Two-page sign-ins** (the user name first, the password on the next page)
-  take one pick on each page.
+  take one click on each page.
 - **Sign-in forms in frames.** Many sites put the form in a frame served
   from another host of their own: `client.schwab.com` shows one from
   `sws-gateway-nr.schwab.com`. Such a frame is filled as part of the page:
@@ -356,9 +361,8 @@ press Sign In yourself: Browser never submits the form.
   address field. A frame counts as the page's own when both hosts are under
   one domain nobody else can register names in (`schwab.com`, but not
   `github.io` or `co.uk`). A frame from any other site, such as an
-  advertisement or a widget, is never offered entries.
-- **Not filled:** pages without HTTPS, frames from other sites, sign-up and
-  change-password forms.
+  advertisement or a widget, is never filled: its button only says so.
+- **No button:** pages without HTTPS, sign-up and change-password forms.
 
 **What protects it.** The plugin answers only a program signed as Browser
 and with the same certificate as the plugin, over a socket only your

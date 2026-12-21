@@ -34,7 +34,7 @@ typedef NS_ENUM(NSInteger, browser_autofill_kind) {
 extern NSString *const browser_autofill_changed;
 
 /*
- * browser_autofill_locate — where to drop a menu or panel for a field a
+ * browser_autofill_locate — where to drop a menu for a field or button a
  * page script reported.  The script gives the field's rectangle in its own
  * frame's viewport, in CSS pixels; the web view is flipped and scaled by
  * the zoom.  A field in a frame is moved by where the frame's element sits
