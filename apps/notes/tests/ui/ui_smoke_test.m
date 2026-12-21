@@ -2767,6 +2767,8 @@ test_sidebar(NotesLibrary *lib)
     check(lib.sel_kind == on_sb_tag && lib.sel_id == crate_tag, "a ⌘-press is left to the table");
     press(sidebar_table, all, 0);
     check(lib.sel_kind == on_sb_all, "a plain press selects its row on the mouse-down");
+    check([lib.window.title isEqualToString:[@ON_APP_NAME " \xe2\x80\x94 " stringByAppendingString:on_library_sb_row_label(on_sb_all)]],
+          "a view's title carries its emoji, as the sidebar shows it");
     NSInteger tags = sidebar_row(sidebar_table, @"Tags");
     press(sidebar_table, tags, 0);
     check(tags >= 0 && lib.sel_kind == on_sb_all, "a press on the Tags header leaves it unselected");

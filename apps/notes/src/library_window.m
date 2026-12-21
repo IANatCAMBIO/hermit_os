@@ -335,14 +335,14 @@ follow_calendar_switch
 
 /*
  * update_location — show where the selection is: in the status bar's left
- * side, and in the window title, "Notes — <tag or view>" as in Tasks (a
- * tag with its emoji, as the sidebar shows it).
+ * side, and in the window title, "Notes — <tag or view>" as in Tasks,
+ * with its emoji, as the sidebar shows it.
  */
 - (void)
 update_location
 {
     NotesLibrary *lib  = self.lib;
-    NSString     *name = lib.sel_name;
+    NSString     *name = on_library_sb_row_label(lib.sel_kind) ?: lib.sel_name;
     if (lib.sel_kind == on_sb_tag) {
         OnTag *tag = on_db_tag_get(lib.app->db, lib.sel_id);
         if (tag) {
