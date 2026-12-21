@@ -107,8 +107,13 @@ is up).
 
 ⧉ and ⊞ bring back the app's minimized windows but leave its windows on
 other Spaces where they are. Tiled windows fill the screen edge to edge,
-most recently used first: from the top left, rightwards, then down a row. An app that won't shrink a window to its
-share of the screen leaves that window overlapping its neighbours.
+most recently used first: from the top left, rightwards, then down a
+row. An app that sizes its windows in whole steps, as Terminal does in
+rows and columns of text, gets rows of slightly different heights: the
+lower rows take a whole number of steps and the top row the largest that
+fits in the rest, which can leave a narrow gap beside or below a window.
+An app that won't shrink a window to its share of the screen leaves that
+window overlapping its neighbours.
 
 When you commit:
 

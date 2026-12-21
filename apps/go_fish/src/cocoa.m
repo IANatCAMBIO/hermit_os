@@ -2639,10 +2639,15 @@ static const float kAXPlaceTimeout = 2.0f;      // seconds
 // cells), so an exact match is not a reachable goal.
 static const CGFloat kPlaceTolerance = 2.0;
 
+// The most a window may exceed its target size and still be taken for one that
+// rounded up to its content grid, which asking for a little less cures. Beyond
+// this the app is refusing the size (a minimum or fixed size).
+static const CGFloat kPlaceMaxRounding = 40.0;
+
 // Write / read-back / rewrite budget per window. Converged windows return on
 // the first or second attempt; the backoff only gets paid by windows that are
 // still settling.
-static const int        kPlaceAttempts  = 6;
+static const int        kPlaceAttempts  = 8;
 static const useconds_t kPlaceSettleUS  = 50 * 1000;
 
 // How long to wait for an animated state change (un-minimize, full-screen
@@ -2762,37 +2767,22 @@ static CGRect gf_cascadeRect(const gf_cascade_geom_t *g, int step) {
 }
 
 /*
- * gf_tileRect — target frame for one window in a tiled grid.
+ * gf_tileColumns — number of columns in a tiled grid.
  *
  * The grid is as close to square as the count allows, with the extra column
- * (or, on a portrait screen, the extra row) along the longer side. A last row
- * with fewer windows stretches them to fill the width. Tiles touch each other
- * and the edges of the area.
+ * (or, on a portrait screen, the extra row) along the longer side.
  *
  * Inputs:
  *   area  — area to tile, from gf_targetArea
  *   count — number of windows sharing the area, must be > 0
- *   slot  — this window's position, 0 to count - 1, row by row from top-left
  *
  * Output:
- *   The target frame in the coordinates of area, on whole points.
+ *   The column count, at least 1.
  */
-static CGRect gf_tileRect(CGRect area, int count, int slot) {
+static int gf_tileColumns(CGRect area, int count) {
     int longer  = (int)ceil(sqrt((double)count));
     int shorter = (count + longer - 1) / longer;
-    int cols = area.size.width >= area.size.height ? longer : shorter;
-    int rows = (count + cols - 1) / cols;
-    int row  = slot / cols;
-    int col  = slot % cols;
-    int in_row = row == rows - 1 ? count - row * cols : cols;
-
-    // Round the shared edges rather than the sizes, so neighbours always touch
-    // and the last row and column reach the edge of the area.
-    CGFloat x0 = round(area.size.width  * col       / in_row);
-    CGFloat x1 = round(area.size.width  * (col + 1) / in_row);
-    CGFloat y0 = round(area.size.height * row       / rows);
-    CGFloat y1 = round(area.size.height * (row + 1) / rows);
-    return CGRectMake(area.origin.x + x0, area.origin.y + y0, x1 - x0, y1 - y0);
+    return area.size.width >= area.size.height ? longer : shorter;
 }
 
 /*
@@ -2926,6 +2916,32 @@ static BOOL gf_readFrame(AXUIElementRef ax, CGRect *out) {
 }
 
 /*
+ * gf_growShrink — how much less than the target to ask for on one axis, after
+ * a window settled larger than the target.
+ *
+ * Terminal rounds to the nearest character cell, so a window can come back up
+ * to half a cell too big and cover the title bar of the tile below. Asking for
+ * the overshoot less is not always enough to reach the next cell down, so the
+ * reduction more than doubles each time.
+ *
+ * Inputs:
+ *   shrink — reduction already in use, 0 at first
+ *   actual — size the window settled at
+ *   target — largest size wanted
+ *
+ * Output:
+ *   The new reduction; shrink unchanged if the window fits, or if the app is
+ *   refusing the size rather than rounding it.
+ */
+static CGFloat gf_growShrink(CGFloat shrink, CGFloat actual, CGFloat target) {
+    CGFloat over = actual - target;
+    if (over <= 0.5 || over > kPlaceMaxRounding || shrink > kPlaceMaxRounding) {
+        return shrink;
+    }
+    return shrink * 2 + over;
+}
+
+/*
  * gf_placeWindow — force one window to a target frame, tolerating apps that
  * apply AX geometry writes asynchronously.
  *
@@ -2943,12 +2959,16 @@ static BOOL gf_readFrame(AXUIElementRef ax, CGRect *out) {
  *   - Apps that resize on their own run loop (Electron/Chromium, JetBrains)
  *     acknowledge the write well before the frame changes.
  *
- * So write, read back, and rewrite until the frame sticks.
+ * So write, read back, and rewrite until the frame sticks. A window that
+ * settles slightly larger than the target is asked for less until it fits (see
+ * gf_growShrink).
  *
  * Inputs:
  *   ax     — window element with the placement messaging timeout already
  *            applied (see gf_restoreForPlacement); must not be NULL
  *   target — desired frame in AX coordinates
+ *   fit_height — YES if the window must not end up taller than the target; NO
+ *            to accept the app's own rounding. The width always has to fit
  *   label  — "App — Title" for diagnostics, may be NULL
  *
  * Output:
@@ -2959,7 +2979,8 @@ static BOOL gf_readFrame(AXUIElementRef ax, CGRect *out) {
  *
  * Must not be called on the main thread: it sleeps between attempts.
  */
-static BOOL gf_placeWindow(AXUIElementRef ax, CGRect target, const char *label) {
+static BOOL gf_placeWindow(AXUIElementRef ax, CGRect target, BOOL fit_height,
+                           const char *label) {
     Boolean posSettable = false;
     AXError serr = AXUIElementIsAttributeSettable(ax, kAXPositionAttribute,
                                                   &posSettable);
@@ -2979,11 +3000,13 @@ static BOOL gf_placeWindow(AXUIElementRef ax, CGRect target, const char *label) 
     }
 
     CGSize lastSize = CGSizeMake(-1.0, -1.0);
+    CGSize shrink = CGSizeZero;
     for (int attempt = 0; attempt < kPlaceAttempts; attempt++) {
         // Size first: shrinking before the move keeps an oversized window from
         // having its new position clamped back onto the screen.
         if (szSettable) {
-            CGSize sz = target.size;
+            CGSize sz = CGSizeMake(target.size.width  - shrink.width,
+                                   target.size.height - shrink.height);
             AXValueRef v = AXValueCreate(kAXValueCGSizeType, &sz);
             if (v) {
                 AXUIElementSetAttributeValue(ax, kAXSizeAttribute, v);
@@ -3007,15 +3030,30 @@ static BOOL gf_placeWindow(AXUIElementRef ax, CGRect target, const char *label) 
             BOOL originOK =
                 fabs(now.origin.x - target.origin.x) <= kPlaceTolerance &&
                 fabs(now.origin.y - target.origin.y) <= kPlaceTolerance;
+            BOOL onTarget =
+                fabs(now.size.width  - target.size.width)  <= kPlaceTolerance &&
+                fabs(now.size.height - target.size.height) <= kPlaceTolerance;
+            BOOL settled =
+                fabs(now.size.width  - lastSize.width)  <= kPlaceTolerance &&
+                fabs(now.size.height - lastSize.height) <= kPlaceTolerance;
+            // Only a settled size says how the app rounds; before that the
+            // window may still be at its old frame.
+            CGSize next = shrink;
+            if (szSettable && (onTarget || settled)) {
+                next.width  = gf_growShrink(shrink.width,  now.size.width,
+                                            target.size.width);
+                if (fit_height) {
+                    next.height = gf_growShrink(shrink.height, now.size.height,
+                                                target.size.height);
+                }
+            }
             // The app has the final say on size: a fixed-size window, or one
             // whose minimum exceeds our target, reports the same wrong size
-            // every attempt. Once it stops changing, take it as final.
-            BOOL sizeOK =
-                (fabs(now.size.width  - target.size.width)  <= kPlaceTolerance &&
-                 fabs(now.size.height - target.size.height) <= kPlaceTolerance) ||
-                (fabs(now.size.width  - lastSize.width)  <= kPlaceTolerance &&
-                 fabs(now.size.height - lastSize.height) <= kPlaceTolerance);
-            if (originOK && sizeOK) return YES;
+            // every attempt. Once asking for less is no use either, take it
+            // as final.
+            if (originOK && (onTarget || settled) &&
+                CGSizeEqualToSize(next, shrink)) return YES;
+            shrink = next;
             lastSize = now.size;
         }
         usleep(kPlaceSettleUS * (attempt + 1));
@@ -3189,15 +3227,110 @@ static int gf_dropBackgroundTabs(gf_place_item_t *items, int count) {
 }
 
 /*
+ * gf_placeCascade — lay windows out as a staircase.
+ *
+ * Inputs:
+ *   items — placement list in back-to-front order, already restored
+ *   count — number of entries
+ *   g     — staircase parameters, must not be NULL
+ *
+ * Output:
+ *   The number of windows that landed. Only those take up a step, so windows
+ *   we failed to place don't leave gaps in the staircase.
+ *
+ * Must not be called on the main thread: it sleeps.
+ */
+static int gf_placeCascade(gf_place_item_t *items, int count,
+                           const gf_cascade_geom_t *g) {
+    int placed = 0;
+    for (int i = 0; i < count; i++) {
+        gf_muteMRU();
+        if (gf_placeWindow(items[i].ax, gf_cascadeRect(g, placed), YES,
+                           items[i].label)) {
+            placed++;
+        }
+    }
+    return placed;
+}
+
+/*
+ * gf_placeTiles — lay windows out as a grid filling an area.
+ *
+ * Rows are laid from the bottom up. Each row but the top one takes the height
+ * its windows round to, larger or smaller than an equal share, and sits
+ * directly on the row beneath; the top row gets what is left. Fitting every
+ * row to an equal share instead would waste most of a text line under each row
+ * of Terminal windows. A last row with fewer windows stretches them to fill
+ * the width.
+ *
+ * Inputs:
+ *   items — placement list, already restored, least to most recently used;
+ *           the most recent window takes the top-left tile
+ *   count — number of entries, must be > 0
+ *   area  — area to tile, from gf_targetArea
+ *
+ * Output:
+ *   The number of windows that landed. One that fails to settle leaves its
+ *   tile empty rather than shifting the others.
+ *
+ * Must not be called on the main thread: it sleeps.
+ */
+static int gf_placeTiles(gf_place_item_t *items, int count, CGRect area) {
+    int cols = gf_tileColumns(area, count);
+    int rows = (count + cols - 1) / cols;
+    CGFloat bottom = CGRectGetMaxY(area);
+    int placed = 0;
+
+    for (int row = rows - 1; row >= 0; row--) {
+        int first  = row * cols;
+        int in_row = MIN(cols, count - first);
+        CGFloat share = floor((bottom - area.origin.y) / (row + 1));
+        CGFloat row_h = share;
+
+        // Two passes: the first finds the height the row's windows round to,
+        // the second moves them to where a row of that height belongs. The top
+        // row has a fixed height to fit, so it needs only the second.
+        for (int pass = row > 0 ? 0 : 1; pass < 2; pass++) {
+            CGFloat tallest = 0;
+            for (int col = 0; col < in_row; col++) {
+                gf_place_item_t *it = &items[count - 1 - (first + col)];
+                // Round the shared edges rather than the widths, so neighbours
+                // touch and the last column reaches the edge of the area.
+                CGFloat x0 = round(area.size.width * col       / in_row);
+                CGFloat x1 = round(area.size.width * (col + 1) / in_row);
+                CGRect target = CGRectMake(area.origin.x + x0, bottom - row_h,
+                                           x1 - x0, row_h);
+                gf_muteMRU();
+                BOOL landed = gf_placeWindow(it->ax, target, pass == 1,
+                                             it->label);
+                if (pass == 1) {
+                    placed += landed ? 1 : 0;
+                    continue;
+                }
+                // A height far from the share is a size limit, not rounding,
+                // and must not set the height of the whole row.
+                CGRect now;
+                if (landed && gf_readFrame(it->ax, &now) &&
+                    fabs(now.size.height - share) <= kPlaceMaxRounding) {
+                    tallest = MAX(tallest, now.size.height);
+                }
+            }
+            if (pass == 0 && tallest > 0) row_h = tallest;
+        }
+        bottom -= row_h;
+    }
+    return placed;
+}
+
+/*
  * gf_runPlacement — arrange a prepared list of windows off the main thread.
  *
  * Inputs:
  *   items      — placement list in back-to-front order, must not be NULL
  *   count      — number of entries, must be > 0
- *   rect_for   — returns the target frame, in AX coordinates, for window
- *                `index` of the `total` left once background tabs are dropped,
- *                when `landed` windows have been placed before it; called off
- *                the main thread
+ *   place      — lays out the `total` windows left once background tabs are
+ *                dropped and returns how many landed; called off the main
+ *                thread
  *   completion — run on the main thread once every window has been placed,
  *                with the list and its new length; takes ownership of items
  *                and must free it (normally via
@@ -3208,7 +3341,7 @@ static int gf_dropBackgroundTabs(gf_place_item_t *items, int count) {
  *   None. Returns immediately; the work runs on gf_placeQueue.
  */
 static void gf_runPlacement(gf_place_item_t *items, int count,
-                            CGRect (^rect_for)(int index, int total, int landed),
+                            int (^place)(gf_place_item_t *list, int total),
                             void (^completion)(gf_place_item_t *, int)) {
     dispatch_async(gf_placeQueue(), ^{
         @autoreleasepool {
@@ -3217,16 +3350,7 @@ static void gf_runPlacement(gf_place_item_t *items, int count,
             gf_restoreForPlacement(items, count);
             int total = gf_dropBackgroundTabs(items, count);
 
-            // Counts only windows that actually landed, so windows we failed
-            // to place don't leave gaps in a staircase.
-            int placed = 0;
-            for (int i = 0; i < total; i++) {
-                gf_muteMRU();
-                if (gf_placeWindow(items[i].ax, rect_for(i, total, placed),
-                                   items[i].label)) {
-                    placed++;
-                }
-            }
+            int placed = place(items, total);
             fprintf(stderr, "go_fish place: placed %d of %d\n", placed, total);
 
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -3483,10 +3607,8 @@ void gf_cascadeAll(void) {
                 runningApplicationWithProcessIdentifier:items[count - 1].pid];
             [front activateWithOptions:NSApplicationActivateIgnoringOtherApps];
 
-            gf_runPlacement(items, count, ^CGRect(int index, int total, int landed) {
-                (void)index;
-                (void)total;
-                return gf_cascadeRect(&g, landed);
+            gf_runPlacement(items, count, ^int(gf_place_item_t *list, int total) {
+                return gf_placeCascade(list, total, &g);
             }, ^(gf_place_item_t *it, int c) {
                 gf_restoreZOrder(it, c);
             });
@@ -3549,14 +3671,10 @@ void gf_focusApp(int pid, gf_arrange_t arrange) {
 
             if (count == 0) { free(items); activate(); return; }
             gf_cascade_geom_t g = gf_cascadeGeometry(area);
-            gf_runPlacement(items, count, ^CGRect(int index, int total, int landed) {
-                // The list runs least to most recent, and the most recent
-                // window takes the top-left tile. Each window's tile is fixed
-                // by its index: one that fails to settle must not shift the
-                // windows after it.
+            gf_runPlacement(items, count, ^int(gf_place_item_t *list, int total) {
                 return arrange == GF_ARRANGE_TILE
-                    ? gf_tileRect(area, total, total - 1 - index)
-                    : gf_cascadeRect(&g, landed);
+                    ? gf_placeTiles(list, total, area)
+                    : gf_placeCascade(list, total, &g);
             }, ^(gf_place_item_t *it, int c) {
                 gf_freePlaceItems(it, c);
                 activate();
