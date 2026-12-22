@@ -8,6 +8,7 @@
  */
 
 #include "../check.h"
+#include "clean.h"
 #include "stub.h"
 #include "util.h"
 
@@ -94,6 +95,41 @@ test_identity(const char *dir)
 }
 
 /*
+ * test_names_are_not_commands — names holding shell syntax stay names, in
+ * every tool the module runs.
+ *
+ * Inputs:
+ *   dir — the scratch directory
+ */
+static void
+test_names_are_not_commands(const char *dir)
+{
+    char app[APP_MAX_PATH];
+    char planted[APP_MAX_PATH];
+    char out[8];
+    stub_identity_t id;
+
+    snprintf(app, sizeof(app), "%s/X$(touch $TMPDIR_PLANT)`touch $TMPDIR_PLANT`.app", dir);
+    snprintf(planted, sizeof(planted), "%s/planted", dir);
+    setenv("TMPDIR_PLANT", planted, 1);
+
+    stub_identity_read(app, &id);
+    check(stub_create(app, &id, "resources/stub_icon.png") == 0, "names: a stub under a hostile name");
+    check(exists(app, "Contents/Resources/AppIcon.icns"), "names: ... with its icon");
+    stub_identity_read(app, &id);
+    app_info_t *found = app_find_direct("X$(touch $TMPDIR_PLANT)", 0);
+    free(found);
+    check(!exists(dir, "planted"), "names: nothing in a name was run");
+    check(remove_recursive(app) == 0 && access(app, F_OK) != 0, "names: ... and it is removed");
+
+    check(run_tool((const char *[]){ "echo", "a b  c$HOME", NULL }, out, sizeof(out)) == 1
+          && strcmp(out, "a b  c$") == 0, "run_tool: arguments untouched, output cut to fit");
+    check(run_tool((const char *[]){ "false", NULL }, NULL, 0) == 0, "run_tool: a failure is told");
+    check(run_tool((const char *[]){ "no-such-tool-here", NULL }, out, sizeof(out)) == 0 && out[0] == '\0',
+          "run_tool: so is a tool that is missing");
+}
+
+/*
  * test_create — build a stub without an icon and one with the shipped icon,
  * check what each bundle holds, and that a taken path is refused.
  *
@@ -136,8 +172,6 @@ int
 main(void)
 {
     char dir[] = "/tmp/appcleaner_stub_test.XXXXXX";
-    char command[APP_MAX_PATH + 32];
-    char quoted[APP_MAX_PATH * 4 + 4];
 
     if (mkdtemp(dir) == NULL) {
         printf("could not make a scratch directory\n");
@@ -145,12 +179,10 @@ main(void)
     }
     test_identity(dir);
     test_create(dir);
+    test_names_are_not_commands(dir);
 
     /* The scratch tree is this test's own and holds nothing else. */
-    if (shell_quote(dir, quoted, sizeof(quoted))) {
-        snprintf(command, sizeof(command), "rm -rf %s", quoted);
-        if (system(command) != 0)
-            printf("  note: could not remove %s\n", dir);
-    }
+    if (remove_recursive(dir) != 0)
+        printf("  note: could not remove %s\n", dir);
     return check_summary();
 }

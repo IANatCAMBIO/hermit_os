@@ -226,10 +226,13 @@ static int
 app_bundle_paths(const char *predicate, const char *scope_arg,
                  char (*paths)[APP_MAX_PATH], int max)
 {
-    char cmd[APP_MAX_PATH + 512];
+    char quoted[2100];
+    char cmd[APP_MAX_PATH + sizeof(quoted) + 128];
     int n = 0;
 
-    snprintf(cmd, sizeof(cmd), "mdfind %s \"%s\" 2>/dev/null", scope_arg, predicate);
+    if (!shell_quote(predicate, quoted, sizeof(quoted)))
+        return 0;
+    snprintf(cmd, sizeof(cmd), "mdfind %s %s 2>/dev/null", scope_arg, quoted);
 
     FILE *fp = popen(cmd, "r");
     if (!fp)

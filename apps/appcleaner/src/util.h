@@ -39,6 +39,22 @@ int64_t dir_size(const char *path);
  */
 int shell_quote(const char *s, char *out, size_t out_len);
 
+/*
+ * run_tool — run a program with its arguments as they are, with no shell in
+ * between, so that no name can be taken for a command. Its error messages
+ * are dropped.
+ *
+ * Inputs:
+ *   argv    — the program (looked up in PATH), its arguments, then NULL
+ *   out     — filled with the start of what it prints, NUL-terminated;
+ *             NULL to drop it
+ *   out_len — size of out
+ *
+ * Output:
+ *   1 when it ran and exited with status 0, else 0.
+ */
+int run_tool(const char *const argv[], char *out, size_t out_len);
+
 /* Print prompt and wait for y/n. Returns 1 if user confirms. */
 int confirm(const char *prompt);
 

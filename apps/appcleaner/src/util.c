@@ -2,11 +2,17 @@
 
 #include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
+
+extern char **environ;
 
 void
 str_lower(char *s)
@@ -150,6 +156,47 @@ shell_quote(const char *s, char *out, size_t out_len)
     out[j++] = '\'';
     out[j] = '\0';
     return 1;
+}
+
+int
+run_tool(const char *const argv[], char *out, size_t out_len)
+{
+    int fds[2];
+    if (pipe(fds) != 0)
+        return 0;
+
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO);
+    posix_spawn_file_actions_addclose(&actions, fds[0]);
+    posix_spawn_file_actions_addclose(&actions, fds[1]);
+    posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+
+    pid_t pid;
+    int spawned = posix_spawnp(&pid, argv[0], &actions, NULL, (char *const *)argv, environ) == 0;
+    posix_spawn_file_actions_destroy(&actions);
+    close(fds[1]);
+
+    /* Read to the end even when out is full, or the program could block. */
+    char chunk[4096];
+    size_t len = 0;
+    ssize_t got;
+    while (spawned && ((got = read(fds[0], chunk, sizeof(chunk))) > 0 || (got < 0 && errno == EINTR))) {
+        for (ssize_t i = 0; i < got && out != NULL && len + 1 < out_len; i++)
+            out[len++] = chunk[i];
+    }
+    close(fds[0]);
+    if (out != NULL && out_len > 0)
+        out[len] = '\0';
+    if (!spawned)
+        return 0;
+
+    int status;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR)
+            return 0;
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 int

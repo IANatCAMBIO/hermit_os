@@ -1,5 +1,7 @@
 #include "stub.h"
 #include "apps.h"
+#include "clean.h"
+#include "util.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,22 +40,15 @@ make_icns(const char *png_path, const char *out_icns)
         { 1024, "icon_512x512@2x" },
     };
 
-    char cmd[APP_MAX_PATH * 2 + 128];
     for (int i = 0; i < (int)(sizeof(sizes) / sizeof(sizes[0])); i++) {
-        snprintf(cmd, sizeof(cmd),
-                 "sips -z %d %d \"%s\" --out \"%s/%s.png\" >/dev/null 2>&1",
-                 sizes[i].size, sizes[i].size,
-                 png_path, iconset, sizes[i].name);
-        system(cmd);
+        char edge[16], png[APP_MAX_PATH + 32];
+        snprintf(edge, sizeof(edge), "%d", sizes[i].size);
+        snprintf(png, sizeof(png), "%s/%s.png", iconset, sizes[i].name);
+        run_tool((const char *[]){ "sips", "-z", edge, edge, png_path, "--out", png, NULL }, NULL, 0);
     }
 
-    snprintf(cmd, sizeof(cmd),
-             "iconutil -c icns \"%s\" -o \"%s\" 2>/dev/null",
-             iconset, out_icns);
-    int ok = system(cmd) == 0;
-
-    snprintf(cmd, sizeof(cmd), "rm -rf \"%s\"", tmpdir);
-    system(cmd);
+    int ok = run_tool((const char *[]){ "iconutil", "-c", "icns", iconset, "-o", out_icns, NULL }, NULL, 0);
+    remove_recursive(tmpdir);
 
     return ok;
 }
@@ -71,25 +66,11 @@ static int
 plist_read_key(const char *plist_path, const char *key,
                char *out, size_t out_len)
 {
-    char cmd[APP_MAX_PATH + 128];
-    snprintf(cmd, sizeof(cmd),
-             "plutil -extract %s raw -o - \"%s\" 2>/dev/null",
-             key, plist_path);
-
-    FILE *fp = popen(cmd, "r");
-    if (!fp)
+    if (!run_tool((const char *[]){ "plutil", "-extract", key, "raw", "-o", "-", plist_path, NULL },
+                  out, out_len))
         return 0;
-
-    int found = 0;
-    if (fgets(out, (int)out_len, fp)) {
-        size_t len = strlen(out);
-        while (len > 0 &&
-               (out[len - 1] == '\n' || out[len - 1] == '\r'))
-            out[--len] = '\0';
-        found = len > 0;
-    }
-    pclose(fp);
-    return found;
+    out[strcspn(out, "\r\n")] = '\0';
+    return out[0] != '\0';
 }
 
 void

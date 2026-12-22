@@ -29,7 +29,7 @@ SRC      = src/main.c src/apps.c src/scan.c src/clean.c src/disk.c src/util.c sr
 # Every build product (objects, the command-line tool, test binaries) goes
 # to build/, so nothing generated lands beside the sources.
 OBJ      = $(SRC:src/%.c=build/%.o)
-GUI_OBJ  = build/gui.o build/orphan.o build/scan.o build/apps.o build/util.o build/stub.o
+GUI_OBJ  = build/gui.o build/orphan.o build/scan.o build/apps.o build/util.o build/stub.o build/clean.o
 # The engine objects the tests link against: everything but the two main()s.
 TEST_OBJ = build/orphan.o build/scan.o build/apps.o build/util.o
 TEST_DIR = build/tests
@@ -115,10 +115,10 @@ test-build:
 # The leftover-file scanner and the string helpers it is built on, driven over
 # a scratch home directory, and the stub placeholder, built in a scratch
 # directory. Touches no real data.
-test-unit: $(TEST_OBJ) build/stub.o
+test-unit: $(TEST_OBJ) build/stub.o build/clean.o
 	mkdir -p $(TEST_DIR)
 	$(CC) $(CFLAGS) -o $(TEST_DIR)/orphan_test tests/unit/orphan_test.c $(TEST_OBJ)
-	$(CC) $(CFLAGS) -o $(TEST_DIR)/stub_test tests/unit/stub_test.c build/stub.o build/apps.o build/util.o
+	$(CC) $(CFLAGS) -o $(TEST_DIR)/stub_test tests/unit/stub_test.c build/stub.o build/clean.o build/apps.o build/util.o
 	$(TEST_DIR)/orphan_test
 	$(TEST_DIR)/stub_test
 

@@ -17,4 +17,16 @@
 int clean_remove(const app_info_t *app, const leftover_list_t *leftovers,
                  int execute);
 
+/*
+ * remove_recursive — delete a file, or a folder with everything in it.
+ * Symbolic links are removed, never followed.
+ *
+ * Inputs:
+ *   path — what to delete
+ *
+ * Output:
+ *   0 when it is gone (or was not there), -1 if anything could not be removed.
+ */
+int remove_recursive(const char *path);
+
 #endif /* CLEAN_H */

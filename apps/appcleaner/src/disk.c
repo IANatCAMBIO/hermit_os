@@ -1,4 +1,5 @@
 #include "disk.h"
+#include "clean.h"
 #include "util.h"
 
 #include <dirent.h>
@@ -53,7 +54,10 @@ scan_top_level(const char *dir_path, int *count_out)
     while ((ent = readdir(d)) != NULL && count < MAX_ENTRIES) {
         if (ent->d_name[0] == '.')
             continue;
-        snprintf(child, sizeof(child), "%s/%s", dir_path, ent->d_name);
+        /* A path cut short would name something else. */
+        int len = snprintf(child, sizeof(child), "%s/%s", dir_path, ent->d_name);
+        if (len < 0 || (size_t)len >= sizeof(child))
+            continue;
         int64_t sz = dir_size(child);
         if (sz <= 0)
             continue;
@@ -114,10 +118,7 @@ print_dir(const char *label, const char *path, int execute)
         }
         int64_t freed = 0;
         for (int i = 0; i < count; i++) {
-            /* Use rm -rf via shell so we handle read-only subtrees. */
-            char cmd[4096 + 16];
-            snprintf(cmd, sizeof(cmd), "rm -rf \"%s\"", entries[i].path);
-            if (system(cmd) == 0) {
+            if (remove_recursive(entries[i].path) == 0) {
                 freed += entries[i].size;
                 printf("  removed  %s\n", entries[i].name);
             } else {

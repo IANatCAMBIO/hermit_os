@@ -8,11 +8,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/*
- * remove_recursive — delete a file or directory tree rooted at path.
- * Returns 0 on success, -1 if any entry could not be removed.
- */
-static int
+int
 remove_recursive(const char *path)
 {
     struct stat st;
@@ -35,8 +31,9 @@ remove_recursive(const char *path)
             (ent->d_name[1] == '\0' ||
              (ent->d_name[1] == '.' && ent->d_name[2] == '\0')))
             continue;
-        snprintf(child, sizeof(child), "%s/%s", path, ent->d_name);
-        if (remove_recursive(child) != 0)
+        /* A path cut short would name something else. */
+        int len = snprintf(child, sizeof(child), "%s/%s", path, ent->d_name);
+        if (len < 0 || (size_t)len >= sizeof(child) || remove_recursive(child) != 0)
             ret = -1;
     }
     closedir(d);
