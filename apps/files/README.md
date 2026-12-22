@@ -39,7 +39,7 @@ make install
 | `make test` | release checks: a warning-free build, the engine tests, and the interface check |
 | `make clean` | remove `build/` and the bundle |
 
-See [BUILD.md](BUILD.md) for the toolchain, dependencies and test targets.
+See [BUILD.md](docs/BUILD.md) for the toolchain, dependencies and test targets.
 
 ## First run
 
@@ -70,13 +70,13 @@ item, an `open` function in `~/.zshrc`, and Archive Utility's reveal-after
 flags — and quits Finder so they take effect. Every one is listed, with
 its value before and after, in the change log that Preferences ▸
 Integration opens. The full account is in
-[USER_GUIDE.md § Replacing Finder](USER_GUIDE.md#replacing-finder).
+[USER_GUIDE.md § Replacing Finder](docs/USER_GUIDE.md#replacing-finder).
 
 **Hermit OS app icons.** On first launch, and whenever one is installed
 or updated while Files runs, Files gives each Hermit OS app in
 `/Applications` and `~/Applications` its own icon as a custom icon, so
 macOS 26 shows its shape rather than a gray box. See
-[USER_GUIDE.md § Hermit OS apps in their own shape](USER_GUIDE.md#hermit-os-apps-in-their-own-shape).
+[USER_GUIDE.md § Hermit OS apps in their own shape](docs/USER_GUIDE.md#hermit-os-apps-in-their-own-shape).
 
 ## Uninstalling
 
@@ -169,7 +169,7 @@ about speed is worth nothing until it has been measured.
   so a folder of 10,000 photographs costs one image; only a folder, a
   package or a file carrying an icon of its own is read separately.
 - **Measure, then decide.** The numbers above and in
-  [USER_GUIDE.md](USER_GUIDE.md) come from benchmarks over real folders,
+  [USER_GUIDE.md](docs/USER_GUIDE.md) come from benchmarks over real folders,
   and the trade-offs they bought are written down beside the code that
   made them. Where a cheaper system call exists, it is used: reading one
   Finder flag through `getattrlist` rather than `getxattr` cut that read
@@ -177,7 +177,7 @@ about speed is worth nothing until it has been measured.
 
 Everything in detail — including keyboard shortcuts, the Finder settings
 Files manages, and keeping Files running for faster startup — is in
-[USER_GUIDE.md](USER_GUIDE.md).
+[USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## License
 

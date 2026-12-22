@@ -38,7 +38,7 @@ With no font chosen the macOS system font is used, at 16 px.
 ## Installation
 
 Prerequisites: macOS 14+ and the Xcode command line tools (`xcode-select
---install`). See [BUILD.md](BUILD.md).
+--install`). See [BUILD.md](docs/BUILD.md).
 
 ```sh
 make install     # builds and copies MarkdownPreview.app to ~/Applications

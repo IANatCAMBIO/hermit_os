@@ -1,6 +1,6 @@
 # Files — User Guide
 
-The full reference for Files. See [README.md](README.md) to install it and
+The full reference for Files. See [README.md](../README.md) to install it and
 [BUILD.md](BUILD.md) to build it.
 
 - [Browsing and views](#browsing-and-views)

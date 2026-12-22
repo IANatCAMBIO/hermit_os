@@ -1,4 +1,4 @@
-# Solitaire — small AppKit Klondike game. See BUILD.md.
+# Solitaire — small AppKit Klondike game. See docs/BUILD.md.
 
 APP      := Solitaire.app
 BUILD    := build
