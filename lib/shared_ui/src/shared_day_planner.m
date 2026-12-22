@@ -81,6 +81,7 @@ time_text
 @property (nonatomic, strong) NSMutableArray<SharedDayItem *> *items;
 @property (nonatomic)         BOOL                             is_shut_down;
 @property (nonatomic)         NSInteger                        days_offset; /* 0 = today */
+@property (nonatomic, strong) NSDate                          *today;       /* the midnight days_offset counts from */
 @property (nonatomic, weak)   NSTextField                     *date_label;
 @property (nonatomic, weak)   NSButton                        *today_button;
 @property (nonatomic, weak)   NSTextField                     *all_day_label;
@@ -1082,6 +1083,7 @@ init_with_delegate:(id<SharedDayPlannerDelegate>)delegate
     _delegate    = delegate;
     _items       = [NSMutableArray array];
     _days_offset = 0;
+    _today       = [NSCalendar.currentCalendar startOfDayForDate:NSDate.date];
 
     _canvas         = [[SharedDayCanvas alloc]
                            initWithFrame:NSMakeRect(0, 0, shared_look_day_planner_w, 0)];
@@ -1108,6 +1110,10 @@ init_with_delegate:(id<SharedDayPlannerDelegate>)delegate
                                              selector:@selector(sync_canvas_width:)
                                                  name:NSViewFrameDidChangeNotification
                                                object:_scroll.contentView];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(day_changed:)
+                                                 name:NSCalendarDayChangedNotification
+                                               object:nil];
 
     [self build_header];
     [self sync_clock_timer];
@@ -1382,6 +1388,32 @@ setHidden:(BOOL)hidden
 }
 
 /*
+ * day_changed: — midnight passed, or the clock or time zone changed.  A
+ * panel on today moves to the new today; one on another day keeps showing
+ * that date.
+ *
+ * Inputs:
+ *   note — the notification (unused); it can come on any thread
+ */
+- (void)
+day_changed:(NSNotification *)note
+{
+    __weak SharedDayPlanner *ws = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SharedDayPlanner *s = ws;
+        if (s == nil || s.is_shut_down) return;
+
+        NSCalendar *cal   = NSCalendar.currentCalendar;
+        NSDate     *today = [cal startOfDayForDate:NSDate.date];
+        NSInteger   days  = [cal components:NSCalendarUnitDay fromDate:s.today toDate:today options:0].day;
+        s.today = today;
+        if (s.days_offset != 0) s.days_offset -= days;
+        [s update_header_controls];
+        [s reload];
+    });
+}
+
+/*
  * show_day: — show the day `offset` days from today, from an hour before
  * now (today) or 8 AM.
  *
@@ -1613,7 +1645,8 @@ remove_selected_from_schedule:(id)sender
 }
 
 /*
- * shut_down — stop the clock timer and stop watching the scroll view.
+ * shut_down — stop the clock timer and stop watching the scroll view and
+ * the date.
  * Idempotent.
  * Documented in shared_day_planner.h.
  */
@@ -1622,9 +1655,7 @@ shut_down
 {
     if (self.is_shut_down) return;
     self.is_shut_down = YES;
-    [[NSNotificationCenter defaultCenter] removeObserver:self
-                                                    name:NSViewFrameDidChangeNotification
-                                                  object:self.scroll.contentView];
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
     [self sync_clock_timer];        /* shut down: stops it */
 }
 

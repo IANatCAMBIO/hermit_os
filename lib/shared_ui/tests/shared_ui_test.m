@@ -8,6 +8,7 @@
  */
 
 #import "shared_commands.h"
+#import "shared_day_planner.h"
 #import "shared_settings.h"
 #import "shared_ui.h"
 #import "shared_tool_panel.h"
@@ -154,6 +155,30 @@ numberOfRowsInTableView:(NSTableView *)table
  *
  * Output: 0 when every check passed.
  */
+/*
+ * check_planner_day — the day planner when midnight passes: on today it
+ * moves to the new today, on another day it stays on that date.
+ */
+static void
+check_planner_day(void)
+{
+    SharedDayPlanner *planner   = [[SharedDayPlanner alloc] init_with_delegate:nil];
+    NSCalendar       *cal       = NSCalendar.currentCalendar;
+    NSDate           *today     = [cal startOfDayForDate:NSDate.date];
+    NSDate           *yesterday = [cal dateByAddingUnit:NSCalendarUnitDay value:-1 toDate:today options:0];
+
+    int before[] = { 0, 1, 3 }, after[] = { 0, 0, 2 };
+    for (int i = 0; i < 3; i++) {
+        [planner setValue:@(before[i]) forKey:@"days_offset"];
+        [planner setValue:yesterday forKey:@"today"];
+        [NSNotificationCenter.defaultCenter postNotificationName:NSCalendarDayChangedNotification object:nil];
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        check([[planner valueForKey:@"days_offset"] intValue] == after[i],
+              "planner: midnight passes on today, on tomorrow and on a later day");
+    }
+    [planner shut_down];
+}
+
 int
 main(void)
 {
@@ -302,6 +327,12 @@ main(void)
         [alpha mouseDown:mouse(NSEventTypeLeftMouseDown, bar_window, from)];
         check(got == nil && clicks.count == 1 && alpha.state == NSControlStateValueOn,
               "a press that hardly moves is a click: the action, the button lit");
+        dispatch_async(dispatch_get_main_queue(), ^{            /* runs inside the tracking loop */
+            [alpha removeFromSuperview];
+            mouse(NSEventTypeLeftMouseDragged, bar_window, past);
+        });
+        [alpha mouseDown:mouse(NSEventTypeLeftMouseDown, bar_window, from)];
+        check(got == nil && clicks.count == 1, "a reload of the strip during a press ends it");
 
         /* The table: Return with a selection sends the double action. */
         SharedTable *table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
@@ -431,6 +462,8 @@ main(void)
         check(shared_command_validate(test_handlers, TEST_HANDLER_COUNT, @YES,
                                       shared_command_menu_item(@"test-new", nil), &handled) &&
               handled, "a command without validate is enabled");
+
+        check_planner_day();
     }
     return check_result();
 }

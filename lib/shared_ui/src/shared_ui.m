@@ -1446,7 +1446,9 @@ menuForEvent:(NSEvent *)event
  * the strip, scrolling it at the edges, and swaps slots with a neighbour
  * whenever its leading edge passes that neighbour's middle: the neighbour
  * slides into the vacated slot.  On release it slides into its slot and
- * `reordered` gets the row.  A control-click is the menu, as for any view.
+ * `reordered` gets the row.  A reload of the strip in the middle, which
+ * takes the button off it, ends the drag.  A control-click is the menu, as
+ * for any view.
  *
  * Inputs:
  *   event — the mouse-down
@@ -1459,7 +1461,8 @@ mouseDown:(NSEvent *)event
         return;
     }
 
-    NSView *strip = self.superview;
+    NSView   *strip  = self.superview;
+    NSWindow *window = self.window;
     NSMutableArray<SharedFavoriteButton *> *row = favorites_in(strip);
     NSUInteger slot     = [row indexOfObjectIdenticalTo:self];
     NSPoint    start    = [strip convertPoint:event.locationInWindow fromView:nil];
@@ -1472,10 +1475,11 @@ mouseDown:(NSEvent *)event
     }
     [self highlight:YES];
     for (;;) {
-        NSEvent *next = [self.window nextEventMatchingMask:NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp
-                                                 untilDate:NSDate.distantFuture
-                                                    inMode:NSEventTrackingRunLoopMode
-                                                   dequeue:YES];
+        NSEvent *next = [window nextEventMatchingMask:NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp
+                                            untilDate:NSDate.distantFuture
+                                               inMode:NSEventTrackingRunLoopMode
+                                              dequeue:YES];
+        if (next == nil || self.superview != strip) return;
         NSPoint at = [strip convertPoint:next.locationInWindow fromView:nil];
 
         if (next.type == NSEventTypeLeftMouseUp) {
