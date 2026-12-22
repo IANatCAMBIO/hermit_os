@@ -23,7 +23,11 @@ check_import(void)
     KPKTree         *tree    = open.tree;
     KPKCompositeKey *key     = open.compositeKey;
     NSError         *error   = nil;
-    [open writeXMLToURL:xml_url];
+    check([open writeXMLToURL:xml_url error:&error], @"export: the XML file is written");
+    NSDictionary *file = [NSFileManager.defaultManager attributesOfItemAtPath:xml_url.path error:NULL];
+    check(file.filePosixPermissions == 0600, @"export: only the user can read it");
+    check(![open writeXMLToURL:[xml_url URLByAppendingPathComponent:@"no.xml"] error:&error] && error != nil,
+          @"export: a file that cannot be written gives an error");
 
     KPKTree *imported = [[KPKTree alloc] initWithXmlContentsOfURL:xml_url error:&error];
     if (!check(imported != nil, @"import: the exported XML is read")) {

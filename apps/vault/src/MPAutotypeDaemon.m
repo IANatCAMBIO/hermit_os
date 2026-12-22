@@ -48,6 +48,7 @@ static const NSTimeInterval activation_timeout = 3.0;
 
 @interface MPAutotypeDaemon ()
 
+@property (nonatomic, strong) id unlock_token; /* the Auto-Type waiting for an unlock */
 @property (nonatomic, assign) BOOL enabled;
 @property (nonatomic, copy) NSData *hotKeyData;
 @property (strong) DDHotKey *registredHotKey;
@@ -184,6 +185,36 @@ static MPAutotypeDaemon *_sharedInstance;
   }
 }
 
+/*
+ * stop_waiting_for_unlock — forget the Auto-Type that waits for a database to be unlocked, if any.
+ */
+- (void)stop_waiting_for_unlock {
+  if(self.unlock_token) {
+    [NSNotificationCenter.defaultCenter removeObserver:self.unlock_token];
+    self.unlock_token = nil;
+  }
+}
+
+/*
+ * run_after_unlock: — run Auto-Type once a database is unlocked. One request waits at a time: pressing
+ * the hot key again replaces it, so the credentials are typed once.
+ *
+ * Inputs:
+ *   environment — where to type
+ */
+- (void)run_after_unlock:(MPAutotypeEnvironment *)environment {
+  [self stop_waiting_for_unlock];
+  MPAutotypeDaemon *__weak welf = self;
+  NSTimeInterval requested = NSDate.date.timeIntervalSinceReferenceDate;
+  self.unlock_token = [NSNotificationCenter.defaultCenter addObserverForName:MPDocumentDidUnlockDatabaseNotification
+                                                                      object:nil
+                                                                       queue:NSOperationQueue.mainQueue
+                                                                  usingBlock:^(NSNotification *notification) {
+    [welf stop_waiting_for_unlock];
+    [welf _runAutotypeAfterDatabaseUnlockWithEnvironment:environment requestedAt:requested];
+  }];
+}
+
 - (void)_runAutotypeAfterDatabaseUnlockWithEnvironment:(MPAutotypeEnvironment *)environment requestedAt:(NSTimeInterval)requestTime {
   NSTimeInterval now = NSDate.date.timeIntervalSinceReferenceDate;
   if(now - requestTime > 30) {
@@ -211,24 +242,17 @@ static MPAutotypeDaemon *_sharedInstance;
   }
 
   /* find autotype documents */
-  NSArray *documents = NSApp.orderedDocuments;
+  /* front to back, then those without a window on screen, which Vault keeps in the menu bar */
+  NSMutableOrderedSet<NSDocument *> *all = [NSMutableOrderedSet orderedSetWithArray:NSApp.orderedDocuments];
+  [all addObjectsFromArray:NSDocumentController.sharedDocumentController.documents];
+  NSArray *documents = all.array;
   /* No open document, inform the user and return without any action */
   if(documents.count == 0) {
     vault_post_notification(NSLocalizedString(@"AUTOTYPE_NOTIFICATION_NO_DOCUMENTS_TITLE", "Notification: Title for autotype feedback"),
                             NSLocalizedString(@"AUTOTYPE_NOTIFICATION_NO_DOCUMENTS_INFORMATIVE_TEXT", "Notification: Autotype failed, no documents are open"),
                             MPUserNotificationTypeAutotypeOpenDocumentRequest,
                             NSLocalizedString(@"OPEN_DOCUMENT", "Action button in Notification to open a document"));
-    NSNotificationCenter *__weak nc = [NSNotificationCenter defaultCenter];
-    MPAutotypeDaemon *__weak welf = self;
-    NSTimeInterval requestTime = NSDate.date.timeIntervalSinceReferenceDate;
-    id __block unlockToken; // silence init value never read analyzer warning
-    unlockToken = [nc addObserverForName:MPDocumentDidUnlockDatabaseNotification
-                                  object:nil
-                                   queue:NSOperationQueue.mainQueue
-                              usingBlock:^(NSNotification *notification) {
-                                [welf _runAutotypeAfterDatabaseUnlockWithEnvironment:env requestedAt:requestTime];
-                                [nc removeObserver:unlockToken];
-                              }];
+    [self run_after_unlock:env];
     return; // Unlock should trigger autotype
   }
 
@@ -249,17 +273,7 @@ static MPAutotypeDaemon *_sharedInstance;
     MPDocumentWindowController *wc = document.windowControllers.firstObject;
     [wc showPasswordInputWithMessage:NSLocalizedString(@"AUTOTYPE_MESSAGE_UNLOCK_DATABASE", @"Message displayed to the user to unlock the "
                                                                                             @"database to perform global autotype")];
-    NSNotificationCenter *__weak nc = [NSNotificationCenter defaultCenter];
-    MPAutotypeDaemon *__weak welf = self;
-    NSTimeInterval requestTime = NSDate.date.timeIntervalSinceReferenceDate;
-    id __block unlockToken; // silence init value never read analyzer warning
-    unlockToken = [nc addObserverForName:MPDocumentDidUnlockDatabaseNotification
-                                  object:nil
-                                   queue:NSOperationQueue.mainQueue
-                              usingBlock:^(NSNotification *notification) {
-                                [welf _runAutotypeAfterDatabaseUnlockWithEnvironment:env requestedAt:requestTime];
-                                [nc removeObserver:unlockToken];
-                              }];
+    [self run_after_unlock:env];
     return; // wait for the unlock to happen
   }
 
@@ -334,33 +348,46 @@ static MPAutotypeDaemon *_sharedInstance;
     return; // We will get called back when the application is in front
   }
 
-  useconds_t globalDelay = 0;
-  for(MPAutotypeCommand *command in [MPAutotypeCommand commandsForContext:context]) {
-    /*
-     FIXME: Introduce a global state for execution to allow command to set state
-     value e.g. [command executeWithContext:(MPCommandExectionContext *)context]
-     and inside the command set the state e.g. context.delay = myDelay
-     then use this state in the command scheduling to set the global delay
-     */
-    if([command isKindOfClass:MPAutotypeDelay.class]) {
-      MPAutotypeDelay *delayCommand = (MPAutotypeDelay *)command;
-      if(delayCommand.isGlobal) {
-        globalDelay = (useconds_t)delayCommand.delay;
-      }
-    }
-    /* dispatch commands to main thread since most of them translate key events
-     * which is disallowed on background thread */
-    dispatch_async(dispatch_get_main_queue(), ^{
-      if(globalDelay > 0) {
-        usleep(globalDelay * NSEC_PER_USEC);
-      }
-      [command execute];
-      /* re-hide after every command since this might have put us back up front */
-      if(environment.hidden) {
-        [NSApplication.sharedApplication hide:nil];
-      }
-    });
+  [self run_commands:[MPAutotypeCommand commandsForContext:context] from:0 delay:0 environment:environment];
+}
+
+/*
+ * run_commands:from:delay:environment: — type a sequence, one command per turn of the main queue: they
+ * translate key events, which only the main thread may do. Stops as soon as another application is in
+ * front, so that it does not get the rest of a password.
+ *
+ * Inputs:
+ *   commands    — the sequence
+ *   index       — the command to run now
+ *   delay       — milliseconds to wait before every command, which {DELAY=x} sets
+ *   environment — where to type
+ */
+- (void)run_commands:(NSArray<MPAutotypeCommand *> *)commands from:(NSUInteger)index delay:(NSUInteger)delay environment:(MPAutotypeEnvironment *)environment {
+  if(index >= commands.count) {
+    return;
   }
+  MPAutotypeDelay *pause = [commands[index] isKindOfClass:MPAutotypeDelay.class] ? (MPAutotypeDelay *)commands[index] : nil;
+  if(pause.isGlobal) {
+    delay = pause.delay;
+  }
+  NSUInteger wait = delay + (pause && !pause.isGlobal ? pause.delay : 0);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+    if(NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != environment.pid) {
+      vault_post_notification(NSLocalizedStringWithDefaultValue(@"AUTOTYPE_STOPPED_TITLE", nil, NSBundle.mainBundle, @"Auto-Type stopped", @"Notification title: Auto-Type did not finish"),
+                              NSLocalizedStringWithDefaultValue(@"AUTOTYPE_STOPPED_TEXT", nil, NSBundle.mainBundle, @"Another application came to the front.", @"Notification text: why Auto-Type did not finish"),
+                              MPUserNotificationTypeAutotypeFeedback,
+                              nil);
+      return;
+    }
+    if(!pause) {
+      [commands[index] execute];
+    }
+    /* re-hide after every command since this might have put us back up front */
+    if(environment.hidden) {
+      [NSApplication.sharedApplication hide:nil];
+    }
+    [self run_commands:commands from:index + 1 delay:delay environment:environment];
+  });
 }
 
 #pragma mark -

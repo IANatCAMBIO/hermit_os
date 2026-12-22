@@ -63,4 +63,9 @@ typedef NS_OPTIONS(NSUInteger, MPEntrySearchFlags) {
 
 - (instancetype)initWithString:(NSString *)searchString flags:(MPEntrySearchFlags)flags;
 
+/*
+ * save_flags — remember which fields are searched. What is searched for is never stored.
+ */
+- (void)save_flags;
+
 @end

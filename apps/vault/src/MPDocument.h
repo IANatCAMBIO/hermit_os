@@ -164,7 +164,17 @@ FOUNDATION_EXPORT NSString *const MPDocumentGroupKey;
  * Output: the new document, already shown and with the document controller.
  */
 + (MPDocument *)open_imported_tree:(KPKTree *)tree;
-- (void)writeXMLToURL:(NSURL *)url;
+/*
+ * writeXMLToURL:error: — export the database as KeePass XML, every password in it unencrypted, to a
+ * file only the user can read.
+ *
+ * Inputs:
+ *   url   — the file; one that is there is replaced
+ *   error — set to the reason on failure
+ *
+ * Output: NO when it could not be written; a file that was there is then left as it was.
+ */
+- (BOOL)writeXMLToURL:(NSURL *)url error:(NSError **)error;
 - (void)mergeWithContentsFromURL:(NSURL *)url key:(KPKCompositeKey *)key;
 
 /* Undoable Intiialization of elements */

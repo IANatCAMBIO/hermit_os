@@ -267,9 +267,13 @@ typedef NS_ENUM(NSUInteger, MPAlertContext) {
   savePanel.allowsOtherFileTypes = YES;
   savePanel.allowedContentTypes = @[UTTypeXML];
   savePanel.canSelectHiddenExtension = YES;
+  savePanel.message = NSLocalizedStringWithDefaultValue(@"EXPORT_XML_WARNING", nil, NSBundle.mainBundle, @"The file is not encrypted: anyone who can read it can read every password.",
+                                                        "Message in the save panel to export an XML file");
   [savePanel beginSheetModalForWindow:self.window completionHandler:^(NSInteger result) {
-    if(result == NSModalResponseOK) {
-      [document writeXMLToURL:savePanel.URL];
+    NSError *error;
+    if(result == NSModalResponseOK && ![document writeXMLToURL:savePanel.URL error:&error]) {
+      [savePanel orderOut:nil];
+      [[NSAlert alertWithError:error] beginSheetModalForWindow:self.window completionHandler:nil];
     }
   }];
 }

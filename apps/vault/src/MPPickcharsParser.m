@@ -125,7 +125,7 @@ typedef NSUInteger (^MPPickcharOffsetConverter)(NSInteger offset);
   NSMutableString *mutableString = [[NSMutableString alloc] init];
   for(NSString *substring in string.composedCharacters) {
     if(substring.length != 1) {
-      NSLog(@"Pickchars: Unsupported character %@ for conversion to down arrows, skipping!", substring);
+      NSLog(@"Pickchars: skipping a character that has no number of down arrows");
       continue;
     }
     unichar character = [substring characterAtIndex:0];

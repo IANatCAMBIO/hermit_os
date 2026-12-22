@@ -62,7 +62,7 @@ static MPOpenURLHandler *_defaultInstance;
 
   void (^open_in_default_browser)(void) = ^{
     if(![NSWorkspace.sharedWorkspace openURL:webURL]) {
-      NSLog(@"Unable to open URL %@", webURL);
+      NSLog(@"An entry's URL could not be opened");
     }
   };
 

@@ -22,6 +22,7 @@
 
 #import "MPAutotypeCommand.h"
 
+/* A pause in a sequence. It is not executed: the daemon waits for it, without stopping the main thread. */
 @interface MPAutotypeDelay : MPAutotypeCommand
 
 @property (readonly) NSUInteger delay;

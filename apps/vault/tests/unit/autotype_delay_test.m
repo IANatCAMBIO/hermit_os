@@ -1,7 +1,6 @@
 /*
  * autotype_delay_test — the Auto-Type delay commands: {DELAY 200} parses
- * to one local 200 ms delay, {DELAY=200} to one global one, and running a
- * 200 ms delay takes at least 200 ms and finishes.  MacPass's
+ * to one local 200 ms delay, {DELAY=200} to one global one. MacPass's
  * MPTestAutotypeDelay.
  */
 
@@ -37,33 +36,6 @@ check_delay_sequence(KPKEntry *entry, NSString *sequence, BOOL global)
 }
 
 /*
- * check_delay_execution — a 200 ms delay, run on a background queue as
- * Auto-Type runs its commands, finishes and takes at least 200 ms.
- *
- * Inputs: none
- * Output: none
- */
-static void
-check_delay_execution(void)
-{
-    MPAutotypeDelay *delay   = [[MPAutotypeDelay alloc] initWithDelay:200];
-    CFAbsoluteTime   started = CFAbsoluteTimeGetCurrent();
-    __block CFAbsoluteTime finished = 0;
-
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
-        [delay execute];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            finished = CFAbsoluteTimeGetCurrent();
-        });
-    });
-    check(check_wait(^BOOL {
-        return finished > 0;
-    }, 2.0), @"a 200 ms delay finishes");
-    check(finished - started >= 0.2, [NSString stringWithFormat:@"a 200 ms delay takes at least 200 ms (%.0f ms)",
-                                          (finished - started) * 1000]);
-}
-
-/*
  * main — run the checks.
  *
  * Inputs: none used
@@ -83,7 +55,6 @@ main(int argc, const char *argv[])
 
         check_delay_sequence(entry, @"{DELAY 200}", NO);
         check_delay_sequence(entry, @"{DELAY=200}", YES);
-        check_delay_execution();
 
         return check_result();
     }

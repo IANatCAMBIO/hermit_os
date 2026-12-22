@@ -51,7 +51,7 @@
   if(modiferMask) {
     MPModifiedKey mappedKey = [MPKeyMapper modifiedKeyForCharacter:character];
     if(mappedKey.keyCode == kMPUnknownKeyCode) {
-      NSLog(@"Error. Unable to determine virtual key for character %@ to send with modifiers %llu.", character, modiferMask);
+      NSLog(@"Auto-Type: no key types a character that needs modifiers");
       self = nil;
     }
     else {

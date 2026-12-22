@@ -42,10 +42,8 @@
     NSString *windowName = windowDict[(NSString *)kCGWindowName];
     NSString *ownerName = windowDict[(NSString *)kCGWindowOwnerName];
     if(MPUnuseableWindowForAutotype(windowName, ownerName)) {
-      NSLog(@"Skipping window: %@ (%@)", windowName, ownerName);
       continue; // We do not want to insert some system windows (Dock, Menubars)
     }
-    NSLog(@"Adding window: %@ (%@)", windowName, ownerName);
     [windowTitles addObject:windowName];
   }
   return windowTitles;

@@ -75,7 +75,8 @@ Strongbox and KeePassium use, so the same file opens on other platforms.
   has a different password, Vault asks for it.
 - **File ▸ Import From ▸ XML…** opens a KeePass XML file as a new, unsaved
   database; the open one is not changed. You set a password when you save. **File ▸
-  Export To ▸ XML…** writes KeePass's unencrypted XML. An exported file
+  Export To ▸ XML…** writes KeePass's unencrypted XML, readable by your
+  account only. An exported file
   holds every password in plain text: delete it once you are done with it.
 - **If the file changes on disk** while it is open (a sync service
   replaced it), Vault asks whether to merge the changes, keep the other
@@ -170,7 +171,8 @@ Double-clicking an entry's user name, password or TOTP copies it;
 double-clicking its URL copies or opens it, and double-clicking its title
 opens the inspector or does nothing (Preferences ▸ Workflow). Copied
 values are cleared from the clipboard after the delay set in Preferences ▸
-Security, and when Vault quits if you choose; **Prevent Universal
+Security, when a database is locked (unless the delay is Never), and when
+Vault quits if you choose; something you copied since is left alone; **Prevent Universal
 Clipboard support** keeps them off your other devices. An overlay
 confirms each copy.
 
@@ -181,7 +183,8 @@ Typing searches the whole database, except groups set not to be searched;
 the context bar under the toolbar picks the fields searched (Title,
 Username, Password, URL, Notes, or Everywhere), and its menu offers two
 special filters: Duplicate Passwords and Expired. The search field's menu
-keeps recent searches. Escape, or the field's ✕, ends
+keeps recent searches until the database is locked; they are never stored
+on disk. Escape, or the field's ✕, ends
 the search. Preferences ▸ Workflow can put the focus in the search field
 whenever a database is unlocked.
 

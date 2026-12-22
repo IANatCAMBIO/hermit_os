@@ -24,12 +24,6 @@
 
 #import "KeePassKit/KeePassKit.h"
 
-@interface MPAutotypeContext () {
-  NSString *_evaluatedCommand;
-}
-
-@end
-
 @implementation MPAutotypeContext
 
 - (instancetype)initWithWindowAssociation:(KPKWindowAssociation *)association {
@@ -75,13 +69,6 @@
   return (self.normalizedCommand != nil);
 }
 
-- (NSString *)evaluatedCommand {
-  if(!_evaluatedCommand) {
-    _evaluatedCommand = [[self.normalizedCommand kpk_finalValueForEntry:self.entry] copy];
-  }
-  return _evaluatedCommand;
-}
-
 - (NSString *)maskedEvaluatedCommand {
   NSString *passwordPlaceholder = [NSString stringWithFormat:@"{%@}",kKPKPasswordKey];
   NSString *normalized = self.normalizedCommand;
@@ -90,10 +77,9 @@
 }
 
 - (NSString *)description {
-  return [NSString stringWithFormat:@"command:%@\nnormalized:%@\nevaluated:%@\nentry.title:%@\nentry.uuid:%@\n",
+  return [NSString stringWithFormat:@"command:%@\nnormalized:%@\nentry.title:%@\nentry.uuid:%@\n",
           self.command,
           self.normalizedCommand,
-          self.evaluatedCommand,
           self.entry.title,
           self.entry.uuid.UUIDString];
 }

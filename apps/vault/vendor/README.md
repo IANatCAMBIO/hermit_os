@@ -60,6 +60,11 @@ upstream and updated. Every change made here:
     benchmark; its abstract `+parametersForDelay:` still asserts for
     Argon2.
 
+- **KeePassKit, placeholders**: `KPKCommandParser` generates the
+  `{HMACOTP}` value only when the text holds that placeholder. Upstream
+  did it for every text it evaluated, which moved the entry's counter on
+  each time.
+
 Warnings in vendored code are upstream's: the Makefile builds it with
 `-Wall` less the kinds it raises (listed with reasons there), not with
 Vault's stricter flags.

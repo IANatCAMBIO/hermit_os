@@ -100,6 +100,7 @@ NSString *const kMPDeprecatedSettingsKeyLastDatabasePath                        
 NSString *const kMPDeprecatedSettingsKeyDocumentsAutotypeFixNoteWasShown        = @"DocumentsAutotypeFixNoteWasShown";
 NSString *const kMPDeprecatedSettingsKeyDoubleClickURLToLaunch                  = @"DoubleClickURLToLaunch";
 NSString *const kMPDeprecatedSettingsKeyEntrySearchFilterMode                   = @"EntrySearchFilterMode";
+NSString *const kMPDeprecatedSettingsKeyRecentEntrySearches                     = @"RecentEntrySearches";
 NSString *const kMPDeprecatedSettingsKeyHttpPort                                = @"HttpPort";
 NSString *const kMPDeprecatedSettingsKeyEnableHttpServer                        = @"EnableHttpServer";
 NSString *const kMPDeprecatedSettingsKeyShowMenuItem                            = @"ShowMenuItem";
@@ -195,6 +196,7 @@ NSString *const kMPDepricatedSettingsKeyAutotypeHideAccessibiltyWarning         
                             kMPDeprecatedSettingsKeyEntrySearchFilterMode,
                             kMPDeprecatedSettingsKeyDefaultPasswordRounds,
                             /* Moved to KeePassHttp Plugin */
+                            kMPDeprecatedSettingsKeyRecentEntrySearches,
                             kMPDeprecatedSettingsKeyHttpPort,
                             kMPDeprecatedSettingsKeyEnableHttpServer,
                             kMPDeprecatedSettingsKeyShowMenuItem,
@@ -263,9 +265,11 @@ return deprecatedSettings;
   /* Entry filters are now stored as archived search context not just flags */
   NSInteger flags = [NSUserDefaults.standardUserDefaults integerForKey:kMPDeprecatedSettingsKeyEntrySearchFilterMode];
   if(flags != 0) {
-    MPEntrySearchContext *context = [[MPEntrySearchContext alloc] initWithString:nil flags:flags];
-    NSData *contextData = [NSKeyedArchiver archivedDataWithRootObject:context requiringSecureCoding:YES error:nil];
-    [NSUserDefaults.standardUserDefaults setObject:contextData forKey:kMPSettingsKeyEntrySearchFilterContext];
+    [[[MPEntrySearchContext alloc] initWithString:nil flags:flags] save_flags];
+  }
+  else if([NSUserDefaults.standardUserDefaults objectForKey:kMPSettingsKeyEntrySearchFilterContext]) {
+    /* earlier versions stored the text searched for too: write it again without */
+    [[MPEntrySearchContext userContext] save_flags];
   }
 }
 

@@ -332,7 +332,9 @@ BOOL KPKReachedMaxiumRecursionLevel(NSUInteger recursion) {
   BOOL nonInteractive = (self.context.options & KPKCommandEvaluationOptionSkipUserInteraction);
   BOOL readOnly = (self.context.options & KPKCommandEvaluationOptionReadOnly);
   
-  caseInsensitiveMappings[kKPKPlaceholderHMACOTP] = [entry generateHmacOTPUpdateCounter:!readOnly];
+  if([self.sequence rangeOfString:kKPKPlaceholderHMACOTP options:NSCaseInsensitiveSearch].location != NSNotFound) {
+    caseInsensitiveMappings[kKPKPlaceholderHMACOTP] = [entry generateHmacOTPUpdateCounter:!readOnly];
+  }
   
   if(!nonInteractive) {
     /* {PICKFIELD} */

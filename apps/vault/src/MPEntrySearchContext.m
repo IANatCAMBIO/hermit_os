@@ -47,24 +47,21 @@
 - (instancetype)initWithString:(NSString *)searchString flags:(MPEntrySearchFlags)flags {
   self = [super init];
   if(self) {
-    self.searchFlags = flags;
-    self.searchString = searchString;
+    _searchFlags = flags;
+    _searchString = [searchString copy];
   }
   return self;
 
 }
 
 #pragma mark NSSecureCoding
+/* Only the flags: what is searched for can be a password, and stays out of the preferences. */
 - (void)encodeWithCoder:(NSCoder *)aCoder {
   [aCoder encodeInteger:self.searchFlags forKey:NSStringFromSelector(@selector(searchFlags))];
-  [aCoder encodeObject:self.searchString forKey:NSStringFromSelector(@selector(searchString))];
 }
 
 - (instancetype)initWithCoder:(NSCoder *)aDecoder {
-  self = [self init];
-  self.searchString = [aDecoder decodeObjectOfClass:NSString.class forKey:NSStringFromSelector(@selector(searchString))];
-  self.searchFlags = [aDecoder decodeIntegerForKey:NSStringFromSelector(@selector(searchFlags))];
-  return self;
+  return [self initWithString:nil flags:[aDecoder decodeIntegerForKey:NSStringFromSelector(@selector(searchFlags))]];
 }
 
 #pragma mark NSCopying
@@ -75,20 +72,12 @@
 - (void)setSearchFlags:(NSInteger)searchFlags {
   if(_searchFlags != searchFlags) {
     _searchFlags = searchFlags;
-    [self _updatePreferences];
+    [self save_flags];
   }
 }
 
-- (void)setSearchString:(NSString *)searchString {
-  if(![_searchString isEqualToString:searchString]) {
-    _searchString = [searchString copy];
-    [self _updatePreferences];
-  }
-}
-
-- (void )_updatePreferences {
-  NSData *myData = [NSKeyedArchiver archivedDataWithRootObject:self requiringSecureCoding:YES error:nil];
-  [NSUserDefaults.standardUserDefaults setObject:myData forKey:kMPSettingsKeyEntrySearchFilterContext];
-  [NSUserDefaults.standardUserDefaults synchronize];
+- (void)save_flags {
+  NSData *data = [NSKeyedArchiver archivedDataWithRootObject:self requiringSecureCoding:YES error:nil];
+  [NSUserDefaults.standardUserDefaults setObject:data forKey:kMPSettingsKeyEntrySearchFilterContext];
 }
 @end

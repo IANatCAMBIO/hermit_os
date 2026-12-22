@@ -58,12 +58,4 @@
 
 }
 
-- (void)execute {
-  /* milliseconds * 10000 = microseconds */
-  if(self.isGlobal) {
-    return; // global delays should not be executed locally
-  }
-  usleep((useconds_t)(self.delay*NSEC_PER_USEC));
-}
-
 @end

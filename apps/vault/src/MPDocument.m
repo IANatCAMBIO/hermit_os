@@ -228,14 +228,10 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
    */
   self.tree.fileVersion = (format == KPKDatabaseFormatKdbx) ? self.tree.kdbxWriteVersion : KPKMakeFileVersion(KPKDatabaseFormatKdb, kKPKKdbFileVersion);
   // create a copy to allow for unblocking user interaction
-  NSLog(@"Copying tree to save…");
   KPKTree *copy = [self.tree copy];
   KPKCompositeKey *key = self.compositeKey; // the user may change or drop it once interaction is unblocked
-  NSLog(@"Created copy…");
   [self unblockUserInteraction];
-  NSLog(@"Starting encryption…");
   NSData *data = [copy encryptWithKey:key format:format error:outError];
-  NSLog(@"Finished encryption…");
   self.writtenKey = key;
   self.writtenHash = data.SHA256Hash;
   return data;
@@ -439,12 +435,18 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
   return document;
 }
 
-- (void)writeXMLToURL:(NSURL *)url {
-  NSData *xmlData = [self.tree xmlData];
-  NSError *error;
-  if(![xmlData writeToURL:url options:0 error:&error]) {
-    // error handling
+- (BOOL)writeXMLToURL:(NSURL *)url error:(NSError **)error {
+  NSData *data = [self.tree xmlData];
+  NSString *path = [url.path stringByAppendingFormat:@".%@", NSUUID.UUID.UUIDString];
+  BOOL written = data && [NSFileManager.defaultManager createFileAtPath:path contents:data attributes:@{ NSFilePosixPermissions: @0600 }]
+                 && rename(path.fileSystemRepresentation, url.path.fileSystemRepresentation) == 0;
+  if(!written) {
+    if(error) {
+      *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
+    }
+    unlink(path.fileSystemRepresentation);
   }
+  return written;
 }
 
 - (void)mergeWithContentsFromURL:(NSURL *)url key:(KPKCompositeKey *)key {

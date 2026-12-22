@@ -5,7 +5,7 @@
  * {F0} and {F20} typed as text; placeholders typed character by
  * character, emoji included, and repeated ({USERNAME 3}); custom fields
  * looked up by key, exactly with {S:...} and ignoring case with {s:...}.
- * MacPass's MPTestAutotype.
+ * Braces in a field's value are text. MacPass's MPTestAutotype.
  */
 
 #import <Carbon/Carbon.h>
@@ -181,7 +181,7 @@ check_custom_attribute_case(KPKEntry *entry)
     entry.autotype.defaultKeystrokeSequence =
         [NSString stringWithFormat:@"{USERNAME}{s:%@}{S:%@}{s:%@}", lower.key, mixed.key, upper.key];
     MPAutotypeContext *context = [[MPAutotypeContext alloc] initWithDefaultSequenceForEntry:entry];
-    check_str(context.evaluatedCommand,
+    check_str([context.normalizedCommand kpk_finalValueForEntry:context.entry],
               [NSString stringWithFormat:@"%@%@%@%@", entry.username, lower.value, mixed.value, upper.value],
               @"custom fields: {s:} and {S:} find the right field");
 }
@@ -299,6 +299,35 @@ check_command_creation(KPKEntry *entry)
 }
 
 /*
+ * check_values_are_text — braces in a field are typed, not taken for keys;
+ * a placeholder in a field is still filled in, and a modifier before a
+ * placeholder takes its first character only.
+ *
+ * Inputs:
+ *   entry — the sample entry
+ *
+ * Output: none
+ */
+static void
+check_values_are_text(KPKEntry *entry)
+{
+    entry.password = @"ab{TAB}c{USERNAME}d{DELAY 9}";
+    NSString *typed    = @"ab{TAB}cUser Named{DELAY 9}";
+    NSArray  *commands = commands_for(entry, @"{PASSWORD}{ENTER}");
+    if (check_count(commands, typed.length + 1, @"a password with braces")) {
+        check_typed(commands, 0, typed);
+        check_key(commands, typed.length, kVK_Return, 0, @"{ENTER} after it");
+    }
+
+    entry.password = @"t{ENTER}";
+    commands = commands_for(entry, @"^{PASSWORD}");
+    if (check_count(commands, 8, @"^{PASSWORD}")) {
+        check_control_t(commands, @"^ before a password");
+        check_typed(commands, 1, @"{ENTER}");
+    }
+}
+
+/*
  * main — run the checks, each on a fresh sample entry.
  *
  * Inputs: none used
@@ -314,6 +343,7 @@ main(int argc, const char *argv[])
         check_repetition(sample_entry());
         check_function_keys(sample_entry());
         check_command_creation(sample_entry());
+        check_values_are_text(sample_entry());
         return check_result();
     }
 }

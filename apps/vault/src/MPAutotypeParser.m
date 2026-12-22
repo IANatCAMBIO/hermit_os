@@ -180,56 +180,76 @@ static CGKeyCode kMPNumpadKeyCodes[] = {
   return [self.mutableCommands copy];
 }
 
+/*
+ * _parseCommands — turn the sequence into commands. The sequence is taken apart first and its
+ * placeholders are filled in one by one, as text: braces in a password are typed, never taken for a
+ * command.
+ */
 - (void)_parseCommands {
   if(!self.context.valid) {
     return;
   }
-  NSUInteger reserverd = MAX(1,self.context.normalizedCommand.length / 4);
-  self.mutableCommands = [[NSMutableArray alloc] initWithCapacity:reserverd];
-  NSMutableArray __block *commandRanges = [[NSMutableArray alloc] initWithCapacity:reserverd];
-  NSRegularExpression *commandRegExp = [[NSRegularExpression alloc] initWithPattern:@"\\{[^\\{\\}]+\\}" options:NSRegularExpressionCaseInsensitive error:0];
-  NSAssert(commandRegExp, @"RegExp is constant. Has to work all the time");
-  [commandRegExp enumerateMatchesInString:self.context.evaluatedCommand options:0 range:NSMakeRange(0, self.context.evaluatedCommand.length) usingBlock:^(NSTextCheckingResult *result, NSMatchingFlags flags, BOOL *stop) {
-    @autoreleasepool {
-      [commandRanges addObject:[NSValue valueWithRange:result.range]];
-    }
-  }];
-  
-  /* add range at the end as terminator */
-  [commandRanges addObject:[NSValue valueWithRange:NSMakeRange(self.context.evaluatedCommand.length, 0)]];
-  
-  NSUInteger location = 0;
+  NSString *sequence = self.context.normalizedCommand;
+  self.mutableCommands = [[NSMutableArray alloc] init];
+  NSRegularExpression *braces = [[NSRegularExpression alloc] initWithPattern:@"\\{[^\\{\\}]+\\}" options:0 error:NULL];
   CGEventFlags modifiers = 0;
-  
-  for(NSValue *rangeValue in commandRanges) {
-    NSRange commandRange = rangeValue.rangeValue;
-    /* All non-commands will get translated into key presses if possible, otherwiese into paste commands */
-    if(location < commandRange.location) {
-      /* If there were modifiers we need to use the next single stroke and update the modifier command */
-      if(modifiers) {
-        NSString *modifiedKey = [self.context.evaluatedCommand substringWithRange:NSMakeRange(location, 1)];
-        MPAutotypeKeyPress *press = [[MPAutotypeKeyPress alloc] initWithModifierMask:modifiers character:modifiedKey];
-        if(press) {
-          [self.mutableCommands addObject:press];
-        }
+  NSUInteger location = 0;
+  for(NSTextCheckingResult *result in [braces matchesInString:sequence options:0 range:NSMakeRange(0, sequence.length)]) {
+    [self append_text:[sequence substringWithRange:NSMakeRange(location, result.range.location - location)] modifiers:&modifiers];
+    location = NSMaxRange(result.range);
+    NSString *command = [sequence substringWithRange:result.range];
+    NSString *value = [command kpk_finalValueForEntry:self.context.entry];
+    if([self is_down_arrows:value from:command]) {
+      for(NSUInteger count = value.length / kKPKAutotypeDown.length; count > 0; count--) {
+        [self _appendCommandForString:kKPKAutotypeDown activeModifer:modifiers];
         modifiers = 0;
-        location++;
-      }
-      NSRange textRange = NSMakeRange(location, commandRange.location - location);
-      if(textRange.length > 0) {
-        NSString *textValue = [self.context.evaluatedCommand substringWithRange:textRange];
-        [self _appendTextCommandWithContent:textValue];
       }
     }
-    /* Test for modifer Key */
-    NSString *commandString = [self.context.evaluatedCommand substringWithRange:commandRange];
-    /* append commands for non-modifer keys */
-    if(![self _updateModifierMask:&modifiers forCommand:commandString]) {
-      [self _appendCommandForString:commandString activeModifer:modifiers];
-      modifiers = 0; // Reset the modifers;
+    else if(![value isEqualToString:command]) {
+      [self append_text:value modifiers:&modifiers]; // it was a placeholder
     }
-    location = commandRange.location + commandRange.length;
+    else if(![self _updateModifierMask:&modifiers forCommand:command]) {
+      [self _appendCommandForString:command activeModifer:modifiers];
+      modifiers = 0;
+    }
   }
+  [self append_text:[sequence substringFromIndex:location] modifiers:&modifiers];
+}
+
+/*
+ * is_down_arrows:from: — whether a placeholder's value is key presses rather than text: only
+ * {PICKCHARS} with Conv=D gives those, one {DOWN} for each press.
+ *
+ * Inputs:
+ *   value   — the placeholder's value
+ *   command — the placeholder
+ *
+ * Output: YES when the value is to be pressed.
+ */
+- (BOOL)is_down_arrows:(NSString *)value from:(NSString *)command {
+  NSString *name = command.uppercaseString;
+  return [name hasPrefix:@"{PICKCHARS"] && [name containsString:@"CONV=D"]
+         && [value stringByReplacingOccurrencesOfString:kKPKAutotypeDown withString:@""].length == 0;
+}
+
+/*
+ * append_text:modifiers: — add the commands that type a text. Modifiers waiting for a key take its
+ * first character.
+ *
+ * Inputs:
+ *   text      — the text; may be empty
+ *   modifiers — the waiting modifiers; 0 afterwards when the text used them
+ */
+- (void)append_text:(NSString *)text modifiers:(CGEventFlags *)modifiers {
+  if(text.length > 0 && *modifiers) {
+    MPAutotypeKeyPress *press = [[MPAutotypeKeyPress alloc] initWithModifierMask:*modifiers character:[text substringToIndex:1]];
+    if(press) {
+      [self.mutableCommands addObject:press];
+    }
+    *modifiers = 0;
+    text = [text substringFromIndex:1];
+  }
+  [self _appendTextCommandWithContent:text];
 }
 
 - (BOOL)_updateModifierMask:(CGEventFlags *)mask forCommand:(NSString *)commandString {
@@ -352,7 +372,7 @@ static CGKeyCode kMPNumpadKeyCodes[] = {
       }
     }
     else {
-      NSLog(@"Unable to parse value part in command:%@", commandString);
+      NSLog(@"Auto-Type: a command's value is not a number");
     }
   }
   else {

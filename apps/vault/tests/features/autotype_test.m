@@ -74,7 +74,7 @@ check_default_sequence(KPKEntry *entry)
 {
     MPAutotypeContext *context = [[MPAutotypeContext alloc] initWithDefaultSequenceForEntry:entry];
     check(context.valid, @"default sequence: the entry's context is valid");
-    check_str(context.evaluatedCommand, @"Username{TAB}password{ENTER}",
+    check_str([context.normalizedCommand kpk_finalValueForEntry:context.entry], @"Username{TAB}password{ENTER}",
               @"default sequence: placeholders are filled in from the entry");
 
     NSArray   *commands = [MPAutotypeCommand commandsForContext:context];
@@ -108,7 +108,7 @@ check_window_matching(MPDocument *document, KPKEntry *entry)
     [entry.autotype addAssociation:[[KPKWindowAssociation alloc] initWithWindowTitle:@"*Scratch Mail*"
                                                                    keystrokeSequence:@"{PASSWORD}{ENTER}"]];
     contexts = [document autotypContextsForWindowTitle:@"Inbox - Scratch Mail" preferredEntry:nil];
-    check(contexts.count == 1 && [[contexts.firstObject evaluatedCommand] isEqualToString:@"password{ENTER}"],
+    check(contexts.count == 1 && [[[contexts.firstObject normalizedCommand] kpk_finalValueForEntry:entry] isEqualToString:@"password{ENTER}"],
           @"global: a window association's pattern picks the entry, with the association's sequence");
 }
 

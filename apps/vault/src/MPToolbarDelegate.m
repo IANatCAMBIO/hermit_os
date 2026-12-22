@@ -222,6 +222,18 @@ static const CGFloat search_field_width = 220.0;
 - (void)registerNotificationsForDocument:(MPDocument *)document {
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(_didExitSearch:) name:MPDocumentDidExitSearchNotification object:document];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(_didEnterSearch:) name:MPDocumentDidEnterSearchNotification object:document];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(forget_searches:) name:MPDocumentDidLockDatabaseNotification object:document];
+}
+
+/*
+ * forget_searches: — the database locked: empty the search field's menu, which may hold a password
+ * that was searched for.
+ *
+ * Inputs:
+ *   notification — the lock (unused)
+ */
+- (void)forget_searches:(NSNotification *)notification {
+  self.searchField.recentSearches = @[];
 }
 
 #pragma mark - NSSearchFieldDelegate
@@ -329,7 +341,6 @@ static const CGFloat search_field_width = 220.0;
   NSSearchFieldCell *cell = searchField.cell;
   cell.cancelButtonCell.action = @selector(exitSearch:);
   cell.cancelButtonCell.target = nil;
-  searchField.recentsAutosaveName = @"RecentEntrySearches";
   searchField.searchMenuTemplate = [self _allocateSearchMenuTemplate];
   searchField.placeholderString = NSLocalizedString(@"SEARCH_EVERYWHERE", @"Placeholder string displayed in the search field in the toolbar");
   searchField.delegate = self;

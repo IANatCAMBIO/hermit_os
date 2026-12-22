@@ -285,16 +285,6 @@ typedef NS_ENUM(NSInteger, MPIconDownloadStatus) {
   return YES;
 }
 
-- (void)collectionView:(NSCollectionView *)collectionView draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)screenPoint dragOperation:(NSDragOperation)operation {
-  
-  if(nil == [self.view hitTest:screenPoint]) {
-    NSLog(@"Delete Item!");
-  }
-  else {
-    NSLog(@"Keep Item!");
-  }
-}
-
 - (void)_updateCollectionViewContent {
   MPDocument *document = [NSDocumentController sharedDocumentController].currentDocument;
   self.iconCollectionView.content = [[MPIconHelper databaseIcons] arrayByAddingObjectsFromArray:document.tree.metaData.customIcons];
