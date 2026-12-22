@@ -25,6 +25,7 @@
  *   base_name  — note filename without extension (image name prefix).
  *   img_count  — how many images this note has emitted so far, used to
  *                number the side-car PNG files in Markdown mode.
+ *   incomplete — set when a picture could not be written.
  * ------------------------------------------------------------------------- */
 typedef struct {
     OnExportFormat format;
@@ -32,6 +33,7 @@ typedef struct {
     const gchar   *note_dir;
     const gchar   *base_name;
     gint           img_count;
+    gboolean       incomplete;
 } OnExportCtx;
 
 /* Inline-style bits considered when grouping runs inside a line.            */
@@ -124,6 +126,7 @@ emit_image(OnExportCtx *ctx, GBytes *png_bytes)
                                 &err))
             g_string_append_printf(ctx->out, "![image](%s)", img_name);
         else {
+            ctx->incomplete = TRUE;
             g_warning("export: image write failed: %s", err->message);
             g_clear_error(&err);
         }
@@ -455,8 +458,7 @@ path_key(const gchar *path)
 
 /* ---------------------------------------------------------------------------
  * unique_path() — build "<dir>/<base><ext>", appending " (2)", " (3)"…
- * to the base if the path was already emitted THIS RUN (`used`, may be
- * NULL for single-note exports).  Uniquifying against the set rather
+ * to the base if the path was already emitted THIS RUN (`used`).  Uniquifying against the set rather
  * than the disk makes exports re-runnable mirrors: a second export into
  * the same directory overwrites its previous output instead of growing
  * an endless "Note (2)", "Note (3)"… series.  Paths are compared as the
@@ -472,7 +474,7 @@ unique_path(const gchar *dir, const gchar *base, const gchar *ext,
     gchar *path = g_strdup_printf("%s/%s%s", dir, final_base, ext);
     gchar *key  = path_key(path);
     for (gint n = 2;
-         used != NULL && g_hash_table_contains(used, key); n++) {
+         g_hash_table_contains(used, key); n++) {
         g_free(final_base);
         g_free(path);
         g_free(key);
@@ -480,10 +482,7 @@ unique_path(const gchar *dir, const gchar *base, const gchar *ext,
         path = g_strdup_printf("%s/%s%s", dir, final_base, ext);
         key  = path_key(path);
     }
-    if (used != NULL)
-        g_hash_table_add(used, key);
-    else
-        g_free(key);
+    g_hash_table_add(used, key);
     *out_base = final_base;
     return path;
 }
@@ -497,9 +496,8 @@ unique_path(const gchar *dir, const gchar *base, const gchar *ext,
  *   tags     — its tags, "Sage, Summit", or NULL / "" for none.
  *   note_dir — directory the file is written into (must exist).
  *   format   — output format.
- *   used     — full paths already emitted this run (see unique_path);
- *              NULL for single-note exports.
- * Returns TRUE if the file was written.
+ *   used     — full paths already emitted this run (see unique_path).
+ * Returns TRUE if the file was written, with every picture.
  * ------------------------------------------------------------------------- */
 static gboolean
 export_one(OnApp *app, OnNoteMeta *m, const gchar *tags, const gchar *note_dir,
@@ -569,6 +567,7 @@ export_one(OnApp *app, OnNoteMeta *m, const gchar *tags, const gchar *note_dir,
         g_clear_error(&err);
     }
 
+    ok = ok && !ctx.incomplete;
     g_string_free(ctx.out, TRUE);
     on_document_free(doc);
     g_free(path);
@@ -578,8 +577,9 @@ export_one(OnApp *app, OnNoteMeta *m, const gchar *tags, const gchar *note_dir,
 }
 
 gint
-on_export_all(OnApp *app, const gchar *dest_dir, OnExportFormat format,
-              gchar **out_err)
+on_export_notes(OnApp *app, const gint64 *ids, gsize n_ids,
+                const gchar *dest_dir, OnExportFormat format,
+                GPtrArray *failed, gchar **out_err)
 {
     if (out_err != NULL)
         *out_err = NULL;
@@ -591,7 +591,14 @@ on_export_all(OnApp *app, const gchar *dest_dir, OnExportFormat format,
         return -1;
     }
 
-    GList *notes = on_db_note_list_all(app->db, FALSE);
+    GList *notes = NULL;             /* the notes to export                 */
+    if (ids == NULL)
+        notes = on_db_note_list_all(app->db, FALSE);
+    for (gsize i = n_ids; ids != NULL && i > 0; i--) {
+        OnNoteMeta *m = on_db_note_get(app->db, ids[i - 1]);
+        if (m != NULL)
+            notes = g_list_prepend(notes, m);
+    }
     gint exported = 0;               /* notes successfully written          */
 
     /* Paths emitted this run (for within-run uniquification), and every
@@ -605,35 +612,12 @@ on_export_all(OnApp *app, const gchar *dest_dir, OnExportFormat format,
         if (export_one(app, m, g_hash_table_lookup(tags, &m->id), dest_dir,
                        format, used))
             exported++;
+        else if (failed != NULL)
+            g_ptr_array_add(failed, g_strdup(m->title));
     }
 
     g_hash_table_destroy(tags);
     g_hash_table_destroy(used);
     on_db_note_list_free(notes);
     return exported;
-}
-
-gboolean
-on_export_note(OnApp *app, gint64 note_id, const gchar *dest_dir,
-               OnExportFormat format)
-{
-    if (g_mkdir_with_parents(dest_dir, 0755) != 0)
-        return FALSE;
-
-    OnNoteMeta *m = on_db_note_get(app->db, note_id);
-    if (m == NULL)
-        return FALSE;
-
-    GList   *list  = on_db_note_tags(app->db, note_id);
-    GString *names = g_string_new("");   /* "Sage, Summit"                  */
-    for (GList *l = list; l != NULL; l = l->next) {
-        if (names->len > 0)
-            g_string_append(names, ", ");
-        g_string_append(names, ((const OnTag *)l->data)->name);
-    }
-    on_db_tag_list_free(list);
-    gboolean ok = export_one(app, m, names->str, dest_dir, format, NULL);
-    g_string_free(names, TRUE);
-    on_db_note_meta_free(m);
-    return ok;
 }

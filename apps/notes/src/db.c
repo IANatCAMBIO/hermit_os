@@ -592,7 +592,8 @@ gboolean
 on_db_note_files_keep(OnDatabase *db, gint64 note_id, const gint64 *keep,
                       gsize n)
 {
-    GString *sql = g_string_new("DELETE FROM note_file WHERE note_id = ?");
+    static const char *const all = "DELETE FROM note_file WHERE note_id = ?";
+    GString *sql = g_string_new(all);
     if (n > 0) {
         g_string_append(sql, " AND id NOT IN (");
         for (gsize i = 0; i < n; i++)
@@ -600,7 +601,7 @@ on_db_note_files_keep(OnDatabase *db, gint64 note_id, const gint64 *keep,
                                    keep[i]);
         g_string_append_c(sql, ')');
     }
-    sqlite3_stmt *stmt = n == 0 ? cached_prepare(db, sql->str) : prepare(db, sql->str);
+    sqlite3_stmt *stmt = n == 0 ? cached_prepare(db, all) : prepare(db, sql->str);
     gboolean ok = FALSE;
     if (stmt != NULL) {
         sqlite3_bind_int64(stmt, 1, note_id);

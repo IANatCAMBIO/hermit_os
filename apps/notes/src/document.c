@@ -2692,6 +2692,21 @@ on_document_store_images(OnDocument *d, gint64 (*store)(GBytes *png, gpointer da
 }
 
 void
+on_document_forget_images(OnDocument *d, GHashTable *ids)
+{
+    for (guint i = 0; i < d->blocks->len; i++) {
+        OnBlock *b = g_ptr_array_index(d->blocks, i);
+        if (b->kind == ON_BLOCK_IMAGE && g_hash_table_contains(ids, &b->file_id))
+            b->file_id = 0;
+        for (guint k = 0; b->text != NULL && k < b->text->objects->len; k++) {
+            OnInlineObject *obj = &g_array_index(b->text->objects, OnInlineObject, k);
+            if (obj->kind == ON_OBJECT_IMAGE && g_hash_table_contains(ids, &obj->file_id))
+                obj->file_id = 0;
+        }
+    }
+}
+
+void
 on_document_remap_files(OnDocument *d, gint64 (*map)(gint64 id, gpointer data),
                         gpointer data)
 {

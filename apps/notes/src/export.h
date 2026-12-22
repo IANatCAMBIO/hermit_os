@@ -19,33 +19,29 @@
 
 #include "app_core.h"
 
-/* Output formats supported by on_export_all().                              */
+/* Output formats supported by on_export_notes().                            */
 typedef enum {
     ON_EXPORT_HTML,                  /* one .html file per note             */
     ON_EXPORT_MARKDOWN,              /* one .md file per note (+ .png files)*/
 } OnExportFormat;
 
 /* ---------------------------------------------------------------------------
- * on_export_all() — export every note in the database.
+ * on_export_notes() — export notes into one folder, each to a file of its
+ * own: two with the same title become "Title" and "Title (2)".
  *   app      — global application context (provides the database).
+ *   ids      — the notes, or NULL for every note not in the Trash.
+ *   n_ids    — how many ids.
  *   dest_dir — directory to export into (created if missing).
  *   format   — ON_EXPORT_HTML or ON_EXPORT_MARKDOWN.
+ *   failed   — optional; receives the title (newly allocated) of each note
+ *              that could not be read or written, or whose pictures could
+ *              not all be written.
  *   out_err  — optional; receives a human-readable error message
  *              (g_free() it) when the return value is < 0.
- * Returns the number of notes exported, or -1 on a fatal error.
+ * Returns the number of notes exported whole, or -1 on a fatal error.
  * ------------------------------------------------------------------------- */
-gint on_export_all(OnApp *app, const gchar *dest_dir, OnExportFormat format,
-                   gchar **out_err);
-
-/* ---------------------------------------------------------------------------
- * on_export_note() — export a single note into `dest_dir`, with its tags.
- *   app      — global application context.
- *   note_id  — the note to export.
- *   dest_dir — destination directory (created if missing).
- *   format   — ON_EXPORT_HTML or ON_EXPORT_MARKDOWN.
- * Returns TRUE if the file was written.
- * ------------------------------------------------------------------------- */
-gboolean on_export_note(OnApp *app, gint64 note_id, const gchar *dest_dir,
-                        OnExportFormat format);
+gint on_export_notes(OnApp *app, const gint64 *ids, gsize n_ids,
+                     const gchar *dest_dir, OnExportFormat format,
+                     GPtrArray *failed, gchar **out_err);
 
 #endif /* BLUE_EXPORT_H */

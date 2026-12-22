@@ -1083,6 +1083,13 @@ test_images(OnDatabase *db)
     on_text_append(line->text, " " ON_OBJ_CHAR, 1 + ON_OBJ_CHAR_LEN, 0);
     on_text_add_image(line->text, line->text->text->len - ON_OBJ_CHAR_LEN, folder_png, 0);
     on_document_insert_block(doc, on_document_n_blocks(doc), on_block_new_image(file_bytes, 0));
+    gboolean own;                    /* a save that does not commit         */
+    on_db_txn_begin(db, &own);
+    on_note_document_save(db, note, doc, TRUE, NULL);
+    on_db_txn_end(db, own, FALSE);
+    GArray *stored = on_document_file_ids(doc, TRUE);
+    check(stored->len == 0, "images: after a rollback none counts as stored");
+    g_array_unref(stored);
     check(on_note_document_save(db, note, doc, TRUE, NULL), "images: an inline and a block image saved");
     on_document_free(doc);
 
@@ -1146,7 +1153,7 @@ test_export(OnApp *app, const char *data_dir, gint64 pictures)
 
     gchar *md_dir = g_build_filename(data_dir, "out_md", NULL);
     gchar *err    = NULL;
-    check(on_export_all(app, md_dir, ON_EXPORT_MARKDOWN, &err) == visible && err == NULL,
+    check(on_export_notes(app, NULL, 0, md_dir, ON_EXPORT_MARKDOWN, NULL, &err) == visible && err == NULL,
           "export-md: one file per visible note");
     gchar *path = g_build_filename(md_dir, "Weekly sync.md", NULL);
     gchar *text = read_file(path, NULL);
@@ -1183,7 +1190,7 @@ test_export(OnApp *app, const char *data_dir, gint64 pictures)
     g_free(blob);
 
     gchar *html_dir = g_build_filename(data_dir, "out_html", NULL);
-    check(on_export_all(app, html_dir, ON_EXPORT_HTML, NULL) == visible,
+    check(on_export_notes(app, NULL, 0, html_dir, ON_EXPORT_HTML, NULL, NULL) == visible,
           "export-html: one file per visible note");
     path = g_build_filename(html_dir, "Trip photos.html", NULL);
     text = read_file(path, NULL);
@@ -1193,6 +1200,28 @@ test_export(OnApp *app, const char *data_dir, gint64 pictures)
           "export-html: a full page, its tags at the top, images inline as data");
     g_free(text);
     g_free(path);
+
+    /* Two chosen notes of one title, and a picture that cannot be written:
+     * a folder already has its name.                                      */
+    gint64 twins[] = { sync, on_note_new_from_text(app->db, NULL, "Weekly sync\nThe other one") };
+    gchar *some_dir = g_build_filename(data_dir, "out_some", NULL);
+    check(on_export_notes(app, twins, 2, some_dir, ON_EXPORT_MARKDOWN, NULL, NULL) == 2,
+          "export chosen: two notes of one title are both exported");
+    path = g_build_filename(some_dir, "Weekly sync (2).md", NULL);
+    text = read_file(path, NULL);
+    check(text != NULL && strstr(text, "The other one") != NULL,
+          "export chosen: the second has a file of its own");
+    g_free(text);
+    g_free(path);
+    path = g_build_filename(some_dir, "Trip photos-img1.png", NULL);
+    g_mkdir_with_parents(path, 0755);
+    GPtrArray *failed = g_ptr_array_new_with_free_func(g_free);
+    check(on_export_notes(app, &pictures, 1, some_dir, ON_EXPORT_MARKDOWN, failed, NULL) == 0 &&
+          failed->len == 1 && strcmp(g_ptr_array_index(failed, 0), "Trip photos") == 0,
+          "export chosen: a note whose picture cannot be written is reported");
+    g_ptr_array_unref(failed);
+    g_free(path);
+    g_free(some_dir);
     g_free(html_dir);
     g_free(md_dir);
 }

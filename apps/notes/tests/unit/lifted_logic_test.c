@@ -197,7 +197,7 @@ test_export_names(OnApp *app, const char *data_dir)
     on_note_new_from_text(app->db, NULL, "plan\nsecond");
     on_note_new_from_text(app->db, NULL, "../Plan\nthird");
     gchar *dest = g_build_filename(data_dir, "export", "inside", NULL);
-    on_export_all(app, dest, ON_EXPORT_MARKDOWN, NULL);
+    on_export_notes(app, NULL, 0, dest, ON_EXPORT_MARKDOWN, NULL, NULL);
     gchar *dir = g_strdup(dest);
     gint   files = 0;
     gboolean first = FALSE, second = FALSE, third = FALSE;

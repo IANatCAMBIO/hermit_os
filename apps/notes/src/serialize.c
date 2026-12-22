@@ -81,6 +81,7 @@ fetch_image_row(gint64 id, gpointer data)
 typedef struct {
     OnDatabase *db;
     gint64      note_id;
+    GHashTable *fresh;               /* receives each new row's id (gint64)  */
 } StoreImages;
 
 /*
@@ -99,8 +100,11 @@ store_image_row(GBytes *png, gpointer data)
     const StoreImages *si = data;
     gsize n;
     const guint8 *bytes = g_bytes_get_data(png, &n);
-    return on_db_note_file_add_bytes(si->db, si->note_id, ON_IMAGE_FILE_NAME,
-                                     bytes, n);
+    gint64 id = on_db_note_file_add_bytes(si->db, si->note_id, ON_IMAGE_FILE_NAME,
+                                          bytes, n);
+    if (id > 0)
+        g_hash_table_add(si->fresh, g_memdup2(&id, sizeof id));
+    return id;
 }
 
 /*
@@ -174,32 +178,34 @@ on_note_document_load(OnDatabase *db, gint64 id)
 }
 
 /* ---------------------------------------------------------------------------
- * FreshUids — the uids one save handed to a document's lines
- * (on_db_action_uid_alloc), kept until its transaction ends: they exist
- * only if it commits.
+ * FreshIds — the ids one save handed to a document: uids to its action
+ * lines (on_db_action_uid_alloc) and note_file rows to its pictures.  Kept
+ * until its transaction ends: they exist only if it commits.
  * ------------------------------------------------------------------------- */
 typedef struct {
     OnDocument *doc;                 /* the saved document (not owned)      */
     GHashTable *uids;                /* gint64 uid -> itself (owned keys)   */
-} FreshUids;
+    GHashTable *files;               /* gint64 note_file id -> itself, same */
+} FreshIds;
 
 /*
- * fresh_uids_end — an on_db_txn_on_end hook: the save's transaction ended.
+ * fresh_ids_end — an on_db_txn_on_end hook: the save's transaction ended.
  * Not committed: every line still carrying one of the save's fresh uids
  * goes back to uid 0, so the next save allocates again — a rolled-back
  * uid left in the document would be handed out a second time and two
- * lines would claim one task.  Committed: nothing to do.  Frees `data`.
+ * lines would claim one task.  So does every picture it stored: the blob
+ * would name a row that is not there, or another note's.  Committed: nothing to do.  Frees `data`.
  *
  * Inputs:
- *   data      — the FreshUids
+ *   data      — the FreshIds
  *   committed — whether the save's transaction committed
  *
  * Output: none.
  */
 static void
-fresh_uids_end(gpointer data, gboolean committed)
+fresh_ids_end(gpointer data, gboolean committed)
 {
-    FreshUids *fresh = data;
+    FreshIds *fresh = data;
     if (!committed) {
         GArray *blocks = on_document_action_blocks(fresh->doc);
         for (guint i = 0; i < blocks->len; i++) {
@@ -208,7 +214,9 @@ fresh_uids_end(gpointer data, gboolean committed)
                 b->action_uid = 0;
         }
         g_array_unref(blocks);
+        on_document_forget_images(fresh->doc, fresh->files);
     }
+    g_hash_table_destroy(fresh->files);
     g_hash_table_destroy(fresh->uids);
     g_free(fresh);
 }
@@ -241,10 +249,11 @@ on_note_document_save_holding(OnDatabase *db, gint64 id, OnDocument *doc,
      *    uids are taken back if the transaction does not commit.          */
     GArray *blocks = on_document_action_blocks(doc);
     GHashTable *seen = g_hash_table_new(g_int64_hash, g_int64_equal);
-    FreshUids *fresh = g_new0(FreshUids, 1);
-    fresh->doc  = doc;
-    fresh->uids = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
-    on_db_txn_on_end(db, fresh_uids_end, fresh);
+    FreshIds *fresh = g_new0(FreshIds, 1);
+    fresh->doc   = doc;
+    fresh->uids  = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+    fresh->files = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+    on_db_txn_on_end(db, fresh_ids_end, fresh);
     GList *items = NULL;             /* the lines as OnActionItem, reversed */
     gboolean ok = TRUE;              /* the outcome                         */
     for (guint i = 0; i < blocks->len && ok; i++) {
@@ -277,7 +286,7 @@ on_note_document_save_holding(OnDatabase *db, gint64 id, OnDocument *doc,
 
     /* 2. The pictures not stored yet, then the note itself.               */
     if (ok) {
-        StoreImages si = { db, id };
+        StoreImages si = { db, id, fresh->files };
         ok = on_document_store_images(doc, store_image_row, &si);
     }
     if (ok) {
@@ -429,7 +438,7 @@ on_note_new_from_document(OnDatabase *db, const gchar *tag, OnDocument *doc)
 
 /*
  * document_free_end — an on_db_txn_on_end hook: free a document once the
- * transaction its save joined has ended (its FreshUids hook, registered
+ * transaction its save joined has ended (its FreshIds hook, registered
  * earlier, has run by then).
  *
  * Inputs:

@@ -515,6 +515,10 @@ void on_document_clear_undo(OnDocument *d);
  * could not).  What a save does before it writes the blob, so a stored
  * blob never names row 0.  Returns FALSE when any image stayed unstored.
  *
+ * on_document_forget_images() — undo on_document_store_images for the rows
+ * in `ids` (a GHashTable set of gint64): their images are not stored after
+ * all, so they go back to file_id 0 and the next save stores them again.
+ *
  * on_document_remap_files() — for a DETACHED document (a fragment on its
  * way into a note): give every attached file the id `map(old, data)`
  * returns; a file it maps to 0 is removed from its line.  Every image is
@@ -526,6 +530,7 @@ GArray *on_document_file_ids(const OnDocument *d, gboolean with_history);
 gboolean on_document_fetch_images(OnDocument *d,
                                   GBytes *(*fetch)(gint64 id, gpointer data),
                                   gpointer data);
+void on_document_forget_images(OnDocument *d, GHashTable *ids);
 gboolean on_document_store_images(OnDocument *d,
                                   gint64 (*store)(GBytes *png, gpointer data),
                                   gpointer data);

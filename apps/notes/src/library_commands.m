@@ -335,24 +335,34 @@ validate_tag_selected(id target, id item, SharedCommandState *state)
     return ref.kind == on_sb_tag;
 }
 
+/* How many notes an export's notice names of those that failed. */
+static const guint export_failed_max = 10;
+
 /*
  * on_library_export — see library_commands.h.
  */
 gint
 on_library_export(NotesLibrary *lib, OnExportFormat format, NSArray<NSNumber *> *ids, NSString *dir)
 {
-    gchar *err = NULL;
-    gint   n   = 0;
-    if (ids == nil) {
-        n = on_export_all(lib.app, dir.UTF8String, format, &err);
-    } else {
-        for (NSNumber *nid in ids)
-            if (on_export_note(lib.app, nid.longLongValue, dir.UTF8String, format)) n++;
+    gchar     *err    = NULL;
+    gint64    *chosen = ids != nil ? g_new(gint64, ids.count + 1) : NULL;
+    GPtrArray *failed = g_ptr_array_new_with_free_func(g_free);
+    for (NSUInteger i = 0; i < ids.count; i++) chosen[i] = ids[i].longLongValue;
+    gint n = on_export_notes(lib.app, chosen, ids.count, dir.UTF8String, format, failed, &err);
+    NSMutableString *detail = [NSMutableString stringWithFormat:@"Files written to:\n%@", dir];
+    if (failed->len > 0) {
+        [detail appendString:@"\n\nNot exported, or without some of their pictures:"];
+        for (guint i = 0; i < MIN(failed->len, export_failed_max); i++)
+            [detail appendFormat:@"\n%s", (const char *)g_ptr_array_index(failed, i)];
+        if (failed->len > export_failed_max)
+            [detail appendFormat:@"\n…and %u more", failed->len - export_failed_max];
     }
     if (n >= 0)
-        shared_ui_notice(lib.window, [NSString stringWithFormat:@"Exported %d note%@.", n, n == 1 ? @"" : @"s"], [NSString stringWithFormat:@"Files written to:\n%@", dir], nil);
+        shared_ui_notice(lib.window, [NSString stringWithFormat:@"Exported %d note%@.", n, n == 1 ? @"" : @"s"], detail, nil);
     else
         shared_ui_notice(lib.window, @"Export failed", err ? @(err) : @"An unknown error occurred.", nil);
+    g_ptr_array_unref(failed);
+    g_free(chosen);
     g_free(err);
     return n;
 }
