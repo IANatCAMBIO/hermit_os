@@ -130,6 +130,45 @@ search_results(MPDocument *document, MPDocumentWindowController *controller, NSS
 }
 
 /*
+ * check_search_timing — a burst of searches gives one result, that of the
+ * last text; a search ended or a database locked meanwhile gives none.
+ *
+ * Inputs:
+ *   document   — the unlocked document, with its window controller
+ *   controller — that window controller
+ *
+ * Output: none
+ */
+static void
+check_search_timing(MPDocument *document, MPDocumentWindowController *controller)
+{
+    __block NSUInteger posted = 0;
+    __block NSArray   *last   = nil;
+    id observer = [NSNotificationCenter.defaultCenter
+        addObserverForName:MPDocumentDidChangeSearchResults
+                    object:document
+                     queue:nil
+                usingBlock:^(NSNotification *note) {
+        posted++;
+        last = note.userInfo[kMPDocumentSearchResultsKey];
+    }];
+    [document enterSearchWithContext:[[MPEntrySearchContext alloc] initWithString:@"" flags:MPEntrySearchTitles]];
+    for (NSString *text in @[@"n", @"no", @"no such title"]) {
+        controller.searchField.stringValue = text;
+        [document updateSearch:nil];
+    }
+    check_wait(^BOOL { return posted > 1; }, 0.5);
+    check(posted == 1 && last != nil && last.count == 0, @"search: fast typing is one search, for the last text");
+
+    [document updateSearch:nil];
+    [document exitSearch:nil];
+    check_wait(^BOOL { return posted > 1; }, 0.5);
+    check(posted == 1, @"search: one that was ended gives no results");
+    controller.searchField.stringValue = @"";
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+}
+
+/*
  * check_search — the toolbar's search finds the sample's entry by part of
  * its title, ignoring case, and finds nothing for text no title holds.
  *
@@ -281,6 +320,7 @@ main(int argc, const char *argv[])
             MPDocumentWindowController *controller = document.windowControllers.firstObject;
             check(controller.window != nil, @"window: the database window is built");
             check_search(document, controller);
+            check_search_timing(document, controller);
             check_add_and_edit(document);
             check_save_and_reopen(document);
             check_lock_unlock(document);

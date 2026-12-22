@@ -35,6 +35,8 @@ NSString *const MPDocumentDidChangeSearchResults      = @"io.camb.hermit.vault.M
 
 NSString *const kMPDocumentSearchResultsKey           = @"kMPDocumentSearchResultsKey";
 
+static const NSTimeInterval search_delay = 0.1;   /* from the last keystroke or change to the search */
+
 
 @implementation MPDocument (Search)
 
@@ -65,14 +67,24 @@ NSString *const kMPDocumentSearchResultsKey           = @"kMPDocumentSearchResul
   }
   MPDocumentWindowController *windowController = self.windowControllers.firstObject;
   self.searchContext.searchString = windowController.searchField.stringValue;
-  MPDocument __weak *weakSelf = self;
-  dispatch_queue_t backgroundQueue = dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0);
-  dispatch_async(backgroundQueue, ^{
-    NSArray *results = [weakSelf _findEntriesMatchingSearch:weakSelf.searchContext];
-    dispatch_sync(dispatch_get_main_queue(), ^{
-      [NSNotificationCenter.defaultCenter postNotificationName:MPDocumentDidChangeSearchResults object:weakSelf userInfo:@{ kMPDocumentSearchResultsKey: results }];
-    });
-  });
+  /* Fast typing, or many entries removed at once, is one search. */
+  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(run_search) object:nil];
+  [self performSelector:@selector(run_search) withObject:nil afterDelay:search_delay];
+}
+
+/*
+ * run_search — search the database and post the results. On the main thread,
+ * the only one that may read the tree: it changes there at any time.
+ *
+ * Inputs: none
+ * Output: none
+ */
+- (void)run_search {
+  if(!self.hasSearch || self.encrypted) {
+    return; // ended or locked while the search was waiting
+  }
+  NSArray *results = [self _findEntriesMatchingSearch:self.searchContext] ?: @[];
+  [NSNotificationCenter.defaultCenter postNotificationName:MPDocumentDidChangeSearchResults object:self userInfo:@{ kMPDocumentSearchResultsKey: results }];
 }
 
 - (void)exitSearch:(id)sender {
@@ -82,6 +94,7 @@ NSString *const kMPDocumentSearchResultsKey           = @"kMPDocumentSearchResul
   [NSNotificationCenter.defaultCenter removeObserver:self name:KPKTreeDidRemoveEntryNotification object:self.tree];
   [NSNotificationCenter.defaultCenter removeObserver:self name:KPKTreeDidRemoveGroupNotification object:self.tree];
   
+  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(run_search) object:nil];
   self.searchContext = nil;
   [NSNotificationCenter.defaultCenter postNotificationName:MPDocumentDidExitSearchNotification object:self];
 }
