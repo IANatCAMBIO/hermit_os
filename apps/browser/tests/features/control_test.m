@@ -14,6 +14,9 @@
 
 #include "check.h"
 
+#include <sys/socket.h>
+#include <sys/un.h>
+
 #include <sys/stat.h>
 
 static NSString *socket_path;
@@ -258,6 +261,17 @@ main(void)
               "back: the page again");
         check(call(@"POST", [t stringByAppendingString:@"/go"], @"{\"url\": \"nonsense\"}", &json, NULL) == 400, "go: a relative URL is refused");
         check(call(@"GET", [t stringByAppendingString:@"/wait"], nil, &json, NULL) == 200 && [json[@"loaded"] boolValue], "wait: an idle tab answers at once");
+
+        /* Bad values and idle clients harm nobody else. */
+        check(call(@"POST", @"/tabs", @"{\"beside\": null}", NULL, NULL) == 404
+              && call(@"POST", @"/tabs", @"{\"beside\": [1]}", NULL, NULL) == 404, "open: a beside that is no number is no tab");
+        struct sockaddr_un address = { .sun_family = AF_UNIX };
+        strlcpy(address.sun_path, socket_path.fileSystemRepresentation, sizeof address.sun_path);
+        int idle = socket(AF_UNIX, SOCK_STREAM, 0);
+        check(connect(idle, (struct sockaddr *)&address, sizeof address) == 0, "idle: a client connects and says nothing");
+        CFAbsoluteTime asked = CFAbsoluteTimeGetCurrent();
+        check(call(@"GET", @"/", nil, NULL, NULL) == 200 && CFAbsoluteTimeGetCurrent() - asked < 5, "idle: another is answered at once");
+        close(idle);
 
         /* A second tab beside the first, then closed. */
         check(call(@"POST", @"/tabs", [NSString stringWithFormat:@"{\"beside\": %ld, \"url\": \"%@\"}", (long)tab, page_url], &json, NULL) == 200

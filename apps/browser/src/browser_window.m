@@ -545,7 +545,8 @@ search_selection:(NSMenuItem *)sender
 @property (nonatomic, assign) BOOL bookmarked;             /* the current URL has a bookmark                  */
 @property (nonatomic, assign) BOOL reader_on;              /* reader mode is over the page (a new page ends it) */
 @property (nonatomic, strong) NSButton *bookmark_button;     /* the bookmark glyph at the address field's end (refresh_bookmarked) */
-@property (nonatomic, copy)   NSString *current_host;
+@property (nonatomic, copy)   NSString *current_host;      /* the site of the page shown */
+@property (nonatomic, copy)   NSString *coming_host;       /* the site of the load whose rule lists are applied */
 @property (nonatomic, copy)   NSString *status_message;    /* show_status's text; a hover replaces it         */
 @property (nonatomic, strong) NSMapTable<WKDownload *, id> *downloads;   /* in flight → where each lands (NSNull until decided) */
 @property (nonatomic, strong) WKNavigation *error_navigation;   /* the error page's load, while it is the current one */
@@ -553,7 +554,7 @@ search_selection:(NSMenuItem *)sender
 @property (nonatomic, strong) WKNavigation *pending_navigation; /* the main-frame load not yet finished (load_pending) */
 @property (nonatomic, strong) NSArray<WKContentRuleList *> *applied_rules;   /* what the content controller holds (apply_adblock_for_host:) */
 @property (nonatomic, strong) NSTimer *title_timer;             /* the title's history write, pending (note_title) */
-@property (nonatomic, assign) NSUInteger process_deaths;        /* content-process deaths since the last load started */
+@property (nonatomic, assign) CFAbsoluteTime last_death;        /* when the content process last died; 0 for never */
 @property (nonatomic, strong) browser_downloads_popover *downloads_popover;   /* the open Downloads popover, if any */
 @property (nonatomic, strong) browser_automation_popover *automation_popover; /* the open Automation popover, if any */
 @property (nonatomic, strong) browser_blocker_popover *blocker_popover;       /* the open shield popover, if any    */
@@ -2454,6 +2455,24 @@ ask_to_open:(NSURL *)url from:(NSString *)host
 }
 
 /*
+ * host_of — the host of a URL, as the per-site settings are keyed.
+ *
+ * Inputs:
+ *   url — the URL, may be nil
+ *
+ * Output:
+ *   the host, or nil when there is none (about:blank, file:).
+ */
+static NSString *
+host_of(NSURL *url)
+{
+    char *host = url != nil ? browser_url_host(url.absoluteString.UTF8String) : NULL;
+    NSString *text = host != NULL ? browser_string(host) : nil;
+    free(host);
+    return text;
+}
+
+/*
  * webView:decidePolicyForNavigationAction:decisionHandler: — before a load:
  * a ⌘-click or a link to a new window opens a tab; a scheme the web view
  * cannot show (mailto:, tel:, an app's) goes to the system, after a
@@ -2472,6 +2491,7 @@ webView:(WKWebView *)view decidePolicyForNavigationAction:(WKNavigationAction *)
 {
     NSURL *url = action.request.URL;
     BOOL main_frame = action.targetFrame == nil || action.targetFrame.isMainFrame;
+    BOOL this_page  = action.targetFrame.isMainFrame;       /* not a window about to open */
 
     BOOL with_cmd   = (action.modifierFlags & NSEventModifierFlagCommand) != 0;
     BOOL with_shift = (action.modifierFlags & NSEventModifierFlagShift) != 0;
@@ -2512,11 +2532,11 @@ webView:(WKWebView *)view decidePolicyForNavigationAction:(WKNavigationAction *)
         }
         return;
     }
-    if (main_frame) {
-        char *host = browser_url_host(url.absoluteString.UTF8String);
-        self.current_host = host != NULL ? browser_string(host) : nil;
-        free(host);
-        [self apply_adblock_for_host:self.current_host];
+    if (this_page) {
+        /* The rules must be in place before the load; the page shown is
+         * still the old one until didCommitNavigation:. */
+        self.coming_host = host_of(url);
+        [self apply_adblock_for_host:self.coming_host];
     }
     decide(action.shouldPerformDownload ? WKNavigationActionPolicyDownload : WKNavigationActionPolicyAllow);
 }
@@ -2556,7 +2576,6 @@ webView:(WKWebView *)view didStartProvisionalNavigation:(WKNavigation *)navigati
     if (self.pending_navigation == nil) {
         self.pending_navigation = navigation;       /* a link, a reload, back: WebKit's own start */
     }
-    self.process_deaths = 0;
     [self show_status:@""];
     shared_ui_status_show(self.status_label, [NSString stringWithFormat:@"Loading %@…", view.URL.host ?: @""], NO);
 }
@@ -2564,7 +2583,7 @@ webView:(WKWebView *)view didStartProvisionalNavigation:(WKNavigation *)navigati
 /*
  * webView:didCommitNavigation: — the new page has started arriving: it
  * has its process, so a spare is started for the next (prewarm_web_process),
- * its site's zoom applies, reader mode, which belonged to the old page, is
+ * its site is the current one and its zoom applies, reader mode, which belonged to the old page, is
  * over, and so are its console and its report.
  *
  * Inputs:
@@ -2576,6 +2595,8 @@ webView:(WKWebView *)view didCommitNavigation:(WKNavigation *)navigation
 {
     prewarm_web_process(view);
     [self.vault cancel];
+    self.current_host = host_of(view.URL);
+    [self apply_adblock_for_host:self.current_host];
     [self apply_site_zoom];
     self.reader_on = NO;
     [self clear_console];
@@ -2775,14 +2796,19 @@ load_failed:(WKNavigation *)navigation error:(NSError *)error
 {
     BOOL cancelled = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled;
     BOOL policy    = [error.domain isEqualToString:@"WebKitErrorDomain"] && (error.code == 102 || error.code == 204);
+    NSURL *failing = error.userInfo[NSURLErrorFailingURLErrorKey];
     if (cancelled || policy) {
+        /* The old page stays: it gets its rules back, unless another load
+         * has put its own in place. */
+        if ([host_of(failing) isEqualToString:self.coming_host]) {
+            [self apply_adblock_for_host:self.current_host];
+        }
         if (navigation != nil && navigation == self.pending_navigation) {
             [self finish_load:NO];
         }
         return;
     }
     NSURL *guessed = navigation == self.pending_navigation ? self.guessed_url : nil;
-    NSURL *failing = error.userInfo[NSURLErrorFailingURLErrorKey];
     if (guessed != nil && nothing_at_https(error) && [failing.host isEqualToString:guessed.host]) {
         NSURLComponents *plain = [NSURLComponents componentsWithURL:guessed resolvingAgainstBaseURL:NO];
         plain.scheme = @"http";
@@ -2866,8 +2892,9 @@ webView:(WKWebView *)view didReceiveAuthenticationChallenge:(NSURLAuthentication
 
 /*
  * webViewWebContentProcessDidTerminate: — WebKit's content process died
- * (out of memory, a crash): reload the page once; a page that kills the
- * process again gets the error page instead of a reload loop.
+ * (out of memory, a crash): reload the page once; when the process dies
+ * again soon after, before or after the page has loaded, the error page
+ * shows instead of a reload loop.
  *
  * Inputs:
  *   view — the web view
@@ -2875,7 +2902,10 @@ webView:(WKWebView *)view didReceiveAuthenticationChallenge:(NSURLAuthentication
 - (void)
 webViewWebContentProcessDidTerminate:(WKWebView *)view
 {
-    if (++self.process_deaths > 1) {
+    CFAbsoluteTime now   = CFAbsoluteTimeGetCurrent();
+    BOOL           again = self.last_death != 0 && now - self.last_death < browser_look_crash_loop_s;
+    self.last_death = now;
+    if (again) {
         [self show_load_error:[NSError errorWithDomain:@BROWSER_BUNDLE_ID code:1 userInfo:@{
             NSLocalizedDescriptionKey: @"The page stopped responding twice and was not reloaded again.",
             NSURLErrorFailingURLErrorKey: view.URL ?: [NSURL URLWithString:@"about:blank"] }]];

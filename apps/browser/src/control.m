@@ -1026,11 +1026,11 @@ h_open(browser_control *c, control_request *req, control_reply done)
         return;
     }
     browser_window *tab = nil;
-    id beside = param(req, @"beside");
-    if (beside != nil) {
-        browser_window *neighbour = [browser_window window_with_id:(NSUInteger)[beside integerValue]];
+    if (param(req, @"beside") != nil) {
+        NSInteger       beside    = (NSInteger)param_number(req, @"beside", 0);
+        browser_window *neighbour = [browser_window window_with_id:(NSUInteger)beside];
         if (neighbour == nil) {
-            reply_error(done, 404, [NSString stringWithFormat:@"no tab %@", beside]);
+            reply_error(done, 404, [NSString stringWithFormat:@"no tab %ld", (long)beside]);
             return;
         }
         tab = [neighbour add_tab:param_bool(req, @"front", NO)];
@@ -1701,8 +1701,9 @@ match_route(const char *pattern, NSArray<NSString *> *parts, int64_t *id)
 /* ── The socket ─────────────────────────────────────────────────────────── */
 
 /*
- * io_queue — the serial queue requests are read on and answers written
- * from, so the main thread never waits on a client.
+ * io_queue — the queue requests are read on and answers written from, so
+ * the main thread never waits on a client; concurrent, so neither does
+ * another client.
  */
 static dispatch_queue_t
 io_queue(void)
@@ -1710,7 +1711,7 @@ io_queue(void)
     static dispatch_queue_t queue;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        queue = dispatch_queue_create("io.camb.hermit.browser.control", DISPATCH_QUEUE_SERIAL);
+        queue = dispatch_queue_create("io.camb.hermit.browser.control", DISPATCH_QUEUE_CONCURRENT);
     });
     return queue;
 }
@@ -1739,6 +1740,22 @@ send_response(int client, NSInteger status, NSString *type, NSData *body)
     }
     free(bytes);
     close(client);
+}
+
+/*
+ * set_timeout — limit how long one read or write on a connection waits.
+ *
+ * Inputs:
+ *   client  — the connection
+ *   which   — SO_RCVTIMEO or SO_SNDTIMEO
+ *   seconds — the limit, above 0
+ */
+static void
+set_timeout(int client, int which, CFTimeInterval seconds)
+{
+    /* Zero would mean no limit at all. */
+    struct timeval limit = { .tv_sec = (time_t)seconds, .tv_usec = (suseconds_t)(fmod(seconds, 1.0) * 999999) + 1 };
+    setsockopt(client, SOL_SOCKET, which, &limit, sizeof limit);
 }
 
 /*
@@ -2112,8 +2129,7 @@ serve:(int)client
 {
     int one = 1;
     setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
-    struct timeval timeout = { .tv_sec = (time_t)browser_look_control_read_s, .tv_usec = 0 };
-    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
+    set_timeout(client, SO_SNDTIMEO, browser_look_control_write_s);
     __weak browser_control *weak_self = self;
     dispatch_async(io_queue(), ^{
         NSString            *process = client_process(client);   /* while the peer is surely connected */
@@ -2121,8 +2137,14 @@ serve:(int)client
         browser_http_request parsed;
         char                 chunk[16384];
         int                  state = 0;
+        CFAbsoluteTime       deadline = CFAbsoluteTimeGetCurrent() + browser_look_control_read_s;
         memset(&parsed, 0, sizeof parsed);
         while (state == 0) {
+            CFTimeInterval left = deadline - CFAbsoluteTimeGetCurrent();
+            if (left <= 0) {
+                break;
+            }
+            set_timeout(client, SO_RCVTIMEO, left);
             ssize_t n = read(client, chunk, sizeof chunk);
             if (n <= 0) {
                 break;

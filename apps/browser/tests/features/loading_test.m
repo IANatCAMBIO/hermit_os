@@ -1,7 +1,9 @@
 /*
- * https_first_test — an address whose https:// Browser guessed is loaded
+ * loading_test — an address whose https:// Browser guessed is loaded
  * over http:// when only that answers, and one that was given as https://
- * is not; a private tab's zoom is not remembered for the site.
+ * is not; the current site is the shown page's, not a stopped load's; a
+ * page whose process keeps dying is given up; a private tab's zoom is not
+ * remembered for the site.
  */
 
 #import "browser_window.h"
@@ -11,7 +13,7 @@
 #include "test_server.h"
 
 /* What the address bar calls once it has guessed https://. */
-@interface browser_window (https_first_test)
+@interface browser_window (loading_test) <WKNavigationDelegate>
 - (void)load_url:(NSURL *)url guessed:(BOOL)guessed;
 - (void)set_zoom:(double)percent;
 @end
@@ -76,6 +78,30 @@ main(void)
         [tab load_url:secure];
         wait_loaded(tab);
         check([tab.web_view.title isEqualToString:@"Cannot open the page"], "given: an https address is never loaded over http");
+
+        /* The page shown keeps its host until the next one arrives. */
+        [tab load_url:secure guessed:YES];
+        wait_loaded(tab);
+        NSURL *other = [NSURL URLWithString:[NSString stringWithFormat:@"http://localhost:%ld/plain.html", (long)port]];
+        [tab load_url:other];
+        [tab.web_view stopLoading];
+        check_spin(0.5);
+        /* Asked of the page itself: web_view.URL is the stopped load's. */
+        __block NSString *shown = nil;
+        [tab.web_view evaluateJavaScript:@"location.hostname" completionHandler:^(id value, NSError *error) { (void)error; shown = value; }];
+        check(check_wait(^int { return shown != nil; }, 5) && [shown isEqualToString:@"127.0.0.1"]
+              && [[tab valueForKey:@"current_host"] isEqualToString:shown], "host: a load that is stopped does not change it");
+        [tab load_url:other];
+        wait_loaded(tab);
+        check([[tab valueForKey:@"current_host"] isEqualToString:@"localhost"], "host: the page that arrives does");
+
+        /* A page whose process keeps dying is given up, not reloaded for ever. */
+        [tab webViewWebContentProcessDidTerminate:tab.web_view];
+        wait_loaded(tab);
+        check([tab.web_view.title isEqualToString:@"Plain"], "crash: the first reloads the page");
+        [tab webViewWebContentProcessDidTerminate:tab.web_view];
+        wait_loaded(tab);
+        check([tab.web_view.title isEqualToString:@"Cannot open the page"], "crash: the second soon after shows the error page");
 
         browser_window *private_tab = [browser_window open_window_with_context:context private:YES];
         [private_tab load_url:secure guessed:YES];
