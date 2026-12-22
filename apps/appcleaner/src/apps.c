@@ -92,18 +92,17 @@ store_attr(app_info_t *info, int attr, const char *line)
 }
 
 /*
- * load_app_info — read Spotlight metadata for up to n bundles in one mdls
+ * read_app_info — read Spotlight metadata for up to n bundles in one mdls
  * call.  Records come back in the order the paths were given, so they are
- * matched up positionally; a path whose record is missing keeps the empty
- * fields it was initialized with and is dropped by the caller's checks.
+ * matched up positionally.  mdls stops at the first path it cannot read.
  *
  * Inputs:  paths — n bundle paths, none containing a newline
  *          n     — number of paths, at most MDLS_CHUNK
  *          info  — array of n records, fully overwritten
- * Output:  none.  On failure every record is left empty.
+ * Output:  the number of records read; those after it hold only their path.
  */
-static void
-load_app_info(char (*paths)[APP_MAX_PATH], int n, app_info_t *info)
+static int
+read_app_info(char (*paths)[APP_MAX_PATH], int n, app_info_t *info)
 {
     size_t cap = (size_t)n * (APP_MAX_PATH * 4 + 8) + 256;
     char *cmd = malloc(cap);
@@ -118,14 +117,14 @@ load_app_info(char (*paths)[APP_MAX_PATH], int n, app_info_t *info)
         snprintf(info[i].path, sizeof(info[i].path), "%s", paths[i]);
     }
     if (!cmd)
-        return;
+        return 0;
 
     len += (size_t)snprintf(cmd + len, cap - len, "mdls");
     for (int i = 0; i < MDLS_ATTR_COUNT; i++)
         len += (size_t)snprintf(cmd + len, cap - len, " -name %s", MDLS_ATTRS[i]);
     for (int i = 0; i < n; i++) {
         if (!shell_quote(paths[i], quoted, sizeof(quoted)))
-            continue;
+            break;
         len += (size_t)snprintf(cmd + len, cap - len, " %s", quoted);
     }
     snprintf(cmd + len, cap - len, " 2>/dev/null");
@@ -133,7 +132,7 @@ load_app_info(char (*paths)[APP_MAX_PATH], int n, app_info_t *info)
     FILE *fp = popen(cmd, "r");
     free(cmd);
     if (!fp)
-        return;
+        return 0;
 
     memset(attr_seen, 0, sizeof(attr_seen));
 
@@ -158,6 +157,24 @@ load_app_info(char (*paths)[APP_MAX_PATH], int n, app_info_t *info)
         store_attr(&info[index], attr, line);
     }
     pclose(fp);
+    return index < n ? index + 1 : n;
+}
+
+/*
+ * load_app_info — read Spotlight metadata for up to n bundles, going on
+ * after each one mdls cannot read (an app removed since it was found).
+ * That one keeps empty fields and is dropped by the caller's checks.
+ *
+ * Inputs:  paths — n bundle paths, none containing a newline
+ *          n     — number of paths, at most MDLS_CHUNK
+ *          info  — array of n records, fully overwritten
+ * Output:  none.
+ */
+static void
+load_app_info(char (*paths)[APP_MAX_PATH], int n, app_info_t *info)
+{
+    for (int done = 0; done < n; done++)    /* the ++ is the unreadable one */
+        done += read_app_info(paths + done, n - done, info + done);
 }
 
 /*
