@@ -14,6 +14,7 @@ exists once and the apps cannot drift apart:
   `shared_ui_symbol`, `shared_ui_app_icon`, `shared_ui_image_view`,
   `shared_ui_notice` / `shared_ui_confirm` / `shared_ui_pick_path`,
   `shared_ui_status_label`, `shared_ui_use_ui_font`, `SharedTable`,
+  `shared_ui_reload_keeping_selection`,
   `SharedSplitController`, `shared_ui_emoji_field`, tag labels,
   formatting, and `SharedFavoriteButton`, the Favorites bars' button that
   drags along its strip to reorder (`shared_ui_place_favorites`).

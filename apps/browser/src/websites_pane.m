@@ -197,11 +197,29 @@ has_choice(const browser_site *site, size_t k)
 }
 
 /*
+ * shown_hosts — the site of each table row.
+ *
+ * Output:
+ *   the hosts, in the table's order.
+ */
+- (NSArray<NSString *> *)
+shown_hosts
+{
+    NSMutableArray<NSString *> *hosts = [NSMutableArray array];
+    for (NSUInteger row = 0; row < self.shown.count; row++) {
+        const browser_site *site = [self site_at:(NSInteger)row];
+        [hosts addObject:site != NULL ? browser_string(site->host) : @""];
+    }
+    return hosts;
+}
+
+/*
  * refresh — see websites_pane.h.
  */
 - (void)
 refresh
 {
+    NSArray<NSString *> *before = [self shown_hosts];
     browser_site_list sites = self.sites;
     browser_site_list_free(&sites);
     browser_store_sites(self.context.store, &sites, NULL);
@@ -214,7 +232,7 @@ refresh
         }
     }
     self.shown = shown;
-    [self.table reloadData];
+    shared_ui_reload_keeping_selection(self.table, before, [self shown_hosts]);
     BOOL permission = kinds[k].type == kind_permission;
     if (permission) {
         fill_choices(self.default_popup, kinds[k].permission,

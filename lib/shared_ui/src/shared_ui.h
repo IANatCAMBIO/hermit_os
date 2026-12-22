@@ -356,6 +356,19 @@ void shared_ui_use_ui_font(NSView *root);
 void shared_ui_select_on_mouse_down(NSTableView *table, NSEvent *event);
 
 /*
+ * shared_ui_reload_keeping_selection — reload a table whose rows changed and
+ * select again the rows that were selected.  reloadData alone keeps the
+ * row numbers, so a row added above leaves the selection, and with it
+ * Delete, on another item.  A row that is gone is no longer selected.
+ *
+ * Inputs:
+ *   table  — the table; its data source already gives the new rows
+ *   before — one key per row as it was, comparable with isEqual:
+ *   after  — one key per row as it is now
+ */
+void shared_ui_reload_keeping_selection(NSTableView *table, NSArray *before, NSArray *after);
+
+/*
  * SharedTable — THE table view of both apps: every list is one (or a
  * subclass of one).  It selects a clicked row on the mouse-down
  * (shared_ui_select_on_mouse_down), and Return or keypad Enter with a

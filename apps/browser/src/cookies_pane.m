@@ -153,8 +153,7 @@ refresh
 apply_search
 {
     NSString *wanted = [self.search.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-    NSArray<NSHTTPCookie *> *selected = [self.shown objectsAtIndexes:
-        [self.table.selectedRowIndexes indexesPassingTest:^BOOL(NSUInteger i, BOOL *stop) { return i < self.shown.count; }]];
+    NSArray<NSHTTPCookie *> *before = self.shown;
     if (wanted.length == 0) {
         self.shown = self.all;
     } else {
@@ -168,15 +167,7 @@ apply_search
         }
         self.shown = hits;
     }
-    [self.table reloadData];
-    NSMutableIndexSet *keep = [NSMutableIndexSet indexSet];
-    for (NSHTTPCookie *cookie in selected) {
-        NSUInteger i = [self.shown indexOfObject:cookie];
-        if (i != NSNotFound) {
-            [keep addIndex:i];
-        }
-    }
-    [self.table selectRowIndexes:keep byExtendingSelection:NO];
+    shared_ui_reload_keeping_selection(self.table, before, self.shown);
     NSUInteger sites = [NSSet setWithArray:[self.shown valueForKeyPath:@"domain"]].count;
     self.count_label.stringValue = [NSString stringWithFormat:@"%lu cookie%@, %lu site%@",
                                     (unsigned long)self.shown.count, self.shown.count == 1 ? @"" : @"s",

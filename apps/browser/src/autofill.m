@@ -527,12 +527,19 @@ card_number:(int64_t)card
 + (BOOL)
 set_card_number:(NSString *)number for_card:(int64_t)card
 {
-    [self remove_card_number:card];
+    NSDictionary *values = @{
+        (__bridge id)kSecValueData:      [number dataUsingEncoding:NSUTF8StringEncoding],
+        (__bridge id)kSecAttrLabel:      [NSString stringWithFormat:@"Browser card ending %@", number.length >= 4 ? [number substringFromIndex:number.length - 4] : number],
+        (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+    };
+    /* Changed in place, so a refusal leaves the number that is there. */
     NSMutableDictionary *item = keychain_query(card);
-    item[(__bridge id)kSecValueData]      = [number dataUsingEncoding:NSUTF8StringEncoding];
-    item[(__bridge id)kSecAttrLabel]      = [NSString stringWithFormat:@"Browser card ending %@", number.length >= 4 ? [number substringFromIndex:number.length - 4] : number];
-    item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly;
-    return SecItemAdd((__bridge CFDictionaryRef)item, NULL) == errSecSuccess;
+    OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)item, (__bridge CFDictionaryRef)values);
+    if (status == errSecItemNotFound) {
+        [item addEntriesFromDictionary:values];
+        status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    }
+    return status == errSecSuccess;
 }
 
 /*

@@ -128,6 +128,27 @@ static const shared_command_handler_t test_handlers[] = {
 };
 #define TEST_HANDLER_COUNT (sizeof test_handlers / sizeof test_handlers[0])
 
+/* A one-column table's rows, for the reload checks. */
+@interface name_list : NSObject <NSTableViewDataSource>
+@property (nonatomic, copy) NSArray<NSString *> *names;
+@end
+
+@implementation name_list
+/*
+ * numberOfRowsInTableView: — one row per name.
+ *
+ * Inputs:
+ *   table — the table (unused)
+ *
+ * Output: the count.
+ */
+- (NSInteger)
+numberOfRowsInTableView:(NSTableView *)table
+{
+    return (NSInteger)self.names.count;
+}
+@end
+
 /*
  * main — run the checks.
  *
@@ -286,6 +307,22 @@ main(void)
         SharedTable *table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
         check(!table.by_key && shared_ui_activated_rows(table).count == 0,
               "activated rows: none for a double-click on no row");
+
+        /* A reload keeps the selection on the same items, not row numbers. */
+        name_list *names = [[name_list alloc] init];
+        names.names      = @[@"b", @"c"];
+        [table addTableColumn:[[NSTableColumn alloc] initWithIdentifier:@"name"]];
+        table.dataSource = names;
+        [table reloadData];
+        [table selectRowIndexes:[NSIndexSet indexSetWithIndex:1] byExtendingSelection:NO];
+        names.names = @[@"a", @"b", @"c"];
+        shared_ui_reload_keeping_selection(table, @[@"b", @"c"], names.names);
+        check([table.selectedRowIndexes isEqualToIndexSet:[NSIndexSet indexSetWithIndex:2]],
+              "reload: the selected item stays selected when a row comes in above it");
+        names.names = @[@"a", @"b", @"d"];
+        shared_ui_reload_keeping_selection(table, @[@"a", @"b", @"c"], names.names);
+        check(table.selectedRowIndexes.count == 0, "reload: an item that is gone selects nothing in its place");
+        table.dataSource = nil;
 
         /* The split controller reports its sidebar's width once shown. */
         SharedSplitController *split = [[SharedSplitController alloc] init];

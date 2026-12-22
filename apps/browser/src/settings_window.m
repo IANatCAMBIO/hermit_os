@@ -1167,6 +1167,9 @@ remove_address:(id)sender
     });
 }
 
+/* What the card panel says when the number could not be stored.             */
+static NSString *const keychain_refused = @"The Keychain refused the number.";
+
 /*
  * card_panel: — the panel that adds or edits a card.  The number is asked
  * for in full and goes to the Keychain; editing shows it masked and keeps
@@ -1211,20 +1214,27 @@ card_panel:(const browser_card *)existing
             .last4 = (char *)(digits != nil ? [digits substringFromIndex:digits.length - 4] : old_last4).UTF8String,
             .exp_month = month.intValue, .exp_year = year.intValue, .created_at = time(NULL),
         };
+        /* A new number for a saved card goes to the Keychain first: the row,
+         * with its last four digits, changes only once that has worked. */
+        NSString *old_number = id > 0 && digits != nil ? [browser_autofill card_number:id] : nil;
+        if (id > 0 && digits != nil && ![browser_autofill set_card_number:digits for_card:id]) {
+            return keychain_refused;
+        }
         char *err = NULL;
         int64_t saved = id;
         int rc = id > 0 ? browser_store_card_update(weak_self.context.store, &c, &err)
                         : ((saved = browser_store_card_add(weak_self.context.store, &c, &err)) > 0 ? 0 : -1);
         if (rc != 0) {
+            if (old_number != nil) {
+                [browser_autofill set_card_number:old_number for_card:id];
+            }
             NSString *why = browser_string(err);
             free(err);
             return why;
         }
-        if (digits != nil && ![browser_autofill set_card_number:digits for_card:saved]) {
-            if (id == 0) {
-                browser_store_card_remove(weak_self.context.store, saved, NULL);
-            }
-            return @"The Keychain refused the number.";
+        if (id == 0 && ![browser_autofill set_card_number:digits for_card:saved]) {
+            browser_store_card_remove(weak_self.context.store, saved, NULL);
+            return keychain_refused;
         }
         [NSNotificationCenter.defaultCenter postNotificationName:browser_autofill_changed object:weak_self];
         return nil;

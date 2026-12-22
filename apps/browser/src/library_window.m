@@ -44,11 +44,23 @@ typedef NS_ENUM(NSInteger, side_kind) {
 @property (nonatomic, copy)   NSString *title;
 @property (nonatomic, copy)   NSString *url;         /* '' for a folder      */
 @property (nonatomic, assign) BOOL      is_folder;
+@property (nonatomic, assign) BOOL      from_history; /* a visit, not a bookmark or folder */
 @property (nonatomic, assign) int64_t   parent_id;   /* a bookmark's folder, 0 = the top level */
 @property (nonatomic, assign) int64_t   visits;
 @property (nonatomic, assign) int64_t   when;        /* created or last visit */
 @end
 @implementation list_row
+/*
+ * key — what tells this row from every other, in either list.
+ *
+ * Output:
+ *   the key.
+ */
+- (NSString *)
+key
+{
+    return [NSString stringWithFormat:@"%@%lld", self.from_history ? @"h" : @"b", (long long)self.row_id];
+}
 @end
 
 /* The list's columns.                                                       */
@@ -526,16 +538,18 @@ refresh_rows:(const browser_bookmark_list *)all
             row.title  = browser_string(list.items[i].title);
             row.url    = browser_string(list.items[i].url);
             row.visits = list.items[i].visits;
+            row.from_history = YES;
             row.when   = list.items[i].last_visit;
             [rows addObject:row];
         }
         browser_visit_list_free(&list);
     }
+    NSArray<NSString *> *before = [self.rows valueForKey:@"key"];
     self.rows = rows;
     BOOL history = self.page == browser_library_history;
     [self.table tableColumnWithIdentifier:col_visits].hidden = !history;
     [self.table tableColumnWithIdentifier:col_when].title    = history ? @"Last Visit" : @"Added";
-    [self.table reloadData];
+    shared_ui_reload_keeping_selection(self.table, before, [rows valueForKey:@"key"]);
     NSUInteger pages = rows.count - folders;
     NSString  *count = [NSString stringWithFormat:@"%lu %@", (unsigned long)pages,
                         history ? (pages == 1 ? @"page" : @"pages") : (pages == 1 ? @"bookmark" : @"bookmarks")];
@@ -1299,7 +1313,7 @@ delete_clicked_folder:(id)sender
 {
     side_row *row = [self clicked_side_row];
     if (row.kind == side_folder) {
-        [self delete_rows:@[@(row.folder_id)] folders:1 bookmarks:0 history:NO];
+        [self delete_rows:@[@(row.folder_id)] folders:1 bookmarks:0 history:NO name:row.title];
     }
 }
 
@@ -1327,15 +1341,17 @@ delete_selected
     if (self.window.firstResponder == self.sidebar) {
         side_row *row = [self clicked_side_row];
         if (row.kind == side_folder) {
-            [self delete_rows:@[@(row.folder_id)] folders:1 bookmarks:0 history:NO];
+            [self delete_rows:@[@(row.folder_id)] folders:1 bookmarks:0 history:NO name:row.title];
         }
         return;
     }
     NSMutableArray<NSNumber *> *ids = [NSMutableArray array];
     __block NSUInteger folders = 0, bookmarks = 0;
+    __block NSString  *name = nil;
     [self.table.selectedRowIndexes enumerateIndexesUsingBlock:^(NSUInteger index, BOOL *stop) {
         list_row *item = self.rows[index];
         [ids addObject:@(item.row_id)];
+        name = item.title.length > 0 ? item.title : item.url;
         if (item.is_folder) {
             folders++;
         } else {
@@ -1343,12 +1359,13 @@ delete_selected
         }
     }];
     if (ids.count > 0) {
-        [self delete_rows:ids folders:folders bookmarks:bookmarks history:self.page == browser_library_history];
+        [self delete_rows:ids folders:folders bookmarks:bookmarks history:self.page == browser_library_history
+                     name:ids.count == 1 ? name : nil];
     }
 }
 
 /*
- * delete_rows:folders:bookmarks:history: — confirm, then remove rows: a
+ * delete_rows:folders:bookmarks:history:name: — confirm, then remove rows: a
  * folder with everything in it.
  *
  * Inputs:
@@ -1356,9 +1373,10 @@ delete_selected
  *   folders   — how many of them are folders (for the question)
  *   bookmarks — how many are bookmarks or pages
  *   history   — YES when they are history pages
+ *   name      — the row's name when there is only one, else nil
  */
 - (void)
-delete_rows:(NSArray<NSNumber *> *)ids folders:(NSUInteger)folders bookmarks:(NSUInteger)bookmarks history:(BOOL)history
+delete_rows:(NSArray<NSNumber *> *)ids folders:(NSUInteger)folders bookmarks:(NSUInteger)bookmarks history:(BOOL)history name:(NSString *)name
 {
     NSMutableArray<NSString *> *parts = [NSMutableArray array];
     if (bookmarks > 0) {
@@ -1369,6 +1387,10 @@ delete_rows:(NSArray<NSNumber *> *)ids folders:(NSUInteger)folders bookmarks:(NS
         [parts addObject:folders == 1 ? @"this folder" : [NSString stringWithFormat:@"%lu folders", (unsigned long)folders]];
     }
     NSString *what = [parts componentsJoinedByString:@" and "];
+    if (name != nil) {
+        what = [NSString stringWithFormat:history ? @"“%@” from your history" : folders > 0 ? @"the folder “%@”" : @"the bookmark “%@”",
+                name];
+    }
     NSString *note = folders > 0 ? @"Everything inside a folder goes with it." : nil;
     __weak browser_library_window *weak_self = self;
     shared_ui_confirm(self.window, [NSString stringWithFormat:@"Delete %@?", what], note, @"Delete", YES, ^(BOOL confirmed) {

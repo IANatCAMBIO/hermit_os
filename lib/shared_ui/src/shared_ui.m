@@ -588,6 +588,23 @@ shared_ui_select_on_mouse_down(NSTableView *table, NSEvent *event)
 }
 
 /*
+ * shared_ui_reload_keeping_selection — reload, then select the same items.
+ * Inputs are documented in shared_ui.h.
+ */
+void
+shared_ui_reload_keeping_selection(NSTableView *table, NSArray *before, NSArray *after)
+{
+    NSMutableSet *selected = [NSMutableSet set];
+    [table.selectedRowIndexes enumerateIndexesUsingBlock:^(NSUInteger row, BOOL *stop) {
+        if (row < before.count) [selected addObject:before[row]];
+    }];
+    [table reloadData];
+    [table selectRowIndexes:[after indexesOfObjectsPassingTest:^BOOL(id key, NSUInteger row, BOOL *stop) {
+        return [selected containsObject:key];
+    }] byExtendingSelection:NO];
+}
+
+/*
  * activation_is_key — is this key event Return or keypad Enter, with no
  * Command, Option or Control?
  *
