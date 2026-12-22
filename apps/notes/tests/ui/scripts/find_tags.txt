@@ -1,0 +1,17 @@
+# A "#word" that is also a find match, shortened by Backspace or lifted to
+# the tag line by a click: the match goes with the text, and the layout
+# never looks for it in what is left.
+tag-line
+key Down
+text Title
+key Return
+find meeting
+text x #meeting
+key BackSpace
+check 2 para x #meetin
+text g
+click 200 100
+check 0 tags #meeting
+check 2 para x
+step meeting
+caret 0 8

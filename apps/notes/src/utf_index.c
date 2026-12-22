@@ -49,7 +49,7 @@ on_utf_cursor_units(on_utf_cursor_t *cursor, size_t bytes)
         cursor->byte = 0;            /* behind it: count from the start      */
         cursor->unit = 0;
     }
-    while (cursor->byte < bytes) {
+    while (cursor->byte < bytes && cursor->byte < cursor->len) {
         size_t n = lead_bytes((unsigned char)cursor->text[cursor->byte]);
         cursor->unit += (n == 4) ? 2 : 1;    /* outside the BMP: a surrogate pair */
         cursor->byte += n;

@@ -63,6 +63,7 @@ main(void)
         cursor_ok = cursor_ok && on_utf_cursor_bytes(&cur, boundaries[i].units) == boundaries[i].bytes;
     cursor_ok = cursor_ok && on_utf_cursor_units(&cur, 3) == 2 && on_utf_cursor_bytes(&cur, 4) == 6 &&
                 on_utf_cursor_bytes(&cur, 99) == len && on_utf_cursor_units(&cur, 1) == 1;
+    cursor_ok = cursor_ok && on_utf_cursor_units(&cur, len + 40) == 6;
     check(cursor_ok, "a cursor answers as the one-shot conversions, forward, backward and mixed");
     return check_result();
 }

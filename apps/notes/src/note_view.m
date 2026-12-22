@@ -1065,8 +1065,8 @@ delete_key(NotesNoteView *v, OnDocMove how)
     if (e.offset > a.offset)
         on_document_delete_text(v.doc, a, e.offset - a.offset);
     v.caret = v.anchor = a;
-    tag_popup_update(v);                /* the word shrank, or the '#' went */
     after_edit(v);
+    tag_popup_update(v);                /* the word shrank, or the '#' went */
 }
 
 /*
@@ -1764,10 +1764,7 @@ tag_capture_end(NotesNoteView *v, BOOL apply)
     on_db_tag_list_free(v.tag_choices);
     v.tag_choices = NULL;
     [v.tag_popup hide];
-    if (apply) {
-        v.needsDisplay = YES;
-        if (v.edited_handler) v.edited_handler();
-    }
+    if (apply) edit_settled(v, NO);     /* a lifted tag moved text */
 }
 
 /*
@@ -2515,11 +2512,11 @@ resignFirstResponder
 {
     BOOL ok = [super resignFirstResponder];
     if (ok) {
+        tag_capture_end(self, YES);     /* first: it restarts the blink */
+        typing_end(self);
         [_blink_timer invalidate];
         _blink_timer = nil;
         _caret_on = YES;
-        tag_capture_end(self, YES);
-        typing_end(self);
         self.needsDisplay = YES;
     }
     return ok;
@@ -3089,6 +3086,7 @@ replacementRange:(NSRange)replacementRange
         after_edit(self);
     }
     caret_ensure_text(self);
+    refresh_hits(self);                 /* that may have added a block */
     _preedit     = text.length > 0 ? [text copy] : nil;
     _preedit_sel = selectedRange;
     NSString *before = _preedit ? [_preedit substringToIndex:MIN(selectedRange.location, _preedit.length)]

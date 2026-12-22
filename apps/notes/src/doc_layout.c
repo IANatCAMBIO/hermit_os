@@ -582,7 +582,8 @@ make_content(const OnDocLayout *L, const OnText *t, size_t block, int cell, cont
         c->n_boxes = n_obj;
     }
 
-    /* Find hits on this block/cell. */
+    /* Find hits on this block/cell, no further than its text: the view can
+     * ask for the layout after an edit and before it has searched again. */
     size_t n_h = 0;
     for (size_t k = 0; k < L->n_hits; k++)
         if ((size_t)L->hits[k].block == block && L->hits[k].cell == cell) n_h++;
@@ -591,11 +592,13 @@ make_content(const OnDocLayout *L, const OnText *t, size_t block, int cell, cont
         size_t j = 0;
         for (size_t k = 0; k < L->n_hits; k++) {
             const OnDocHit *h = &L->hits[k];
-            if ((size_t)h->block == block && h->cell == cell)
-                out->hits[j++] = (on_text_span_t){ idx_of(L, block, cell, h->start), h->len };
+            if ((size_t)h->block != block || h->cell != cell || h->start >= t->text->len) continue;
+            size_t left = t->text->len - h->start;
+            out->hits[j++] = (on_text_span_t){ idx_of(L, block, cell, h->start),
+                                               h->len < left ? h->len : left };
         }
         c->hits   = out->hits;
-        c->n_hits = n_h;
+        c->n_hits = j;
     }
 }
 

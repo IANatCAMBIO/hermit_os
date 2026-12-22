@@ -77,7 +77,8 @@ void on_utf_cursor_init(on_utf_cursor_t *cursor, const char *text, size_t len);
  *
  * Inputs:
  *   cursor — the cursor; moved to `bytes`
- *   bytes  — a byte offset on a character boundary, at most the length
+ *   bytes  — a byte offset on a character boundary; past the end is
+ *            clamped to the length
  *
  * Output: the UTF-16 offset of that position.
  * ------------------------------------------------------------------------- */

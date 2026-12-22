@@ -10,8 +10,8 @@
  * runner's (the GTK build's tests/ui_probe.c); an unknown command is
  * a failure, and so is every failed expectation — the exit status says.
  * Each script starts on a document of one empty line, as the GTK runner's
- * did: the scripts drive the editing itself, and a note's tag line
- * (block 0 of a real note) is ui_smoke_test's.
+ * did: the scripts drive the editing itself, and a script about a note's
+ * tag line (block 0 of a real note) starts with tag-line.
  *
  * Script format (see tests/ui/scripts/ — each .txt file):
  *   text <string>                — on_note_view_feed_text
@@ -35,6 +35,7 @@
  *   find <text>                  — on_note_view_find
  *   step <text> / step-back <text>
  *                                — on_note_view_find_step
+ *   tag-line                     — start again on an empty note with a tag line
  *   select-all                   — ⌘A
  *   undo / redo
  *   width <points>               — the view's width
@@ -482,6 +483,11 @@ run_script(const char *path, NotesNoteView *view)
 
         } else if (!strcmp(cmd, "date")) {
             on_note_view_insert_date(view);
+
+        } else if (!strcmp(cmd, "tag-line")) {
+            OnDocument *tagged = on_document_from_text("");
+            on_document_add_tag_line(tagged);
+            on_note_view_load_document(view, tagged);
 
         } else if (!strcmp(cmd, "select-all")) {
             on_note_view_feed_key(view, on_key_character, 'a', on_mod_command);
