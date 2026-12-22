@@ -3087,11 +3087,10 @@ review_with_claude:(NSArray<AcPlan *> *)plans
             NSDictionary<NSNumber *, NSDictionary *> *answer =
                 ac_ai_review(plans, batch, monitor, &reason);
 
-            if (monitor.cancelled) {
-                return;
-            }
-            if (answer == nil) {
-                /* Keep what earlier batches gave; the rest go unjudged. */
+            if (monitor.cancelled || answer == nil) {
+                /* Keep what earlier batches gave; the rest go unjudged. A
+                 * cancelled review ends in claude_finished too, which takes
+                 * the sheet down. */
                 break;
             }
             [verdicts addEntriesFromDictionary:answer];

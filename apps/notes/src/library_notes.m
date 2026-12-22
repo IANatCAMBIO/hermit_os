@@ -1290,9 +1290,12 @@ refresh_note:(gint64)note_id
     r.updated_at = m->updated_at;
     r.modified   = shared_ui_format_date(m->updated_at, shared_ui_date_list);
     on_db_note_meta_free(m);
+    NSArray *starts = self.group_starts, *titles = self.group_titles;
     [self sort_records];
-    if ([self index_of_note:note_id] != i) {
-        [self reload_notes];               /* it moved: the order changed */
+    BOOL regrouped = mode == on_library_view_grid
+                     && !([self.group_starts isEqual:starts] && [self.group_titles isEqual:titles]);
+    if (regrouped || [self index_of_note:note_id] != i) {
+        [self reload_notes];               /* it moved, or the grid's sections changed */
     } else if (mode == on_library_view_list) {
         [self.list reloadDataForRowIndexes:[NSIndexSet indexSetWithIndex:i]
                              columnIndexes:[NSIndexSet indexSetWithIndexesInRange:
@@ -2030,10 +2033,11 @@ collectionView:(NSCollectionView *)cv viewForSupplementaryElementOfKind:(NSColle
 collectionView:(NSCollectionView *)cv itemForRepresentedObjectAtIndexPath:(NSIndexPath *)path
 {
     NSCollectionViewItem *item = [cv makeItemWithIdentifier:@"card" forIndexPath:path];
-    NotesNoteRecord      *r    = self.records[[self record_at:path]];
+    NSUInteger            i    = [self record_at:path];
+    NotesNoteRecord      *r    = i != NSNotFound ? self.records[i] : nil;   /* an empty card */
     NotesCardView        *card = (NotesCardView *)item.view;
     card.thumb.image       = self.cards[@(r.note_id)].image;
-    card.title.stringValue = r.title;
+    card.title.stringValue = r.title ?: @"";
     return item;
 }
 
