@@ -189,7 +189,7 @@ store_default_tags(NSArray<NSString *> *names)
  * definitions; documented where they are defined. */
 - (void)refresh_cleanup;
 - (void)run_cleanup;
-- (void)ask_cleanup:(guint)n on_cancel:(void (^)(void))cancelled;
+- (void)ask_cleanup:(guint)n on_answer:(void (^)(BOOL agreed))answered;
 - (void)show_cleanup_status:(NSString *)text;
 @end
 
@@ -682,7 +682,9 @@ refresh_cleanup
  * once, HERE, with the number of tasks it is about to delete in the
  * question: the daily pass would take them within the day either way, so a
  * Cancel means the switch does not go on at all, and the answer is not put
- * off until something has already gone.  Turning it off is immediate and
+ * off until something has already gone.  The setting is saved on only once
+ * that is agreed to, so a daily pass that comes while the question is up,
+ * or a crash, deletes nothing.  Turning it off is immediate and
  * silent — nothing is lost by stopping.
  *
  * Inputs:
@@ -693,41 +695,35 @@ toggle_cleanup:(NSButton *)sender
 {
     BOOL on = sender.state == NSControlStateValueOn;
 
-    task_config_set_bool(TASK_CFG_CLEANUP_ENABLED, on);
-    if (!on) {
+    guint n = on ? task_cleanup_pending(self.app) : 0;
+    if (n == 0) {                    /* nothing to agree to (yet)           */
+        task_config_set_bool(TASK_CFG_CLEANUP_ENABLED, on);
         [self refresh_cleanup];
         return;
     }
 
-    guint n = task_cleanup_pending(self.app);
-    if (n == 0) {
-        [self refresh_cleanup];      /* nothing to agree to yet             */
-        return;
-    }
-
     __weak TasksSettingsWindow *ws = self;
-    [self ask_cleanup:n on_cancel:^{
-        /* The switch does not go on: see above. */
-        task_config_set_bool(TASK_CFG_CLEANUP_ENABLED, FALSE);
+    [self ask_cleanup:n on_answer:^(BOOL agreed) {
+        if (agreed) task_config_set_bool(TASK_CFG_CLEANUP_ENABLED, TRUE);
         [ws refresh_cleanup];
     }];
 }
 
 /*
- * ask_cleanup:on_cancel: — the ONE question asked in front of a deletion,
+ * ask_cleanup:on_answer: — the ONE question asked in front of a deletion,
  * whether the switch or Clean Up Now asked it: how many tasks go, when
  * they were completed, and what happens to a note that carries one.  On
- * agreement the pass runs; otherwise `cancelled` decides what the refusal
- * means to the caller.
+ * agreement the pass runs, after `answered`, which decides what either
+ * answer means to the caller.
  *
  * Inputs:
  *   n         — how many top-level tasks would go (never 0: there is
  *               nothing to ask about then)
- *   cancelled — run on Cancel, Escape or the close box, whether or not the
- *               window is still open; may be nil
+ *   answered  — run with the answer (NO for Cancel, Escape or the close
+ *               box), whether or not the window is still open; may be nil
  */
 - (void)
-ask_cleanup:(guint)n on_cancel:(void (^)(void))cancelled
+ask_cleanup:(guint)n on_answer:(void (^)(BOOL agreed))answered
 {
     __weak TasksSettingsWindow *ws = self;
 
@@ -737,13 +733,10 @@ ask_cleanup:(guint)n on_cancel:(void (^)(void))cancelled
             @"They were completed before %@. Notes keeps the text of any action item among "
             @"them. You cannot undo this action.", cutoff_text()],
         @"Delete", YES, ^(BOOL confirmed) {
-        /* A refusal is acted on even when the window has gone — closing
-         * Settings with the question up is not an answer of yes, and the
-         * switch it governs is in the config, not in this window. */
-        if (!confirmed) {
-            if (cancelled != nil) cancelled();
-            return;
-        }
+        /* The answer is acted on even when the window has gone: the switch
+         * it governs is in the config, not in this window. */
+        if (answered != nil) answered(confirmed);
+        if (!confirmed) return;
         TasksSettingsWindow *me = ws;
         if (me == nil || me.is_shut_down) return;   /* the next pass does it */
         [me run_cleanup];
@@ -792,7 +785,7 @@ clean_up_now:(id)sender
         return;
     }
 
-    [self ask_cleanup:n on_cancel:nil];
+    [self ask_cleanup:n on_answer:nil];
 }
 
 /*
