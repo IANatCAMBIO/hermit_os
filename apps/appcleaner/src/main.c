@@ -11,6 +11,11 @@
 #include <string.h>
 #include <sys/stat.h>
 
+/* The stubs' icon, inside the installed AppCleaner.app (Makefile STUB_ICON). */
+#ifndef STUB_ICON_PATH
+#error "STUB_ICON_PATH must be defined by the Makefile"
+#endif
+
 static int g_execute      = 0;
 static int g_sensitivity  = SCAN_SENSITIVITY_STRICT;
 static int g_top          = 20;
@@ -225,35 +230,10 @@ stub_one(const char *app_path)
         return;
     }
 
-    /* Derive display name from the path: strip directory and .app suffix. */
-    const char *slash = strrchr(app_path, '/');
-    const char *base  = slash ? slash + 1 : app_path;
-    char name[APP_MAX_NAME];
-    snprintf(name, sizeof(name), "%s", base);
-    size_t nlen = strlen(name);
-    if (nlen > 4 && strcmp(name + nlen - 4, ".app") == 0)
-        name[nlen - 4] = '\0';
-
-    /* Try to read the original plist values (works if app is partially present). */
-    char bundle_id[APP_MAX_BUNDLE];
-    char version[APP_MAX_VERSION];
-    char plist_path[APP_MAX_PATH];
-    snprintf(plist_path, sizeof(plist_path), "%s/Contents/Info.plist", app_path);
-    if (!stub_plist_read_key(plist_path, "CFBundleIdentifier",
-                             bundle_id, sizeof(bundle_id))) {
-        /* Fall back to a generic ID derived from the lowercased name. */
-        snprintf(bundle_id, sizeof(bundle_id), "com.appcleaner.stub.%s", name);
-        for (char *p = bundle_id; *p; p++) {
-            if (*p >= 'A' && *p <= 'Z') *p += 32;
-            else if (*p == ' ')         *p  = '-';
-        }
-    }
-    if (!stub_plist_read_key(plist_path, "CFBundleVersion",
-                             version, sizeof(version)))
-        snprintf(version, sizeof(version), "1");
-
-    fprintf(stderr, "Placing stub for %s at %s...\n", name, app_path);
-    stub_create(app_path, name, bundle_id, version);
+    stub_identity_t identity;
+    stub_identity_read(app_path, &identity);
+    fprintf(stderr, "Placing stub for %s at %s...\n", identity.name, app_path);
+    stub_create(app_path, &identity, STUB_ICON_PATH);
 }
 
 /*
@@ -281,20 +261,9 @@ remove_one(const char *query)
     if (app->bundle_size == 0)
         app->bundle_size = dir_size(app->path);
 
-    /*
-     * Read plist values now, while the app still exists on disk.
-     * Falls back to mdls-derived values already in app_info_t.
-     */
-    char stub_bundle_id[APP_MAX_BUNDLE];
-    char stub_version[APP_MAX_VERSION];
-    char plist_path[APP_MAX_PATH];
-    snprintf(plist_path, sizeof(plist_path), "%s/Contents/Info.plist", app->path);
-    if (!stub_plist_read_key(plist_path, "CFBundleIdentifier",
-                             stub_bundle_id, sizeof(stub_bundle_id)))
-        snprintf(stub_bundle_id, sizeof(stub_bundle_id), "%s", app->bundle_id);
-    if (!stub_plist_read_key(plist_path, "CFBundleVersion",
-                             stub_version, sizeof(stub_version)))
-        snprintf(stub_version, sizeof(stub_version), "%s", app->version);
+    /* Read the stub's identity now, while the app still exists on disk. */
+    stub_identity_t identity;
+    stub_identity_read(app->path, &identity);
 
     fprintf(stderr, "Scanning for auxiliary files (sensitivity=%d)...\n",
             g_sensitivity);
@@ -310,7 +279,7 @@ remove_one(const char *query)
     if (g_execute && g_stub) {
         struct stat st;
         if (stat(app->path, &st) != 0)
-            stub_create(app->path, app->name, stub_bundle_id, stub_version);
+            stub_create(app->path, &identity, STUB_ICON_PATH);
         else
             fprintf(stderr,
                     "stub: bundle still exists at %s, skipping stub\n",

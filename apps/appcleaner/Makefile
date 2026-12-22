@@ -5,6 +5,12 @@ BIN     = build/appcleaner
 BUNDLE  = AppCleaner.app
 APPDIR  ?= $(HOME)/Applications
 
+# Where `make install-cli` puts the command-line tool.
+CLI_DIR   = /usr/local/bin
+# The stubs' icon (resources/stub_icon.png) ships in the app; the tool takes it
+# from the copy `make install` puts in APPDIR, so the two never differ.
+STUB_ICON = $(abspath $(APPDIR))/$(BUNDLE)/Contents/Resources/stub_icon.png
+
 # The bundle version (CFBundleShortVersionString); edit VERSION to change it.
 VERSION := $(strip $(shell cat VERSION))
 
@@ -23,7 +29,7 @@ SRC      = src/main.c src/apps.c src/scan.c src/clean.c src/disk.c src/util.c sr
 # Every build product (objects, the command-line tool, test binaries) goes
 # to build/, so nothing generated lands beside the sources.
 OBJ      = $(SRC:src/%.c=build/%.o)
-GUI_OBJ  = build/gui.o build/orphan.o build/scan.o build/apps.o build/util.o
+GUI_OBJ  = build/gui.o build/orphan.o build/scan.o build/apps.o build/util.o build/stub.o
 # The engine objects the tests link against: everything but the two main()s.
 TEST_OBJ = build/orphan.o build/scan.o build/apps.o build/util.o
 TEST_DIR = build/tests
@@ -41,7 +47,7 @@ $(BIN): $(OBJ)
 
 # Info.plist gets the version from VERSION, and AppCleanerBuildDate (UTC,
 # ISO 8601) for the About panel's version line.
-$(BUNDLE): $(GUI_OBJ) resources/Info.plist VERSION $(ICON)
+$(BUNDLE): $(GUI_OBJ) resources/Info.plist resources/stub_icon.png VERSION $(ICON)
 	rm -rf $@
 	mkdir -p $@/Contents/MacOS $@/Contents/Resources
 	$(CC) -o $@/Contents/MacOS/AppCleaner $(GUI_OBJ) -framework Cocoa
@@ -50,12 +56,15 @@ $(BUNDLE): $(GUI_OBJ) resources/Info.plist VERSION $(ICON)
 	plutil -replace CFBundleVersion -string "$(VERSION)" $@/Contents/Info.plist
 	plutil -insert AppCleanerBuildDate -string "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" $@/Contents/Info.plist
 	cp $(ICON) $@/Contents/Resources/app_icon.icns
+	cp resources/stub_icon.png $@/Contents/Resources/stub_icon.png
 	codesign --force --sign "$(CODESIGN_IDENTITY)" $@
 
 build/%.o: src/%.c | build
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-build/gui.o: src/gui.m src/orphan.h src/scan.h src/apps.h src/util.h | build
+build/main.o: CFLAGS += -DSTUB_ICON_PATH='"$(STUB_ICON)"'
+
+build/gui.o: src/gui.m src/orphan.h src/scan.h src/apps.h src/stub.h src/util.h | build
 	$(CC) $(OBJCFLAGS) -c -o $@ $<
 
 run: $(BUNDLE)
@@ -82,14 +91,12 @@ install: $(BUNDLE)
 	echo "Installed to $(APPDIR)/$(BUNDLE)" && \
 	if [ $$running = 1 ]; then open "$(APPDIR)/$(BUNDLE)"; fi
 
-# The command-line tool goes to /usr/local/bin, which is root-owned: run
-# `sudo make install-cli`. block.png, the stubs' icon, is optional and not in
-# the repository (third-party artwork): put it in this folder and it is
-# installed beside the tool, where stubs look for it; without it stubs get the
-# default icon.
+# The command-line tool goes to /usr/local/bin, which is root-owned. Run
+# `make install` first, then `sudo make install-cli`: the tool is then already
+# built as you, with the stubs' icon path in your APPDIR rather than root's.
 install-cli: $(BIN)
-	install -m 755 $(BIN) /usr/local/bin/appcleaner
-	if [ -f block.png ]; then install -m 644 block.png /usr/local/bin/block.png; fi
+	install -d $(CLI_DIR)
+	install -m 755 $(BIN) $(CLI_DIR)/appcleaner
 
 # Release checks. None of these is a dependency of all, run or install: run
 # `make test` when a release is being cut, not on every build.
@@ -106,11 +113,14 @@ test-build:
 	@echo "test-build: ok"
 
 # The leftover-file scanner and the string helpers it is built on, driven over
-# a scratch home directory. Touches no real data.
-test-unit: $(TEST_OBJ)
+# a scratch home directory, and the stub placeholder, built in a scratch
+# directory. Touches no real data.
+test-unit: $(TEST_OBJ) build/stub.o
 	mkdir -p $(TEST_DIR)
 	$(CC) $(CFLAGS) -o $(TEST_DIR)/orphan_test tests/unit/orphan_test.c $(TEST_OBJ)
+	$(CC) $(CFLAGS) -o $(TEST_DIR)/stub_test tests/unit/stub_test.c build/stub.o build/apps.o build/util.o
 	$(TEST_DIR)/orphan_test
+	$(TEST_DIR)/stub_test
 
 clean:
 	rm -rf $(BUNDLE) build

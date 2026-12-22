@@ -171,23 +171,27 @@ load_app_info(char (*paths)[APP_MAX_PATH], int n, app_info_t *info)
  *                          bundles
  * Output:  1 to keep the record, 0 to drop it.
  */
+int
+app_is_stub(const char *app_path)
+{
+    char marker[APP_MAX_PATH];
+    struct stat st;
+
+    snprintf(marker, sizeof(marker), "%s/" APP_STUB_MARKER, app_path);
+    return stat(marker, &st) == 0;
+}
+
 static int
 app_info_usable(const app_info_t *info, int include_apple, int include_stubs, int scope)
 {
-    char marker[APP_MAX_PATH];
-    struct stat mst;
-
     if (info->name[0] == '\0')
         return 0;
     if (scope == APPS_SCOPE_STANDARD && info->bundle_id[0] == '\0')
         return 0;
     if (!include_apple && strncmp(info->bundle_id, "com.apple.", 10) == 0)
         return 0;
-    if (!include_stubs) {
-        snprintf(marker, sizeof(marker), "%s/Contents/.appcleaner_stub", info->path);
-        if (stat(marker, &mst) == 0)
-            return 0;
-    }
+    if (!include_stubs && app_is_stub(info->path))
+        return 0;
     return 1;
 }
 

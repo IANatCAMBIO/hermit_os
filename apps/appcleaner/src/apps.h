@@ -23,6 +23,18 @@ typedef struct {
     int64_t bundle_size;
 } app_info_t;
 
+/* The file inside a bundle that marks it as one of AppCleaner's stubs (stub.h). */
+#define APP_STUB_MARKER "Contents/.appcleaner_stub"
+
+/*
+ * app_is_stub — whether the bundle at app_path is a stub AppCleaner left in
+ * place of a deleted app, rather than an app.
+ *
+ * Inputs:  app_path — the .app path
+ * Output:  1 if it carries APP_STUB_MARKER, 0 otherwise.
+ */
+int app_is_stub(const char *app_path);
+
 /*
  * apps_discover — find installed .app bundles via Spotlight.
  *

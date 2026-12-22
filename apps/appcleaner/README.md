@@ -36,7 +36,7 @@ quit first and reopened afterwards.
 | `make test` | release checks: a warning-free build, then the unit tests |
 | `make clean` | remove the build products and the bundle |
 
-See [BUILD.md](BUILD.md) for the toolchain, dependencies and test targets.
+See [BUILD.md](docs/BUILD.md) for the toolchain, dependencies and test targets.
 
 ## First run
 
@@ -76,7 +76,7 @@ works, unreviewed.
 3. If you installed the command:
 
    ```sh
-   sudo rm -f /usr/local/bin/appcleaner /usr/local/bin/block.png
+   sudo rm -f /usr/local/bin/appcleaner
    ```
 
 4. Turn off its entry in System Settings ▸ Privacy & Security ▸ App
@@ -94,13 +94,15 @@ Files it moved to the Trash stay there until you empty it.
   came from, and whether it is really abandoned. Groups still in use are
   dropped from the results.
 - **Goes to the Trash**, so a mistake made in the app can be put back.
+- **Leaves a stub .app** if you ask, so management software that reinstalls
+  missing apps finds the app still there.
 - **Three levels of matching**, from exact names to company and team ID.
 - **Drop or pick**: a small window to drop apps on, or a list of your apps
   with multiple selection.
 - **A command-line tool** that also measures disk usage, caches and logs, and
   deletes nothing without `--execute`. Its deletions are permanent.
 
-Every feature in full: [USER_GUIDE.md](USER_GUIDE.md).
+Every feature in full: [USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## License
 

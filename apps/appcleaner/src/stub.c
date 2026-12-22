@@ -1,37 +1,11 @@
 #include "stub.h"
 #include "apps.h"
 
-#include <mach-o/dyld.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
-/*
- * find_block_png — locate block.png in the same directory as the running
- * binary (works in-tree and after make install).
- *
- * Output: 1 if found and path written to out, 0 otherwise.
- */
-static int
-find_block_png(char *out, size_t out_len)
-{
-    char exe[APP_MAX_PATH];
-    uint32_t sz = (uint32_t)sizeof(exe);
-    if (_NSGetExecutablePath(exe, &sz) != 0)
-        return 0;
-
-    char *slash = strrchr(exe, '/');
-    if (!slash)
-        return 0;
-    slash[1] = '\0';
-
-    snprintf(out, out_len, "%sblock.png", exe);
-
-    struct stat st;
-    return stat(out, &st) == 0;
-}
 
 /*
  * make_icns — convert a PNG to an .icns file using sips and iconutil.
@@ -84,9 +58,18 @@ make_icns(const char *png_path, const char *out_icns)
     return ok;
 }
 
-int
-stub_plist_read_key(const char *plist_path, const char *key,
-                    char *out, size_t out_len)
+/*
+ * plist_read_key — extract a string value from an Info.plist using plutil,
+ * which handles both XML and binary plist formats.
+ *
+ * Inputs:  plist_path  — path to the .plist file
+ *          key         — top-level key name (e.g. "CFBundleIdentifier")
+ *          out/out_len — output buffer
+ * Output:  1 on success, 0 if not found or plutil unavailable.
+ */
+static int
+plist_read_key(const char *plist_path, const char *key,
+               char *out, size_t out_len)
 {
     char cmd[APP_MAX_PATH + 128];
     snprintf(cmd, sizeof(cmd),
@@ -109,9 +92,33 @@ stub_plist_read_key(const char *plist_path, const char *key,
     return found;
 }
 
+void
+stub_identity_read(const char *app_path, stub_identity_t *out)
+{
+    const char *slash = strrchr(app_path, '/');
+    char plist_path[APP_MAX_PATH];
+
+    snprintf(out->name, sizeof(out->name), "%s", slash ? slash + 1 : app_path);
+    size_t nlen = strlen(out->name);
+    if (nlen > 4 && strcmp(out->name + nlen - 4, ".app") == 0)
+        out->name[nlen - 4] = '\0';
+
+    snprintf(plist_path, sizeof(plist_path), "%s/Contents/Info.plist", app_path);
+    if (!plist_read_key(plist_path, "CFBundleIdentifier",
+                        out->bundle_id, sizeof(out->bundle_id))) {
+        snprintf(out->bundle_id, sizeof(out->bundle_id), "com.appcleaner.stub.%s", out->name);
+        for (char *p = out->bundle_id; *p; p++) {
+            if (*p >= 'A' && *p <= 'Z') *p += 32;
+            else if (*p == ' ')         *p  = '-';
+        }
+    }
+    if (!plist_read_key(plist_path, "CFBundleVersion",
+                        out->version, sizeof(out->version)))
+        snprintf(out->version, sizeof(out->version), "1");
+}
+
 int
-stub_create(const char *app_path, const char *app_name,
-            const char *bundle_id, const char *version)
+stub_create(const char *app_path, const stub_identity_t *identity, const char *icon_png)
 {
     char contents[APP_MAX_PATH], macos[APP_MAX_PATH], resources[APP_MAX_PATH];
     snprintf(contents,  sizeof(contents),  "%s/Contents",            app_path);
@@ -128,7 +135,7 @@ stub_create(const char *app_path, const char *app_name,
 
     /* Marker file — used by apps_discover to exclude stubs from normal listings. */
     char path[APP_MAX_PATH];
-    snprintf(path, sizeof(path), "%s/Contents/.appcleaner_stub", app_path);
+    snprintf(path, sizeof(path), "%s/" APP_STUB_MARKER, app_path);
     FILE *f = fopen(path, "w");
     if (f) fclose(f);
 
@@ -171,7 +178,7 @@ stub_create(const char *app_path, const char *app_name,
         "\t<true/>\n"
         "</dict>\n"
         "</plist>\n",
-        bundle_id, app_name, app_name, version);
+        identity->bundle_id, identity->name, identity->name, identity->version);
     fclose(f);
 
     /* Executable — empty shell script, exits immediately */
@@ -186,18 +193,17 @@ stub_create(const char *app_path, const char *app_name,
     chmod(path, 0755);
 
     /* Icon */
-    char png[APP_MAX_PATH];
-    if (find_block_png(png, sizeof(png))) {
+    struct stat st;
+    if (icon_png != NULL && stat(icon_png, &st) == 0) {
         char icns[APP_MAX_PATH];
         snprintf(icns, sizeof(icns),
                  "%s/Contents/Resources/AppIcon.icns", app_path);
-        if (!make_icns(png, icns))
+        if (!make_icns(icon_png, icns))
             fprintf(stderr,
                     "stub: icon conversion failed, stub will use default icon\n");
-    } else {
+    } else if (icon_png != NULL) {
         fprintf(stderr,
-                "stub: block.png not found next to binary, "
-                "stub will use default icon\n");
+                "stub: %s not found, stub will use default icon\n", icon_png);
     }
 
     printf("Stub placed at %s\n", app_path);

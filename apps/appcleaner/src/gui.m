@@ -6,7 +6,8 @@
  *   list     — a resizable window listing the apps in ~/Applications and
  *              /Applications, each row with a trash button.
  * Either way the same review panel appears before anything is moved to the
- * Trash.
+ * Trash; ticking its "Leave a stub .app" puts an inert placeholder where each
+ * deleted app was (stub.h), so management software does not reinstall it.
  *
  * AppCleaner > Scan for Orphan Files drives the same panel from the other
  * end: instead of the files one app owns, it finds the files no installed app
@@ -19,6 +20,7 @@
 #include "apps.h"
 #include "orphan.h"
 #include "scan.h"
+#include "stub.h"
 #include "util.h"
 
 #define AC_DROPZONE_SIDE   200.0
@@ -52,6 +54,7 @@ static NSString *const ac_list_mode_key   = @"list_mode";
 static NSString *const ac_sensitivity_key = @"sensitivity";
 static NSString *const ac_confirm_width_key = @"confirm_width";
 static NSString *const ac_orphan_width_key  = @"orphan_width";
+static NSString *const ac_leave_stub_key    = @"leave_stub"; /* the review panel's last "Leave a stub .app" */
 
 /* The View > Match Sensitivity choices; a menu item's tag is its SCAN_SENSITIVITY_* value. */
 static const struct {
@@ -189,7 +192,8 @@ ac_show_about(void)
 /*
  * ac_scan_applications — list user-visible apps in ~/Applications and
  * /Applications, descending into subfolders but not into the apps themselves
- * (Apple's com.apple.* apps and this program are left out).
+ * (Apple's com.apple.* apps and this program are left out).  Stubs stay in:
+ * their stone-block icon tells them apart, and the list is how one is deleted.
  *
  * Output:
  *   array of AcAppItem sorted by name. Touches the filesystem, so call it
@@ -253,6 +257,8 @@ ac_scan_applications(void)
 @property (copy) NSString *note;                       /* what Claude made of the group; may be nil */
 @property (copy) NSString *detail;                     /* shown beside the heading; may be nil */
 @property (strong) NSMutableArray<AcEntry *> *entries; /* bundle first, then auxiliary files */
+@property (copy) NSString *bundle_path;                /* the app deleted; nil for orphan groups */
+@property stub_identity_t stub_identity;               /* a stub's names, read while the app is there */
 @end
 
 @implementation AcPlan
@@ -284,6 +290,11 @@ ac_build_plan(NSString *path, int sensitivity)
              [NSBundle bundleWithPath:path].bundleIdentifier.UTF8String ?: "");
     info.bundle_size = dir_size(info.path);
 
+    stub_identity_t identity;
+
+    stub_identity_read(info.path, &identity);
+    plan.stub_identity = identity;
+    plan.bundle_path = path;
     plan.name = path.lastPathComponent;
     plan.entries = [NSMutableArray array];
     bundle.path = path;
@@ -1307,6 +1318,7 @@ ac_ai_review(NSArray<AcPlan *> *plans, NSRange range, ac_scan_monitor *monitor, 
 @property (strong) NSMutableArray *rows; /* per app: its AcPlan (a heading), then its AcEntry rows */
 @property (weak) NSTextField *info;
 @property (weak) NSButton *ok_button;
+@property (weak) NSButton *stub_check; /* "Leave a stub .app"; nil in the orphan panel */
 @property (weak) NSTableView *table;
 @end
 
@@ -1355,15 +1367,20 @@ rebuild_rows
 
 /*
  * refresh — show how many items and bytes are ticked, and let OK be pressed
- * only while something is.
+ * only while something is.  "Leave a stub .app" is offered only while some
+ * app's bundle is ticked: a stub takes the place of a bundle, nothing else.
  */
 - (void)
 refresh
 {
     int64_t total = 0;
     NSUInteger count = 0;
+    BOOL bundle_ticked = NO;
 
     for (AcPlan *plan in _plans) {
+        if (plan.bundle_path != nil && plan.entries.firstObject.selected) {
+            bundle_ticked = YES;
+        }
         for (AcEntry *entry in plan.entries) {
             if (entry.selected) {
                 total += entry.size;
@@ -1374,6 +1391,7 @@ refresh
     _info.stringValue = [NSString stringWithFormat:@"%lu item%s (%@) will be moved to Trash", (unsigned long)count,
                                                    count == 1 ? "" : "s", ac_size_string(total)];
     _ok_button.enabled = count > 0;
+    _stub_check.enabled = bundle_ticked;
 }
 
 /*
@@ -1693,6 +1711,8 @@ windowWillClose:(NSNotification *)note
  *   width_key   — NSUserDefaults key holding this panel's remembered width.
  *                 The two panels remember separately: a width that suits a
  *                 single app's files is cramped for a disk's worth of them.
+ *   stub_check  — the "Leave a stub .app" checkbox, shown at the left of the
+ *                 buttons and enabled while a bundle is ticked; nil for none
  * Output:
  *   YES if the user confirmed; the plans' entries are then cut down to the
  *   ticked ones, and a plan all of whose entries were unticked is left empty.
@@ -1701,7 +1721,7 @@ windowWillClose:(NSNotification *)note
 static BOOL
 ac_review_panel(NSArray<AcPlan *> *plans, NSArray<NSView *> *icons, NSString *title,
                 NSString *question, NSString *warning, NSString *ok_title,
-                CGFloat list_height, NSString *width_key)
+                CGFloat list_height, NSString *width_key, NSButton *stub_check)
 {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     CGFloat width = MAX([defaults doubleForKey:width_key], AC_CONFIRM_MIN_WIDTH);
@@ -1791,6 +1811,7 @@ ac_review_panel(NSArray<AcPlan *> *plans, NSArray<NSView *> *icons, NSString *ti
     ok.keyEquivalent = @"\r";
     cancel.keyEquivalent = @"\033";
     handler.ok_button = ok;
+    handler.stub_check = stub_check;
     [handler refresh];
     NSStackView *buttons = [NSStackView stackViewWithViews:@[ cancel, ok ]];
     buttons.spacing = 12;
@@ -1802,6 +1823,15 @@ ac_review_panel(NSArray<AcPlan *> *plans, NSArray<NSView *> *icons, NSString *ti
         [buttons.topAnchor constraintEqualToAnchor:button_row.topAnchor],
         [buttons.bottomAnchor constraintEqualToAnchor:button_row.bottomAnchor],
     ]];
+    if (stub_check != nil) {
+        stub_check.translatesAutoresizingMaskIntoConstraints = NO;
+        [button_row addSubview:stub_check];
+        [NSLayoutConstraint activateConstraints:@[
+            [stub_check.leadingAnchor constraintEqualToAnchor:button_row.leadingAnchor],
+            [stub_check.trailingAnchor constraintLessThanOrEqualToAnchor:buttons.leadingAnchor constant:-12],
+            [stub_check.centerYAnchor constraintEqualToAnchor:buttons.centerYAnchor],
+        ]];
+    }
 
     NSMutableArray<NSView *> *sections = [NSMutableArray array];
 
@@ -1897,12 +1927,14 @@ ac_review_panel(NSArray<AcPlan *> *plans, NSArray<NSView *> *icons, NSString *ti
  *   sensitivity — the scan level the plans came from; Enhanced and Deep add
  *                 a yellow banner warning that partial matches may include
  *                 unrelated files
+ *   leave_stub  — set to whether "Leave a stub .app" was ticked on OK; the
+ *                 choice is remembered for the next time, must not be NULL
  * Output:
  *   YES if the user clicked OK; the plans' entries are then cut down to the
  *   ticked ones. NO on Cancel or closing the panel.
  */
 static BOOL
-ac_confirm_delete(NSArray<AcPlan *> *plans, int sensitivity)
+ac_confirm_delete(NSArray<AcPlan *> *plans, int sensitivity, BOOL *leave_stub)
 {
     const CGFloat content_width = AC_CONFIRM_WIDTH - 40; /* icon budget; the panel can be resized */
     NSMutableArray<NSString *> *names = [NSMutableArray array];
@@ -1932,8 +1964,19 @@ ac_confirm_delete(NSArray<AcPlan *> *plans, int sensitivity)
              "untick anything that is not part of this app before clicking OK.",
             sensitivity == SCAN_SENSITIVITY_DEEP ? @"Deep" : @"Enhanced"];
     }
-    return ac_review_panel(plans, icons, @"Confirm App Deletion", question, warning, @"OK",
-                           AC_CONFIRM_LIST_HEIGHT, ac_confirm_width_key);
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSButton *stub_check = [NSButton checkboxWithTitle:@"Leave a stub .app" target:nil action:nil];
+
+    stub_check.state = [defaults boolForKey:ac_leave_stub_key] ? NSControlStateValueOn : NSControlStateValueOff;
+    stub_check.toolTip = @"Put an empty placeholder app where each deleted app was, so management software "
+                          "that reinstalls missing apps finds it still there. The stub does nothing when opened.";
+    if (!ac_review_panel(plans, icons, @"Confirm App Deletion", question, warning, @"OK",
+                         AC_CONFIRM_LIST_HEIGHT, ac_confirm_width_key, stub_check)) {
+        return NO;
+    }
+    *leave_stub = stub_check.state == NSControlStateValueOn;
+    [defaults setBool:*leave_stub forKey:ac_leave_stub_key];
+    return YES;
 }
 
 /*
@@ -2261,7 +2304,7 @@ ac_confirm_orphans(NSArray<AcPlan *> *plans, NSUInteger dropped)
                                                                            (unsigned long)dropped]
                                               : @""];
     return ac_review_panel(plans, icons, @"Orphan Files", question, nil,
-                           @"Move to Trash", AC_ORPHAN_LIST_HEIGHT, ac_orphan_width_key);
+                           @"Move to Trash", AC_ORPHAN_LIST_HEIGHT, ac_orphan_width_key, nil);
 }
 
 /*
@@ -2697,28 +2740,33 @@ delete_paths:(NSArray<NSString *> *)paths
             [plans addObject:ac_build_plan(path, sensitivity)];
         }
         dispatch_async(dispatch_get_main_queue(), ^{
+            BOOL leave_stub = NO;
+
             self->_window.title = @"AppCleaner";
-            if (!ac_confirm_delete(plans, sensitivity)) {
+            if (!ac_confirm_delete(plans, sensitivity, &leave_stub)) {
                 self->_busy = NO;
                 return;
             }
-            [self delete_plans:plans];
+            [self delete_plans:plans leave_stub:leave_stub];
         });
     });
 }
 
 /*
- * delete_plans: — move every entry of the confirmed plans to the Trash. Each
+ * delete_plans:leave_stub: — move every entry of the confirmed plans to the Trash. Each
  * item is first moved as the current user, in the background; those that
  * cannot be (owned by root: an app installed by an administrator, its package
  * receipt) are moved together after one administrator password prompt.
- * Whatever is still in place afterwards is reported, then the list refreshes.
+ * With leave_stub, a stub then takes the place of each app bundle that was
+ * ticked and is gone.  Whatever is still in place afterwards, and any stub
+ * that could not be made, is reported, then the list refreshes.
  *
  * Inputs:
- *   plans — confirmed plans, bundle first in each
+ *   plans      — confirmed plans, bundle first in each
+ *   leave_stub — whether to put a stub where each deleted bundle was
  */
 - (void)
-delete_plans:(NSArray<AcPlan *> *)plans
+delete_plans:(NSArray<AcPlan *> *)plans leave_stub:(BOOL)leave_stub
 {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSMutableArray<NSString *> *protected_paths = [NSMutableArray array];
@@ -2739,25 +2787,75 @@ delete_plans:(NSArray<AcPlan *> *)plans
                     [left addObject:path];
                 }
             }
-            [self finish_delete:left detail:detail ?: @""];
+            if (!leave_stub) {
+                [self finish_delete:left detail:detail ?: @"" stub_failures:@[]];
+                return;
+            }
+            [self leave_stubs:plans then:^(NSArray<NSString *> *stub_failures) {
+                [self finish_delete:left detail:detail ?: @"" stub_failures:stub_failures];
+            }];
         });
     });
 }
 
 /*
- * finish_delete:detail: — end a delete run: report what could not be moved
- * and refresh the list.
+ * leave_stubs:then: — put a stub where each ticked app bundle of the plans
+ * was, off the main thread (making its icon runs sips and iconutil).  A
+ * bundle still in place gets none: the stub would have to replace a real app.
  *
  * Inputs:
- *   failed — items still in place; may be empty
- *   detail — why the administrator move failed, shown with the failures
+ *   plans — confirmed plans; those whose bundle was not ticked are skipped
+ *   done  — called on the main queue with the paths where no stub could be
+ *           made (the bundle still there, or a folder that cannot be written)
  */
 - (void)
-finish_delete:(NSArray<NSString *> *)failed detail:(NSString *)detail
+leave_stubs:(NSArray<AcPlan *> *)plans then:(void (^)(NSArray<NSString *> *stub_failures))done
+{
+    NSString *icon = [[NSBundle mainBundle] pathForResource:@"stub_icon" ofType:@"png"];
+
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableArray<NSString *> *failures = [NSMutableArray array];
+
+        for (AcPlan *plan in plans) {
+            stub_identity_t identity = plan.stub_identity;
+
+            if (plan.bundle_path == nil || ![plan.entries.firstObject.path isEqualToString:plan.bundle_path]) {
+                continue;
+            }
+            if ([[NSFileManager defaultManager] attributesOfItemAtPath:plan.bundle_path error:nil] != nil ||
+                stub_create(plan.bundle_path.fileSystemRepresentation, &identity, icon.fileSystemRepresentation) != 0) {
+                [failures addObject:plan.bundle_path];
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            done(failures);
+        });
+    });
+}
+
+/*
+ * finish_delete:detail:stub_failures: — end a delete run: report what could
+ * not be moved and where no stub could be left, then refresh the list.
+ *
+ * Inputs:
+ *   failed        — items still in place; may be empty
+ *   detail        — why the administrator move failed, shown with the failures
+ *   stub_failures — app paths that were to get a stub and did not; may be empty
+ */
+- (void)
+finish_delete:(NSArray<NSString *> *)failed detail:(NSString *)detail stub_failures:(NSArray<NSString *> *)stub_failures
 {
     _busy = NO;
     if (failed.count > 0) {
         ac_report_failures(failed, detail);
+    }
+    if (stub_failures.count > 0) {
+        ac_show_message(NSAlertStyleWarning,
+                        [NSString stringWithFormat:@"Could not leave a stub .app at %lu place%s:",
+                                                   (unsigned long)stub_failures.count,
+                                                   stub_failures.count == 1 ? "" : "s"],
+                        [[stub_failures componentsJoinedByString:@"\n"] stringByAppendingString:
+                            @"\n\nEither the app is still there, or AppCleaner may not write to its folder."]);
     }
     [self reload_apps];
 }
@@ -3065,7 +3163,7 @@ claude_finished:(NSDictionary<NSNumber *, NSDictionary *> *)verdicts
     }
     if (ac_confirm_orphans(kept, dropped)) {
         _busy = YES;
-        [self delete_plans:kept];
+        [self delete_plans:kept leave_stub:NO];
     }
 }
 
@@ -3398,6 +3496,7 @@ applicationDidFinishLaunching:(NSNotification *)note
         ac_sensitivity_key : @(AC_DEFAULT_SENSITIVITY),
         ac_confirm_width_key : @(AC_CONFIRM_WIDTH),
         ac_orphan_width_key : @(AC_ORPHAN_WIDTH),
+        ac_leave_stub_key : @NO,
     }];
     _sensitivity = (int)[defaults integerForKey:ac_sensitivity_key];
     if (_sensitivity < SCAN_SENSITIVITY_STRICT || _sensitivity > SCAN_SENSITIVITY_DEEP) {

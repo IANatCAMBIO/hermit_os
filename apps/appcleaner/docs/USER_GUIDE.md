@@ -1,10 +1,11 @@
 # AppCleaner user guide
 
-The full reference. [README.md](README.md) covers installing, the first run
+The full reference. [README.md](../README.md) covers installing, the first run
 and uninstalling; [BUILD.md](BUILD.md) covers building.
 
 - [The window](#the-window)
 - [The review panel](#the-review-panel)
+- [Stub apps](#stub-apps)
 - [Scan for Orphan Files](#scan-for-orphan-files)
 - [Claude Code reviews the findings](#claude-code-reviews-the-findings)
 - [What counts as an orphan](#what-counts-as-an-orphan)
@@ -41,6 +42,25 @@ names; the CLI's default), Enhanced (partial names) or Deep (also company and
 team ID; slower). Deep is the default in the GUI. These are the same three
 levels as the CLI's `--sensitivity`, and the choice is remembered between
 launches. OK moves the ticked files to the Trash.
+
+## Stub apps
+
+Some Macs are managed by software (an MDM or a self-service tool) that puts
+back any required app it finds missing, so a deleted app soon reappears.
+Ticking **Leave a stub .app** at the bottom left of the confirmation panel
+stops that: once an app is in the Trash, an empty placeholder app with the
+same name, bundle ID and version takes its place, so the management software
+finds it still installed. The stub opens no windows and does nothing when
+opened, and claims no file types or links. It stays in AppCleaner's list,
+where its stone-block icon tells it from an app; delete it there like any app,
+or drag it to the Trash.
+
+The checkbox is enabled only while an app's bundle is ticked (a stub takes the
+bundle's place, nothing else) and is remembered for the next time. If an app
+could not be moved to the Trash, or AppCleaner may not write to its folder,
+no stub is made there and a message lists where. The orphan scan never makes
+stubs. The command line does the same with `remove --execute --stub`, or
+`stub` on a path where an app used to be.
 
 ## Scan for Orphan Files
 
@@ -207,7 +227,9 @@ it is explained when a move fails rather than checked at launch.
 ## The command line
 
 The `appcleaner` command is built next to the app; `sudo make install-cli`
-puts it in `/usr/local/bin`. **Unlike the app, it deletes for good: nothing
+puts it in `/usr/local/bin`. Its stubs take their stone-block icon from the
+installed AppCleaner.app (where `make install` put it); with the app gone they
+get the default app icon. **Unlike the app, it deletes for good: nothing
 goes to the Trash.**
 
 ```
@@ -287,7 +309,8 @@ the company component and code-signing team ID.
 ## Settings and files
 
 The app has no Settings window: what it remembers is the mode, the match
-sensitivity and the widths of its two review panels, in the preferences
+sensitivity, the widths of its two review panels and the last choice of
+"Leave a stub .app", in the preferences
 domain `io.camb.hermit.appcleaner`. To go back to the defaults, quit it and
 run:
 

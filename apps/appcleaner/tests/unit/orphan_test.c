@@ -11,6 +11,7 @@
  * Nothing here deletes anything: the scanner only reports.
  */
 
+#include "../check.h"
 #include "orphan.h"
 #include "scan.h"
 #include "util.h"
@@ -20,28 +21,6 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
-static int g_failures;
-static int g_checks;
-
-/*
- * check — record one assertion.
- *
- * Inputs:
- *   ok   — non-zero if the assertion held
- *   what — what was being asserted, printed when it did not
- * Output:
- *   none; increments the failure count on a miss.
- */
-static void
-check(int ok, const char *what)
-{
-    g_checks++;
-    if (!ok) {
-        g_failures++;
-        printf("  FAIL  %s\n", what);
-    }
-}
 
 /*
  * make_dirs — create a directory and every parent it needs.
@@ -426,6 +405,5 @@ main(void)
             printf("  note: could not remove %s\n", home);
     }
 
-    printf("%d checks, %d failed\n", g_checks, g_failures);
-    return g_failures > 0 ? 1 : 0;
+    return check_summary();
 }

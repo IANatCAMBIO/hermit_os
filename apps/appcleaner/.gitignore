@@ -4,6 +4,3 @@ build/
 
 # macOS metadata
 .DS_Store
-
-# The stubs' optional icon: third-party artwork, not ours to publish
-/block.png
