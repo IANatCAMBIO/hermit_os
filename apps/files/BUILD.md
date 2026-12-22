@@ -223,6 +223,9 @@ src/
 │                             calls (files_item records)
 ├── bookmarks_bar.h/.m      — bookmarks strip above the browser, shared by
 │                             every window; app-wide Trash watcher
+├── app_icons.h/.m          — installed Hermit OS apps get their own icon as
+│                             a custom icon (unboxed on macOS 26); watcher
+│                             over the Applications folders
 ├── git_info.h/.m           — git working trees: tracked names, branch and
 │                             push state, the git folder badge
 ├── info_sidebar.h/.m       — collapsible Quick Look / details sidebar

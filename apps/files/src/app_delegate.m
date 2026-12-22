@@ -9,6 +9,7 @@
 #import "prefs_window.h"
 #import "default_apps_panel.h"
 #import "bookmarks_bar.h"
+#import "app_icons.h"
 #import "util.h"
 #import <ServiceManagement/ServiceManagement.h>
 
@@ -145,8 +146,9 @@ run_checks
  * itself in line with its preferences, re-reading each one: Finder /
  * default file viewer and Archive Utility (files_default_viewer_sync; the
  * first launch takes over from Finder, as files_pref_default_viewer is on
- * by default, and later ones repair or keep restored), and the login item
- * (sync_keep_running_reporting:).
+ * by default, and later ones repair or keep restored), the login item
+ * (sync_keep_running_reporting:) and the Hermit OS apps' own icons
+ * (files_app_icons_sync, which also starts watching the app folders).
  */
 - (void)
 sync_integrations
@@ -154,6 +156,7 @@ sync_integrations
     self.keep_running_applied = nil;
     files_default_viewer_sync(nil);
     [self sync_keep_running_reporting:NO];
+    files_app_icons_sync();
     self.synced = YES;
 }
 
@@ -171,6 +174,7 @@ prefs_changed
 {
     if (!self.synced) return;
     [self sync_keep_running_reporting:YES];
+    files_app_icons_sync();
 }
 
 /*

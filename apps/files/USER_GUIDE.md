@@ -195,6 +195,38 @@ Which files those are arrives free with the listing (see [How a folder is
 read](#how-a-folder-is-read)), and nothing is read when rows are drawn,
 so a slow volume still cannot freeze the window.
 
+### Hermit OS apps in their own shape
+
+macOS 26 puts an app icon that does not fill the rounded square itself
+inside a gray rounded square, which boxes every shaped Hermit OS icon. It
+draws an item's own icon as it is, though, so with **Preferences ▸
+Integration ▸ Show Hermit OS apps in their own icon shape** on (the
+default) Files gives each Hermit OS app the icon it ships as its own icon.
+The app then shows its real shape in Files, in Finder and, from its next
+launch, in the Dock.
+
+- **Which apps.** Every app directly in `/Applications` or
+  `~/Applications` whose bundle identifier starts `io.camb.hermit.` and
+  that has no icon of its own yet. An app you gave an icon by hand in Get
+  Info keeps it. Bundles anywhere else, such as the ones a build leaves in
+  the source tree, are left alone (see below).
+- **After an update.** Installing an app replaces its bundle, and the
+  icon with it. Files watches both Applications folders and gives an app
+  that turns up there without one its icon back within a second or so.
+  Files has to be running for that. With it closed, the next launch does
+  the same for every app.
+- **Turning it off** takes the custom icon off every Hermit OS app in
+  those folders once, including one you set by hand, and then leaves
+  their icons alone.
+- **Code signing.** The icon is stored on the bundle folder (an `Icon\r`
+  file and a `com.apple.FinderInfo` attribute). The app's signature stays
+  valid: `codesign --verify` passes and the designated requirement still
+  holds, so privacy grants survive. `codesign --verify --strict` rejects
+  the attribute, which is why Files never touches the bundles in a source
+  tree that `make test` checks that way.
+- An app Files cannot write, such as one owned by root, is skipped and
+  logged under `[app_icons]`.
+
 ## Git working trees
 
 The top folder of a git working tree shows its usual folder icon with a
@@ -450,7 +482,7 @@ title.
 |---|---|
 | View | Default sort order and direction, and the View-menu preferences (folders first, bookmarks bar, auto-fit columns, large rows, folder sizes, human readable file sizes, used disk space, full path in title), plus Show Hashes in Get Info |
 | Move/Copy | Simple Copies; Validate Copies with SHA-256 |
-| Integration | Default file browser (Set Files as default / Set Finder as default — each opens a change log, and the ⓘ beside the current choice lists what follows the default); Keep Files running for faster startup |
+| Integration | Default file browser (Set Files as default / Set Finder as default — each opens a change log, and the ⓘ beside the current choice lists what follows the default); Keep Files running for faster startup; Show Hermit OS apps in their own icon shape ([Hermit OS apps in their own shape](#hermit-os-apps-in-their-own-shape)) |
 
 Default applications per file type are not in Preferences: they are a
 system-wide setting with a window of their own (see

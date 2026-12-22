@@ -207,7 +207,8 @@ transfer_rows
 /*
  * integration_rows — the Integration section: the default file browser,
  * with the ⓘ explaining what follows it beside the current choice, the
- * two buttons that change it, and Keep Files running.
+ * two buttons that change it, Keep Files running, and the Hermit OS apps'
+ * own icons (files_app_icons_sync applies it), with a note on why.
  *
  * Output: the rows.
  */
@@ -234,7 +235,15 @@ integration_rows
     choice.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     choice.spacing     = 6.0;
     return @[choice, self.files_button, self.finder_button,
-             [self pref_box:@"Keep Files running for faster startup" key:files_pref_keep_running]];
+             [self pref_box:@"Keep Files running for faster startup" key:files_pref_keep_running],
+             [self pref_box:@"Show Hermit OS apps in their own icon shape"
+                        key:files_pref_hermit_app_icons],
+             shared_ui_note(@"macOS puts an app icon that is not a rounded square in a gray "
+                             "box. This gives the Hermit OS apps in Applications their own "
+                             "icon as a custom icon, which macOS shows as it is, here, in "
+                             "Finder and in the Dock, and gives it back after an update. "
+                             "Turning it off takes those icons off again.",
+                            shared_settings_text_w())];
 }
 
 /*

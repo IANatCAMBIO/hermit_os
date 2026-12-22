@@ -16,7 +16,9 @@
  * as default" / "Set Finder as default" buttons, each opening a change
  * log; files_default_viewer_choose, which also sets whether Archive
  * Utility reveals its results in Finder) and "Keep Files running for
- * faster startup" (files_pref_keep_running; FilesAppDelegate applies it).
+ * faster startup" (files_pref_keep_running; FilesAppDelegate applies it),
+ * and "Show Hermit OS apps in their own icon shape"
+ * (files_pref_hermit_app_icons; files_app_icons_sync applies it).
  * What follows the default browser is in the tooltip of the ⓘ at the right
  * of the heading.
  *

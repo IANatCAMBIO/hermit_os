@@ -30,6 +30,7 @@ NSString * const files_pref_hide_system_mounts   = @"files.mounts.hide_system";
 NSString * const files_pref_sort_column          = @"files.sort_column";
 NSString * const files_pref_sort_ascending       = @"files.sort_ascending";
 NSString * const files_pref_folders_first        = @"files.folders_first";
+NSString * const files_pref_hermit_app_icons     = @"files.hermit_app_icons";
 
 /*
  * files_register_defaults — registers non-NO preference defaults.
@@ -47,6 +48,7 @@ files_register_defaults(void)
         files_pref_hidden_columns:         @[@"perms", @"created", @"comment"],
         files_pref_hide_system_mounts:     @YES,
         files_pref_folders_first:          @YES,
+        files_pref_hermit_app_icons:       @YES,
     }];
 }
 

@@ -72,6 +72,12 @@ its value before and after, in the change log that Preferences ▸
 Integration opens. The full account is in
 [USER_GUIDE.md § Replacing Finder](USER_GUIDE.md#replacing-finder).
 
+**Hermit OS app icons.** On first launch, and whenever one is installed
+or updated while Files runs, Files gives each Hermit OS app in
+`/Applications` and `~/Applications` its own icon as a custom icon, so
+macOS 26 shows its shape rather than a gray box. See
+[USER_GUIDE.md § Hermit OS apps in their own shape](USER_GUIDE.md#hermit-os-apps-in-their-own-shape).
+
 ## Uninstalling
 
 1. Open **Files ▸ Preferences… ▸ Integration** and click **Set Finder as
@@ -80,7 +86,9 @@ Integration opens. The full account is in
    log opens showing what it restored.
 2. Turn off **Keep Files running for faster startup**, so Files is no
    longer a login item.
-3. Quit Files and delete `~/Applications/Files.app`.
+3. Turn off **Show Hermit OS apps in their own icon shape**, which takes
+   the custom icons off the Hermit OS apps again.
+4. Quit Files and delete `~/Applications/Files.app`.
 
 **Set Files as default** switches back at any time. Clicking the button
 for the current choice re-checks and repairs every setting.
@@ -117,6 +125,10 @@ Compared with Finder:
   the Locked flag, SHA-256 / MD5 checksums, and an icon well — drag an
   image or `.icns` file onto the icon to make it the item's own, shown in
   the file list as well, and **revert** to put the type's icon back
+- **Hermit OS apps keep their shape**: macOS 26 boxes non-square app
+  icons in gray, so Files gives the installed Hermit OS apps their own
+  icon as a custom icon, which macOS shows unboxed, and restores it after
+  every update
 - **Disk images open in place** — double-click a `.dmg` or `.iso` and the
   volume opens in a new window; create archives (zip, tar.gz, tar,
   optionally password-protected) from the right-click menu. A double-clicked
