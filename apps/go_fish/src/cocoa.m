@@ -679,6 +679,9 @@ int gf_frontmostPID(void) {
 // placeholder entry (unresponsive=1, axRef=NULL).
 static const float kAXAppTimeout = 0.1f; // seconds
 
+// The limit for every call that sets none of its own (gf_setupMRUTracking).
+static const float kAXDefaultTimeout = 0.5f; // seconds
+
 // zOrder bands. Smaller sorts closer to the front of the grid. Live windows
 // occupy 0..kMRUCap-1, one slot per MRU position — gf_seedMRUTail guarantees
 // every on-screen window has one. The rest get a band each, spaced far enough
@@ -1017,6 +1020,28 @@ gf_markParentWindow(gf_slot_t *s, int lone_ok)
     }
 }
 
+/*
+ * copy_utf8 — a string as malloc'd UTF-8. An app can give a title cut in the
+ * middle of an emoji, for which UTF8String is NULL; the broken character is
+ * replaced instead.
+ *
+ * Inputs:
+ *   text — the string, or nil
+ *
+ * Output:
+ *   the bytes, "" for nil; the caller frees them.
+ */
+static char *
+copy_utf8(NSString *text)
+{
+    const char *whole = text.UTF8String;
+    if (whole != NULL) {
+        return strdup(whole);
+    }
+    NSData *lossy = [text dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:YES];
+    return strndup(lossy != nil ? lossy.bytes : "", lossy.length);
+}
+
 // Fill an app's (empty) slot with a single windowless placeholder. Used when
 // "Show apps without windows" is on and a responsive regular app turned up no
 // standard windows. Mirrors the unresponsive placeholder, but with no
@@ -1033,8 +1058,8 @@ static void gf_addWindowlessSlot(gf_slot_t *s, NSRunningApplication *app, pid_t 
     p->pid          = (int)pid;
     p->axRef        = NULL;
     p->windowID     = 0;
-    p->title        = strdup([app.localizedName UTF8String]);
-    p->appName      = strdup([app.localizedName UTF8String]);
+    p->title        = copy_utf8(app.localizedName);
+    p->appName      = copy_utf8(app.localizedName);
     p->minimized    = 0;
     p->onScreen     = 0;
     p->unresponsive = 0;
@@ -1141,6 +1166,24 @@ static CFTypeRef gf_batchValue(CFArrayRef values, CFIndex idx) {
     if (CFGetTypeID(v) == AXValueGetTypeID() &&
         AXValueGetType((AXValueRef)v) == kAXValueAXErrorType) return NULL;
     return v;
+}
+
+/*
+ * gf_batchString — gf_batchValue for a text attribute. Apps answer with
+ * whatever they like, so anything but a string is no value.
+ *
+ * Inputs:
+ *   values — result array, or NULL if the batch call itself failed
+ *   idx    — position of the wanted attribute in the request array
+ *
+ * Output:
+ *   the string, or nil.
+ */
+static NSString *
+gf_batchString(CFArrayRef values, CFIndex idx)
+{
+    id value = (__bridge id)gf_batchValue(values, idx);
+    return [value isKindOfClass:NSString.class] ? value : nil;
 }
 
 /*
@@ -1267,8 +1310,8 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
                     p->pid          = (int)pid;
                     p->axRef        = NULL;
                     p->windowID     = 0;
-                    p->title        = strdup([app.localizedName UTF8String]);
-                    p->appName      = strdup([app.localizedName UTF8String]);
+                    p->title        = copy_utf8(app.localizedName);
+                    p->appName      = copy_utf8(app.localizedName);
                     p->minimized    = 0;
                     p->onScreen     = 1;
                     p->unresponsive = 1;
@@ -1330,13 +1373,14 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
                     // the subrole filter below, since some apps return them
                     // with a non-standard (or absent) subrole once minimized.
                     CFTypeRef minRef = gf_batchValue(vals, kWinAttrMinimized);
-                    BOOL minimized = minRef && CFBooleanGetValue((CFBooleanRef)minRef);
+                    BOOL minimized = minRef && CFGetTypeID(minRef) == CFBooleanGetTypeID()
+                                     && CFBooleanGetValue((CFBooleanRef)minRef);
                     // ARC retains both strong locals, so they outlive the array
                     // that owns the raw values and there is one release point
                     // regardless of which filter below skips the window.
-                    NSString *subrole = (__bridge NSString *)gf_batchValue(vals, kWinAttrSubrole);
-                    NSString *title   = (__bridge NSString *)gf_batchValue(vals, kWinAttrTitle);
-                    NSString *ident   = (__bridge NSString *)gf_batchValue(vals, kWinAttrIdentifier);
+                    NSString *subrole = gf_batchString(vals, kWinAttrSubrole);
+                    NSString *title   = gf_batchString(vals, kWinAttrTitle);
+                    NSString *ident   = gf_batchString(vals, kWinAttrIdentifier);
                     if (vals) CFRelease(vals);
 
                     if (!minimized && subrole &&
@@ -1359,16 +1403,14 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
                     p->pid          = (int)pid;
                     p->axRef        = (AXUIElementRef)CFRetain(w);
                     p->windowID     = winID;
-                    p->title        = strdup([displayTitle UTF8String]);
-                    p->appName      = strdup([displayApp UTF8String]);
+                    p->title        = copy_utf8(displayTitle);
+                    p->appName      = copy_utf8(displayApp);
                     p->minimized    = minimized ? 1 : 0;
                     p->onScreen     = onScreen  ? 1 : 0;
                     p->unresponsive = 0;
                     p->windowless   = 0;
                     p->names_main   = (isMail ? [title hasPrefix:@"Inbox"]
-                                         : gf_windowNamesMain(title,
-                                               [ident isKindOfClass:[NSString class]] ? ident : nil,
-                                               mainName)) ? 1 : 0;
+                                         : gf_windowNamesMain(title, ident, mainName)) ? 1 : 0;
                     p->mruPos       = mruIdx ? (NSInteger)mruIdx.unsignedIntegerValue : NSNotFound;
                     s->count++;
                 }
@@ -2570,9 +2612,10 @@ void gf_activateWindow(void *axRefPtr, int pid, int minimized, int windowless) {
 void gf_closeWindow(void *axRefPtr) {
     if (!axRefPtr) return;
     // Retain because the caller may release its own reference before this
-    // block runs on the main queue.
+    // block runs. Off the main thread: an app that asks "save?" answers the
+    // press only once the user has, and the hotkey must work meanwhile.
     AXUIElementRef w = (AXUIElementRef)CFRetain((CFTypeRef)axRefPtr);
-    dispatch_async(dispatch_get_main_queue(), ^{
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @autoreleasepool {
             AXUIElementRef closeBtn = NULL;
             AXError err = AXUIElementCopyAttributeValue(
@@ -4105,6 +4148,13 @@ static void gf_uninstallObserverForPID(pid_t pid) {
 @end
 
 static void gf_setupMRUTracking(void) {
+    // On the system-wide element the timeout is the whole process's default
+    // (AXUIElement.h): no call that sets none of its own can hold the main
+    // thread, and with it Cmd+Tab, for the system's several seconds.
+    AXUIElementRef everything = AXUIElementCreateSystemWide();
+    AXUIElementSetMessagingTimeout(everything, kAXDefaultTimeout);
+    CFRelease(everything);
+
     gMRU         = [NSMutableArray array];
     gAXObservers = [NSMutableDictionary dictionary];
     gMRUTracker  = [GFMRUTracker new];
