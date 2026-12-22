@@ -171,7 +171,8 @@ Each tile shows, top to bottom:
 - The **thumbnail** (live capture for visible windows; app icon for
   minimized or just-snapshotted ones). A "minimized" or "not responding"
   badge overlays the top-left when applicable.
-- The **app name** (bold, centered).
+- The **app icon** (16×16) and, to its right, the **app name** in bold, centered
+  together. An override's icon and name replace them.
 
 The selected tile is wrapped in a translucent accent-colored highlight
 that follows the keyboard or mouse selection.

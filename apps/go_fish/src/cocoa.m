@@ -1474,6 +1474,7 @@ void gf_release(void *axRef) {
 @property (nonatomic, copy)   NSString *title;
 @property (nonatomic, copy)   NSString *appName;
 @property (nonatomic, strong) NSImage  *image;
+@property (nonatomic, strong) NSImage  *appIcon;   // drawn beside appName
 @property (nonatomic, assign) unsigned int windowID;
 @property (nonatomic, assign) int pid;
 @property (nonatomic, assign) BOOL minimized;
@@ -1489,6 +1490,9 @@ void gf_release(void *axRef) {
 static const CGFloat kButtonBandH = 20;
 static const CGFloat kTitleBandH  = 18;
 static const CGFloat kAppBandH    = 20;
+// App icon in the application-name band, and the gap between it and the name.
+static const CGFloat kAppIconSide = 16;
+static const CGFloat kAppIconGap  = 4;
 // Gap between the buttons and the window title below them.
 static const CGFloat kButtonPad   = 4;
 // Gap between the thumbnail and the band directly above or below it.
@@ -1853,6 +1857,33 @@ static void gf_drawGlyphButton(NSString *glyph, NSRect r, NSColor *color) {
     return [NSColor colorWithWhite:1.0 alpha:0.95];
 }
 
+/*
+ * gf_drawAppBand — draw the app's icon and name, centered together in the band
+ * below a thumbnail. A name too long for the band is truncated; the icon keeps
+ * its size.
+ *
+ * Inputs:
+ *   name — application name, may be empty
+ *   icon — application icon, or nil to draw the name alone
+ *   band — the band's rect
+ */
+static void gf_drawAppBand(NSString *name, NSImage *icon, NSRect band) {
+    CGFloat iconW = icon ? kAppIconSide + kAppIconGap : 0;
+    NSSize text = [name sizeWithAttributes:gAppAttrs];
+    CGFloat textW = MIN(ceil(text.width), band.size.width - iconW);
+    CGFloat x = round(NSMidX(band) - (iconW + textW) / 2);
+    if (icon) {
+        [icon drawInRect:NSMakeRect(x, NSMidY(band) - kAppIconSide / 2,
+                                    kAppIconSide, kAppIconSide)
+                fromRect:NSZeroRect
+               operation:NSCompositingOperationSourceOver
+                fraction:1.0];
+    }
+    CGFloat textH = ceil(text.height);
+    [name drawInRect:NSMakeRect(x + iconW, round(NSMidY(band) - textH / 2), textW, textH)
+      withAttributes:gAppAttrs];
+}
+
 - (void)drawRect:(NSRect)dirty {
     NSRect b = self.bounds;
     NSBezierPath *bg = [NSBezierPath bezierPathWithRoundedRect:b xRadius:14 yRadius:14];
@@ -1915,9 +1946,7 @@ static void gf_drawGlyphButton(NSString *glyph, NSRect r, NSColor *color) {
         NSString *label = e.title.length > 0 ? e.title : e.appName;
         if (e.parent) label = [@"★ " stringByAppendingString:label];
         [label drawInRect:titleR withAttributes:gTitleAttrs];
-        if (e.appName.length > 0) {
-            [e.appName drawInRect:appR withAttributes:gAppAttrs];
-        }
+        gf_drawAppBand(e.appName, e.appIcon, appR);
 
         // Buttons: drawn for everything except unresponsive placeholders.
         if (!e.unresponsive) {
@@ -2193,7 +2222,7 @@ static void gf_reloadOverrideRules(void) {
 
 // Apply the first matching override rule to ge. No-op (single nil check)
 // when overrides are disabled. Matches against ge.title (the window title).
-// Sets ge.appName and/or ge.image; sets ge.thumbLoaded=NO for icon overrides
+// Sets ge.appName and/or ge.image and ge.appIcon; sets ge.thumbLoaded=NO for icon overrides
 // so the image renders centered at icon size rather than stretched.
 static void gf_applyOverride(GFEntry *ge) {
     if (!gOverrideRules) return;
@@ -2213,7 +2242,7 @@ static void gf_applyOverride(GFEntry *ge) {
         NSString *path = rule[@"iconPath"];
         if (path.length > 0) {
             NSImage *img = gOverrideIconCache[path];
-            if (img) { ge.image = img; ge.thumbLoaded = NO; }
+            if (img) { ge.image = ge.appIcon = img; ge.thumbLoaded = NO; }
         }
         break;
     }
@@ -2223,6 +2252,9 @@ static void gf_applyOverride(GFEntry *ge) {
 // from the cache when present and falling back to the app icon otherwise.
 static NSArray<GFEntry *> *gf_buildEntries(gf_pd_t *d) {
     NSMutableArray<GFEntry *> *items = [NSMutableArray arrayWithCapacity:d->count];
+    // One icon lookup per app, not per window: this runs while the user waits
+    // for the grid.
+    NSMutableDictionary<NSNumber *, NSImage *> *icons = [NSMutableDictionary dictionary];
     for (int i = 0; i < d->count; i++) {
         gf_pe_t *e = &d->entries[i];
         GFEntry *ge = [GFEntry new];
@@ -2235,6 +2267,14 @@ static NSArray<GFEntry *> *gf_buildEntries(gf_pd_t *d) {
         ge.windowless   = e->windowless != 0;
         ge.parent       = e->parent != 0;
 
+        NSImage *icon = icons[@(e->pid)];
+        if (!icon) {
+            icon = [NSRunningApplication
+                runningApplicationWithProcessIdentifier:(pid_t)e->pid].icon;
+            if (icon) icons[@(e->pid)] = icon;
+        }
+        ge.appIcon = icon;
+
         NSImage *cached = nil;
         if (!ge.minimized && e->windowID != 0) {
             cached = gThumbCache[@(e->windowID)];
@@ -2246,9 +2286,7 @@ static NSArray<GFEntry *> *gf_buildEntries(gf_pd_t *d) {
             [gThumbLRU removeObject:key];
             [gThumbLRU addObject:key];
         } else {
-            NSRunningApplication *app = [NSRunningApplication
-                runningApplicationWithProcessIdentifier:(pid_t)e->pid];
-            ge.image = app.icon;
+            ge.image = icon;
         }
         gf_applyOverride(ge);
         [items addObject:ge];

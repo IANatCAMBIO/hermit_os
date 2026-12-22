@@ -13,8 +13,8 @@ the same app.
   two most recent windows
 - **Keyboard + mouse** — Tab / Shift+Tab to cycle, hover to select,
   click to commit
-- **Per-tile metadata** — window title across the top of the thumbnail, app name
-  below, and an **X** button to close the window without leaving the grid
+- **Per-tile metadata** — window title across the top of the thumbnail, app icon
+  and name below, and an **X** button to close the window without leaving the grid
 - **Parent window marked** — in an app with several windows, a **★** before
   the title marks its main window: the one its Window menu's Cmd+0 item
   names. Apps without that item (Terminal) get no star
