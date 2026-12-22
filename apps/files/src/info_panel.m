@@ -104,8 +104,25 @@ make_link_btn(NSString *title, id target, SEL action, NSInteger tag)
 /* ── xattr helpers ───────────────────────────────────────────────────── */
 
 /*
- * xattr_val_string — formats an xattr value for display: the raw bytes if
- * they are valid UTF-8, otherwise a hex dump.
+ * xattr_text — an xattr value as text.
+ *
+ * Inputs:
+ *   data — raw xattr bytes
+ *
+ * Output: the text, or nil for a binary value: not valid UTF-8, or with a
+ *         zero byte in it, which a text field does not keep.
+ */
+static NSString *
+xattr_text(NSData *data)
+{
+    if (data.length == 0) return @"";
+    if (memchr(data.bytes, 0, data.length) != NULL) return nil;
+    return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+}
+
+/*
+ * xattr_val_string — formats an xattr value for display: its text
+ * (xattr_text), otherwise a hex dump.
  *
  * Inputs:
  *   data — raw xattr bytes
@@ -115,8 +132,7 @@ make_link_btn(NSString *title, id target, SEL action, NSInteger tag)
 static NSString *
 xattr_val_string(NSData *data)
 {
-    if (data.length == 0) return @"";
-    NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    NSString *s = xattr_text(data);
     if (s) return s;
     NSMutableString *hex = [NSMutableString stringWithCapacity:data.length * 2];
     const uint8_t *b = data.bytes;
@@ -1738,7 +1754,8 @@ xattr_double_click:(id)sender
 
 /*
  * xattr_commit_edit:col:text: — writes an edited key or value to disk and
- * updates the local arrays. On error, reverts the cell and shows a sheet.
+ * updates the local arrays. A binary value is only shown (as hex), never
+ * written: the text is not its bytes. On error, reverts the cell and shows a sheet.
  * Returns YES on success.
  *
  * Inputs:
@@ -1774,6 +1791,14 @@ xattr_commit_edit:(NSInteger)row col:(NSInteger)col text:(NSString *)text
 
     } else {  /* value edit */
         NSString *key    = self.xattr_keys[(NSUInteger)row];
+        NSData *old_data = self.xattr_vals[(NSUInteger)row];
+        if ([text isEqualToString:xattr_val_string(old_data)]) return YES;
+        if (xattr_text(old_data) == nil) {
+            files_show_error([NSString stringWithFormat:
+                              @"\"%@\" holds binary data, which cannot be edited as text", key],
+                             nil, self.window);
+            return NO;
+        }
         NSData *new_data = [text dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
         if (setxattr(path, key.UTF8String, new_data.bytes, new_data.length,
                      0, XATTR_NOFOLLOW) != 0) {

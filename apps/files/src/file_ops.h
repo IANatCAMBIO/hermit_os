@@ -147,7 +147,8 @@ typedef FilesConflictResolution (^FilesConflictBlock)(NSURL *src, NSURL *dst);
  * run_copy_srcs:to:is_cut:hash_validate:conflict:cancel_flag:progress:log:completion: —
  * core copy engine; takes source URLs directly (not from pasteboard).
  *
- * Runs on a background queue; calls completion on the main queue.
+ * Runs on a background queue, as a job Files waits for before it quits
+ * (file_jobs.h); calls completion on the main queue. Call on the main thread.
  * Uses copyfile(3) (APFS clones, full metadata, symlinks kept as links) and
  * rename(2) for same-volume moves — but never for a transfer that crosses a
  * File Provider sync domain, which the kernel would allow as a rename while

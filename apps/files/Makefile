@@ -122,8 +122,8 @@ run: all
 # `cp -r` into an existing bundle directory would nest the new one inside it.
 #
 # If the installed Files is running — with Keep Files running it stays up
-# with no windows open — it is stopped first (SIGTERM; Files has nothing to
-# save on quit) and reopened afterwards, so the new build is what runs.
+# with no windows open — it is stopped first (SIGTERM; a copy or move under
+# way is cancelled and cleaned up) and reopened afterwards, so the new build is what runs.
 # It is killed (SIGKILL) if it has not exited after 5 s.
 INSTALL_DIR   = $(HOME)/Applications
 INSTALLED_BIN = $(INSTALL_DIR)/$(BUNDLE)/Contents/MacOS/$(APP)

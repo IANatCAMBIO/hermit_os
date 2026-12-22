@@ -6,6 +6,7 @@
  */
 #import <Cocoa/Cocoa.h>
 #import "file_ops.h"
+#import "file_jobs.h"
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -59,6 +60,43 @@ transfer(NSArray<NSURL *> *srcs, NSURL *dest, BOOL is_cut, BOOL hash,
                             beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
     }
     return result;
+}
+
+/*
+ * check_quit_stops_copy — Files quitting (files_jobs_stop) while a copy
+ * that has no cancel flag of its own is under way: the copy counts as
+ * running, stops, and leaves the item it was to replace as it was.
+ *
+ * Inputs:
+ *   src  — file to copy
+ *   dest — folder that already holds an item of that name
+ */
+static void
+check_quit_stops_copy(NSURL *src, NSURL *dest)
+{
+    NSURL *existing = [dest URLByAppendingPathComponent:src.lastPathComponent];
+    NSData *before  = [NSData dataWithContentsOfURL:existing];
+    __block BOOL done       = NO;
+    __block NSError *result = nil;
+    dispatch_semaphore_t stopped = dispatch_semaphore_create(0);
+    [FilesFileOps run_copy_srcs:@[src] to:dest is_cut:YES hash_validate:NO
+                       conflict:^FilesConflictResolution(NSURL *s, NSURL *d) {
+                           dispatch_semaphore_wait(stopped, DISPATCH_TIME_FOREVER);
+                           return FilesConflictOverwrite;
+                       }
+                    cancel_flag:NULL progress:nil log:nil
+                     completion:^(NSError *err) { result = err; done = YES; }];
+    check(files_jobs_running(), @"quit: a copy under way counts as running");
+    files_jobs_stop();
+    dispatch_semaphore_signal(stopped);
+    while (!done || files_jobs_running()) {
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode
+                            beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    }
+    check(result.code == NSUserCancelledError, @"quit: the copy stops as cancelled");
+    check(before && [before isEqualToData:[NSData dataWithContentsOfURL:existing]] &&
+          [src checkResourceIsReachableAndReturnError:nil],
+          @"quit: both items are as they were");
 }
 
 /*
@@ -143,6 +181,16 @@ main(void)
         NSURL *b = [root URLByAppendingPathComponent:@"b"];
         [fm createDirectoryAtURL:a withIntermediateDirectories:YES attributes:nil error:nil];
         [fm createDirectoryAtURL:b withIntermediateDirectories:YES attributes:nil error:nil];
+
+        /* Quitting in the middle of a move that replaces an item. */
+        NSURL *quit_src = [a URLByAppendingPathComponent:@"quit.txt"];
+        NSURL *quit_dst = [b URLByAppendingPathComponent:@"quit.txt"];
+        write_file(quit_src, @"new");
+        write_file(quit_dst, @"old");
+        check_quit_stops_copy(quit_src, b);
+        check(leftovers(b).count == 0, @"quit: no staging item is left behind");
+        [fm removeItemAtURL:quit_src error:nil];
+        [fm removeItemAtURL:quit_dst error:nil];
 
         /* Locked file: copied, still locked, nothing left behind. */
         NSURL *locked = [a URLByAppendingPathComponent:@"locked.txt"];

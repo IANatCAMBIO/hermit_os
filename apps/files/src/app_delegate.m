@@ -10,14 +10,19 @@
 #import "default_apps_panel.h"
 #import "bookmarks_bar.h"
 #import "app_icons.h"
+#import "file_jobs.h"
 #import "util.h"
 #import <ServiceManagement/ServiceManagement.h>
+#include <signal.h>
 
 @interface FilesAppDelegate () <NSMenuDelegate, NSMenuItemValidation>
 @property (nonatomic, strong) NSMutableArray<FilesMainWindow *> *windows;  /* open browser windows */
 @property (nonatomic, strong) NSNumber *keep_running_applied;      /* login item state applied */
 @property (nonatomic, assign) BOOL launched;  /* applicationDidFinishLaunching: has run */
 @property (nonatomic, assign) BOOL synced;    /* sync_integrations has run */
+@property (nonatomic, assign) BOOL quit_agreed;      /* quit once the running file jobs end */
+@property (nonatomic, assign) BOOL quit_unless_open; /* the same, but only if no window is open then */
+@property (nonatomic, strong) dispatch_source_t term_source;  /* SIGTERM (watch_sigterm) */
 @property (nonatomic, assign) BOOL fda_asked; /* the launch Full Disk Access prompt was shown */
 @property (nonatomic, strong) NSMenu    *go_menu;           /* its Bookmarks section is rebuilt on open */
 @property (nonatomic, assign) NSInteger  go_fixed_count;    /* items above the Bookmarks section */
@@ -52,6 +57,96 @@ applicationWillFinishLaunching:(NSNotification *)n
                                            selector:@selector(window_will_close:)
                                                name:NSWindowWillCloseNotification
                                              object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(quit_if_done)
+                                               name:files_jobs_ended_note
+                                             object:nil];
+    [self watch_sigterm];
+}
+
+/*
+ * ignore_signal — a handler that does nothing. Unlike SIG_IGN it is not
+ * inherited by the tools Files runs, which must still end on SIGTERM.
+ *
+ * Inputs:
+ *   sig — signal number (unused)
+ */
+static void
+ignore_signal(int sig)
+{
+    (void)sig;
+}
+
+/*
+ * watch_sigterm — on SIGTERM (`make install` replacing the running Files)
+ * stop the file jobs, which clean up after themselves, and quit without
+ * asking.
+ */
+- (void)
+watch_sigterm
+{
+    signal(SIGTERM, ignore_signal);
+    self.term_source = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0,
+                                              dispatch_get_main_queue());
+    __weak FilesAppDelegate *ws = self;
+    dispatch_source_set_event_handler(self.term_source, ^{ [ws stop_jobs_and_quit]; });
+    dispatch_resume(self.term_source);
+}
+
+/*
+ * stop_jobs_and_quit — cancel the file jobs and quit as soon as the last
+ * has ended: at once if there is none.
+ */
+- (void)
+stop_jobs_and_quit
+{
+    self.quit_agreed = YES;
+    files_jobs_stop();
+    [self quit_if_done];
+}
+
+/*
+ * quit_if_done — quit if that was put off until the file jobs had ended,
+ * and they have. After the last window closed during a job, a window still
+ * open (the progress panel showing how it went, a new browser window)
+ * keeps Files running until it closes too.
+ */
+- (void)
+quit_if_done
+{
+    if (files_jobs_running()) return;
+    if (!self.quit_agreed) {
+        if (!self.quit_unless_open ||
+            [NSUserDefaults.standardUserDefaults boolForKey:files_pref_keep_running]) return;
+        for (NSWindow *window in NSApp.windows) {
+            if (window.visible || window.miniaturized) return;
+        }
+    }
+    [NSApp terminate:nil];
+}
+
+/*
+ * applicationShouldTerminate: — Files does not quit in the middle of a
+ * copy, move, deletion or archive: it asks first, and then waits until
+ * each has stopped with nothing left half done.
+ *
+ * Inputs:
+ *   app — NSApplication (unused)
+ *
+ * Output: NSTerminateNow, or NSTerminateCancel while a job runs.
+ */
+- (NSApplicationTerminateReply)
+applicationShouldTerminate:(NSApplication *)app
+{
+    if (!files_jobs_running()) return NSTerminateNow;
+    __weak FilesAppDelegate *ws = self;
+    shared_ui_confirm([self front_window].window, @"Stop what Files is doing and quit?",
+                      @"Files are still being copied, moved, deleted or archived. Items not "
+                      @"yet copied or moved stay where they are; an archive is finished first.",
+                      @"Stop and Quit", YES, ^(BOOL confirmed) {
+        if (confirmed) [ws stop_jobs_and_quit];
+    });
+    return NSTerminateCancel;
 }
 
 /*
@@ -408,21 +503,29 @@ window_will_close:(NSNotification *)note
 {
     id wc = ((NSWindow *)note.object).windowController;
     if ([self.windows containsObject:wc]) [self.windows removeObject:wc];
+    if (self.quit_unless_open) {     /* once this one is gone */
+        dispatch_async(dispatch_get_main_queue(), ^{ [self quit_if_done]; });
+    }
 }
 
 /*
  * applicationShouldTerminateAfterLastWindowClosed: — Files quits when its
  * last window closes, unless files_pref_keep_running keeps it running
- * (like Finder) so the next window opens without a launch.
+ * (like Finder) so the next window opens without a launch. While a file
+ * job runs that waits until the job has ended (quit_if_done).
  *
  * Inputs:
  *   app — NSApplication (unused)
  *
- * Output: NO while files_pref_keep_running is on, else YES.
+ * Output: NO while files_pref_keep_running is on or a job runs, else YES.
  */
 - (BOOL)
 applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app
 {
+    if (files_jobs_running()) {
+        self.quit_unless_open = YES;
+        return NO;
+    }
     return ![NSUserDefaults.standardUserDefaults boolForKey:files_pref_keep_running];
 }
 

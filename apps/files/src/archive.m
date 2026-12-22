@@ -1,4 +1,5 @@
 #import "archive.h"
+#import "file_jobs.h"
 #import "shared_ui.h"
 #import "shared_tool_panel.h"
 #import "util.h"
@@ -440,8 +441,9 @@ create_sync(NSArray<NSURL *> *items, NSString *name, FilesArchiveFormat format,
 }
 
 /*
- * run_in_background — runs work on a user-initiated queue and delivers its
- * result on the main queue.
+ * run_in_background — runs work on a user-initiated queue, as a job Files
+ * waits for before it quits (file_jobs.h), and delivers its result on the
+ * main queue. An archive under way is finished, not stopped.
  *
  * Inputs:
  *   work       — produces the result URL, or nil with an error
@@ -451,11 +453,13 @@ static void
 run_in_background(NSURL *(^work)(NSError **err),
                   void (^completion)(NSURL *url, NSError *err))
 {
+    files_job_t *job = files_job_begin(NULL);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError *err = nil;
         NSURL *url   = work(&err);
         dispatch_async(dispatch_get_main_queue(), ^{
             completion(url, url ? nil : err);
+            files_job_end(job);
         });
     });
 }

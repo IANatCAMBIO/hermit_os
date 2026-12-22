@@ -1,4 +1,5 @@
 #import "file_ops.h"
+#import "file_jobs.h"
 #import "copy_progress.h"
 #import "file_hash.h"
 #import "util.h"
@@ -1285,8 +1286,9 @@ transfer_item(NSURL *src, NSURL *dst, BOOL replace, BOOL is_cut, copy_ctx_t *c)
 
     /* The item is in place. If that place is a sync domain, its bytes may
      * still be on this Mac alone, so the upload is confirmed before the
-     * original is removed — the one step that makes a move irreversible. */
-    if (dst_root && (c->progress || c->log)) {
+     * original is removed — the one step that makes a move irreversible —
+     * even in a silent transfer. */
+    if (dst_root && (is_cut || c->progress || c->log)) {
         NSError *up = await_uploads(dst, files_display_name(dst_root), c);
         if (up) {
             if (is_cut) {
@@ -1472,9 +1474,11 @@ hash_validate:(BOOL)hash_validate
           log:(FileCopyLogBlock)log
    completion:(void (^)(NSError *))completion
 {
+    files_job_t *job   = files_job_begin(cancel_flag);
+    atomic_int *cancel = files_job_cancel_flag(job);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
-        copy_ctx_t ctx = { .progress = progress, .log = log, .cancel = cancel_flag,
+        copy_ctx_t ctx = { .progress = progress, .log = log, .cancel = cancel,
                            .is_cut = is_cut, .hash_validate = hash_validate,
                            .started = started };
         NSString *dest_path = real_path(dest);
@@ -1501,7 +1505,7 @@ hash_validate:(BOOL)hash_validate
             ctx.steps_done = base;
             ctx.step_frac  = 0.0;
 
-            if (cancel_flag && atomic_load(cancel_flag)) {
+            if (atomic_load(cancel)) {
                 first_err = [NSError errorWithDomain:NSCocoaErrorDomain
                                                code:NSUserCancelledError userInfo:nil];
                 break;
@@ -1578,6 +1582,7 @@ hash_validate:(BOOL)hash_validate
 
         dispatch_async(dispatch_get_main_queue(), ^{
             if (completion) completion(first_err);
+            files_job_end(job);
         });
     });
 }
@@ -1732,6 +1737,7 @@ completion:(void (^)(NSURL *, NSError *))completion
 empty_trash:(void (^)(NSArray<NSURL *> *failed, NSArray<NSString *> *reasons))completion
 {
     NSArray<NSURL *> *trashes = files_trash_urls();
+    files_job_t *job = files_job_begin(NULL);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSMutableArray<NSURL *>    *failed   = [NSMutableArray array];
         NSMutableArray<NSString *> *failures = [NSMutableArray array];
@@ -1750,6 +1756,7 @@ empty_trash:(void (^)(NSArray<NSURL *> *failed, NSArray<NSString *> *reasons))co
                                  list_err.localizedDescription ?: @"cannot be read"]];
         }
         for (NSURL *item in items) {
+            if (atomic_load(files_job_cancel_flag(job))) break;
             char fail[PATH_MAX];
             int err = remove_tree(item.fileSystemRepresentation, fail, sizeof fail);
             if (err == 0) continue;
@@ -1766,6 +1773,7 @@ empty_trash:(void (^)(NSArray<NSURL *> *failed, NSArray<NSString *> *reasons))co
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             completion(failed, failures);
+            files_job_end(job);
         });
     });
 }

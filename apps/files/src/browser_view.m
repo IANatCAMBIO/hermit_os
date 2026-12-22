@@ -1,4 +1,5 @@
 #import "browser_view.h"
+#import "file_jobs.h"
 #import "shared_ui.h"
 #import "shared_tool_panel.h"
 #import "archive.h"
@@ -2810,6 +2811,8 @@ new_terminal_here:(id)sender
  * a single selected folder, and the path item
  * only for a single selected item, titled "Copy Path to File" for a file
  * (packages such as apps count as files) and "Copy Path" for a folder.
+ * Move to Trash is off while a name is being edited, so that ⌘⌫ deletes
+ * text there and not the item.
  *
  * Inputs:
  *   item — menu item being validated
@@ -2819,6 +2822,10 @@ new_terminal_here:(id)sender
 - (BOOL)
 validateMenuItem:(NSMenuItem *)item
 {
+    if (item.action == @selector(move_to_trash_action:)) {
+        NSResponder *first = self.window.firstResponder;
+        return ![first isKindOfClass:NSText.class] || !((NSText *)first).fieldEditor;
+    }
     if (item.action == @selector(open_with:)) {
         BOOL has_sel = [self selected_urls].count > 0;
         item.hidden  = !has_sel;
@@ -3210,15 +3217,18 @@ delete_permanently:(id)sender
         if (!confirmed) return;
         FilesBrowserView *s = ws;
         if (!s) return;
+        files_job_t *job = files_job_begin(NULL);
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             NSMutableArray<NSString *> *failed = [NSMutableArray array];
             for (NSURL *url in sel) {
+                if (atomic_load(files_job_cancel_flag(job))) break;
                 NSError *err = nil;
                 if (![NSFileManager.defaultManager removeItemAtURL:url error:&err])
                     [failed addObject:[NSString stringWithFormat:@"%@: %@",
                                       url.lastPathComponent, err.localizedDescription]];
             }
             dispatch_async(dispatch_get_main_queue(), ^{
+                files_job_end(job);
                 FilesBrowserView *t = ws;
                 if (!t) return;
                 [t reload_directory];
@@ -3495,19 +3505,20 @@ pasteboardWriterForRow:(NSInteger)row
 /* ── Drag destination ─────────────────────────────────────────────────── */
 
 /*
- * folder_at_row: — the listed folder at row, if the row is a folder.
+ * folder_at_row: — the listed folder at row, if the row is a folder and
+ * not a package: a drop on an app must not go inside it.
  *
  * Inputs:
  *   row — row index (any value)
  *
- * Output: folder URL, or nil if row is out of range or not a folder.
+ * Output: folder URL, or nil if row is out of range or not such a folder.
  */
 - (NSURL *)
 folder_at_row:(NSInteger)row
 {
     if (row < 0 || row >= (NSInteger)self.filtered_items.count) return nil;
     files_item *item = self.filtered_items[row];
-    return item.is_dir ? item.url : nil;
+    return (item.is_dir && !item.is_package) ? item.url : nil;
 }
 
 /*

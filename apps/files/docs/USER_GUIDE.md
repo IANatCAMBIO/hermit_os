@@ -573,6 +573,11 @@ behave like Finder:
   manages
 
 Only opening windows gets faster; browsing within a window is the same.
+
+Either way, Files does not quit in the middle of a copy, move, deletion or
+archive. ⌘Q asks first; **Stop and Quit** cancels what is running, leaves
+items not yet copied or moved where they are, and finishes an archive.
+Closing the last window lets the work finish, then quits.
 Turning the option off removes the login item. The login item points at
 the copy of Files that was running when you turned the option on, so turn
 it on from `~/Applications/Files.app`, not from a build in the project

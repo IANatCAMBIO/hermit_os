@@ -733,11 +733,14 @@ completion:(void (^)(NSError *))completion
 
 /* ── Conflict resolution ────────────────────────────────────────────────── */
 
+/* How often an unanswered conflict prompt checks whether the job was cancelled. */
+static const int64_t conflict_poll_ns = 200 * (int64_t)NSEC_PER_MSEC;
+
 /*
  * make_conflict_block — returns a block that presents a conflict sheet when a
  * destination file already exists. The block must run off the main thread:
  * it blocks its (background copy) thread on a semaphore until the user
- * dismisses the sheet.
+ * dismisses the sheet, or until the job is cancelled (Files is quitting).
  *
  * Output: block returning FilesConflictKeepBoth, FilesConflictOverwrite, or
  *         FilesConflictCancel (user chose Cancel, or the panel is gone).
@@ -776,7 +779,10 @@ make_conflict_block
             }];
         });
 
-        dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+        while (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, conflict_poll_ns)) != 0) {
+            FilesCopyProgress *p = weak_self;
+            if (!p || atomic_load(&p->_cancel)) return FilesConflictCancel;
+        }
         return result;
     };
 }
