@@ -1,6 +1,7 @@
 #import "app_delegate.h"
 #import "commands.h"
 #import "shared_hotkey.h"
+#import "editor_window.h"
 #import "library_window.h"
 #import "settings_window.h"
 #import "task_notify.h"
@@ -265,6 +266,21 @@ library_will_close:(NSNotification *)note
     dispatch_async(dispatch_get_main_queue(), ^{
         [NSApp terminate:nil];
     });
+}
+
+/*
+ * applicationShouldTerminate: — not while a task editor holds an edit that
+ * could not be saved; its window then asks.
+ *
+ * Inputs:
+ *   app — NSApplication (unused)
+ *
+ * Output: NSTerminateNow, or NSTerminateCancel while there is one.
+ */
+- (NSApplicationTerminateReply)
+applicationShouldTerminate:(NSApplication *)app
+{
+    return tasks_editor_save_all() ? NSTerminateNow : NSTerminateCancel;
 }
 
 /*

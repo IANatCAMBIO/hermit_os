@@ -216,7 +216,9 @@ apply(pass_ctx_t *ctx, cal_action_t act, const cal_binding_t *b, const Task *t,
 }
 
 /*
- * push — every binding and every scheduled task through cal_plan.
+ * push — every binding and every scheduled task through cal_plan.  Nothing
+ * is done when either could not be read in full: a missing task would have
+ * its event deleted, a missing binding its event made twice.
  *
  * Inputs:
  *   ctx — the pass
@@ -224,8 +226,15 @@ apply(pass_ctx_t *ctx, cal_action_t act, const cal_binding_t *b, const Task *t,
 static void
 push(pass_ctx_t *ctx)
 {
-    GPtrArray  *tasks    = task_db_tasks_scheduled_for_day(ctx->db, 1, G_MAXINT64);
-    GPtrArray  *bindings = cal_store_bindings(ctx->db);
+    gboolean    tasks_ok, bindings_ok;
+    GPtrArray  *tasks    = task_db_tasks_scheduled_for_day(ctx->db, 1, G_MAXINT64, &tasks_ok);
+    GPtrArray  *bindings = cal_store_bindings(ctx->db, &bindings_ok);
+    if (!tasks_ok || !bindings_ok) {
+        ctx->error = g_strdup("the schedule could not be read; nothing was changed");
+        g_ptr_array_free(bindings, TRUE);
+        task_ptr_array_free_tasks(tasks);
+        return;
+    }
     GHashTable *by_id    = g_hash_table_new(g_int64_hash, g_int64_equal);
     GHashTable *bound    = g_hash_table_new(g_int64_hash, g_int64_equal);
 

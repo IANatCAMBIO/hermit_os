@@ -3002,19 +3002,16 @@ unsaved_notice
 }
 
 /*
- * windowShouldClose: — the close button or ⌘W: end the edit in progress and
- * save it first.  When that save fails the window stays open with the
- * edit in it and asks (as Notes' editor does): Close Without Saving loses
- * the edit, Cancel (the default) keeps the window.
- *
- * Inputs:
- *   sender — the window (unused)
+ * save_or_ask — end the edit in progress and save it.  When that save fails
+ * the window stays open with the edit in it and asks (as Notes' editor
+ * does): Close Without Saving loses the edit, Cancel (the default) keeps
+ * the window.
  *
  * Output:
  *   NO while the edit could not be saved.
  */
 - (BOOL)
-windowShouldClose:(NSWindow *)sender
+save_or_ask
 {
     if (self.discarded || self.is_shut_down) return YES;
     [self.window makeFirstResponder:nil];
@@ -3033,7 +3030,24 @@ windowShouldClose:(NSWindow *)sender
         });
         return NO;
     }
-    return ![self offer_tags];
+    return YES;
+}
+
+/*
+ * windowShouldClose: — the close button or ⌘W: save first (save_or_ask),
+ * then offer tags.
+ *
+ * Inputs:
+ *   sender — the window (unused)
+ *
+ * Output:
+ *   NO while a question about the task is open.
+ */
+- (BOOL)
+windowShouldClose:(NSWindow *)sender
+{
+    if (![self save_or_ask]) return NO;
+    return self.discarded || self.is_shut_down || ![self offer_tags];
 }
 
 /*
@@ -3268,6 +3282,18 @@ void
 tasks_editor_refresh_sources(void)
 {
     for (TasksEditorWindow *editor in editors().allValues) [editor show_source];
+}
+
+/*
+ * tasks_editor_save_all — save every open editor's edit.
+ * Output is documented in editor_window.h.
+ */
+BOOL
+tasks_editor_save_all(void)
+{
+    BOOL ok = YES;
+    for (TasksEditorWindow *editor in editors().allValues) ok = [editor save_or_ask] && ok;
+    return ok;
 }
 
 /*

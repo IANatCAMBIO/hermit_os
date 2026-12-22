@@ -496,23 +496,27 @@ read_task(sqlite3_stmt *st)
  *   db    — the connection.
  *   sql   — the full statement text.
  *   nbind — how many of a/b to bind as int64 parameters ?1/?2 (0-2).
+ *   complete — receives whether every row was read; may be NULL.
  * Returns a GPtrArray of Task* (possibly empty, never NULL); free
- * with task_ptr_array_free_tasks.  Prepare failures are logged and yield
- * the empty array.
+ * with task_ptr_array_free_tasks.  A failure is logged and yields the
+ * rows read before it.
  * ------------------------------------------------------------------------- */
 static GPtrArray *
-task_query(TaskDatabase *db, const gchar *sql, gint nbind, gint64 a, gint64 b)
+task_query(TaskDatabase *db, const gchar *sql, gint nbind, gint64 a, gint64 b,
+           gboolean *complete)
 {
     GPtrArray *out = g_ptr_array_new();
+    int        rc  = SQLITE_ERROR;
     sqlite3_stmt *st = NULL;
     if (sqlite3_prepare_v2(shared_db_handle(db->shared), sql, -1, &st, NULL) == SQLITE_OK) {
         if (nbind >= 1) sqlite3_bind_int64(st, 1, a);
         if (nbind >= 2) sqlite3_bind_int64(st, 2, b);
-        while (sqlite3_step(st) == SQLITE_ROW)
+        while ((rc = sqlite3_step(st)) == SQLITE_ROW)
             g_ptr_array_add(out, read_task(st));
-    } else {
-        step_done(db, NULL, "task query", NULL);
     }
+    if (rc != SQLITE_DONE)
+        g_warning("db: task query: %s", sqlite3_errmsg(shared_db_handle(db->shared)));
+    if (complete != NULL) *complete = rc == SQLITE_DONE;
     sqlite3_finalize(st);
     return out;
 }
@@ -522,7 +526,7 @@ Task *
 task_db_task_get(TaskDatabase *db, gint64 id)
 {
     GPtrArray *a = task_query(db,
-        "SELECT " TASK_COLS " FROM tasks WHERE id = ?", 1, id, 0);
+        "SELECT " TASK_COLS " FROM tasks WHERE id = ?", 1, id, 0, NULL);
     Task *t = a->len > 0 ? g_ptr_array_index(a, 0) : NULL;
     g_ptr_array_free(a, TRUE);
     return t;
@@ -539,7 +543,7 @@ task_db_subtasks(TaskDatabase *db, gint64 parent_id)
     return task_query(db,
         "SELECT " TASK_COLS " FROM tasks WHERE parent_id = ? AND "
         "deleted = 0 ORDER BY priority DESC, position, id",
-        1, parent_id, 0);
+        1, parent_id, 0, NULL);
 }
 
 /* task_db_subtasks_all_visible() — every visible subtask, one query, their
@@ -550,7 +554,7 @@ task_db_subtasks_all_visible(TaskDatabase *db)
     return task_query(db,
         "SELECT " TASK_COLS_BRIEF " FROM tasks WHERE parent_id IS NOT NULL AND "
         "deleted = 0 ORDER BY parent_id, priority DESC, position, id",
-        0, 0, 0);
+        0, 0, 0, NULL);
 }
 
 /* The order of every view: high priority first, then by position — one
@@ -571,7 +575,7 @@ task_db_tasks_all_visible(TaskDatabase *db)
     return task_query(db,
         "SELECT " TASK_COLS " FROM tasks WHERE parent_id IS NULL AND "
         "deleted = 0" VIEW_ORDER,
-        0, 0, 0);
+        0, 0, 0, NULL);
 }
 
 /*
@@ -591,7 +595,7 @@ task_db_tasks_favorite(TaskDatabase *db)
         "SELECT " TASK_COLS " FROM tasks WHERE deleted = 0 AND id IN "
         "(SELECT tt.task_id FROM task_tags tt JOIN tags n "
         " ON n.id = tt.tag_id WHERE n.favorite_tasks <> 0)" VIEW_ORDER,
-        0, 0, 0);
+        0, 0, 0, NULL);
 }
 
 /* task_db_tasks_due_between() — the 3-Day Forecast view and
@@ -610,7 +614,7 @@ task_db_tasks_due_between(TaskDatabase *db, gint64 lo, gint64 hi, gboolean open_
           "position"
         : "SELECT " TASK_COLS " FROM tasks WHERE due >= ? AND due < ? AND "
           "deleted = 0 ORDER BY priority DESC, due, due_time, position",
-        2, lo, hi);
+        2, lo, hi, NULL);
 }
 
 /*
@@ -989,20 +993,21 @@ task_db_task_set_scheduled(TaskDatabase *db, gint64 id,
  *   hi — unix seconds of the next local midnight (task_day_bounds gives
  *        both: a day is 23 or 25 hours across a DST change, never
  *        assumed to be 24)
+ *   complete — receives whether every row was read; may be NULL
  *
  * Output:
  *   new GPtrArray of Task* ordered by scheduled_start; never NULL.
  *   Free with task_ptr_array_free_tasks + g_ptr_array_free.
  */
 GPtrArray *
-task_db_tasks_scheduled_for_day(TaskDatabase *db, gint64 lo, gint64 hi)
+task_db_tasks_scheduled_for_day(TaskDatabase *db, gint64 lo, gint64 hi, gboolean *complete)
 {
     return task_query(db,
         "SELECT " TASK_COLS " FROM tasks "
         "WHERE deleted = 0 AND scheduled_start >= ? "
         "AND scheduled_start < ? "
         "ORDER BY scheduled_start",
-        2, lo, hi);
+        2, lo, hi, complete);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1072,7 +1077,7 @@ task_db_tasks_recurring_done(TaskDatabase *db)
 {
     return task_query(db,
         "SELECT " TASK_COLS " FROM tasks WHERE recur_interval > 0 AND "
-        "status = " DONE_SQL " AND deleted = 0 ORDER BY id", 0, 0, 0);
+        "status = " DONE_SQL " AND deleted = 0 ORDER BY id", 0, 0, 0, NULL);
 }
 
 /* task_db_task_completions() — a task's completed iterations, newest
@@ -1201,7 +1206,7 @@ task_db_tasks_tagged(TaskDatabase *db, gint64 tag_id)
     return task_query(db,
         "SELECT " TASK_COLS " FROM tasks WHERE deleted = 0 AND "
         "id IN (SELECT task_id FROM task_tags WHERE tag_id = ?)" VIEW_ORDER,
-        1, tag_id, 0);
+        1, tag_id, 0, NULL);
 }
 
 /* ---------------------------------------------------------------------------

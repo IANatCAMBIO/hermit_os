@@ -40,12 +40,13 @@ void cal_binding_free(cal_binding_t *b);
  * cal_store_bindings — every binding.
  *
  * Inputs:
- *   db — the connection
+ *   db       — the connection
+ *   complete — receives whether every row was read; may be NULL
  *
  * Output:
  *   GPtrArray of cal_binding_t* that frees its elements; never NULL.
  */
-GPtrArray *cal_store_bindings(TaskDatabase *db);
+GPtrArray *cal_store_bindings(TaskDatabase *db, gboolean *complete);
 
 /*
  * cal_store_bind — write (insert or replace) a task's binding.

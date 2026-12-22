@@ -73,7 +73,7 @@ plan_checks(void)
 static void
 store_checks(TaskDatabase *db)
 {
-    GPtrArray *none = cal_store_bindings(db);
+    GPtrArray *none = cal_store_bindings(db, NULL);
     check(none->len == 0, "store: a new file has no bindings");
     g_ptr_array_free(none, TRUE);
     check(!cal_store_dirty(db), "store: an empty planner is clean");
@@ -102,7 +102,7 @@ store_checks(TaskDatabase *db)
     check(cal_store_dirty(db), "dirty: a deleted task");
     task_db_task_purge(db, a);
     check(cal_store_dirty(db), "dirty: a purged task (the binding outlives the row)");
-    GPtrArray *bs = cal_store_bindings(db);
+    GPtrArray *bs = cal_store_bindings(db, NULL);
     check(bs->len == 1 && ((cal_binding_t *)g_ptr_array_index(bs, 0))->task_id == a &&
           strcmp(((cal_binding_t *)g_ptr_array_index(bs, 0))->event_id, "ev-a") == 0,
           "bindings: read back whole");
@@ -302,7 +302,7 @@ static fake_event_t *
 bound_event(TaskDatabase *db, gint64 task_id)
 {
     fake_event_t *found    = NULL;
-    GPtrArray    *bindings = cal_store_bindings(db);
+    GPtrArray    *bindings = cal_store_bindings(db, NULL);
     for (guint i = 0; i < bindings->len; i++) {
         cal_binding_t *b = g_ptr_array_index(bindings, i);
         if (b->task_id == task_id) found = g_hash_table_lookup(fake.events, b->event_id);
@@ -360,7 +360,7 @@ sync_checks(TaskApp *app)
     check(e != NULL && strcmp(e->calendar_id, "home") == 0 && g_hash_table_size(fake.events) == 1,
           "sync: another calendar for tasks moves the event there");
 
-    GPtrArray *bs = cal_store_bindings(db);
+    GPtrArray *bs = cal_store_bindings(db, NULL);
     g_hash_table_remove(fake.events, ((cal_binding_t *)g_ptr_array_index(bs, 0))->event_id);
     g_ptr_array_free(bs, TRUE);
     cal_sync_pass();
@@ -372,6 +372,16 @@ sync_checks(TaskApp *app)
     task_db_task_set_scheduled(db, t, 1791550800, 60);
     cal_sync_pass();
     check(bound_event(db, t) != NULL, "sync: scheduled again, pushed again");
+    sqlite3 *handle = shared_db_handle(db->shared);
+    sqlite3_exec(handle, "ALTER TABLE tasks RENAME TO tasks_away", NULL, NULL, NULL);
+    cal_sync_pass();
+    sqlite3_exec(handle, "ALTER TABLE tasks_away RENAME TO tasks", NULL, NULL, NULL);
+    check(g_hash_table_size(fake.events) == 1 && bound_event(db, t) != NULL,
+          "sync: a schedule that cannot be read deletes no event");
+    sqlite3_exec(handle, "ALTER TABLE cal_task RENAME TO cal_task_away", NULL, NULL, NULL);
+    cal_sync_pass();
+    sqlite3_exec(handle, "ALTER TABLE cal_task_away RENAME TO cal_task", NULL, NULL, NULL);
+    check(g_hash_table_size(fake.events) == 1, "sync: bindings that cannot be read make no second event");
     task_db_task_set_scheduled(db, t, 0, 0);
     cal_sync_pass();
     check(g_hash_table_size(fake.events) == 0, "sync: Remove from Schedule deletes the event");

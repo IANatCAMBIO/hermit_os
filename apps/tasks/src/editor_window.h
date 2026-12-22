@@ -84,6 +84,16 @@ void tasks_editor_refresh_schedules(void);
 void tasks_editor_refresh_sources(void);
 
 /*
+ * tasks_editor_save_all — save every open editor's edit, before the app
+ * quits or the library window closes, which ends every editor.
+ *
+ * Output:
+ *   NO when one could not be saved: its window is still open, with the edit
+ *   in it, and asks what to do.  Do not quit then.
+ */
+BOOL tasks_editor_save_all(void);
+
+/*
  * tasks_editor_close_all — close every open editor, each flushing its
  * pending save.  Called by the library window as it shuts down, after it
  * has dropped its event listeners.

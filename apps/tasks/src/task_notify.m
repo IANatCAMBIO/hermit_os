@@ -254,7 +254,7 @@ notify_run(TaskApp *app, const gchar *db_path)
 
     /* ── Scheduled sessions: the reminder, then the promotion ─────────── */
     GPtrArray *sched =
-        task_db_tasks_scheduled_for_day(app->db, today_lo, today_hi);
+        task_db_tasks_scheduled_for_day(app->db, today_lo, today_hi, NULL);
     gint       promoted = 0;
     for (guint i = 0; i < sched->len; i++) {
         const Task *t = sched->pdata[i];

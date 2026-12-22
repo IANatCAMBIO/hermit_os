@@ -66,7 +66,7 @@ day_planner:(SharedDayPlanner *)planner items_from:(int64_t)lo to:(int64_t)hi
 {
     NSMutableArray<SharedDayItem *> *items = [NSMutableArray array];
     TaskDatabase *db    = self.library.app->db;
-    GPtrArray    *tasks = task_db_tasks_scheduled_for_day(db, lo, hi);
+    GPtrArray    *tasks = task_db_tasks_scheduled_for_day(db, lo, hi, NULL);
     for (guint i = 0; i < tasks->len; i++) {
         Task          *t    = g_ptr_array_index(tasks, i);
         SharedDayItem *item = [[SharedDayItem alloc] init];
@@ -81,7 +81,7 @@ day_planner:(SharedDayPlanner *)planner items_from:(int64_t)lo to:(int64_t)hi
     task_ptr_array_free_tasks(tasks);
 
     NSMutableSet<NSString *> *sessions = [NSMutableSet set];
-    GPtrArray *bindings = cal_store_bindings(db);
+    GPtrArray *bindings = cal_store_bindings(db, NULL);
     for (guint i = 0; i < bindings->len; i++)
         [sessions addObject:tasks_string(((cal_binding_t *)g_ptr_array_index(bindings, i))->event_id)];
     g_ptr_array_free(bindings, TRUE);

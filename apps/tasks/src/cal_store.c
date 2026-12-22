@@ -77,15 +77,17 @@ cal_binding_free(cal_binding_t *b)
  * Documented in cal_store.h.
  */
 GPtrArray *
-cal_store_bindings(TaskDatabase *db)
+cal_store_bindings(TaskDatabase *db, gboolean *complete)
 {
     GPtrArray    *out = g_ptr_array_new_with_free_func((GDestroyNotify)cal_binding_free);
     sqlite3_stmt *st  = prepare(db,
         "SELECT task_id, calendar_id, event_id, pushed_start, pushed_duration, pushed_title "
         "  FROM cal_task ORDER BY task_id");
+    if (complete != NULL) *complete = FALSE;
     if (st == NULL) return out;
 
-    while (sqlite3_step(st) == SQLITE_ROW) {
+    int rc;
+    while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
         cal_binding_t *b = g_new0(cal_binding_t, 1);
         b->task_id         = sqlite3_column_int64(st, 0);
         b->calendar_id     = text(st, 1);
@@ -95,6 +97,7 @@ cal_store_bindings(TaskDatabase *db)
         b->pushed_title    = text(st, 5);
         g_ptr_array_add(out, b);
     }
+    if (complete != NULL) *complete = rc == SQLITE_DONE;
     sqlite3_finalize(st);
     return out;
 }

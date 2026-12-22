@@ -1613,6 +1613,22 @@ state_of_command:(NSString *)ident
 /* ── Lifetime ────────────────────────────────────────────────────────── */
 
 /*
+ * windowShouldClose: — closing the library quits the app: not while a task
+ * editor holds an edit that could not be saved.
+ *
+ * Inputs:
+ *   sender — the window (unused)
+ *
+ * Output:
+ *   NO while there is one.
+ */
+- (BOOL)
+windowShouldClose:(NSWindow *)sender
+{
+    return tasks_editor_save_all();
+}
+
+/*
  * windowWillClose: — the window is closing: tear everything down while the
  * database is still open.
  *

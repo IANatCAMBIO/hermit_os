@@ -411,8 +411,10 @@ gboolean task_db_task_set_scheduled(TaskDatabase *db, gint64 id,
 /* Tasks scheduled within a local day, [lo, hi) in unix seconds (the
  * bounds from task_day_bounds), ordered by scheduled_start.  Returns
  * Task* elements; free with task_ptr_array_free_tasks after use.
- * Never NULL.                                                             */
-GPtrArray *task_db_tasks_scheduled_for_day(TaskDatabase *db, gint64 lo, gint64 hi);
+ * Never NULL.  *complete (may be NULL) tells whether every row was read:
+ * a task missing from an incomplete answer may still be scheduled.        */
+GPtrArray *task_db_tasks_scheduled_for_day(TaskDatabase *db, gint64 lo, gint64 hi,
+                                           gboolean *complete);
 
 /* Tombstone the task and its live subtasks, in one statement
  * (SHARED_DB_SQL_TOMBSTONE_WHERE: already-deleted subtasks keep their own
