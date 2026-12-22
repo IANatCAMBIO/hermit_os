@@ -1,0 +1,102 @@
+# The one list of file types Files draws its own icons for. Tab-separated:
+# extension	aliases (comma-separated, - for none)	object Gemini draws
+txt	text	an unrolled parchment scroll with a red wax seal and a feather quill
+rtf	rtfd	a parchment letter decorated with a colorful illuminated border and a brass inkwell
+md	markdown,mdown	a parchment letter with a colorful illuminated border, an official red wax seal with ribbons at the top center, and one large bold downward-pointing arrow drawn in dark ink in the middle of the paper
+pdf	-	a crimson leather-bound tome sealed shut with a red ruby clasp
+doc	-	an old blue leather journal tied with a cord
+docx	docm,dotx	a royal blue spellbook with silver corners and a glowing sapphire
+odt	ott	a sky-blue scroll case with a seagull feather
+pages	-	a stack of orange-trimmed parchment sheets with a fountain pen
+tex	latex,bib	a scholar's lectern holding an open book of geometric diagrams
+epub	-	an open green storybook with a tiny enchanted forest growing from its pages
+mobi	azw,azw3	a small pocket book with a glowing lantern bookmark
+log	-	a neat pyramid stack of cut wooden tree logs with bark, their round ringed ends facing the viewer, with no paper
+xls	-	a green merchant ledger with an old abacus
+xlsx	xlsm,xltx	an emerald-studded ledger with stacks of gold coins
+ppt	pps	a wooden easel holding a painted orange banner
+pptx	ppsx,potx	a magic lantern projector casting an orange beam of light
+ods	ots	a teal clay tablet carved with a grid of squares
+csv	-	a merchant's balance scale weighing small colored gems
+tsv	tab	a wooden rack of evenly spaced colored potion vials
+numbers	-	a set of glowing green carved bar columns rising like a chart
+key	-	an ornate golden key on a blue velvet cushion
+odp	otp	a painted folding screen with three panels of landscapes
+ics	ical,ifb	a carved stone sun calendar wheel
+eml	msg,emlx	a sealed envelope carried by a small white messenger owl
+png	apng	an ornate wooden picture frame holding a painting of a castle at sunset
+jpg	jpeg,jpe,jfif	a gilded frame holding a painting of a snowy mountain lake
+gif	-	a spinning zoetrope drum with painted galloping horses
+bmp	dib	a mosaic of large square colored tiles in a stone frame
+tiff	tif	a rolled oil-painting canvas partly unrolled showing a sea storm
+webp	-	the attached PNG icon itself, the exact same frame and castle painting kept unchanged and seen straight on, but now old and covered with thick white spider webs stretched across its corners and over the painting
+heic	heif,avif	a polished brass spyglass camera with a crystal lens
+svg	svgz	a drafting compass drawing a glowing curve between golden nodes
+ico	cur	a small wooden tavern-style sign hanging by two short chains from a wrought iron bracket, with a painted heraldic crest on it
+icns	-	a silver tray displaying four gem badges of increasing size
+psd	psb	a stack of translucent blue enchanted glass layers with a paintbrush
+ai	ait	an amber gemstone fountain pen nib with swirling orange light
+eps	ps	an engraved copper printing plate with an ink roller
+raw	cr2,cr3,nef,arw,dng,orf,rw2,raf	an uncut glowing raw crystal cluster in a stone matrix
+sketch	-	a faceted yellow diamond on an artist's charcoal sketchpad
+mp3	-	a golden lyre with glowing blue strings
+wav	wave	a large conch shell with a cresting ocean wave
+flac	-	a polished silver flute wrapped in ivy
+aac	-	a bronze hunting horn with leather strap
+m4a	m4b,m4r	an ornate music box with a dancing figurine
+ogg	oga,opus	a tribal war drum with bone mallets
+mid	midi	a small enchanted pipe organ with glowing pipes
+mp4	mpg,mpeg	a crystal ball showing a moving battle scene on a bronze stand
+mov	qt	an enchanted standing mirror showing a moving seascape
+avi	-	a wooden puppet theater with red velvet curtains
+mkv	-	a nesting set of painted wooden dolls standing in a row from large to small, with nothing around them: no ribbons, swirls or glow
+webm	-	a glowing purple portal archway of stone
+m4v	-	a brass film reel with a glowing filmstrip
+zip	zipx	a closed wooden treasure chest bound with iron, with two thick golden chains wrapped all the way around it and crossing in a large X on its front, each chain running continuously over the chest's edges, held by a gold padlock where they cross
+tar	-	an oak barrel dripping black tar
+gz	gzip,tgz	a leather sack squeezed tight by a brass vice
+bz2	bzip2,tbz,tbz2	a stone block squeezed by iron clamps
+xz	txz,lzma,zst	a small dense iron strongbox with glowing violet runes
+7z	-	a steel vault chest with seven locks
+rar	-	a bundle of three colored spellbooks bound with a belt
+dmg	sparseimage	a heavy silver enchanted disk resting in a velvet case
+iso	img	a glowing rainbow crystal disc in a bronze ring
+pkg	mpkg	an open wooden shipping crate packed with straw and a glowing gift
+jar	war,ear	a glass jar with a cork lid full of glowing coffee beans
+ttf	ttc	a set of carved wooden printing blocks with abstract flourishes
+otf	-	a feather quill drawing a golden calligraphic flourish
+woff	woff2,eot	a howling grey wolf head carved in stone
+c	-	a blacksmith's anvil with a glowing blue-hot blade
+h	hpp,hh,hxx	a blueprint scroll pinned with a small iron hammer
+cpp	cc,cxx,c++	a blacksmith's forge with two crossed blue steel hammers
+m	mm	a brass clockwork apple with exposed gears
+swift	-	a swift bird in flight made of orange flame
+py	pyw,pyi	two entwined blue and yellow snakes around a staff
+js	mjs,cjs	a yellow potion flask bubbling with lightning
+ts	mts,cts	a blue potion flask with a steel stopper and measuring marks
+jsx	tsx	a glowing cyan atom orb with three orbiting rings on a pedestal
+java	-	a steaming enchanted coffee mug of carved stone
+go	-	a cheerful teal stone gopher statue
+rs	-	a rusty iron gear with a small orange crab on it
+rb	erb,gemspec	a large faceted red ruby in a gold setting
+php	phtml	a purple stone elephant statue with a jeweled headdress
+cs	-	a violet steel rapier and round shield
+lua	-	a deep blue crescent moon orb with a tiny orbiting moon
+r	rmd	a wizard's telescope aimed at a glowing constellation chart
+sh	bash,zsh,command,fish	a black turtle shell shield with a glowing green gem
+html	htm,xhtml	a flaming orange heraldic shield
+css	scss,sass,less	a blue artist's palette with glowing paint and a brush
+json	jsonl,json5,geojson	a pair of curved golden brackets holding a glowing orb between them
+yaml	yml	a hanging tiered mobile of wooden tags on strings
+xml	xsl,xslt,xsd	a pair of bronze angular arrowheads framing a green gem
+toml	-	a carved stone toolbox with neatly sorted tools
+ini	cfg,conf,config,properties	a brass control panel with levers and dials
+sql	-	a stone wizard tower made of three stacked cylinder drums
+db	sqlite,sqlite3,db3,mdb,accdb	a wooden card-catalog cabinet with glowing drawers
+plist	-	a wax tablet checklist with a silver stylus
+env	-	a terrarium globe holding a tiny green landscape
+tf	tfvars,hcl	a floating purple island being built from cubes
+pem	crt,cer,der,p12,pfx,csr,pub	a royal certificate with a gold seal and an iron key
+pcap	pcapng,cap	a fishing net catching glowing fish-shaped sparks
+exe	msi,com	a dark metal clockwork tome with a glowing cyan gear
+ipynb	-	an open alchemist's notebook with a bubbling flask on top
