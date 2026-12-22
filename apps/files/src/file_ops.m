@@ -1164,7 +1164,7 @@ commit_item(NSURL *staged, NSURL *dst, BOOL replace, BOOL hidden, copy_ctx_t *c)
         }
     }
 
-    if (renamex_np(staged_p, dst_p, RENAME_EXCL) != 0) {
+    if (files_rename_new(staged, dst) != 0) {
         int saved_errno = errno;
         if (old) {
             if (rename(old.fileSystemRepresentation, dst_p) != 0) {
@@ -1192,7 +1192,7 @@ commit_item(NSURL *staged, NSURL *dst, BOOL replace, BOOL hidden, copy_ctx_t *c)
 /*
  * transfer_item — copies or moves one top-level item to dst.
  *
- * A move on the same volume is a single rename(2) — RENAME_EXCL, so it
+ * A move on the same volume is a single files_rename_new, so it
  * cannot clobber anything — or, when replacing an existing dst, a rename
  * to a hidden staging name followed by commit_item. Otherwise the item is
  * copied under a hidden sibling name of dst (hash-verified as it goes, if
@@ -1250,8 +1250,7 @@ transfer_item(NSURL *src, NSURL *dst, BOOL replace, BOOL is_cut, copy_ctx_t *c)
         /* The step is logged only once the rename has worked: until then
          * this could still turn out to be a copy across volumes, which
          * costs a step per file instead of this single one. */
-        if (renamex_np(src.fileSystemRepresentation, to.fileSystemRepresentation,
-                       RENAME_EXCL) == 0) {
+        if (files_rename_new(src, to) == 0) {
             c->file_name  = src.lastPathComponent;
             c->file_steps = 1;
             c->file_step  = 0;

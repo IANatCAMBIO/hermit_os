@@ -9,6 +9,7 @@
 #include <sys/xattr.h>
 #include <sys/attr.h>
 #include <errno.h>
+#include <stdio.h>
 #include <string.h>
 
 NSString * const files_pref_show_hidden     = @"files.show_hidden_files";
@@ -781,6 +782,22 @@ files_posix_error(int code, NSURL *url)
         }
     }
     return [NSError errorWithDomain:NSPOSIXErrorDomain code:code userInfo:info];
+}
+
+/* files_rename_new — see util.h. */
+int
+files_rename_new(NSURL *src, NSURL *dst)
+{
+    const char *from = src.fileSystemRepresentation;
+    const char *to   = dst.fileSystemRepresentation;
+    if (renamex_np(from, to, RENAME_EXCL) == 0) return 0;
+    if (errno != ENOTSUP) return -1;
+    struct stat st;
+    if (lstat(to, &st) == 0) {
+        errno = EEXIST;
+        return -1;
+    }
+    return errno == ENOENT ? rename(from, to) : -1;
 }
 
 @implementation FilesCancelToken {

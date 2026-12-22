@@ -355,8 +355,7 @@ move_into_place(NSURL *src, NSURL *dir, NSString *name, BOOL suffixed, NSError *
     for (int n = 1; ; n++) {
         NSString *candidate = n == 1 ? name : [NSString stringWithFormat:@"%@ %d", name, n];
         NSURL *dst = [dir URLByAppendingPathComponent:candidate];
-        if (renamex_np(src.fileSystemRepresentation, dst.fileSystemRepresentation,
-                       RENAME_EXCL) == 0) {
+        if (files_rename_new(src, dst) == 0) {
             return dst;
         }
         if (errno != EEXIST || !suffixed) {

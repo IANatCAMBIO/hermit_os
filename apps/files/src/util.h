@@ -475,6 +475,21 @@ void files_show_error(NSString *title, NSError *err, NSWindow *window);
 NSError *files_posix_error(int code, NSURL *url);
 
 /*
+ * files_rename_new — renames an item without replacing anything. Volumes
+ * that cannot do that in one step (exFAT, FAT, most network shares) get a
+ * check for the name and then a plain rename: something created in the
+ * moment between the two would be replaced, the best such a volume offers.
+ *
+ * Inputs:
+ *   src — the item
+ *   dst — its new place, on the same volume
+ *
+ * Output: 0, or -1 with errno set: EEXIST when dst is taken, EXDEV when it
+ *         is on another volume.
+ */
+int files_rename_new(NSURL *src, NSURL *dst);
+
+/*
  * FilesCancelToken — an atomic cancel flag for one piece of background
  * work (a hash, a folder-size count). The work's block holds a strong
  * reference, so the flag stays valid for the whole job even after its

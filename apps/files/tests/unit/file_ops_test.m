@@ -6,6 +6,7 @@
  */
 #import <Cocoa/Cocoa.h>
 #import "file_ops.h"
+#import "util.h"
 #import "file_jobs.h"
 #include <sys/stat.h>
 #include <unistd.h>
@@ -169,6 +170,23 @@ log_has(NSArray<NSString *> *log, NSString *text)
     return NO;
 }
 
+/*
+ * run_hdiutil — runs hdiutil and waits for it.
+ *
+ * Inputs:
+ *   arguments — its arguments
+ *
+ * Output: YES when it succeeded.
+ */
+static BOOL
+run_hdiutil(NSArray<NSString *> *arguments)
+{
+    NSTask *task = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/usr/bin/hdiutil"]
+                                               arguments:arguments error:nil terminationHandler:nil];
+    [task waitUntilExit];
+    return task != nil && task.terminationStatus == 0;
+}
+
 int
 main(void)
 {
@@ -309,15 +327,8 @@ main(void)
         /* Another volume: data copy, hashed, then move. */
         NSURL *dmg = [root URLByAppendingPathComponent:@"vol.dmg"];
         NSURL *mnt = [root URLByAppendingPathComponent:@"mnt"];
-        NSTask *mk = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/usr/bin/hdiutil"]
-            arguments:@[@"create", @"-size", @"8m", @"-fs", @"HFS+", @"-volname", @"filestest",
-                        @"-quiet", dmg.path] error:nil terminationHandler:nil];
-        [mk waitUntilExit];
-        NSTask *at = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/usr/bin/hdiutil"]
-            arguments:@[@"attach", @"-quiet", @"-nobrowse", @"-mountpoint", mnt.path, dmg.path]
-            error:nil terminationHandler:nil];
-        [at waitUntilExit];
-        if (at.terminationStatus == 0) {
+        if (run_hdiutil(@[@"create", @"-size", @"8m", @"-fs", @"HFS+", @"-volname", @"filestest", @"-quiet", dmg.path])
+            && run_hdiutil(@[@"attach", @"-quiet", @"-nobrowse", @"-mountpoint", mnt.path, dmg.path])) {
             log = [NSMutableArray array];
             err = transfer(@[plain], mnt, NO, YES, FilesConflictKeepBoth, log);
             check(err == nil && log_has(log, @"SHA-256 match"), @"validated copy to another volume is hashed");
@@ -327,11 +338,38 @@ main(void)
             check(err == nil && ![fm fileExistsAtPath:far.path]
                   && [read_file([mnt URLByAppendingPathComponent:@"far.txt"]) isEqualToString:@"far away"],
                   @"move to another volume");
-            NSTask *dt = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/usr/bin/hdiutil"]
-                arguments:@[@"detach", @"-quiet", mnt.path] error:nil terminationHandler:nil];
-            [dt waitUntilExit];
+            run_hdiutil(@[@"detach", @"-quiet", mnt.path]);
         } else {
             check(NO, @"attach the test disk image");
+        }
+
+        /* exFAT has no rename that refuses to replace: moves, replacements and
+         * Keep Both within such a volume take the checked rename. */
+        NSURL *fat     = [root URLByAppendingPathComponent:@"exfat.dmg"];
+        NSURL *fat_mnt = [root URLByAppendingPathComponent:@"exfat"];
+        if (run_hdiutil(@[@"create", @"-size", @"8m", @"-fs", @"ExFAT", @"-volname", @"FILESTEST", @"-quiet", fat.path])
+            && run_hdiutil(@[@"attach", @"-quiet", @"-nobrowse", @"-mountpoint", fat_mnt.path, fat.path])) {
+            NSURL *sub_dir = [fat_mnt URLByAppendingPathComponent:@"sub"];
+            NSURL *one     = [fat_mnt URLByAppendingPathComponent:@"one.txt"];
+            NSURL *landed  = [sub_dir URLByAppendingPathComponent:@"one.txt"];
+            [fm createDirectoryAtURL:sub_dir withIntermediateDirectories:NO attributes:nil error:nil];
+            write_file(one, @"first");
+            err = transfer(@[one], sub_dir, YES, NO, FilesConflictKeepBoth, nil);
+            check(err == nil && ![fm fileExistsAtPath:one.path] && [read_file(landed) isEqualToString:@"first"],
+                  @"exFAT: move within the volume");
+            write_file(one, @"second");
+            err = transfer(@[one], sub_dir, YES, NO, FilesConflictOverwrite, nil);
+            check(err == nil && ![fm fileExistsAtPath:one.path] && [read_file(landed) isEqualToString:@"second"],
+                  @"exFAT: move replacing an item");
+            write_file(one, @"third");
+            check(files_rename_new(one, landed) == -1 && errno == EEXIST && [read_file(landed) isEqualToString:@"second"],
+                  @"exFAT: a taken name is refused");
+            err = transfer(@[one], sub_dir, NO, NO, FilesConflictKeepBoth, nil);
+            check(err == nil && [read_file(landed) isEqualToString:@"second"]
+                  && [fm contentsOfDirectoryAtPath:sub_dir.path error:nil].count >= 2, @"exFAT: copy keeping both");
+            run_hdiutil(@[@"detach", @"-quiet", fat_mnt.path]);
+        } else {
+            check(NO, @"attach the exFAT test disk image");
         }
 
         /* Folder size: nested files add up; symbolic links are not followed. */
