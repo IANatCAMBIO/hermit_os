@@ -127,6 +127,20 @@ the fix.
     matcher are shared with `ammonia.blacklist` (`load_name_list` /
     `list_contains_path`). See `ammonia.allowlist.sample`.
 
+### Changed — installing and uninstalling
+
+15. **An allowlist that cannot be read allows nothing** — `libinfect/libinfect.m`.
+    Any failure to open it used to count as "no list", which gives every GUI
+    app the loader. Only a missing file does now.
+16. **The package installs `ammonia.allowlist`** — `package.sh`. It ships as
+    `ammonia.allowlist.default` and is copied into place only when there is no
+    list. The boot argument is no longer added twice.
+17. **`setup_frida.sh` checks SHA-256 sums** of what it downloads and stops at
+    the first failure.
+18. **`uninstaller.sh` asks first, and before restarting**, undoes library
+    validation and the boot argument, and leaves the files in place until the
+    next start: deleting them earlier stopped every program from starting.
+
 ### Security posture notes (unchanged — by design, flagged for operators)
 
 These are inherent to how Ammonia operates and were **not** modified, but

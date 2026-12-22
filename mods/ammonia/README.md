@@ -1,14 +1,25 @@
 Ammonia is a modern macOS extension/tweak loader, enabling modifications on Mac systems. SIP must be disabled. 
 
-# Quick Install
-- Turn off SIP
-- Install PKG https://github.com/CoreBedtime/ammonia/releases/download/1.5/ammonia.pkg
-- Enable arm64e ABI
-  - sudo nvram boot-args=-arm64e_preview_abi
-- Reboot.
+# Installing
 
-# From source (Build a pkg)
-`sh setup_frida.sh && sh compile.sh && sh package.sh`
+Build this fork; upstream's package lacks its fixes (`RELEASE_NOTES.md`).
+
+1. Turn off SIP: `csrutil disable` in Recovery.
+2. `sh setup_frida.sh && sh compile.sh && sh package.sh` makes `ammonia.pkg`.
+   `setup_frida.sh` downloads frida-gum and stops if a checksum is wrong.
+3. Open `ammonia.pkg`. It also turns library validation off for the whole
+   system and adds `-arm64e_preview_abi` to the boot arguments.
+4. Restart.
+
+Only the apps named in `/private/var/ammonia/core/ammonia.allowlist` get
+tweaks. The package puts this folder's `ammonia.allowlist` there unless there
+is one already (`WHITELISTS.md`). To upgrade an installation, use
+`sudo sh install.sh`.
+
+# Uninstalling
+
+`sudo sh uninstaller.sh` asks first, undoes the package's two system settings
+and removes the files during the next restart. It asks before restarting.
 
 
 # Developing Tweaks for Ammonia

@@ -25,9 +25,11 @@ tweaks) for processes that qualify. Two modes, decided by one file:
   (`PRIO_DARWIN_ROLE_UI*`), minus anything listed in
   `ammonia.blacklist`.
 
-The repo ships an `ammonia.allowlist` (strict list), but **installing it is a
-separate step** — it only takes effect once it is copied to
-`/private/var/ammonia/core/ammonia.allowlist`. If that path does not exist, you
+The repo ships an `ammonia.allowlist` (strict list). The package and
+`install.sh` copy it to `/private/var/ammonia/core/ammonia.allowlist` when
+there is none; a list that is there is never replaced, so later changes to the
+repo's have to be copied by hand. A list that exists but cannot be read allows
+nothing. If that path does not exist, you
 are in role-based mode and Layer 1 is wide open to all GUI apps; the per-tweak
 whitelists (Layer 2) are then the only thing deciding where tweak *code* runs.
 
@@ -173,10 +175,6 @@ What the correct (opener-only, in-constructor) strip changes:
 
 What to check before shipping it:
 
-- **The loginwindow logout fix.** `loginwindow` carries `libopener`; if that
-  fix depends on a *child* of `loginwindow` inheriting the loader rather than
-  acting in `loginwindow` itself, the strip would break it. Verify against the
-  tweak that implements it first.
 - **Apps that re-exec themselves** (updaters, "relaunch" flows) would lose the
   loader on the re-exec and come up untweaked until launchd relaunches them.
   Minor and self-healing, but expect a one-launch gap.
@@ -269,6 +267,11 @@ neither `.whitelist` nor `.blacklist`, but a tweak left with no sidecar at all
 is indistinguishable from one that was never configured.
 
 ## Last verified
+
+2026-12-22 — `loginwindow` was taken off the repo's list: no tweak loads there,
+and apps do not get the loader through it (launchd starts them, by way of
+`xpcproxy`). An installed list keeps its entry until it is edited; try one
+logout and login after that. The notes below are from before.
 
 2026-11-05 — **strict allowlist mode is now active.** `ammonia.allowlist` is
 installed at `/private/var/ammonia/core/ammonia.allowlist` (`root:wheel`,

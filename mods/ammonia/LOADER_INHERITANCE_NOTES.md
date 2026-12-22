@@ -189,11 +189,7 @@ and frida spin up threads, to avoid racing a `getenv` on another thread.
   re-adds `libopener` for allowlisted targets independently of inheritance.
 
 ### Check before shipping
-1. **loginwindow logout fix** — `loginwindow` carries `libopener`; if the fix
-   relies on a *child* of loginwindow inheriting the loader (rather than acting
-   in loginwindow itself), the strip breaks it. Verify against the tweak that
-   implements the fix first.
-2. **Self-re-exec'ing apps** (updaters/relaunch) lose the loader on re-exec and
+1. **Self-re-exec'ing apps** (updaters/relaunch) lose the loader on re-exec and
    come up untweaked until launchd relaunches them. Minor, self-healing,
    one-launch gap.
 

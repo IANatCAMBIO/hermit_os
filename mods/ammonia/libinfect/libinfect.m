@@ -14,6 +14,7 @@
 #include <mach-o/nlist.h>
 
 #include <ctype.h>
+#include <errno.h>
 #include <spawn.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -87,9 +88,10 @@ static bool ammonia_allowlist_active = false;
  *   out_count — receives the number of entries
  *
  * Output:
- *   true if the file existed and was opened (even with no usable entries),
- *   false if it was absent or its path overflowed. On an allocation failure the
- *   partial list built so far is kept.
+ *   false only if there is no such file. One that is there but cannot be read
+ *   counts as an empty list, so a failed read of the allowlist allows nothing
+ *   instead of everything. On an allocation failure the partial list built so
+ *   far is kept.
  */
 static bool load_name_list(const char *filename, char ***out_list,
                            size_t *out_count) {
@@ -97,13 +99,16 @@ static bool load_name_list(const char *filename, char ***out_list,
   if (snprintf(pathbuf, sizeof(pathbuf), "%s%s", SupportFolderP, filename) >=
       (int)sizeof(pathbuf)) {
     LogToFile("ammonia: %s path overflow\n", filename);
-    return false;
+    return true;
   }
 
   FILE *f = fopen(pathbuf, "r");
   if (!f) {
-    // list optional; silently continue
-    return false;
+    if (errno == ENOENT) {
+      return false; // the list is optional
+    }
+    LogToFile("ammonia: %s cannot be read: %s\n", pathbuf, strerror(errno));
+    return true;
   }
 
   char *line = NULL;

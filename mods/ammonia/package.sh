@@ -37,9 +37,20 @@ echo "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?>
 </dict>
 </plist>" > /Library/LaunchDaemons/com.bedtime.ammonia.plist
 
-launchctl load /Library/LaunchDaemons/com.bedtime.ammonia.plist
-nvram boot-args="-arm64e_preview_abi $(nvram boot-args 2>/dev/null | cut -f 2-)"
+# The heredoc that writes this script is expanded, hence the backslashes.
+args=\$(nvram boot-args 2>/dev/null | cut -f 2-)
+case " \$args " in
+    *" -arm64e_preview_abi "*) ;;
+    *) nvram boot-args="-arm64e_preview_abi\${args:+ \$args}" ;;
+esac
+# The list of apps that get tweaks: without one, every app would. One that is
+# there already is the owner's and stays.
+core=/private/var/ammonia/core
+[ -e \$core/ammonia.allowlist ] || cp \$core/ammonia.allowlist.default \$core/ammonia.allowlist
+chown root:wheel \$core/ammonia.allowlist
+chmod 644 \$core/ammonia.allowlist
 defaults write /Library/Preferences/com.apple.security.libraryvalidation.plist DisableLibraryValidation -bool true
+launchctl load /Library/LaunchDaemons/com.bedtime.ammonia.plist
 
 exit 0
 EOL
@@ -56,6 +67,7 @@ cp $ammoniabuildfolder/./fridagum.dylib $ammoniabuildfolder/temp/ammonia/core/
 cp $ammoniabuildfolder/./Build/ammonia $ammoniabuildfolder/temp/ammonia/core/
 cp $ammoniabuildfolder/./Build/liblibinfect.dylib $ammoniabuildfolder/temp/ammonia/core/
 cp $ammoniabuildfolder/./Build/libopener.dylib $ammoniabuildfolder/temp/ammonia/core/
+cp $ammoniabuildfolder/ammonia.allowlist $ammoniabuildfolder/temp/ammonia/core/ammonia.allowlist.default
 
 chmod 755 "$ammoniabuildfolder/temp/ammonia/core/tweaks"
 

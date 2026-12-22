@@ -6,8 +6,8 @@
 # are NOT stripped). Matching is on the whole executable name: full path, or the
 # final path component (basename). See ammonia.allowlist.sample for the rules.
 #
-# This list is the union of every installed tweak's own whitelist, plus
-# loginwindow for the logout fix. A name here only permits injection; the
+# This list is the union of every installed tweak's own whitelist. loginwindow
+# is not on it: no tweak loads there. A name here only permits injection; the
 # per-tweak whitelist still decides which tweak actually loads. Keep the two
 # in sync — a name missing here is denied before any tweak whitelist is read.
 
@@ -36,7 +36,3 @@ Tasks
 Connections
 Browser
 hermit_db
-
-# --- Logout fix (this fork's purpose) ---
-# Required for the loginwindow logout fix under allowlist mode.
-/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow
