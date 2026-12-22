@@ -368,6 +368,9 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
     
     /* Dispatch the alert to the main queue */
     dispatch_async(dispatch_get_main_queue(), ^{
+      if(!self.lockedForFileChange) {
+        return; // locked meanwhile, which dealt with the change
+      }
       MPFileChangeStrategy strategy = (MPFileChangeStrategy)[NSUserDefaults.standardUserDefaults integerForKey:kMPSettingsKeyFileChangeStrategy];
       if(strategy != MPFileChangeStrategyAsk) {
         [self _handleFileChangeWithStrategy:strategy setAsDefault:NO];
@@ -472,6 +475,45 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
     [self _mergeWithContentsFromURL:url key:key options:0];
   }
 }
+
+/*
+ * merge_tree:from_url:key:options: — take the changes of another version of the database into this one.
+ *
+ * Inputs:
+ *   otherTree — the other version, decrypted
+ *   url       — the file it was read from
+ *   key       — the key it was read with
+ *   options   — how entries and groups are matched
+ */
+- (void)merge_tree:(KPKTree *)otherTree from_url:(NSURL *)url key:(KPKCompositeKey *)key options:(KPKSynchronizationOptions)options {
+  /*
+   Another program may have given our file a new key: use it from now on, or the next save would
+   put the old one back. Not when ours was changed later, here, and is still to be saved.
+   */
+  NSDate *ours = self.tree.metaData.masterKeyChanged;
+  NSDate *theirs = otherTree.metaData.masterKeyChanged;
+  BOOL oursIsNewer = ours && theirs && [ours compare:theirs] == NSOrderedDescending;
+  [self.tree synchronizeWithTree:otherTree mode:KPKSynchronizationModeSynchronize options:options];
+  if([url isEqual:self.fileURL] && !oursIsNewer) {
+    self.compositeKey = key;
+    self.tree.metaData.masterKeyChanged = theirs;
+  }
+  [self updateChangeCount:NSChangeDone]; // Register change since we did mark document as edited
+  [self take_file_date:url];
+}
+
+/*
+ * take_file_date: — take the file as it is now for the one this document knows, so that the next save
+ * does not stop to ask about the change.
+ *
+ * Inputs:
+ *   url — the file
+ */
+- (void)take_file_date:(NSURL *)url {
+  NSDictionary *attributes = [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:nil];
+  self.fileModificationDate = attributes.fileModificationDate;
+}
+
 - (void)_mergeWithContentsFromURL:(NSURL *)url key:(KPKCompositeKey *)key options:(KPKSynchronizationOptions)options {
   NSError *error;
   KPKTree *otherTree;
@@ -481,21 +523,7 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
   }
   
   if(otherTree) {
-    /*
-     Another program may have given our file a new key: use it from now on, or the next save would
-     put the old one back. Not when ours was changed later, here, and is still to be saved.
-     */
-    NSDate *ours = self.tree.metaData.masterKeyChanged;
-    NSDate *theirs = otherTree.metaData.masterKeyChanged;
-    BOOL oursIsNewer = ours && theirs && [ours compare:theirs] == NSOrderedDescending;
-    [self.tree synchronizeWithTree:otherTree mode:KPKSynchronizationModeSynchronize options:options];
-    if([url isEqual:self.fileURL] && !oursIsNewer) {
-      self.compositeKey = key;
-      self.tree.metaData.masterKeyChanged = theirs;
-    }
-    [self updateChangeCount:NSChangeDone]; // Register change since we did mark document as edited
-    NSDictionary *attributes = [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:nil];
-    self.fileModificationDate = attributes.fileModificationDate; // Update to date on disk to prevent alert pop up on save!
+    [self merge_tree:otherTree from_url:url key:key options:options];
     vault_post_notification(NSApp.applicationName,
                             NSLocalizedString(@"AUTO_MERGE_NOTIFICATION_TEXT", @"Sucessfully merged external changes"),
                             nil,
@@ -532,17 +560,49 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
 }
 
 #pragma mark Lock/Unlock/Decrypt
+/*
+ * settle_file_change — answer the open question about a file another program changed, so that the
+ * database can lock. With nothing unsaved here the file is simply read at the next unlock; unsaved
+ * changes are merged with the file's, and the save that comes with locking writes both.
+ *
+ * Output: NO when both have changes and the file cannot be merged without asking (it has another key,
+ * cannot be read or is a KeePass 1 file): locking would lose one of them, so the question stays.
+ */
+- (BOOL)settle_file_change {
+  if(self.documentEdited || self.shouldSaveOnLock) {
+    NSData *data = [NSData dataWithContentsOfURL:self.fileURL options:NSDataReadingUncached error:NULL];
+    BOOL is_kdbx = data && [KPKFormat.sharedFormat fileVersionForData:data].format == KPKDatabaseFormatKdbx;
+    KPKTree *other = is_kdbx ? [[KPKTree alloc] initWithData:data key:self.compositeKey error:NULL] : nil;
+    if(!other) {
+      vault_post_notification(NSLocalizedStringWithDefaultValue(@"LOCK_NEEDS_ANSWER_TITLE", nil, NSBundle.mainBundle, @"Database not locked", @"Notification title: the database could not lock"),
+                              NSLocalizedStringWithDefaultValue(@"LOCK_NEEDS_ANSWER_TEXT", nil, NSBundle.mainBundle, @"Its file was changed by another program. Choose which version to keep, then lock it.", @"Notification text: the file changed and Vault has to ask what to keep"),
+                              nil,
+                              nil);
+      return NO;
+    }
+    [self merge_tree:other from_url:self.fileURL key:self.compositeKey options:0];
+  }
+  else {
+    [self take_file_date:self.fileURL];
+  }
+  self.lockedForFileChange = NO;
+  return YES;
+}
+
 - (void)lockDatabase:(id)sender {
   /*
    [self saveDocument] is enqued so that dataOfType is called too late to actually save the database.
    hence we need to get the ok from the NSDocument about the save, otherwise the lock fails!
    */
+  if(self.encrypted) {
+    return;
+  }
+  [self.windowForSheet makeFirstResponder:nil]; // text still being typed is an edit to save
   // only lock if we do not have user interaction that cannot be dismissed!
-  if(!self.lockedForFileChange) {
+  if(!self.lockedForFileChange || [self settle_file_change]) {
     for(NSWindow *sheet in self.windowForSheet.sheets) {
       [self.windowForSheet endSheet:sheet];
     }
-    [self.windowForSheet makeFirstResponder:nil]; // text still being typed is an edit to save
     if(self.documentEdited || self.shouldSaveOnLock) {
       [self saveDocumentWithDelegate:self didSaveSelector:@selector(_lockDatabaseForDocument:didSave:contextInfo:) contextInfo:NULL];
       self.shouldSaveOnLock = NO;

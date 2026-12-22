@@ -44,6 +44,10 @@
 
 #import <Carbon/Carbon.h>
 
+/* How often Auto-Type asks its target to come to the front, and how long it waits, in seconds. */
+static const NSUInteger activation_attempts = 2;
+static const NSTimeInterval activation_timeout = 3.0;
+
 @interface MPAutotypeDaemon ()
 
 @property (nonatomic, assign) BOOL enabled;
@@ -416,6 +420,18 @@ static MPAutotypeDaemon *_sharedInstance;
 
 #pragma mark -
 #pragma mark Application information
+/*
+ * _orderApplicationToFront:completionHandler: — bring an application to the front. The wait for it
+ * ends after activation_attempts tries, activation_timeout seconds or when it quits, so nothing is
+ * typed when it comes to the front by itself later on.
+ *
+ * Inputs:
+ *   processIdentifier — the application
+ *   completionHandler — called once on the main queue with whether it came to the front, unless it
+ *                       was there already; may be nil
+ *
+ * Output: YES when it is in front already.
+ */
 - (BOOL)_orderApplicationToFront:(pid_t)processIdentifier completionHandler:(void (^_Nullable)(BOOL success))completionHandler {
   NSRunningApplication *runningApplication = [NSRunningApplication runningApplicationWithProcessIdentifier:processIdentifier];
   NSRunningApplication *frontApplication = NSWorkspace.sharedWorkspace.frontmostApplication;
@@ -424,35 +440,36 @@ static MPAutotypeDaemon *_sharedInstance;
   }
 
   NSNotificationCenter *__weak nc = NSWorkspace.sharedWorkspace.notificationCenter;
-  id __block didActivateToken; // silence init value never read analyzer warning
+  id __block didActivateToken = nil;
+  NSUInteger __block attempts_left = activation_attempts;
+  void (^finish)(BOOL) = ^(BOOL success) {
+    if(!didActivateToken) {
+      return; // finished already
+    }
+    [nc removeObserver:didActivateToken];
+    didActivateToken = nil;
+    if(completionHandler) {
+      completionHandler(success);
+    }
+  };
   didActivateToken = [nc addObserverForName:NSWorkspaceDidActivateApplicationNotification
                                      object:nil
                                       queue:NSOperationQueue.mainQueue
                                  usingBlock:^(NSNotification *notification) {
-                                   static NSUInteger retryCount = 2;
-                                   NSRunningApplication *requestedApplication = [NSRunningApplication runningApplicationWithProcessIdentifier:processIdentifier];
                                    NSRunningApplication *activatedApplication = notification.userInfo[NSWorkspaceApplicationKey];
                                    if(activatedApplication.processIdentifier == processIdentifier) {
-                                     NSLog(@"Target application %@ is not front most!", activatedApplication);
-                                     [nc removeObserver:didActivateToken];
-                                     if(completionHandler) {
-                                       completionHandler(YES);
-                                     }
+                                     finish(YES);
+                                   } else if(attempts_left > 1 && !runningApplication.terminated) {
+                                     attempts_left--;
+                                     vault_activate(runningApplication);
                                    } else {
-                                     retryCount--;
-                                     if(retryCount > 0) {
-                                       NSLog(@"Target application %@ still not front-most. Currently frontmost: %@",
-                                             requestedApplication, activatedApplication);
-                                       vault_activate(requestedApplication);
-                                     } else {
-                                       NSLog(@"Target application %@ is not front most!", activatedApplication);
-                                       [nc removeObserver:didActivateToken];
-                                       if(completionHandler) {
-                                         completionHandler(NO);
-                                       }
-                                     }
+                                     NSLog(@"Target application %@ did not come to the front", runningApplication);
+                                     finish(NO);
                                    }
                                  }];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(activation_timeout * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    finish(NO);
+  });
   vault_activate(runningApplication);
   return NO;
 }
