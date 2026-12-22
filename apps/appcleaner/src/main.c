@@ -161,6 +161,33 @@ cmd_list(void)
 }
 
 /*
+ * leftovers_of — scan for one app's auxiliary files at the chosen
+ * sensitivity, leaving out what belongs to the other apps on this Mac.
+ *
+ * Inputs:
+ *   app — the app
+ *
+ * Output:
+ *   the list, freed with scan_free(), or NULL when the installed apps cannot
+ *   be listed: without them another app's files could be taken for this one's.
+ */
+static leftover_list_t *
+leftovers_of(const app_info_t *app)
+{
+    int count = 0;
+    app_info_t *installed = apps_discover(&count, 1, 1, APPS_SCOPE_ALL);
+    leftover_list_t *leftovers;
+
+    if (installed == NULL) {
+        fprintf(stderr, "Could not list the installed apps\n");
+        return NULL;
+    }
+    leftovers = scan_leftovers(app, installed, count, g_sensitivity);
+    apps_free(installed);
+    return leftovers;
+}
+
+/*
  * inspect_one — print one app's bundle details and matched auxiliary files.
  *
  * Inputs:
@@ -193,7 +220,7 @@ inspect_one(const char *query)
 
     fprintf(stderr, "\nScanning for auxiliary files (sensitivity=%d)...\n",
             g_sensitivity);
-    leftover_list_t *leftovers = scan_leftovers(app, g_sensitivity);
+    leftover_list_t *leftovers = leftovers_of(app);
 
     if (!leftovers || leftovers->count == 0) {
         printf("\nNo auxiliary files found.\n");
@@ -204,7 +231,8 @@ inspect_one(const char *query)
         for (int i = 0; i < leftovers->count; i++) {
             char isz[32];
             format_bytes(leftovers->items[i].size, isz, sizeof(isz));
-            printf("  %8s  %s\n", isz, leftovers->items[i].path);
+            printf("  %8s  %s%s\n", isz, leftovers->items[i].path,
+                   leftovers->items[i].sure ? "" : "  (partial match)");
         }
     }
 
@@ -267,7 +295,7 @@ remove_one(const char *query)
 
     fprintf(stderr, "Scanning for auxiliary files (sensitivity=%d)...\n",
             g_sensitivity);
-    leftover_list_t *leftovers = scan_leftovers(app, g_sensitivity);
+    leftover_list_t *leftovers = leftovers_of(app);
     if (!leftovers) {
         fprintf(stderr, "Scan failed\n");
         free(app);

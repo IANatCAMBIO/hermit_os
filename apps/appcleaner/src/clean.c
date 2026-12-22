@@ -66,7 +66,8 @@ clean_remove(const app_info_t *app, const leftover_list_t *leftovers,
         for (int i = 0; i < leftovers->count; i++) {
             char sz[32];
             format_bytes(leftovers->items[i].size, sz, sizeof(sz));
-            printf("  %8s  %s\n", sz, leftovers->items[i].path);
+            printf("  %8s  %s%s\n", sz, leftovers->items[i].path,
+                   leftovers->items[i].sure ? "" : "  (partial match)");
         }
     }
 

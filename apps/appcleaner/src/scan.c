@@ -10,8 +10,8 @@
 #include <sys/stat.h>
 
 /*
- * Directories scanned at depth 1 for leftover files.  Paths beginning with ~
- * are expanded at runtime.
+ * Locations scanned for leftover files, and the folders directly in them.
+ * Paths beginning with ~ are expanded at runtime.
  */
 static const char *SCAN_DIRS[] = {
     "~/Library/Application Support",
@@ -166,36 +166,130 @@ scan_name_matches(const char *raw_name, const app_fingerprint_t *fp, int sensiti
     return 0;
 }
 
+int
+scan_name_protected(const char *name)
+{
+    return strcasestr(name, "com.apple.") != NULL || strcasecmp(name, "Hermit OS") == 0;
+}
+
+/* The shortest whole bundle ID looked for inside a longer name. */
+#define SCAN_BUNDLE_MIN 8
+
+/* Everything one leftover scan carries down through the folders. */
+typedef struct {
+    app_fingerprint_t fp;      /* the app being deleted */
+    app_fingerprint_t *others; /* every other installed app */
+    int other_count;
+    int sensitivity;
+    leftover_list_t *list;
+} scan_state_t;
+
 /*
- * list_add — append a path and its size to the leftover list, growing the
- * backing array as needed.
+ * carries_bundle — whether an entry's name holds an app's whole bundle ID.
+ *
+ * Inputs:
+ *   token — the entry's match token (scan_name_token)
+ *   fp    — the app's fingerprint
+ *
+ * Output:
+ *   1 if it does, 0 if not or the bundle ID is too short to mean anything.
+ */
+static int
+carries_bundle(const char *token, const app_fingerprint_t *fp)
+{
+    return strlen(fp->full_bundle) >= SCAN_BUNDLE_MIN && strstr(token, fp->full_bundle) != NULL;
+}
+
+/*
+ * judge — decide whether one entry belongs to the app being deleted.
+ *
+ * Inputs:
+ *   name  — the entry's name
+ *   state — the scan
+ *   depth — 0 for an entry directly in a scanned location, 1 for one a
+ *           folder down
+ *   sure  — set to leftover_t's sure when the entry matches
+ *
+ * Output:
+ *   1 to offer the entry, 0 to leave it out.
+ */
+static int
+judge(const char *name, const scan_state_t *state, int depth, int *sure)
+{
+    char token[SCAN_TOKEN_MAX];
+    int own;
+
+    scan_name_token(name, token, sizeof(token));
+    own = carries_bundle(token, &state->fp);
+    if (!own && (depth > 0 || !scan_name_matches(name, &state->fp, state->sensitivity)))
+        return 0;
+    /* "Bartender" is the folder of "Bartender 6" as much as "Bartender 6" is. */
+    *sure = own || scan_name_matches(name, &state->fp, SCAN_SENSITIVITY_STRICT) ||
+            strcmp(token, state->fp.letters_only) == 0;
+
+    for (int i = 0; i < state->other_count; i++) {
+        const app_fingerprint_t *other = &state->others[i];
+
+        /* The longer of two bundle IDs in one name is the owner's: com.foo.app
+         * is also inside com.foo.app.beta.plist. */
+        if (carries_bundle(token, other) &&
+            (!own || strlen(other->full_bundle) > strlen(state->fp.full_bundle)))
+            return 0;
+        if (!own && scan_name_matches(name, other, SCAN_SENSITIVITY_STRICT))
+            *sure = 0;
+    }
+    return 1;
+}
+
+/*
+ * list_add — append a leftover to the list, growing the backing array as
+ * needed.
+ *
+ * Inputs:
+ *   list — the list
+ *   path — the entry's path
+ *   size — its size in bytes
+ *   sure — see leftover_t
+ *
+ * Output:
+ *   none; an entry there is no memory for is left out, which only keeps a
+ *   file.
  */
 static void
-list_add(leftover_list_t *list, const char *path, int64_t size)
+list_add(leftover_list_t *list, const char *path, int64_t size, int sure)
 {
     if (list->count >= list->capacity) {
-        list->capacity = list->capacity ? list->capacity * 2 : 64;
-        list->items = realloc(list->items,
-                              (size_t)list->capacity * sizeof(leftover_t));
+        int capacity = list->capacity ? list->capacity * 2 : 64;
+        leftover_t *items = realloc(list->items, (size_t)capacity * sizeof(leftover_t));
+
+        if (items == NULL)
+            return;
+        list->items = items;
+        list->capacity = capacity;
     }
     snprintf(list->items[list->count].path,
              sizeof(list->items[list->count].path), "%s", path);
     list->items[list->count].size = size;
+    list->items[list->count].sure = sure;
     list->total_size += size;
     list->count++;
 }
 
 /*
- * scan_dir — walk one directory, matching entries against the fingerprint.
- * depth controls how many additional levels to recurse for unmatched dirs.
+ * scan_dir — walk one directory, matching entries against the app, and one
+ * level of the folders in it that do not match.
+ *
+ * Inputs:
+ *   dir_path — the directory
+ *   state    — the scan; matches are added to its list
+ *   depth    — 0 for a scanned location, 1 for a folder in one
+ *
+ * Output:
+ *   none; a directory that cannot be read adds nothing.
  */
 static void
-scan_dir(const char *dir_path, const app_fingerprint_t *fp, int sensitivity,
-         int depth, leftover_list_t *list)
+scan_dir(const char *dir_path, scan_state_t *state, int depth)
 {
-    if (depth < 0)
-        return;
-
     DIR *d = opendir(dir_path);
     if (!d)
         return;
@@ -204,42 +298,79 @@ scan_dir(const char *dir_path, const app_fingerprint_t *fp, int sensitivity,
     char child[APP_MAX_PATH];
 
     while ((ent = readdir(d)) != NULL) {
-        if (ent->d_name[0] == '.')
+        struct stat st;
+        int sure = 0;
+
+        if (ent->d_name[0] == '.' || scan_name_protected(ent->d_name))
             continue;
 
         snprintf(child, sizeof(child), "%s/%s", dir_path, ent->d_name);
-
-        if (scan_name_matches(ent->d_name, fp, sensitivity)) {
-            struct stat st;
-            int64_t size = 0;
-            if (stat(child, &st) == 0)
-                size = S_ISDIR(st.st_mode) ? dir_size(child) : st.st_size;
-            list_add(list, child, size);
-        } else if (depth > 0) {
-            struct stat st;
-            if (stat(child, &st) == 0 && S_ISDIR(st.st_mode))
-                scan_dir(child, fp, sensitivity, depth - 1, list);
-        }
+        /* lstat: a link is an entry of its own, and what it points at may be
+         * the user's documents. */
+        if (lstat(child, &st) != 0)
+            continue;
+        if (judge(ent->d_name, state, depth, &sure))
+            list_add(state->list, child, S_ISDIR(st.st_mode) ? dir_size(child) : st.st_size, sure);
+        else if (depth == 0 && S_ISDIR(st.st_mode))
+            scan_dir(child, state, depth + 1);
     }
     closedir(d);
 }
 
+/*
+ * is_same_app — whether an installed app is the one being deleted: the same
+ * bundle, another copy of it, or a helper inside it.
+ *
+ * Inputs:
+ *   app   — the app being deleted
+ *   other — an installed app
+ *
+ * Output:
+ *   1 if it is, 0 if it is an app of its own.
+ */
+static int
+is_same_app(const app_info_t *app, const app_info_t *other)
+{
+    size_t len = strlen(app->path);
+
+    if (app->bundle_id[0] != '\0' && strcasecmp(app->bundle_id, other->bundle_id) == 0)
+        return 1;
+    return len > 0 && strncmp(other->path, app->path, len) == 0 &&
+           (other->path[len] == '\0' || other->path[len] == '/');
+}
+
 leftover_list_t *
-scan_leftovers(const app_info_t *app, int sensitivity)
+scan_leftovers(const app_info_t *app, const app_info_t *installed, int count, int sensitivity)
 {
     leftover_list_t *list = calloc(1, sizeof(leftover_list_t));
-    if (!list)
+    app_fingerprint_t *others = calloc((size_t)count + 1, sizeof(*others));
+    scan_state_t state;
+
+    if (list == NULL || others == NULL) {
+        free(list);
+        free(others);
         return NULL;
-
-    app_fingerprint_t fp;
-    scan_fingerprint(app, &fp, sensitivity);
-
-    char expanded[APP_MAX_PATH];
-    for (int i = 0; SCAN_DIRS[i]; i++) {
-        path_expand(SCAN_DIRS[i], expanded, sizeof(expanded));
-        scan_dir(expanded, &fp, sensitivity, 1, list);
     }
 
+    memset(&state, 0, sizeof(state));
+    scan_fingerprint(app, &state.fp, sensitivity);
+    state.others = others;
+    state.sensitivity = sensitivity;
+    state.list = list;
+    for (int i = 0; i < count; i++) {
+        /* ENHANCED: every token but the team ID, which costs a codesign call. */
+        if (!is_same_app(app, &installed[i]))
+            scan_fingerprint(&installed[i], &others[state.other_count++], SCAN_SENSITIVITY_ENHANCED);
+    }
+
+    for (int i = 0; SCAN_DIRS[i]; i++) {
+        char expanded[APP_MAX_PATH];
+
+        path_expand(SCAN_DIRS[i], expanded, sizeof(expanded));
+        scan_dir(expanded, &state, 0);
+    }
+
+    free(others);
     return list;
 }
 

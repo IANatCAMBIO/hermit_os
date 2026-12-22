@@ -14,6 +14,9 @@
 typedef struct {
     char path[APP_MAX_PATH];
     int64_t size;
+    int sure; /* 1: named exactly for the app or carrying its whole bundle ID;
+               * 0: a partial, company or team-ID match, or a name another
+               * installed app has too, so it may well be another app's */
 } leftover_t;
 
 typedef struct {
@@ -97,14 +100,35 @@ void scan_name_token(const char *raw_name, char *out, size_t out_len);
 int scan_name_matches(const char *raw_name, const app_fingerprint_t *fp, int sensitivity);
 
 /*
- * scan_leftovers — find files/dirs associated with an app across known locations.
+ * scan_name_protected — whether an entry is never anybody's leftover: macOS's
+ * own (com.apple.*, group containers included) and the folder in which the
+ * Hermit OS apps share one database and its backups.
+ *
+ * Inputs:
+ *   name — entry name as readdir reported it, must not be NULL
+ *
+ * Output:
+ *   1 if it must not be offered for deletion, 0 otherwise.
+ */
+int scan_name_protected(const char *name);
+
+/*
+ * scan_leftovers — find files/dirs associated with an app across known
+ * locations.  Entries directly in a location are matched at the sensitivity
+ * asked for; those one folder down only by the app's whole bundle ID, because
+ * "Notes" inside another app's folder is that app's.  Links are matched but
+ * never followed.  Protected names (scan_name_protected) and files that carry
+ * another installed app's bundle ID are left out.
  *
  * Inputs:
  *   app         — the app to scan for
+ *   installed   — the apps on this Mac, app itself allowed; NULL for none
+ *   count       — number of entries in installed
  *   sensitivity — SCAN_SENSITIVITY_{STRICT,ENHANCED,DEEP}
  * Output: heap-allocated leftover_list_t; caller must call scan_free().
  */
-leftover_list_t *scan_leftovers(const app_info_t *app, int sensitivity);
+leftover_list_t *scan_leftovers(const app_info_t *app, const app_info_t *installed, int count,
+                                int sensitivity);
 
 /*
  * scan_free — release memory from scan_leftovers.

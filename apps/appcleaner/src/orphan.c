@@ -881,7 +881,7 @@ scan_location(scan_state_t *state, const char *dir, int app_private, int dots_on
         /* Dot-entries belong to the home-directory pass and nowhere else. */
         if (dots_only ? name[0] != '.' : name[0] == '.')
             continue;
-        if (strncasecmp(name, "com.apple.", 10) == 0)
+        if (scan_name_protected(name))
             continue;
         /*
          * An application bundle found out here is an installed app, whatever

@@ -358,6 +358,113 @@ test_scan(const char *home)
 }
 
 /*
+ * find_leftover — look for a path among an app's leftovers.
+ *
+ * Inputs:
+ *   list — a completed scan
+ *   home — the scratch home
+ *   rest — the path below it
+ * Output:
+ *   the leftover, or NULL if the scan did not offer that path.
+ */
+static const leftover_t *
+find_leftover(const leftover_list_t *list, const char *home, const char *rest)
+{
+    char path[APP_MAX_PATH];
+
+    snprintf(path, sizeof(path), "%s/%s", home, rest);
+    for (int i = 0; i < list->count; i++) {
+        if (strcmp(list->items[i].path, path) == 0)
+            return &list->items[i];
+    }
+    return NULL;
+}
+
+/*
+ * test_leftovers — what deleting one app offers, at the widest sensitivity,
+ * with other apps of the same company and of the same name around.
+ *
+ * Inputs:
+ *   home — the scratch home
+ */
+static void
+test_leftovers(const char *home)
+{
+    static const char *const files[] = {
+        "Library/Application Support/Jotter/notes.db",
+        "Library/Preferences/com.acmeworks.jotter.plist",
+        "Library/Application Support/Acme/com.acmeworks.jotter.helper/state",
+        "Library/Application Support/Acmeworks/shared.db",
+        "Library/Preferences/com.acmeworks.painter.plist",
+        "Library/Preferences/com.acmeworks.jotter.beta.plist",
+        "Library/Application Support/Other App/Jotter/data",
+        "Library/Application Support/Hermit OS/shared_data.db",
+        "Library/Containers/com.apple.jotter/data",
+        "Documents/Jotter/letter.txt",
+    };
+    app_info_t installed[3];
+    leftover_list_t *list;
+    const leftover_t *item;
+    char path[APP_MAX_PATH], link[APP_MAX_PATH];
+
+    printf("leftovers\n");
+    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        snprintf(path, sizeof(path), "%s/%s", home, files[i]);
+        make_file(path, 64);
+    }
+    snprintf(path, sizeof(path), "%s/Documents", home);
+    snprintf(link, sizeof(link), "%s/Library/Application Support/Linked", home);
+    check(symlink(path, link) == 0, "a link to the documents is made");
+
+    memset(installed, 0, sizeof(installed));
+    snprintf(installed[0].name, sizeof(installed[0].name), "%s", "Jotter");
+    snprintf(installed[0].bundle_id, sizeof(installed[0].bundle_id), "%s", "com.acmeworks.jotter");
+    snprintf(installed[1].name, sizeof(installed[1].name), "%s", "Painter");
+    snprintf(installed[1].bundle_id, sizeof(installed[1].bundle_id), "%s", "com.acmeworks.painter");
+    snprintf(installed[2].name, sizeof(installed[2].name), "%s", "Jotter Beta");
+    snprintf(installed[2].bundle_id, sizeof(installed[2].bundle_id), "%s", "com.acmeworks.jotter.beta");
+
+    list = scan_leftovers(&installed[0], installed, 3, SCAN_SENSITIVITY_DEEP);
+    check(list != NULL, "the scan returns a list");
+    if (list == NULL)
+        return;
+    item = find_leftover(list, home, "Library/Application Support/Jotter");
+    check(item != NULL && item->sure, "the app's own folder is offered as certain");
+    item = find_leftover(list, home, "Library/Preferences/com.acmeworks.jotter.plist");
+    check(item != NULL && item->sure, "so are its preferences");
+    item = find_leftover(list, home, "Library/Application Support/Acme/com.acmeworks.jotter.helper");
+    check(item != NULL && item->sure, "and a folder with its bundle ID one level down");
+    item = find_leftover(list, home, "Library/Application Support/Acmeworks");
+    check(item != NULL && !item->sure, "the company's folder is offered as a guess only");
+    check(find_leftover(list, home, "Library/Preferences/com.acmeworks.painter.plist") == NULL,
+          "another app of the company keeps its preferences");
+    check(find_leftover(list, home, "Library/Preferences/com.acmeworks.jotter.beta.plist") == NULL,
+          "so does one whose bundle ID starts with this app's");
+    check(find_leftover(list, home, "Library/Application Support/Other App/Jotter") == NULL,
+          "a folder of the app's name inside another app's is left alone");
+    check(find_leftover(list, home, "Library/Application Support/Hermit OS") == NULL &&
+          find_leftover(list, home, "Library/Containers/com.apple.jotter") == NULL,
+          "the shared Hermit OS folder and macOS's own files are never offered");
+    check(find_leftover(list, home, "Library/Application Support/Linked/Jotter") == NULL,
+          "a link is not followed");
+    scan_free(list);
+
+    snprintf(installed[1].name, sizeof(installed[1].name), "%s", "Jotter");
+    snprintf(installed[1].bundle_id, sizeof(installed[1].bundle_id), "%s", "org.elsewhere.other");
+    list = scan_leftovers(&installed[0], installed, 2, SCAN_SENSITIVITY_STRICT);
+    item = list != NULL ? find_leftover(list, home, "Library/Application Support/Jotter") : NULL;
+    check(item != NULL && !item->sure, "a folder two installed apps are named for is a guess");
+    scan_free(list);
+
+    snprintf(installed[0].name, sizeof(installed[0].name), "%s", "Solitaire");
+    snprintf(installed[0].bundle_id, sizeof(installed[0].bundle_id), "%s", "io.camb.hermit.solitaire");
+    list = scan_leftovers(&installed[0], NULL, 0, SCAN_SENSITIVITY_DEEP);
+    check(list != NULL && find_leftover(list, home, "Library/Application Support/Hermit OS") == NULL,
+          "deleting a Hermit OS app never offers the folder they all share");
+    scan_free(list);
+}
+
+/*
  * test_cancel — a scan that is asked to stop comes back early and says so.
  */
 static void
@@ -396,6 +503,7 @@ main(void)
 
     test_helpers();
     test_scan(home);
+    test_leftovers(home);
     test_cancel();
 
     /* The scratch tree is this test's own and holds nothing else. */

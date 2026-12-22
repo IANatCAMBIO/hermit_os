@@ -48,7 +48,7 @@
 #define AC_AI_TIMEOUT          600.0
 #define AC_PROGRESS_WIDTH      460.0
 #define AC_PROGRESS_INTERVAL   0.1  /* seconds between progress labels; see report: */
-#define AC_DEFAULT_SENSITIVITY SCAN_SENSITIVITY_DEEP /* used until the user picks one in the View menu */
+#define AC_DEFAULT_SENSITIVITY SCAN_SENSITIVITY_ENHANCED /* used until the user picks one in the View menu */
 
 static NSString *const ac_list_mode_key   = @"list_mode";
 static NSString *const ac_sensitivity_key = @"sensitivity";
@@ -78,8 +78,8 @@ static NSString *const ac_build_date_key    = @"AppCleanerBuildDate";
  * Inputs:
  *   path — filesystem path, must not be nil
  * Output:
- *   YES if path is a directory named *.app other than this program's own
- *   bundle, NO otherwise.
+ *   YES if path is a directory named *.app that is neither one of Apple's
+ *   apps nor this program's own bundle, NO otherwise.
  */
 static BOOL
 ac_is_candidate_app(NSString *path)
@@ -92,7 +92,10 @@ ac_is_candidate_app(NSString *path)
     if ([path isEqualToString:NSBundle.mainBundle.bundlePath]) {
         return NO;
     }
-    return [[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&is_dir] && is_dir;
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&is_dir] || !is_dir) {
+        return NO;
+    }
+    return ![[NSBundle bundleWithPath:path].bundleIdentifier hasPrefix:@"com.apple."];
 }
 
 /*
@@ -214,7 +217,6 @@ ac_scan_applications(void)
 
         for (NSString *file in walk) {
             NSString *path = [dir stringByAppendingPathComponent:file];
-            NSString *bundle_id;
             AcAppItem *item;
 
             if ([file.pathExtension caseInsensitiveCompare:@"app"] == NSOrderedSame) {
@@ -223,14 +225,10 @@ ac_scan_applications(void)
             if (!ac_is_candidate_app(path)) {
                 continue;
             }
-            bundle_id = [NSBundle bundleWithPath:path].bundleIdentifier;
-            if ([bundle_id hasPrefix:@"com.apple."]) {
-                continue;
-            }
             item = [AcAppItem new];
             item.path = path;
             item.name = ac_app_display_name(path);
-            item.bundle_id = bundle_id;
+            item.bundle_id = [NSBundle bundleWithPath:path].bundleIdentifier;
             item.icon = [[NSWorkspace sharedWorkspace] iconForFile:path];
             item.icon.size = NSMakeSize(AC_ICON_SIDE, AC_ICON_SIDE);
             [items addObject:item];
@@ -270,13 +268,17 @@ ac_scan_applications(void)
  *
  * Inputs:
  *   path        — app bundle path
+ *   installed   — the apps on this Mac (ac_installed_inventory), whose files
+ *                 are left out; may be NULL
+ *   count       — number of entries in installed
  *   sensitivity — SCAN_SENSITIVITY_{STRICT,ENHANCED,DEEP}
  * Output:
- *   plan with the bundle as entry 0, sizes filled in. Walks the disk, so
+ *   plan with the bundle as entry 0, sizes filled in, ticked but for the
+ *   files that may be another app's (leftover_t's sure). Walks the disk, so
  *   call it off the main thread.
  */
 static AcPlan *
-ac_build_plan(NSString *path, int sensitivity)
+ac_build_plan(NSString *path, const app_info_t *installed, int count, int sensitivity)
 {
     AcPlan *plan = [AcPlan new];
     AcEntry *bundle = [AcEntry new];
@@ -302,13 +304,13 @@ ac_build_plan(NSString *path, int sensitivity)
     bundle.selected = YES;
     [plan.entries addObject:bundle];
 
-    left = scan_leftovers(&info, sensitivity);
+    left = scan_leftovers(&info, installed, count, sensitivity);
     for (int i = 0; left != NULL && i < left->count; i++) {
         AcEntry *entry = [AcEntry new];
 
         entry.path = [NSString stringWithUTF8String:left->items[i].path];
         entry.size = left->items[i].size;
-        entry.selected = YES;
+        entry.selected = left->items[i].sure != 0;
         [plan.entries addObject:entry];
     }
     scan_free(left);
@@ -1960,8 +1962,8 @@ ac_confirm_delete(NSArray<AcPlan *> *plans, int sensitivity, BOOL *leave_stub)
 
     if (sensitivity >= SCAN_SENSITIVITY_ENHANCED) {
         warning = [NSString stringWithFormat:
-            @"%@ mode scans use partial matches, and can include unrelated files. Check each file carefully and "
-             "untick anything that is not part of this app before clicking OK.",
+            @"%@ mode scans use partial matches, and can include unrelated files. Those start unticked: tick only "
+             "what is part of this app before clicking OK.",
             sensitivity == SCAN_SENSITIVITY_DEEP ? @"Deep" : @"Enhanced"];
     }
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
@@ -2735,10 +2737,13 @@ delete_paths:(NSArray<NSString *> *)paths
     int sensitivity = _sensitivity;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSMutableArray<AcPlan *> *plans = [NSMutableArray array];
+        int count = 0;
+        app_info_t *installed = ac_installed_inventory(&count);
 
         for (NSString *path in paths) {
-            [plans addObject:ac_build_plan(path, sensitivity)];
+            [plans addObject:ac_build_plan(path, installed, count, sensitivity)];
         }
+        free(installed);
         dispatch_async(dispatch_get_main_queue(), ^{
             BOOL leave_stub = NO;
 

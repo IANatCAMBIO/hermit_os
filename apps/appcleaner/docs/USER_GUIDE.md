@@ -23,7 +23,7 @@ and uninstalling; [BUILD.md](BUILD.md) covers building.
 - **List mode** (default; View > List Mode, ⌘L): the window becomes a resizable list of
   the apps in `~/Applications` and `/Applications`, including those in
   subfolders (Apple's `com.apple.*` apps
-  and AppCleaner itself are hidden). Each row has the app icon and a trash
+  and AppCleaner itself are hidden, and refused when dropped). Each row has the app icon and a trash
   button that starts the same confirmation as a drop. Rows can be
   multi-selected (⌘/⇧-click); right-click a row for "Delete App", or with
   several selected "Delete Selected Apps". The chosen mode is
@@ -33,13 +33,17 @@ and uninstalling; [BUILD.md](BUILD.md) covers building.
 
 Before deleting, the GUI scans for auxiliary files and the confirmation panel
 lists the bundle and every matched file on its own row with a checkbox, size
-and full path. Everything starts ticked; untick anything to keep it, and only
-the ticked files are moved (OK is disabled when none are). In Enhanced and
-Deep modes a yellow banner warns that partial matches can include unrelated files. The panel can be
+and full path. The bundle and the files that are certainly the app's (its exact
+name or its whole bundle ID) start ticked. A partial match, a company or team ID
+match, and a name another installed app has too start unticked, because they may
+be another app's. Only the ticked files are moved (OK is disabled when none are).
+In Enhanced and Deep modes a yellow banner says so. Files carrying another
+installed app's bundle ID, macOS's own (`com.apple.*`) and the `Hermit OS` folder,
+which holds the data of all the Hermit OS apps, are never listed. The panel can be
 resized (the list grows with it) so long paths show in full; its width is
 remembered. The scan level is set in View > Match Sensitivity: Strict (exact
 names; the CLI's default), Enhanced (partial names) or Deep (also company and
-team ID; slower). Deep is the default in the GUI. These are the same three
+team ID; slower). Enhanced is the default in the GUI. These are the same three
 levels as the CLI's `--sensitivity`, and the choice is remembered between
 launches. OK moves the ticked files to the Trash.
 
@@ -304,7 +308,10 @@ For each app, the tool builds a fingerprint from its bundle ID and name:
 - **full bundle** — all bundle ID components joined
 
 Sensitivity 1 requires exact match; 2 allows substring; 3 also matches on
-the company component and code-signing team ID.
+the company component and code-signing team ID. That is for entries directly in
+the locations scanned. One folder further down, only a name with the app's whole
+bundle ID in it counts, at every level: "Notes" inside another app's folder is
+that app's. Links are listed as links and never followed.
 
 ## Settings and files
 
