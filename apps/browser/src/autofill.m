@@ -32,8 +32,11 @@ static NSString *const kinds_card    = @"cc-number cc-name cc-exp cc-exp-month c
  * posted once per form per document (a dismissed menu is not shown again
  * until the next load); window.__browser_autofill_request(kind) posts one
  * on demand for the Fill commands, and window.__browser_autofill_fill
- * writes values into the fields a request named, dispatching the input
- * and change events frameworks listen for.  Its way of setting a field and
+ * writes values into the fields a request was for, dispatching the input
+ * and change events frameworks listen for.  A request is for the visible
+ * fields of one form: a page that hides more of them gets nothing it did
+ * not show.  The fields are kept here, under a random name the page cannot
+ * see, so an answer that comes after the page has gone fills nothing.  Its way of setting a field and
  * of gathering a field's names are there for Vault's script (vault.m)
  * as window.__browser_autofill_set and _hint.                             */
 static NSString *const page_script =
@@ -97,27 +100,30 @@ static NSString *const page_script =
     @"    return null;\n"
     @"  }\n"
     @"  function kindOf(token) { return CARD.indexOf(token) >= 0 ? 'card' : 'address'; }\n"
-    @"  var serial = 0;\n"
-    @"  function fieldsOf(scope, kind) {\n"
-    @"    var out = [];\n"
-    @"    var all = scope.querySelectorAll('input, select');\n"
-    @"    for (var i = 0; i < all.length; i++) {\n"
-    @"      var token = recognise(all[i]);\n"
-    @"      if (token && kindOf(token) === kind) {\n"
-    @"        if (!all[i].dataset.browserAutofill) { all[i].dataset.browserAutofill = String(++serial); }\n"
-    @"        out.push({ id: all[i].dataset.browserAutofill, token: token, tag: all[i].tagName.toLowerCase() });\n"
-    @"      }\n"
-    @"    }\n"
-    @"    return out;\n"
+    @"  function visible(el) {\n"
+    @"    var r = el.getBoundingClientRect(), page = document.scrollingElement || document.documentElement;\n"
+    @"    return r.width >= 8 && r.height >= 8\n"
+    @"      && (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))\n"
+    @"      && r.right + scrollX > 0 && r.bottom + scrollY > 0\n"
+    @"      && r.left + scrollX < page.scrollWidth && r.top + scrollY < page.scrollHeight;\n"
     @"  }\n"
+    @"  function fieldsOf(form, kind) {\n"
+    @"    return Array.prototype.filter.call((form || document).querySelectorAll('input, select'), function (el) {\n"
+    @"      var token = recognise(el);\n"
+    @"      return token && kindOf(token) === kind && el.form === form && visible(el);\n"
+    @"    });\n"
+    @"  }\n"
+    @"  var batches = {};\n"
     @"  var asked = [];\n"
     @"  function post(el, kind, forced) {\n"
     @"    var scope = el.form || document;\n"
     @"    if (!forced) { if (asked.indexOf(scope) >= 0) { return; } asked.push(scope); }\n"
-    @"    var fields = fieldsOf(scope, kind);\n"
+    @"    var fields = fieldsOf(el.form, kind);\n"
     @"    if (!fields.length) { return; }\n"
+    @"    var batch = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');\n"
+    @"    batches[batch] = fields;\n"
     @"    var r = el.getBoundingClientRect();\n"
-    @"    window.webkit.messageHandlers.browser_autofill.postMessage({ kind: kind, fields: fields,\n"
+    @"    window.webkit.messageHandlers.browser_autofill.postMessage({ kind: kind, batch: batch, tokens: fields.map(recognise),\n"
     @"      x: r.left, y: r.top, w: r.width, h: r.height, forced: !!forced });\n"
     @"  }\n"
     @"  document.addEventListener('focusin', function (e) {\n"
@@ -149,12 +155,12 @@ static NSString *const page_script =
     @"    el.dispatchEvent(new Event('input', { bubbles: true }));\n"
     @"    el.dispatchEvent(new Event('change', { bubbles: true }));\n"
     @"  }\n"
-    @"  window.__browser_autofill_fill = function (values) {\n"
+    @"  window.__browser_autofill_fill = function (values, batch) {\n"
     @"    var filled = 0;\n"
-    @"    var all = document.querySelectorAll('[data-browser-autofill]');\n"
+    @"    var all = batches[batch] || [];\n"
     @"    for (var i = 0; i < all.length; i++) {\n"
     @"      var el = all[i], token = recognise(el);\n"
-    @"      if (!token) { continue; }\n"
+    @"      if (!token || !visible(el)) { continue; }\n"
     @"      var value = values[token];\n"
     @"      if (el.tagName === 'SELECT' && token === 'cc-exp-year' && value) {\n"
     @"        var two = String(value).slice(-2);\n"
@@ -395,30 +401,32 @@ values_for_card(const browser_card *c)
 }
 
 /*
- * fill_script — the JavaScript that fills a form with values.
+ * fill_script — the JavaScript that fills a request's fields with values.
  *
  * Inputs:
  *   values — token → value
+ *   batch  — the request's name for its fields
  *
  * Output:
  *   the JavaScript.
  */
 static NSString *
-fill_script(NSDictionary<NSString *, NSString *> *values)
+fill_script(NSDictionary<NSString *, NSString *> *values, NSString *batch)
 {
-    NSData *json = [NSJSONSerialization dataWithJSONObject:values options:0 error:NULL];
-    NSString *text = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] ?: @"{}";
-    return [NSString stringWithFormat:@"window.__browser_autofill_fill(%@)", text];
+    NSData *json = [NSJSONSerialization dataWithJSONObject:@[values, batch] options:0 error:NULL];
+    NSString *text = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+    return [NSString stringWithFormat:@"window.__browser_autofill_fill && window.__browser_autofill_fill(...%@)", text];
 }
 
 /*
- * menu_for_request:fill: — see autofill.h.
+ * menu_for_request:encrypted:fill: — see autofill.h.
  */
 - (NSMenu *)
-menu_for_request:(NSDictionary *)body fill:(void (^)(NSString *script))fill
+menu_for_request:(NSDictionary *)body encrypted:(BOOL)encrypted fill:(void (^)(NSString *script))fill
 {
     NSString *kind = [body[@"kind"] isKindOfClass:NSString.class] ? body[@"kind"] : nil;
-    if (![kind isEqualToString:@"address"] && ![kind isEqualToString:@"card"]) {
+    NSString *batch = [body[@"batch"] isKindOfClass:NSString.class] ? body[@"batch"] : nil;
+    if (batch == nil || (![kind isEqualToString:@"address"] && ![kind isEqualToString:@"card"])) {
         return nil;
     }
     BOOL card = [kind isEqualToString:@"card"];
@@ -426,6 +434,12 @@ menu_for_request:(NSDictionary *)body fill:(void (^)(NSString *script))fill
     if (card) {
         browser_card_list list = { 0 };
         browser_store_cards(self.store, &list, NULL);
+        if (!encrypted && list.count > 0) {
+            NSMenuItem *warning = [menu addItemWithTitle:@"This page is not encrypted: others can read a card sent from it"
+                                                  action:NULL keyEquivalent:@""];
+            warning.enabled = NO;
+            warning.image   = shared_ui_symbol(@"exclamationmark.triangle", 0);
+        }
         for (size_t i = 0; i < list.count; i++) {
             NSMenuItem *item = [menu addItemWithTitle:[browser_autofill card_summary:&list.items[i]] action:@selector(fill_chosen:) keyEquivalent:@""];
             item.target = self;
@@ -438,7 +452,7 @@ menu_for_request:(NSDictionary *)body fill:(void (^)(NSString *script))fill
             item.representedObject = ^NSString *(void) {
                 NSMutableDictionary<NSString *, NSString *> *with_number = [values mutableCopy];
                 with_number[@"cc-number"] = [browser_autofill card_number:id] ?: @"";
-                return fill_script(with_number);
+                return fill_script(with_number, batch);
             };
         }
         browser_card_list_free(&list);
@@ -449,7 +463,7 @@ menu_for_request:(NSDictionary *)body fill:(void (^)(NSString *script))fill
             NSMenuItem *item = [menu addItemWithTitle:[browser_autofill address_summary:&list.items[i]] action:@selector(fill_chosen:) keyEquivalent:@""];
             item.target = self;
             item.image  = shared_ui_symbol(@"person.crop.rectangle", 0);
-            NSString *script = fill_script(values_for_address(&list.items[i]));
+            NSString *script = fill_script(values_for_address(&list.items[i]), batch);
             item.representedObject = ^NSString *(void) { return script; };
         }
         browser_address_list_free(&list);

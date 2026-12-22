@@ -91,7 +91,9 @@ NSString *browser_certificate_pem(NSArray *certs);
 /*
  * browser_trust_verdict — who stands behind the site's certificate:
  * "None" (no certificate), "Self-signed" (its issuer is itself),
- * "Publicly signed" (macOS trusts the chain up to a root it knows), else
+ * "Publicly signed" (macOS trusts the chain up to a root it ships),
+ * "Signed by a root installed on this Mac" (trusted, but the root was
+ * added: a company's, or a proxy that reads the traffic), else
  * "Signed by an untrusted issuer: " and the reason (a private CA, an
  * expired certificate).  The first two are answered at once; the rest
  * need the chain evaluated, which can ask the network (revocation), so it

@@ -549,6 +549,7 @@ search_selection:(NSMenuItem *)sender
 @property (nonatomic, copy)   NSString *status_message;    /* show_status's text; a hover replaces it         */
 @property (nonatomic, strong) NSMapTable<WKDownload *, id> *downloads;   /* in flight → where each lands (NSNull until decided) */
 @property (nonatomic, strong) WKNavigation *error_navigation;   /* the error page's load, while it is the current one */
+@property (nonatomic, copy)   NSURL *guessed_url;               /* the pending load's address, when its https:// is a guess */
 @property (nonatomic, strong) WKNavigation *pending_navigation; /* the main-frame load not yet finished (load_pending) */
 @property (nonatomic, strong) NSArray<WKContentRuleList *> *applied_rules;   /* what the content controller holds (apply_adblock_for_host:) */
 @property (nonatomic, strong) NSTimer *title_timer;             /* the title's history write, pending (note_title) */
@@ -1563,6 +1564,20 @@ refresh_bookmarked
 - (void)
 load_url:(NSURL *)url
 {
+    [self load_url:url guessed:NO];
+}
+
+/*
+ * load_url:guessed: — load a page.
+ *
+ * Inputs:
+ *   url     — the address; nil does nothing
+ *   guessed — YES when its https:// was not typed: should nothing answer
+ *             there soon, http:// is tried (load_failed:error:)
+ */
+- (void)
+load_url:(NSURL *)url guessed:(BOOL)guessed
+{
     if (url == nil) {
         return;
     }
@@ -1575,7 +1590,9 @@ load_url:(NSURL *)url
     }
     self.pending_navigation = url.isFileURL
         ? [self.web_view loadFileURL:url allowingReadAccessToURL:url.URLByDeletingLastPathComponent]
-        : [self.web_view loadRequest:[NSURLRequest requestWithURL:url]];
+        : [self.web_view loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestUseProtocolCachePolicy
+                                                  timeoutInterval:guessed ? browser_look_https_timeout : browser_look_load_timeout]];
+    self.guessed_url = guessed ? url : nil;
 }
 
 /*
@@ -1584,10 +1601,9 @@ load_url:(NSURL *)url
 - (void)
 load_input:(NSString *)text
 {
-    NSURL *url = [self url_for_text:text search:NO];
-    if (url != nil) {
-        [self load_url:url];
-    }
+    NSURL    *url   = [self url_for_text:text search:NO];
+    NSString *typed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    [self load_url:url guessed:[url.absoluteString isEqualToString:[@"https://" stringByAppendingString:typed]]];
 }
 
 /*
@@ -2077,7 +2093,8 @@ find_previous:(id)sender
 /* ── Zoom ───────────────────────────────────────────────────────────────── */
 
 /*
- * set_zoom: — the page zoom, clamped, remembered for the site.
+ * set_zoom: — the page zoom, clamped, remembered for the site (not from a
+ * private tab, which leaves no trace of the sites it visits).
  *
  * Inputs:
  *   percent — the zoom, 100 = actual size
@@ -2087,7 +2104,7 @@ set_zoom:(double)percent
 {
     percent = MAX(browser_look_zoom_min, MIN(browser_look_zoom_max, percent));
     self.web_view.pageZoom = percent / 100.0;
-    if (self.current_host.length > 0) {
+    if (self.current_host.length > 0 && !self.is_private) {
         browser_store_site_set_zoom(self.context.store, self.current_host.UTF8String, (int)lround(percent), NULL);
     }
     [self show_status:percent == 100 ? @"" : [NSString stringWithFormat:@"Zoom %d%%", (int)lround(percent)]];
@@ -2724,10 +2741,29 @@ webView:(WKWebView *)view didFailNavigation:(WKNavigation *)navigation withError
 }
 
 /*
+ * nothing_at_https — did a load fail because no HTTPS server answered?  A
+ * server with a bad certificate did answer, and is not one to go around.
+ *
+ * Inputs:
+ *   error — why the load failed
+ *
+ * Output:
+ *   YES when plain HTTP is worth a try.
+ */
+static BOOL
+nothing_at_https(NSError *error)
+{
+    return [error.domain isEqualToString:NSURLErrorDomain]
+           && (error.code == NSURLErrorCannotConnectToHost || error.code == NSURLErrorSecureConnectionFailed
+               || error.code == NSURLErrorTimedOut || error.code == NSURLErrorNetworkConnectionLost);
+}
+
+/*
  * load_failed:error: — a load ended in an error.  A cancelled one (the
  * user typed another address, a download or a plugin's redirect took
  * over, a policy changed) shows nothing: when it was the pending load,
  * whoever waits is told; a load that replaced it is pending in its place.
+ * A guessed https:// address nothing answers at is tried with http://.
  * Any other error gets the error page.
  *
  * Inputs:
@@ -2743,6 +2779,14 @@ load_failed:(WKNavigation *)navigation error:(NSError *)error
         if (navigation != nil && navigation == self.pending_navigation) {
             [self finish_load:NO];
         }
+        return;
+    }
+    NSURL *guessed = navigation == self.pending_navigation ? self.guessed_url : nil;
+    NSURL *failing = error.userInfo[NSURLErrorFailingURLErrorKey];
+    if (guessed != nil && nothing_at_https(error) && [failing.host isEqualToString:guessed.host]) {
+        NSURLComponents *plain = [NSURLComponents componentsWithURL:guessed resolvingAgainstBaseURL:NO];
+        plain.scheme = @"http";
+        [self load_url:plain.URL];
         return;
     }
     [self show_load_error:error];
@@ -2946,7 +2990,8 @@ revalidate_all_toolbars(void)
 
 /*
  * downloadDidFinish: — a download landed: record it for the Downloads
- * button (downloads.h), count it on that button's badge and say so.
+ * button (downloads.h), count it on that button's badge and say so.  A
+ * private tab's is only said.
  *
  * Inputs:
  *   download — the download
@@ -2960,6 +3005,10 @@ downloadDidFinish:(WKDownload *)download
         return;
     }
     NSString *name = ((NSURL *)target).lastPathComponent;
+    if (self.is_private) {
+        [self show_status:[@"Downloaded " stringByAppendingString:name]];
+        return;
+    }
     char *err = NULL;
     if (browser_downloads_record(((NSURL *)target).fileSystemRepresentation, (int64_t)time(NULL), &err) != 0) {
         [self show_status:[NSString stringWithFormat:@"Downloaded %@ (not listed under Downloads: %@)", name, browser_string(err)]];
@@ -3860,7 +3909,9 @@ autofill_request:(NSDictionary *)body frame:(WKFrameInfo *)frame
         return;
     }
     __weak browser_window *weak_self = self;
-    NSMenu *menu = [self.context.autofill menu_for_request:body fill:^(NSString *script) {
+    NSMenu *menu = [self.context.autofill menu_for_request:body
+                                                encrypted:![frame.securityOrigin.protocol isEqualToString:@"http"]
+                                                     fill:^(NSString *script) {
         [weak_self.web_view evaluateJavaScript:script inFrame:frame inContentWorld:WKContentWorld.defaultClientWorld
                              completionHandler:nil];
     }];

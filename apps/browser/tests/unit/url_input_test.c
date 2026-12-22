@@ -65,11 +65,13 @@ main(void)
 
     expect_url("https://example.com/a?b=c", "https://example.com/a?b=c");
     expect_url("  http://example.com  ", "http://example.com");
-    expect_url("example.com", "http://example.com");
-    expect_url("www.example.com/path", "http://www.example.com/path");
+    expect_url("example.com", "https://example.com");
+    expect_url("www.example.com/path", "https://www.example.com/path");
     expect_url("localhost", "http://localhost");
     expect_url("localhost:8080/x", "http://localhost:8080/x");
     expect_url("192.168.0.1:8080", "http://192.168.0.1:8080");
+    expect_url("[::ffff:127.0.0.1]:8080", "http://[::ffff:127.0.0.1]:8080");
+    expect_url("1.example.com:81", "https://1.example.com:81");
     expect_url("about:blank", "about:blank");
     expect_url("file:///tmp/a.html", "file:///tmp/a.html");
     expect_url("hello world", "https://duckduckgo.com/?q=hello+world");

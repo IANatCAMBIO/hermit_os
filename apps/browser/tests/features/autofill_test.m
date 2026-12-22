@@ -157,9 +157,7 @@ main(void)
         check(wait_requests(sink, 1), "focus: a request was posted");
         NSDictionary *request = sink.requests.firstObject;
         check([request[@"kind"] isEqualToString:@"address"] && ![request[@"forced"] boolValue], "focus: an address request, not forced");
-        NSArray *fields = request[@"fields"];
-        NSMutableSet *tokens = [NSMutableSet set];
-        for (NSDictionary *f in fields) [tokens addObject:f[@"token"]];
+        NSSet *tokens = [NSSet setWithArray:request[@"tokens"]];
         NSSet *want = [NSSet setWithArray:@[@"given-name", @"family-name", @"email", @"tel", @"street-address", @"address-level2", @"postal-code", @"country"]];
         check([tokens isEqualToSet:want], "focus: every address field recognised, the password left out");
         if (![tokens isEqualToSet:want]) printf("     tokens: %s\n", tokens.description.UTF8String);
@@ -181,8 +179,7 @@ main(void)
         check(sink.requests.count == 1, "login: 'username webauthn' is a login field, whatever its last token");
         run_js(view, @"document.getElementById('wn').focus()");
         check(wait_requests(sink, 2), "login: the form's other fields still ask");
-        NSMutableSet *w_ids = [NSMutableSet set];
-        for (NSDictionary *f in sink.requests[1][@"fields"]) [w_ids addObject:f[@"token"]];
+        NSSet *w_ids = [NSSet setWithArray:sink.requests[1][@"tokens"]];
         check([w_ids isEqualToSet:[NSSet setWithArray:@[@"name", @"tel"]]], "login: the username field is not among those filled");
         if (![w_ids isEqualToSet:[NSSet setWithArray:@[@"name", @"tel"]]]) printf("     tokens: %s\n", w_ids.description.UTF8String);
         [sink.requests removeLastObject];
@@ -197,7 +194,7 @@ main(void)
 
         /* The menus fill the page. */
         __block NSString *script = nil;
-        NSMenu *menu = [autofill menu_for_request:sink.requests[0] fill:^(NSString *js) { script = js; }];
+        NSMenu *menu = [autofill menu_for_request:sink.requests[0] encrypted:YES fill:^(NSString *js) { script = js; }];
         check(menu != nil && menu.numberOfItems == 3 && [menu.itemArray[0].title isEqualToString:@"Ian Example, 1 Road, Town"],
               "menu: one address item, a separator, Edit Autofill");
         check([shared_command_ident(menu.itemArray[2]) isEqualToString:@"settings"], "menu: Edit Autofill… opens Settings");
@@ -214,7 +211,7 @@ main(void)
               "fill: values in the right fields, the select by value, the password untouched");
 
         script = nil;
-        menu = [autofill menu_for_request:sink.requests[1] fill:^(NSString *js) { script = js; }];
+        menu = [autofill menu_for_request:sink.requests[1] encrypted:YES fill:^(NSString *js) { script = js; }];
         check(menu.numberOfItems == 3 && [menu.itemArray[0].title hasPrefix:@"Card ending 4242"], "menu: the card");
         [NSApp sendAction:menu.itemArray[0].action to:menu.itemArray[0].target from:menu.itemArray[0]];
         check(script != nil && [script containsString:@"4242424242424242"], "menu: the number comes from the Keychain when chosen");
@@ -227,13 +224,34 @@ main(void)
               && [run_js(view, @"document.getElementById('cv').value") isEqualToString:@""],
               "fill: the year select without four-digit options takes the two-digit year");
 
+        /* Fields the page hides, and a page that has gone. */
+        run_js(view, @"document.body.insertAdjacentHTML('beforeend', \"<form id='h'><input id='hn' autocomplete='name'>"
+                     @"<input id='h1' autocomplete='email' style='position:absolute;left:-5000px'>"
+                     @"<input id='h2' autocomplete='tel' style='opacity:0'>"
+                     @"<input id='h3' autocomplete='postal-code'></form><input id='h4' autocomplete='country'>\")");
+        run_js(view, @"document.getElementById('hn').focus()");
+        check(wait_requests(sink, 4) && [sink.requests[3][@"tokens"] isEqual:@[@"name", @"postal-code"]],
+              "hidden: fields out of sight, and fields outside the form, are not asked for");
+        run_js(view, @"document.getElementById('h3').style.visibility = 'hidden'");
+        script = nil;
+        menu = [autofill menu_for_request:sink.requests[3] encrypted:YES fill:^(NSString *js) { script = js; }];
+        [NSApp sendAction:menu.itemArray[0].action to:menu.itemArray[0].target from:menu.itemArray[0]];
+        check([run_js(view, script) integerValue] == 1
+              && [run_js(view, @"document.getElementById('h3').value") isEqualToString:@""],
+              "hidden: a field hidden after the menu opened is not filled");
+        check([run_js(view, [script stringByReplacingOccurrencesOfString:sink.requests[3][@"batch"] withString:@"1-2-3-4"])
+               integerValue] == 0, "stale: an answer to a request this page did not make fills nothing");
+        menu = [autofill menu_for_request:sink.requests[1] encrypted:NO fill:^(NSString *js) { (void)js; }];
+        check(menu.numberOfItems == 4 && !menu.itemArray[0].enabled && [menu.itemArray[0].title containsString:@"not encrypted"],
+              "menu: a page over plain HTTP gets a warning before the cards");
+
         /* A menu with nothing saved. */
         browser_store_card_remove(store, c1, NULL);
         [browser_autofill remove_card_number:c1];
-        menu = [autofill menu_for_request:sink.requests[1] fill:^(NSString *js) { (void)js; }];
+        menu = [autofill menu_for_request:sink.requests[1] encrypted:YES fill:^(NSString *js) { (void)js; }];
         check(menu.numberOfItems == 3 && !menu.itemArray[0].enabled && [menu.itemArray[0].title isEqualToString:@"No saved cards"],
               "menu: nothing saved says so");
-        check([autofill menu_for_request:@{ @"kind": @"junk" } fill:^(NSString *js) { (void)js; }] == nil, "menu: an unknown kind is ignored");
+        check([autofill menu_for_request:@{ @"kind": @"junk" } encrypted:YES fill:^(NSString *js) { (void)js; }] == nil, "menu: an unknown kind is ignored");
 
         /* Firefox addresses. */
         NSString *profile = [NSString stringWithFormat:@"%s/ffprofile", scratch];

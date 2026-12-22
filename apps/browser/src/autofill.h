@@ -3,8 +3,8 @@
  *
  * A user script (user_script) watches every page: when a field it
  * recognises as part of an address or card form takes focus while empty,
- * it posts a request (message handler AUTOFILL_HANDLER) naming the form's
- * fields and where the focused one is; the window answers with a native
+ * it posts a request (message handler AUTOFILL_HANDLER) for the form's
+ * visible fields, with where the focused one is; the window answers with a native
  * menu of the saved addresses or cards (menu_for_request:), and the choice
  * is filled in through the script's window.__browser_autofill_fill.  A
  * field is recognised by its HTML autocomplete attribute first, then by
@@ -92,19 +92,21 @@ void browser_autofill_locate(WKWebView *view, WKFrameInfo *frame, NSDictionary *
 + (NSString *)request_script:(browser_autofill_kind)kind;
 
 /*
- * menu_for_request:fill: — the menu answering a request: one item per
+ * menu_for_request:encrypted:fill: — the menu answering a request: one item per
  * saved address or card, "Edit Autofill…" (opens Settings) when there
  * are none.
  *
  * Inputs:
- *   body — the request the script posted (kind, fields)
- *   fill — called with the JavaScript that fills the form when an item is
- *          chosen
+ *   body      — the request the script posted (kind, batch)
+ *   encrypted — NO for a page that came over plain HTTP: the menu then
+ *               warns before a card
+ *   fill      — called with the JavaScript that fills the form when an item
+ *               is chosen
  *
  * Output:
  *   the menu, or nil when the request is not one of ours.
  */
-- (NSMenu *)menu_for_request:(NSDictionary *)body fill:(void (^)(NSString *script))fill;
+- (NSMenu *)menu_for_request:(NSDictionary *)body encrypted:(BOOL)encrypted fill:(void (^)(NSString *script))fill;
 
 /*
  * card_number: — a card's number from the Keychain.

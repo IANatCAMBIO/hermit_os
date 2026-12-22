@@ -68,8 +68,8 @@ const char *browser_search_url(const char *id, const char *custom);
  *   - text with a scheme ("https://…", "file:///…", "about:blank") and no
  *     spaces is a URL as written;
  *   - "localhost", a host with a dot and no spaces ("example.com",
- *     "example.com/path", "192.168.0.1:8080") is a URL with "http://" in
- *     front (sites that have HTTPS move the browser there themselves);
+ *     "example.com/path", "192.168.0.1:8080") is a URL with "https://" in
+ *     front, or "http://" for localhost and IP addresses;
  *   - anything else is a search: `search_url` with every
  *     BROWSER_SEARCH_QUERY replaced by the words, percent-encoded.
  * Surrounding whitespace is ignored.

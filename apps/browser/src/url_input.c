@@ -131,6 +131,24 @@ looks_like_host(const char *text)
 }
 
 /*
+ * is_local — is a host "localhost" or an IP address: a server of the
+ * user's own, which seldom has a certificate?
+ *
+ * Inputs:
+ *   text — text that looks_like_host
+ *
+ * Output:
+ *   1 when it is, 0 when not.
+ */
+static int
+is_local(const char *text)
+{
+    size_t len = strcspn(text, ":/?#");
+    return text[0] == '[' || (len == 9 && strncasecmp(text, "localhost", 9) == 0)
+           || strspn(text, "0123456789.") == len;
+}
+
+/*
  * percent_encode — a query's words as a URL query value: letters, digits
  * and "-._~" as they are, a space as '+', everything else %XX.
  *
@@ -228,7 +246,7 @@ browser_url_from_input(const char *text, const char *search_url)
     }
     if (!spaces && looks_like_host(trimmed)) {
         char *url = NULL;
-        if (asprintf(&url, "http://%s", trimmed) < 0) {
+        if (asprintf(&url, "%s://%s", is_local(trimmed) ? "http" : "https", trimmed) < 0) {
             url = NULL;
         }
         free(trimmed);

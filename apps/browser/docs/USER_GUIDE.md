@@ -43,7 +43,8 @@ cannot open an app without you. An address no app handles is ignored.
 
 **Private windows** (⇧⌘N) use a separate, non-persistent WebKit data
 store: no history is recorded, nothing is written to disk, and cookies and
-caches are gone when the last private tab closes. Private tabs group with
+caches are gone when the last private tab closes. Its zoom levels are not
+remembered and its downloads are not listed; the files stay. Private tabs group with
 private windows only. Bookmarks still work in them.
 
 The toolbar holds Back, Forward, Reload (Stop while loading), the
@@ -133,7 +134,8 @@ an HTTPS page. Clicking it opens Connection Info: the host in bold at
 the top left and, under it, the TLS version (`TLS: v1.3`, say; `none` when no
 handshake could be made) and who stands behind the certificate:
 `Trust: Publicly signed` when macOS trusts the chain up to a root it
-knows, `Self-signed` when the certificate's issuer is itself, `None`
+ships, `Signed by a root installed on this Mac` when the trusted root was
+added (a company's, or a proxy that can read the traffic), `Self-signed` when the certificate's issuer is itself, `None`
 without a certificate, and otherwise `Signed by an untrusted issuer`
 with the reason (a private CA, an expired certificate). Whether every
 resource came encrypted stays on the lock and its tooltip. The TLS
@@ -162,7 +164,9 @@ places the caret as in any field. What you type is taken as
 
 - an address when it has a scheme (`https://…`, `file://…`) or looks like a
   host (`example.com`, `localhost:8080`, an IP address), in which case a
-  missing scheme becomes `http://` and WebKit upgrades known hosts to HTTPS;
+  missing scheme becomes `https://`, or `http://` for localhost and IP
+  addresses. When no HTTPS server answers within ten seconds, `http://` is
+  tried; a site whose certificate is bad is not gone around that way;
 - otherwise a search, sent to the engine chosen in Settings (DuckDuckGo
   by default, or a search URL of your own).
 
@@ -190,7 +194,7 @@ say, shows whatever text it has.
 ⌘D, or the bookmark at the end of the address field, bookmarks the page (a
 panel asks for a title, an address and a folder, the folder starting at the top
 level, Bookmarks; the address is read as the address field reads it, so
-`example.com` becomes `http://example.com`, and words that are not an
+`example.com` becomes `https://example.com`, and words that are not an
 address are refused) and, on a bookmarked page, removes the bookmark. Bookmarks form a tree: a folder is a bookmark with no
 address that holds other bookmarks and folders, to any depth. Where a
 folder is written as text, in the panel, it is its path with " / " between the levels, so "Work / Clients"
@@ -286,7 +290,8 @@ manager, which can be [Vault](#vault).
   takes focus and the switch "Offer to fill forms when a field takes
   focus" is on (the default), a menu drops down under the field listing
   the saved addresses or cards. Choosing one fills every field of that form
-  Browser recognises. The menu appears once per form; click elsewhere or
+  Browser recognises and you can see: a field the page hides stays empty.
+  On a page without encryption the menu warns before the cards. The menu appears once per form; click elsewhere or
   press Escape to dismiss it. Forms inside frames do not pop the menu up on
   their own.
 - **Filling on demand.** Edit ▸ Fill Address (⌥⌘A) and Edit ▸ Fill Payment
@@ -765,8 +770,9 @@ since Show Downloads was last opened, in any window; opening it clears
 the badge, and the next download starts the count again. On earlier
 systems the count is in the button's tooltip. A download whose file has since been moved or deleted is left
 off the list. The list is kept in `downloads.txt` in the data directory
-(see Data and configuration); a private window's downloads are listed
-like any other.
+(see Data and configuration); a private window's downloads are not listed.
+A downloaded file is marked as such, so macOS checks a program before it
+first runs.
 File ▸ Save Page As… writes a Safari-compatible `.webarchive` of the whole
 page. ⌘P prints through the system print panel. ⌥⌘U shows the page's
 source in a new tab; ⇧⌘C copies the page's address. File ▸ Open File…

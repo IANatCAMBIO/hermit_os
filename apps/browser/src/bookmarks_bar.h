@@ -39,7 +39,7 @@ void browser_bookmark_menu_fill(NSMenu *menu, const browser_bookmark_list *list,
  * level (Bookmarks), the Bookmarks Toolbar folder (even before it exists)
  * and every folder's path; a new folder, nested or not, is typed ("Work /
  * Clients") and made on saving.  The address is read as the address field
- * reads it ("example.com" gains "http://"); words that are not an address
+ * reads it ("example.com" gains "https://"); words that are not an address
  * are refused.  A refusal or a store error is shown in the panel, which
  * stays open.  Saving posts browser_store_touched.
  *

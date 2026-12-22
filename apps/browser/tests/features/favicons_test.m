@@ -11,6 +11,7 @@
 #import "look.h"
 
 #include "check.h"
+#include "test_server.h"
 
 /*
  * load — load a file URL and wait for the load to finish.
@@ -69,30 +70,8 @@ main(void)
         check([favicons icon_for_url:view.URL.absoluteString] == nil, "fetch: a page without a host (file:) gets no icon");
 
         /* The same page through a local HTTP server: the real path. */
-        NSTask *server = [[NSTask alloc] init];
-        server.executableURL = [NSURL fileURLWithPath:@"/usr/bin/python3"];
-        /* -u: the "Serving HTTP on … port N" line must not sit in a buffer. */
-        server.arguments = @[@"-I", @"-u", @"-m", @"http.server", @"--bind", @"127.0.0.1", @"0", @"--directory", dir];
-        NSPipe *out = [NSPipe pipe];
-        server.standardOutput = out;
-        server.standardError  = out;
-        NSError *launch_error = nil;
-        BOOL served = [server launchAndReturnError:&launch_error];
-        check(served, "server: python3 http.server started");
         NSInteger port = 0;
-        if (served) {
-            NSMutableString *text = [NSMutableString string];
-            NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:10];
-            while (port == 0 && [deadline timeIntervalSinceNow] > 0 && server.running) {
-                NSData *chunk = out.fileHandleForReading.availableData;   /* blocks until the server speaks */
-                [text appendString:[[NSString alloc] initWithData:chunk encoding:NSUTF8StringEncoding] ?: @""];
-                NSRange r = [text rangeOfString:@"port " options:0];
-                if (r.location != NSNotFound) {
-                    port = [[text substringFromIndex:NSMaxRange(r)] integerValue];
-                }
-            }
-        }
-        check(port > 0, "server: a port was reported");
+        NSTask *server = start_test_server(dir, &port);
         if (port > 0) {
             NSString *base = [NSString stringWithFormat:@"http://127.0.0.1:%ld/", (long)port];
             [view loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[base stringByAppendingString:@"with.html"]]]];

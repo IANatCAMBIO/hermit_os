@@ -1446,7 +1446,7 @@ main(int argc, const char *argv[])
             const browser_bookmark *changed = browser_bookmark_list_find(&edited, example_id);
             char *changed_path = changed != NULL ? browser_bookmark_list_path(&edited, changed->parent_id) : NULL;
             check(!edit_panel.isVisible && changed != NULL && strcmp(changed->title, "Example Edited") == 0
-                  && strcmp(changed->url, "http://example.org/x") == 0
+                  && strcmp(changed->url, "https://example.org/x") == 0
                   && changed_path != NULL && strcmp(changed_path, "Edited / Deeper") == 0,
                   "edit bookmark: saved the title, the address as typed in the address field, and moved it to a new folder");
             free(changed_path);

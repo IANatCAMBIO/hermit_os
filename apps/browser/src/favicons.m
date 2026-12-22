@@ -24,6 +24,7 @@ static NSString *const icon_links_script =
 @property (nonatomic, strong) NSCache<NSString *, id> *icons;     /* host → icon, or NSNull for "not on disk" */
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSMutableArray<void (^)(BOOL)> *> *loading;   /* host → who waits for its disk read */
 @property (nonatomic, strong) NSMutableSet<NSString *> *tried;    /* hosts fetched this session */
+@property (nonatomic, strong) NSURLSession *session;              /* keeps no cookies and no cache: private windows use it too */
 @end
 
 /* One Fetch Missing Icons run (fetch_for_urls:progress:): the hosts left,
@@ -56,6 +57,7 @@ init_with_directory:(NSString *)directory
     _icons.countLimit = browser_look_favicon_cache;
     _loading   = [NSMutableDictionary dictionary];
     _tried     = [NSMutableSet set];
+    _session   = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
     [NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:NULL];
     return self;
 }
@@ -397,7 +399,7 @@ try_candidates:(NSArray<NSURL *> *)candidates host:(NSString *)host persist:(BOO
     __weak browser_favicons *weak_self = self;
     NSURLRequest *request = [NSURLRequest requestWithURL:url cachePolicy:NSURLRequestUseProtocolCachePolicy
                                          timeoutInterval:browser_look_favicon_timeout];
-    NSURLSessionDataTask *task = [NSURLSession.sharedSession dataTaskWithRequest:request
+    NSURLSessionDataTask *task = [self.session dataTaskWithRequest:request
         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSInteger status = browser_http_status(response);
         NSData *png = error == nil && status < 400 && data.length > 0 ? normalised(data) : nil;
@@ -506,7 +508,7 @@ fetch_page:(NSURL *)page host:(NSString *)host then:(void (^)(BOOL found))then
     __weak browser_favicons *weak_self = self;
     NSURLRequest *request = [NSURLRequest requestWithURL:page cachePolicy:NSURLRequestUseProtocolCachePolicy
                                          timeoutInterval:browser_look_favicon_timeout];
-    NSURLSessionDataTask *task = [NSURLSession.sharedSession dataTaskWithRequest:request
+    NSURLSessionDataTask *task = [self.session dataTaskWithRequest:request
         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSURL   *base  = response.URL ?: page;
         NSArray *links = error == nil && data.length > 0 ? html_icon_links(data) : @[];

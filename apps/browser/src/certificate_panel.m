@@ -363,6 +363,26 @@ browser_certificate_pem(NSArray *certs)
 }
 
 /*
+ * comes_with_macos — is a chain's root one that macOS ships, rather than
+ * one a person, a company or a proxy has put on this Mac?
+ *
+ * Inputs:
+ *   trust — the evaluated, trusted chain
+ *
+ * Output:
+ *   YES when Apple ships it.
+ */
+static BOOL
+comes_with_macos(SecTrustRef trust)
+{
+    CFArrayRef shipped = NULL;
+    if (SecTrustSettingsCopyCertificates(kSecTrustSettingsDomainSystem, &shipped) != errSecSuccess) {
+        return NO;
+    }
+    return [(__bridge_transfer NSArray *)shipped containsObject:browser_certificate_chain(trust).lastObject];
+}
+
+/*
  * browser_trust_verdict — see certificate_panel.h.
  */
 void
@@ -383,7 +403,7 @@ browser_trust_verdict(SecTrustRef trust, void (^done)(NSString *verdict))
     OSStatus started = SecTrustEvaluateAsyncWithError(trust, dispatch_get_main_queue(),
         ^(SecTrustRef evaluated, bool trusted, CFErrorRef error) {
             NSError *why = (__bridge NSError *)error;         /* the callback's, not ours to release */
-            done(trusted ? @"Publicly signed"
+            done(trusted ? (comes_with_macos(evaluated) ? @"Publicly signed" : @"Signed by a root installed on this Mac")
                          : [NSString stringWithFormat:@"Signed by an untrusted issuer: %@",
                             why.localizedDescription ?: @"the chain could not be verified"]);
         });
