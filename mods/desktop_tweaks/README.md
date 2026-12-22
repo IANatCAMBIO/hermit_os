@@ -1,4 +1,4 @@
-# DesktopTweaks
+# desktop_tweaks
 
 [Ammonia](https://github.com/CoreBedtime/ammonia) tweaks that restore classic
 macOS window chrome on macOS 26 Tahoe. Each tweak is a small dylib that

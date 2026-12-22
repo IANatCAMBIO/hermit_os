@@ -19,10 +19,10 @@
 LIBS = lib/shared_data lib/shared_ui
 APPS = apps/hermit_db apps/notes apps/tasks apps/browser apps/files apps/vault \
        apps/markdown_preview apps/appcleaner apps/solitaire apps/go_fish
-MODS = mods/classic_cursor mods/DesktopTweaks
+MODS = mods/classic_cursor mods/desktop_tweaks
 
 # Components with a `test` target (classic_cursor has none).
-TESTED = $(LIBS) $(APPS) mods/DesktopTweaks
+TESTED = $(LIBS) $(APPS) mods/desktop_tweaks
 
 MIGRATE_DIR    = tools/migrate
 MIGRATE_HELPER = $(MIGRATE_DIR)/build/hermit_migrate

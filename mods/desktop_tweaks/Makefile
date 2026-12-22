@@ -1,4 +1,4 @@
-# DesktopTweaks — build, install and remove the Ammonia tweaks in this repo.
+# desktop_tweaks — build, install and remove the Ammonia tweaks in this repo.
 #
 # Every subdirectory is self-contained and carries its own Makefile, README
 # and build notes. This file only delegates to them, so the whole set can be

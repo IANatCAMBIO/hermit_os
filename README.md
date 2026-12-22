@@ -119,7 +119,7 @@ authored or committed by anyone other than IANatCAMBIO.
 
 ## License
 
-The apps, libraries and the classic_cursor and DesktopTweaks mods are
+The apps, libraries and the classic_cursor and desktop_tweaks mods are
 under the BSD 3-Clause license ([LICENSE](LICENSE)). Vault is a fork of
 MacPass: the code that comes from MacPass stays under MacPass's own
 license, GPL 3.0
