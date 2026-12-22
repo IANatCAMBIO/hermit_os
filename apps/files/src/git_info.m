@@ -69,16 +69,35 @@ files_git_work_tree(NSURL *dir)
 }
 
 /*
+ * git_output — runs git in a folder. core.fsmonitor is switched off: it
+ * names a program git runs to list changes, and a repository that came with
+ * a download can set it, so merely browsing the folder would run it.
+ *
+ * Inputs:
+ *   dir  — the folder git works in (-C)
+ *   args — the git command and its arguments
+ *
+ * Output: stdout, or nil if git is missing or failed.
+ */
+static NSData *
+git_output(NSURL *dir, NSArray<NSString *> *args)
+{
+    NSData *data = nil;
+    NSArray *full = [@[@"-c", @"core.fsmonitor=false", @"-C", dir.path]
+                        arrayByAddingObjectsFromArray:args];
+    if (!git_available() || !files_run_tool(git_tool, full, FILES_TOOL_TIMEOUT, &data)) return nil;
+    return data;
+}
+
+/*
  * files_git_tracked_names — first path component of every `git ls-files`
  * entry under dir. Inputs/output are documented in git_info.h.
  */
 NSSet<NSString *> *
 files_git_tracked_names(NSURL *dir)
 {
-    NSData *data = nil;
-    if (!git_available() ||
-        !files_run_tool(git_tool, @[@"-C", dir.path, @"ls-files", @"-z"],
-                        FILES_TOOL_TIMEOUT, &data)) return nil;
+    NSData *data = git_output(dir, @[@"ls-files", @"-z"]);
+    if (data == nil) return nil;
 
     /* NUL-separated paths relative to dir; keep the part before the first
      * '/', which is the name of the child of dir the file lives under.
@@ -219,9 +238,8 @@ files_git_badged_icon(NSImage *icon)
 static NSString *
 run_git(NSURL *repo, NSArray<NSString *> *args)
 {
-    NSData *data = nil;
-    NSArray *full = [@[@"-C", repo.path] arrayByAddingObjectsFromArray:args];
-    if (!git_available() || !files_run_tool(git_tool, full, FILES_TOOL_TIMEOUT, &data)) return nil;
+    NSData *data = git_output(repo, args);
+    if (data == nil) return nil;
     NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     /* Newlines only: a tab can be a meaningful (empty) leading field. */
     return [text stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
