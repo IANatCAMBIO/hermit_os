@@ -670,10 +670,7 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
                     completionHandler:^(NSInteger result) {
                       if(result == NSModalResponseOK) {
                         for(NSURL *attachmentURL in openPanel.URLs) {
-                          KPKBinary *binary = [[KPKBinary alloc] initWithContentsOfURL:attachmentURL];
-                          [self.observer willChangeModelProperty];
-                          [self.representedEntry addBinary:binary];
-                          [self.observer didChangeModelProperty];
+                          [(MPDocument *)self.windowController.document addAttachment:attachmentURL toEntry:self.representedEntry];
                         }
                       }
                     }];

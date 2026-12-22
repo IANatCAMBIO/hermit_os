@@ -32,12 +32,20 @@
   if([resourceKeys[ NSURLIsDirectoryKey ] boolValue] == YES ) {
     return; // We do not add whole directories
   }
-  KPKBinary *binary = [[KPKBinary alloc] initWithContentsOfURL:location];
-  if(binary) {
-    [self willChangeModelProperty];
-    [anEntry addBinary:binary];
-    [self didChangeModelProperty];
+  /* KPKBinary would take a file it cannot read for an empty one */
+  NSData *data = [NSData dataWithContentsOfURL:location options:0 error:&error];
+  if(!data) {
+    if(self.windowForSheet) {
+      [self presentError:error modalForWindow:self.windowForSheet delegate:nil didPresentSelector:NULL contextInfo:NULL];
+    }
+    else {
+      [self presentError:error];
+    }
+    return;
   }
+  [self willChangeModelProperty];
+  [anEntry addBinary:[[KPKBinary alloc] initWithName:location.lastPathComponent data:data]];
+  [self didChangeModelProperty];
 }
 
 @end

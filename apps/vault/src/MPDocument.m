@@ -289,11 +289,15 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
 }
 
 - (BOOL)readFromURL:(NSURL *)url ofType:(NSString *)typeName error:(NSError **)outError {
+  NSData *data = [NSData dataWithContentsOfURL:url options:NSDataReadingUncached error:outError];
+  if(!data) {
+    return NO; // what is open stays open
+  }
   /*
    Delete our old Tree, and just grab the data
    */
   self.tree = nil;
-  self.encryptedData = [NSData dataWithContentsOfURL:url options:NSDataReadingUncached error:outError];
+  self.encryptedData = data;
   return YES;
 }
 
@@ -412,7 +416,10 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
   else if(strategy == MPFileChangeStrategyUseOther) {
     /* dispatch? */
     
-    [self revertToContentsOfURL:self.fileURL ofType:self.fileType error:nil];
+    NSError *error;
+    if(![self revertToContentsOfURL:self.fileURL ofType:self.fileType error:&error]) {
+      [self presentError:error];
+    }
   }
   // else do nothing!
 }
@@ -535,6 +542,7 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
     for(NSWindow *sheet in self.windowForSheet.sheets) {
       [self.windowForSheet endSheet:sheet];
     }
+    [self.windowForSheet makeFirstResponder:nil]; // text still being typed is an edit to save
     if(self.documentEdited || self.shouldSaveOnLock) {
       [self saveDocumentWithDelegate:self didSaveSelector:@selector(_lockDatabaseForDocument:didSave:contextInfo:) contextInfo:NULL];
       self.shouldSaveOnLock = NO;
@@ -552,6 +560,11 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
   }
   if(!didSave) {
     return; // not saved we need to be sure it happend!
+  }
+  if(self.documentEdited) {
+    /* edited while the save was encrypting: that edit is not in the file yet */
+    [self saveDocumentWithDelegate:self didSaveSelector:_cmd contextInfo:NULL];
+    return;
   }
   /* FIXME: User feedback is ignored */
   [self exitSearch:self];

@@ -149,6 +149,7 @@ The sample databases are `tests/data/test_password_1234.kdb` and
 | `tests/features/key_file_test.m` | a .keyx file opened from Finder is chosen on a locked database's unlock screen, which stays locked; with none open it opens no document |
 | `tests/features/master_key_test.m` | the unlock form and Change Password with a password only, a key file only and both: each saved database opens with its new key and not with the old one; a key file that cannot be read is refused and leaves the old key in use |
 | `tests/features/import_merge_test.m` | importing XML opens a new, unsaved database and leaves the open one alone; merging a file that has been given a new password keeps that password, unless it was changed here since |
+| `tests/features/data_loss_test.m` | a file that cannot be read neither replaces the open database nor becomes an empty attachment; an edit made while a save runs is saved before the database locks |
 | `tests/features/autotype_test.m` | an entry's default sequence becomes keystrokes; global Auto-Type picks entries by window title and by window association; the Auto-Type builder's Set Autotype Sequence writes to the entry |
 | `tests/features/password_generator_test.m` | the generator honours length, character classes, "ensure occurrence" and custom characters; entropy grows with length |
 | `tests/features/totp_test.m` | an `otpauth://` URL saved to an entry gives the RFC 6238 test codes |
