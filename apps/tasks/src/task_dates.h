@@ -97,6 +97,18 @@ gint task_forecast_span(gint weekday, gint days, gboolean business_days);
 gint64 task_forecast_end(gint days, gboolean business_days);
 
 /*
+ * task_day_begun_at — the calendar day whose time of day `minute` came
+ * last: at 07:59, with 08:00, it is still yesterday.  Reminder days begin
+ * so.
+ *
+ * Inputs:
+ *   now    — unix seconds
+ *   minute — minutes past local midnight at which a day begins
+ *   day    — receives "YYYY-MM-DD"
+ */
+void task_day_begun_at(gint64 now, gint minute, char day[11]);
+
+/*
  * task_due_format — a date for display, e.g. "Jul 13, 2026".
  *
  * Inputs:

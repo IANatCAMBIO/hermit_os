@@ -33,6 +33,7 @@
 #import "look.h"
 #import "ui_util.h"
 
+#include "cal_sync.h"
 #include "db.h"
 
 /* ── Constants ───────────────────────────────────────────────────────── */
@@ -815,6 +816,8 @@ mark_complete
         }
     }];
     if (done.count == 0) return;
+    task_app_notify_changed(self.app);          /* every view shows these tasks */
+    cal_sync_kick();
 
     if (iterations == done.count) {
         task_app_status(self.app, "%lu task%s \xe2\x80\x94 Iteration completed",

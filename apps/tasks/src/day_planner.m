@@ -183,15 +183,15 @@ day_planner:(SharedDayPlanner *)planner drop:(id<NSDraggingInfo>)info start:(int
     BOOL                promoted   = NO;
     BOOL                failed     = NO;
     for (NSUInteger i = 0; i < ids.count; i++) {
-        int64_t tid = ids[i].longLongValue;
-        failed = !task_db_task_set_scheduled(app->db, tid, start + offset_min * 60,
-                                             SHARED_DB_TASK_SCHEDULED_DURATION_DEFAULT) ||
-                 failed;
+        int64_t tid  = ids[i].longLongValue;
+        Task   *task = task_db_task_get(app->db, tid);
+        /* A task that has a session keeps its length and moves. */
+        gint    duration = task != NULL && task->scheduled_start > 0 && task->scheduled_duration > 0
+                               ? task->scheduled_duration
+                               : SHARED_DB_TASK_SCHEDULED_DURATION_DEFAULT;
+        failed = !task_db_task_set_scheduled(app->db, tid, start + offset_min * 60, duration) || failed;
         offset_min += drop_stagger_minutes;
-        if (i >= n_cards) continue;
-
-        Task *task = task_db_task_get(app->db, tid);
-        if (task != NULL && task->status == TASK_STATUS_NEW) {
+        if (i < n_cards && task != NULL && task->status == TASK_STATUS_NEW) {
             failed   = !task_db_task_set_status(app->db, tid, TASK_STATUS_IN_PROGRESS) || failed;
             promoted = YES;
         }

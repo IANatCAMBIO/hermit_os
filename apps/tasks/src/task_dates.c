@@ -156,6 +156,22 @@ format_local(gint64 ts, const gchar *pattern)
 }
 
 /*
+ * task_day_begun_at — the calendar day whose time of day came last.
+ * Inputs are documented in task_dates.h.
+ */
+void
+task_day_begun_at(gint64 now, gint minute, char day[11])
+{
+    time_t    t     = (time_t)now;
+    struct tm local = *localtime(&t);
+    if (local.tm_hour * 60 + local.tm_min < minute) local.tm_mday--;
+    local.tm_hour  = 12;            /* clear of any clock change */
+    local.tm_isdst = -1;
+    mktime(&local);
+    strftime(day, 11, "%Y-%m-%d", &local);
+}
+
+/*
  * task_due_format — "Jul 13, 2026".
  * Inputs/output are documented in task_dates.h.
  */

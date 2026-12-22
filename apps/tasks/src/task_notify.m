@@ -42,8 +42,6 @@
 
 /* Due-today notification time: 8:00 AM (minutes past midnight). */
 static const gint notify_due_minute = 8 * 60;
-/* How long the due-today window stays open (minutes). */
-static const gint notify_due_window = 30;
 /* Minutes before scheduled_start to fire the reminder. */
 static const gint notify_sched_lead = 10;
 /* How long a dismissal is remembered (seconds): 90 days. */
@@ -64,8 +62,9 @@ static const CFAbsoluteTime notify_chime_gap = 5.0;
  * strings; values are just (void*)1 sentinels.                          */
 static GHashTable *sent_set;
 
-/* TRUE after the first worker pass has fired startup notifications. */
-static gboolean startup_done = FALSE;
+/* The reminder day ("YYYY-MM-DD") whose due tasks were last reminded about;
+ * empty until the first pass. */
+static char due_day_done[11];
 
 /*
  * already_sent — TRUE when this key has been delivered this session or
@@ -125,6 +124,52 @@ play_chime(void)
 }
 
 /*
+ * notification_presenter — shows Tasks' notifications while Tasks is the
+ * front app too, when macOS would otherwise keep them quiet.
+ */
+@interface notification_presenter : NSObject <UNUserNotificationCenterDelegate>
+@end
+
+@implementation notification_presenter
+
+/*
+ * userNotificationCenter:willPresentNotification:withCompletionHandler: —
+ * a notification arrives while Tasks is in front: show it as usual (the
+ * chime is play_chime's).
+ *
+ * Inputs:
+ *   center       — the notification center (unused)
+ *   notification — the notification (unused)
+ *   show         — called with how to show it
+ */
+- (void)
+userNotificationCenter:(UNUserNotificationCenter *)center willPresentNotification:(UNNotification *)notification
+    withCompletionHandler:(void (^)(UNNotificationPresentationOptions))show
+{
+    show(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList);
+}
+
+@end
+
+/*
+ * notification_center — macOS's notification center, with the presenter
+ * as its delegate.
+ *
+ * Output: the center.
+ */
+static UNUserNotificationCenter *
+notification_center(void)
+{
+    static notification_presenter *presenter;               /* the center keeps it weakly */
+    UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+    if (presenter == nil) {
+        presenter       = [[notification_presenter alloc] init];
+        center.delegate = presenter;
+    }
+    return center;
+}
+
+/*
  * fire_notification — deliver one notification for the given task.
  *
  * Inputs:
@@ -158,12 +203,21 @@ fire_notification(TaskApp *app, const Task *task, const gchar *subtitle, const g
             [UNNotificationRequest requestWithIdentifier:ns_ident
                                                  content:content
                                                  trigger:trigger];
-        [[UNUserNotificationCenter currentNotificationCenter]
-            addNotificationRequest:req
-             withCompletionHandler:nil];
-        /* The Notification Center is not told when it is dismissed: delivered
-         * is dismissed, so a restart does not deliver it again. */
-        task_db_reminder_dismiss(app->db, ident);
+        gint64 task_id = task->id;
+        [notification_center() addNotificationRequest:req withCompletionHandler:^(NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (app->db == NULL) return;                /* quitting */
+                if (error != nil) {
+                    /* Not allowed, or refused: the reminder must not be lost. */
+                    tasks_notify_add(app, task_id, ns_ident, ns_title, ns_sub);
+                    return;
+                }
+                /* The Notification Center is not told when it is dismissed:
+                 * delivered is dismissed, so a restart does not deliver it
+                 * again. */
+                task_db_reminder_dismiss(app->db, ns_ident.UTF8String);
+            });
+        }];
     } else {
         tasks_notify_add(app, task->id, tasks_string(ident), ns_title, ns_sub);
     }
@@ -234,21 +288,18 @@ notify_run(TaskApp *app, const gchar *db_path)
     gint64 today_lo, today_hi;
     task_day_bounds(0, &today_lo, &today_hi);
 
-    /* ── Due reminders: at launch, then in the 8 AM window ───────────── */
-    /* A reminder day starts at 8:00 AM, so before then it is still
+    /* ── Due reminders: once in every reminder day ───────────────────── */
+    /* At launch, then at the first pass from 8:00 AM on, whenever that is:
+     * the Mac may have slept through the hour.  A reminder day starts at 8:00 AM, so before then it is still
      * yesterday's: a dismissal made at 7:00 AM does not outlast 8:00 AM. */
     gint64 day_lo, day_hi;
     task_day_bounds(minutes_now < notify_due_minute ? -1 : 0, &day_lo, &day_hi);
-    time_t day_t = now - (time_t)notify_due_minute * 60;
-    char   reminder_day[11];
-    strftime(reminder_day, sizeof(reminder_day), "%Y-%m-%d", localtime(&day_t));
+    char reminder_day[11];
+    task_day_begun_at((gint64)now, notify_due_minute, reminder_day);
 
-    if (!startup_done) {
-        startup_done = TRUE;
-        task_db_reminders_prune(app->db, (gint64)now - notify_dismissed_keep);
-        remind_due(app, day_hi, today_lo, reminder_day);
-    } else if (minutes_now >= notify_due_minute &&
-               minutes_now < notify_due_minute + notify_due_window) {
+    if (strcmp(reminder_day, due_day_done) != 0) {
+        if (due_day_done[0] == '\0') task_db_reminders_prune(app->db, (gint64)now - notify_dismissed_keep);
+        g_strlcpy(due_day_done, reminder_day, sizeof(due_day_done));
         remind_due(app, day_hi, today_lo, reminder_day);
     }
 
@@ -337,12 +388,8 @@ task_notify_init(TaskApp *app)
 void
 task_notify_request_native_auth(void)
 {
-    UNUserNotificationCenter *center =
-        [UNUserNotificationCenter currentNotificationCenter];
-
-    [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert |
-                                             UNAuthorizationOptionSound)
-                          completionHandler:^(BOOL granted, NSError *error) {
+    [notification_center() requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
+                                         completionHandler:^(BOOL granted, NSError *error) {
         (void)granted;
         (void)error;
     }];

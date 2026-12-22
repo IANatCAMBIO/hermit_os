@@ -162,6 +162,29 @@ test_outside_changes(TaskApp *app)
 }
 
 /*
+ * test_day_begun_at — a reminder day begins at 08:00, whatever the hour of
+ * the first look and across a clock change.
+ */
+static void
+test_day_begun_at(void)
+{
+    static const struct { struct tm at; const char *day; } cases[] = {
+        { { .tm_year = 126, .tm_mon = 11, .tm_mday = 22, .tm_hour = 7, .tm_min = 59 }, "2026-12-21" },
+        { { .tm_year = 126, .tm_mon = 11, .tm_mday = 22, .tm_hour = 8 }, "2026-12-22" },
+        { { .tm_year = 126, .tm_mon = 11, .tm_mday = 22, .tm_hour = 23, .tm_min = 59 }, "2026-12-22" },
+        { { .tm_year = 127, .tm_mon = 0, .tm_mday = 1, .tm_hour = 0 }, "2026-12-31" },
+        { { .tm_year = 127, .tm_mon = 2, .tm_mday = 14, .tm_hour = 8 }, "2027-03-14" },  /* US clocks go forward */
+    };
+    for (size_t i = 0; i < G_N_ELEMENTS(cases); i++) {
+        struct tm at = cases[i].at;
+        char      day[11];
+        at.tm_isdst = -1;
+        task_day_begun_at((gint64)mktime(&at), 8 * 60, day);
+        check(strcmp(day, cases[i].day) == 0, cases[i].day);
+    }
+}
+
+/*
  * test_urgency — the Due column's tint against today's bounds.
  */
 static void
@@ -427,6 +450,7 @@ main(void)
     test_events(app);
     test_outside_changes(app);
     test_urgency();
+    test_day_begun_at();
     test_forecast_span();
     test_forecast_view(app);
     test_overdue_range(app);

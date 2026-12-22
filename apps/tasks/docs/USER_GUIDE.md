@@ -159,7 +159,8 @@ The day planner syncs with the **macOS Calendar**, both ways, and so with
 every account set up in the Calendar app (Google, iCloud, Exchange…),
 which does the syncing with the service. Tasks has no sign-in of its own.
 Meetings in the calendars you choose are drawn in the planner so you can
-schedule around them. Tasks you drag onto the planner become events in the
+schedule around them. A task that already has a session keeps its length
+when you drop it at another time. Tasks you drag onto the planner become events in the
 calendar you choose, and moving, stretching or removing them updates the
 event. Moving or deleting that event in Calendar (or in Google Calendar,
 once Calendar has synced it) updates the planner.
@@ -183,7 +184,8 @@ off there, or sandbox tasks become events in your calendar.
 
 ## Reminders
 
-Tasks reminds you about a task that is **due today** at 8:00 AM, and about
+Tasks reminds you about a task that is **due today** at 8:00 AM (or, if the
+Mac sleeps through that, as soon as it wakes), and about
 a **scheduled** one ten minutes before it starts. Reminders arrive either
 in the app's own **Reminders** panel in the lower-right corner of the
 screen, like an Outlook meeting reminder, or through the macOS
