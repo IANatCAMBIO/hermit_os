@@ -208,8 +208,8 @@ folds them away and unfolds them again; every folder starts folded when
 the Library opens, and a folder opened from the list unfolds its way. The list shows the chosen folder's contents, folders with a
 folder icon and bookmarks with their sites'; a search shows every match. Double-click a bookmark (or press Return) to open it in
 a new tab of the front window, or a folder to step into it. Click a title
-to rename it in place. **Edit Bookmark…** in the list's context menu, with
-one bookmark selected, opens the same panel as ⌘D filled with its title,
+to rename it in place. **Edit Bookmark…** in the list's context menu or
+the Bookmarks menu, with one bookmark selected, opens the same panel as ⌘D filled with its title,
 address and folder: change any of them and Save. Picking another folder
 moves the bookmark to the end of that one.
 Select several rows (⇧-click, ⌘-click) and drag them onto a folder, in

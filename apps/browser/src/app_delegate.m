@@ -930,6 +930,7 @@ build_menu_bar
     bookmarks_menu.delegate   = self;
     [bookmarks_menu addItem:command(@"bookmark-page")];
     [bookmarks_menu addItem:command(@"show-bookmarks")];
+    [bookmarks_menu addItem:command(@"edit-item")];
     [bookmarks_menu addItem:command(@"new-folder")];
     NSMenuItem *bookmarks_mark = NSMenuItem.separatorItem;
     bookmarks_mark.tag = 1;
