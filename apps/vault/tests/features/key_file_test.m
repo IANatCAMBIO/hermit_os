@@ -29,7 +29,9 @@ main(int argc, const char *argv[])
               @"with no database open, the key file opens no document");
 
         MPDocument *document = check_open_sample(@"test_password_1234.kdbx");
+        [document makeWindowControllers];
         MPDocumentWindowController *controller = document.windowControllers.firstObject;
+        check(controller.window != nil, @"the locked database has its window");
         controller.window.alphaValue = 0;
         [controller.window orderFront:nil];
         [delegate application:NSApp openFile:key_url.path];

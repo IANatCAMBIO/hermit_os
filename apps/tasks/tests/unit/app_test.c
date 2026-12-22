@@ -379,9 +379,11 @@ test_recurrence_complete(TaskApp *app)
     task_free(t);
 
     /* Another writer (Notes) strikes the line: status Done, completed_at
-     * stamped.  The reconcile completes that iteration as of that stamp. */
-    gchar *sql = g_strdup_printf("UPDATE tasks SET status = %d, completed_at = 4242 WHERE id = %lld",
-                                 (int)TASK_STATUS_DONE, (long long)id);
+     * stamped, a minute after the completion above.  The reconcile
+     * completes that iteration as of that stamp. */
+    gint64 stamp = (gint64)time(NULL) + 60;
+    gchar *sql = g_strdup_printf("UPDATE tasks SET status = %d, completed_at = %lld WHERE id = %lld",
+                                 (int)TASK_STATUS_DONE, (long long)stamp, (long long)id);
     sqlite3_exec(shared_db_handle(app->db->shared), sql, NULL, NULL, NULL);
     g_free(sql);
     check(task_recur_reconcile(app) == 1, "reconcile: one task left Done by another writer");
@@ -390,7 +392,7 @@ test_recurrence_complete(TaskApp *app)
           "reconcile: it is In Progress again, a further iteration on");
     log = task_db_task_completions(app->db, id);
     check(log->len == 2 &&
-          ((const TaskCompletion *)g_ptr_array_index(log, 0))->completed_at == 4242,
+          ((const TaskCompletion *)g_ptr_array_index(log, 0))->completed_at == stamp,
           "reconcile: the iteration is logged as of the other writer's stamp, newest first");
     task_ptr_array_free_completions(log);
     check(task_recur_reconcile(app) == 0, "reconcile: nothing left to do is silent");

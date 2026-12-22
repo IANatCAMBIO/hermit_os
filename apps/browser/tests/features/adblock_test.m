@@ -411,15 +411,20 @@ main(void)
               && [blocked_on_site(adblock) isEqualToString:a],
               "merge: ublock's exception lets through an item easylist blocks");
 
-        /* Checks at launch, on a list served from a file. */
+        /* Checks at launch, on two lists served from files, one of which
+         * never changes.  The built-in lists are off: a check would fetch
+         * them from the internet, and find them newer than the stand-ins. */
         NSString *remote     = [[filters stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"remote-list.txt"];
         NSString *local_text = [filters stringByAppendingPathComponent:@"custom-test.txt"];
         NSString *v1 = @"||held.example^\n", *v2 = @"||held.example^\n||newer.example^\n";
         NSString *v3 = @"||third.example^\n", *v4 = @"||fourth.example^\n";
         [v1 writeToFile:remote atomically:YES encoding:NSUTF8StringEncoding error:NULL];
-        NSString *custom_line = [NSString stringWithFormat:@"custom-test\tTest list\t%@", [NSURL fileURLWithPath:remote].absoluteString];
+        NSString *steady = [[filters stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"steady-list.txt"];
+        [@"||steady.example^\n" writeToFile:steady atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        NSString *custom_line = [NSString stringWithFormat:@"custom-test\tTest list\t%@\ncustom-steady\tSteady list\t%@",
+                                 [NSURL fileURLWithPath:remote].absoluteString, [NSURL fileURLWithPath:steady].absoluteString];
         browser_store_set_setting(store, BROWSER_SETTING_LISTS_CUSTOM, custom_line.UTF8String, NULL);
-        browser_store_set_setting(store, BROWSER_SETTING_LISTS, "easylist,ublock-filters,custom-test", NULL);
+        browser_store_set_setting(store, BROWSER_SETTING_LISTS, "custom-test,custom-steady", NULL);
         __block NSUInteger found = 0;
         id watcher = [NSNotificationCenter.defaultCenter addObserverForName:browser_adblock_updates_found object:nil
                                                                      queue:nil usingBlock:^(NSNotification *note) { found++; }];

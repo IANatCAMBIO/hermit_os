@@ -156,6 +156,9 @@ main(void)
               && [back.web_view.backForwardList.backItem.URL isEqual:a], "restore: the selected tab loads, Back list and all");
         check(waiting.web_view.URL == nil && [waiting.window.title hasPrefix:@"Charlie"], "restore: a background tab waits, its title shown");
         [waiting.window makeKeyAndOrderFront:nil];
+        /* The window cannot be key in a test process, nor count as visible
+         * behind other apps' windows, so it is told as AppKit would tell it. */
+        [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidBecomeKeyNotification object:waiting.window];
         check(check_wait(^int { return [waiting.web_view.URL isEqual:c]; }, 10), "restore: selecting it loads it");
 
         /* A quit: finish writes the tabs, the windows closing after it
