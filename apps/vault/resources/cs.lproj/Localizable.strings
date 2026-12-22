@@ -31,24 +31,6 @@
 /* Action to add an entry via template */
 "ADD_TREMPLATE_ENTRY" = "Vytvořit šablonu záznamu";
 
-/* Button in dialog to leave plugin ds disabled and continiue! */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_BUTTON_OK" = "OK";
-
-/* Button in dialog to open plugin preferences pane! */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_BUTTON_OPEN_PREFERENCES" = "Ukázat předvolby pluginu…";
-
-/* Informative text of the alert displayed when plugins where disabled due to incompatibilty */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_INFORMATIVE_TEXT" = "Některé pluginy jsou zablokovány, protože nejsou kompatibilní s touto verzí aplikace Vault. Pro detaily otevřete nastavení pluginů.";
-
-/* Message text of the alert displayed when plugins where disabled due to incompatibilty */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_MESSAGE" = "Detekován nekompatibilní plugin.";
-
-/* Alert informative text when plugins or their settings change and require a restart */
-"ALERT_INFORMATIVE_TEXT_PLUGINS_CHANGED_SUGGEST_RESTART" = "Změny pluginů a nastavení pluginů vejde v platnost po restartu. Restartovat Vault nyní?";
-
-/* Alert informative text to ask the user if he really want to uninstall the plugin */
-"ALERT_INFORMATIVE_TEXT_REALLY_UNINSTALL_PLUGIN" = "Plugin bude přesunut do koše.";
-
 /* Button in dialog to cancel merge of KDB file changes! */
 "ALERT_MERGE_CANCEL" = "Zrušit";
 
@@ -60,12 +42,6 @@
 
 /* Alert message warning user about KDB file merge */
 "ALERT_MERGE_KDB_FILE_MESSAGE" = "Slučujete KDB databázi";
-
-/* Alert message text when plugins or their settings change and require a restart */
-"ALERT_MESSAGE_PLUGINS_CHANGED_SUGGEST_RESTART" = "Nastavení pluginu upraveno. Prosím, restartujte.";
-
-/* Alert message text to ask the user if he really want to uninstall the plugin. Include %@ placeholder for plugin name */
-"ALERT_MESSAGE_TEXT_REALLY_UNINSTALL_PLUGIN_%@" = "Opravdu chcete odinstalovat plugin %@?";
 
 /* Attachments column title (shows counts)
    Menu item to toggle display of attachment count column in entry table */
@@ -345,9 +321,6 @@
 /* Keyfile not valid */
 "ERROR_INVALID_KEYFILE" = "Neplatný soubor klíče!";
 
-/* Error description given when adding an invalid plugin */
-"ERROR_INVALID_PLUGIN" = "Neplatný plugin";
-
 /* Error description for missing accessibility permissions */
 "ERROR_NO_ACCESSIBILITY_PERMISSIONS" = "Vault nemá oprávnění ovládat váš počítač (Zpřístupnění)";
 
@@ -437,12 +410,6 @@
 /* Button in dialog to reopen the file! */
 "KEEP_OTHER_DISCARD_MINE" = "Zachovat jinou, zahodit mou";
 
-/* Do not install the plugin */
-"KEEP_PLUGIN" = "Zachovat plugin";
-
-/* Do not restart Vault */
-"KEEP_RUNNING" = "Nerestartovat";
-
 /* last week */
 "LAST_WEEK" = "Minulý týden";
 
@@ -451,9 +418,6 @@
 
 /* Message in the open panel to add attachments to an entry */
 "MESSAGE_ADD_ATTACHMENT_OPEN_PANEL" = "Zvolte soubor k přiložení";
-
-/* Message in the add plugin open panel */
-"MESSAGE_ADD_PLUGIN_OPEN_PANEL" = "Zvolte plugin k instalaci";
 
 /* Message in the open panel to import an XML file */
 "MESSAGE_XML_OPEN_PANEL" = "Vyberte XML soubor pro import";
@@ -524,9 +488,6 @@
 /* Open button in the open panel to add attachments to an entry */
 "OPEN_BUTTON_ADD_ATTACHMENT_OPEN_PANEL" = "Přiložit";
 
-/* Open button in the add plugin open panel */
-"OPEN_BUTTON_ADD_PLUGIN_OPEN_PANEL" = "Nainstalovat";
-
 /* Open button in the open panel to import an XML file */
 "OPEN_BUTTON_IMPORT_XML_OPEN_PANEL" = "Importovat";
 
@@ -592,60 +553,6 @@
 /* Window displayed to the user to pick an amout of characters */
 "PICKFIELD_WINDOW_TITLE" = "Zvolte pole";
 
-/* Label for the button when a download is in progress! */
-"PLUGIN_BROWSER_ACTION_DOWNLOAD_IN_PROGRESS" = "Stahování…";
-
-/* Label for the button when a download did not succeed */
-"PLUGIN_BROWSER_ACTION_RETRY_FAILED_DOWNLOAD" = "Selhalo. Znovu stáhnout";
-
-/* Label for the button to show a downloaded file */
-"PLUGIN_BROWSER_ACTION_SHOW_DOWNLOADED_FILE" = "Zobrazit ve Finderu…";
-
-/* Button to download the Plugin */
-"PLUGIN_BROWSER_DOWNLOAD_PLUGIN_BUTTON" = "Stáhnout";
-
-/* Status for an up-to-date plugin in the plugin browser */
-"PLUGIN_BROWSER_LATEST_VERSION_INSTALLED" = "Nainstalována nejnovější verze";
-
-/* Status for an outdated plugin version in the plugin browser */
-"PLUGIN_BROWSER_NEWER_VERSION_%@_AVAILABLE" = "Novější verze (%@) je k dispozici.";
-
-/* Status for an uninstalled plugin in the plugin browser */
-"PLUGIN_BROWSER_PLUGIN_NOT_INSTALLED" = "Nenainstalováno";
-
-/* Status for an unkonw plugin version in the plugin browser */
-"PLUGIN_BROWSER_UNKNOWN_PLUGIN_VERSION_INSTALLED_%@" = "Je nainstalována neznámá verze %@";
-
-/* Error for a plugin that is disabled. */
-"PLUGIN_ERROR_DISABLED_PLUGIN" = "Plugin zakázán uživatelem";
-
-/* Plugin is not with this version of Vault */
-"PLUGIN_ERROR_HOST_VERSION_NOT_SUPPORTED" = "Plugin není kompatibilní s touto verzí aplikace Vault";
-
-/* The plugin could not be initalized */
-"PLUGIN_ERROR_INTILIZATION_FAILED" = "Plugin nemohl být nainstalován";
-
-/* Error for a plugin that was not signed properly */
-"PLUGIN_ERROR_UNSECURE_PLUGIN" = "Plugin není řádně podepsán";
-
-/* Plugin specifies the wrong principal class! */
-"PLUGIN_ERROR_WRONG_PRINCIPAL_CLASS" = "Neočekávaná hlavní třída pluginu";
-
-/* name for disabled unloaded plugin */
-"PLUGIN_NAME_DISABLED_%@" = "🚫 %@";
-
-/* Name for unloaded plugin with errors */
-"PLUGIN_NAME_ERROR_%@" = "⚠️ %@";
-
-/* Label for plugin settings tab */
-"PLUGIN_SETTINGS" = "Pluginy";
-
-/* Generic message displayed if no details are know why a plugin was not loaded. */
-"PLUGIN_SETTINGS_GENERIC_ERROR_MESSAGE" = "Plugin nemohl být načten.";
-
-/* Plugin version. Include a %@ placeholder for version string */
-"PLUGIN_VERSION_%@" = "Verze: %@";
-
 /* Menu item to preview the selected attached file. */
 "PREVIEW" = "Náhled";
 
@@ -657,9 +564,6 @@
 
 /* Message text for the recommend password change alert */
 "RECOMMEND_PASSWORD_CHANGE_ALERT_TITLE" = "Změňte, prosím, heslo databáze!";
-
-/* Restart */
-"RESTART" = "Restartovat";
 
 /* Action to restore an Entry to a previous state of its history */
 "RESTORE_HISTORY_ENTRY" = "Obnovit záznam z historie";
@@ -791,9 +695,6 @@
 
 /* Move Group to Trash */
 "TRASH_GROUP" = "Smazat skupinu";
-
-/* Uninstall plugin */
-"UNINSTALL" = "Odinstalovat";
 
 /* No comment provided by engineer. */
 "UNKNOWN_FILE_VERSION" = "Neznámá verze databáze";

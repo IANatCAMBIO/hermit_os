@@ -32,7 +32,6 @@
 #import "MPLockDaemon.h"
 #import "MPPasswordCreatorViewController.h"
 #import "MPPasswordInputController.h"
-#import "MPPluginHost.h"
 #import "MPSettingsHelper.h"
 #import "MPPreferencesWindowController.h"
 #import "MPStringLengthValueTransformer.h"
@@ -41,7 +40,6 @@
 #import "MPValueTransformerHelper.h"
 #import "MPUserNotificationCenterDelegate.h"
 #import "MPWelcomeViewController.h"
-#import "MPPlugin.h"
 #import "MPEntryContextMenuDelegate.h"
 #import "MPAutotypeDoctor.h"
 #import "browser_fill.h"
@@ -290,7 +288,6 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
   /* Initalizes Global Daemons */
   [MPLockDaemon defaultDaemon];
   [MPAutotypeDaemon defaultDaemon];
-  [MPPluginHost sharedHost];
   [self.menu_bar start];
   browser_fill_start();
   self.startupState |= MPAppStartupStateFinishedLaunch;
@@ -309,34 +306,6 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
   }
   else if(menu == self.fixAutotypeMenuItem.menu) {
     self.fixAutotypeMenuItem.hidden = !(NSEvent.modifierFlags & NSEventModifierFlagOption);
-  }
-  else if(menu == self.importMenu) {
-    NSMenuItem *exportXML = menu.itemArray.firstObject;
-    [menu removeAllItems];
-    [menu addItem:exportXML];
-    for(MPPlugin<MPImportPlugin> * plugin in MPPluginHost.sharedHost.importPlugins) {
-      NSMenuItem *importItem = [[NSMenuItem alloc] init];
-      [plugin prepareImportMenuItem:importItem];
-      importItem.submenu = nil; // kill any potential submenu!
-      importItem.representedObject = plugin.identifier;
-      importItem.target = nil;
-      importItem.action = @selector(importWithPlugin:);
-      [menu addItem:importItem];
-    }
-  }
-  else if(menu == self.exportMenu) {
-    NSMenuItem *importXML = menu.itemArray.firstObject;
-    [menu removeAllItems];
-    [menu addItem:importXML];
-    for(MPPlugin<MPExportPlugin> * plugin in MPPluginHost.sharedHost.exportPlugins) {
-      NSMenuItem *exportItem = [[NSMenuItem alloc] init];
-      [plugin prepareExportMenuItem:exportItem];
-      exportItem.submenu = nil; // kill any potential submenu!
-      exportItem.representedObject = plugin.identifier;
-      exportItem.target = nil;
-      exportItem.action = @selector(exportWithPlugin:);
-      [menu addItem:exportItem];
-    }
   }
 }
 
@@ -357,10 +326,6 @@ show_about:(id)sender
 {
   [NSApp activate];
   shared_ui_show_about(about_quote, shared_ui_app_icon(@"app_icon.icns", about_icon_size), build_date_key);
-}
-
-- (void)showPluginPrefences:(id)sender {
-  [self _showPreferencesTab:MPPreferencesTabPlugins];
 }
 
 - (void)showPreferences:(id)sender {

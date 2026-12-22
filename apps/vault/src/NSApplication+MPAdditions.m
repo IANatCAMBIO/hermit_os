@@ -30,36 +30,6 @@
   return [NSBundle.mainBundle.infoDictionary[@"CFBundleName"] copy];
 }
 
-- (NSURL *)applicationSupportDirectoryURL {
-  return [self applicationSupportDirectoryURL:NO];
-}
-
-- (NSURL *)applicationSupportDirectoryURL:(BOOL)create {
-  NSError *error;
-  NSURL *url = [NSFileManager.defaultManager URLForDirectory:NSApplicationSupportDirectory
-                                                    inDomain:NSUserDomainMask
-                                           appropriateForURL:nil
-                                                      create:NO
-                                                       error:&error];
-  if(url) {
-    url = [url URLByAppendingPathComponent:self.applicationName isDirectory:YES];
-    if(create) {
-      [NSFileManager.defaultManager createDirectoryAtURL:url
-                             withIntermediateDirectories:YES
-                                              attributes:nil
-                                                   error:&error];
-    }
-    return url;
-  }
-  return nil;
-}
-
-- (void)relaunchAfterDelay:(CGFloat)seconds {
-  NSArray *args = @[@"-c", [NSString stringWithFormat:@"sleep %f; open \"%@\"", seconds, NSBundle.mainBundle.bundlePath]];
-  [NSTask launchedTaskWithLaunchPath:@"/bin/sh" arguments:args];
-  [self terminate:self];
-}
-
 - (MPAppDelegate *)mp_delegate {
   return (MPAppDelegate *)self.delegate;
 }

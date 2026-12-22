@@ -71,13 +71,17 @@ browser_requirement(void)
 /*
  * peer_is_browser — is the process at the other end of a connection
  * Browser? It is identified by the audit token the kernel recorded, which
- * unlike a process id cannot be reused by another process.
+ * unlike a process id cannot be reused by another process. It must also be
+ * signed with the hardened runtime: without it, any program of the user's
+ * could start Browser with a library of its own inside and ask as Browser
+ * (macOS enforces that only with System Integrity Protection on).
  *
  * Inputs:
  *   client      — the connected socket
  *   requirement — what its code must satisfy (browser_requirement)
  *
- * Output: YES when its running code satisfies the requirement.
+ * Output: YES when its running code satisfies the requirement and has the
+ * hardened runtime.
  */
 static BOOL
 peer_is_browser(int client, id requirement)
@@ -92,9 +96,21 @@ peer_is_browser(int client, id requirement)
     if (SecCodeCopyGuestWithAttributes(NULL, (__bridge CFDictionaryRef)attributes, kSecCSDefaultFlags, &code) != errSecSuccess) {
         return NO;
     }
+    CFDictionaryRef info = NULL;
     OSStatus status = SecCodeCheckValidity(code, kSecCSDefaultFlags, (__bridge SecRequirementRef)requirement);
+    if (status == errSecSuccess) {
+        status = SecCodeCopySigningInformation(code, kSecCSDefaultFlags, &info);
+    }
     CFRelease(code);
-    return status == errSecSuccess;
+    if (status != errSecSuccess) {
+        return NO;
+    }
+    NSNumber *flags = ((__bridge_transfer NSDictionary *)info)[(__bridge id)kSecCodeInfoFlags];
+    BOOL      hardened = (flags.unsignedIntValue & kSecCodeSignatureRuntime) != 0;
+    if (!hardened) {
+        NSLog(@"Browser is not signed with the hardened runtime: install it again to fill from Vault");
+    }
+    return hardened;
 }
 
 /* ── The database ───────────────────────────────────────────────────────── */

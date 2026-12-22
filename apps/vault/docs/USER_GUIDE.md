@@ -13,7 +13,6 @@ The full reference for Vault. See [README.md](../README.md) to install it and
 - [One-time codes](#one-time-codes)
 - [Auto-Type](#auto-type)
 - [Filling Browser](#filling-browser)
-- [Plugins](#plugins)
 - [The menu bar](#the-menu-bar)
 - [Preferences](#preferences)
 - [Database settings](#database-settings)
@@ -78,7 +77,6 @@ Strongbox and KeePassium use, so the same file opens on other platforms.
   database; the open one is not changed. You set a password when you save. **File ▸
   Export To ▸ XML…** writes KeePass's unencrypted XML. An exported file
   holds every password in plain text: delete it once you are done with it.
-  Plugins can add other formats to both menus.
 - **If the file changes on disk** while it is open (a sync service
   replaced it), Vault asks whether to merge the changes, keep the other
   version and discard yours, or keep yours and ignore the other; a
@@ -298,26 +296,11 @@ site. Browser's guide has the details.
 
 Vault answers only Browser, recognised by its bundle identifier and its
 signing certificate, which must be the one Vault is signed with: install
-both apps with the same `CODESIGN_IDENTITY` ([BUILD.md](BUILD.md)).
+both apps with the same `CODESIGN_IDENTITY` ([BUILD.md](BUILD.md)). A
+Browser from before both had the hardened runtime has to be installed again.
 Signed ad hoc, Vault answers no one. It hands out an entry only for the
 site asked about, only while the database is unlocked, never changes the
 database and never logs a value.
-
-## Plugins
-
-Plugins are bundles (`.mpplugin`) in `~/Library/Application
-Support/Vault`; Vault loads them at launch. Preferences ▸ Plugins lists
-them with their settings; + installs one and − uninstalls the selected
-one (both ask to restart Vault). Vault uses MacPass's plugin interface,
-so MacPass plugins load in Vault.
-
-A plugin has full access to your open databases. By default Vault loads
-only plugins with a valid code signature that its built-in plugin list
-marks as compatible with this version: **Load unsecure Plugins** and
-**Force loading of incompatible Plugins** relax that. The list knows
-MacPass's AutotypeURL and MacPassHTTP; it is never
-downloaded, so a plugin it does not know loads only with **Force loading
-of incompatible Plugins** on.
 
 ## The menu bar
 
@@ -352,9 +335,8 @@ minimize, still minimizes to the Dock either way.
 
 Vault ▸ Preferences…, ⌘,. The window is the Settings window every Hermit OS
 app shares: a row of tabs at the top (General, Security, Integration,
-Workflow, Plugins), each an icon over its name. Click one to show its
+Workflow), each an icon over its name. Click one to show its
 settings; the window takes the tab's height and names it in its title.
-Plugins' list grows when you make the window taller.
 
 **General**
 - Keep Vault in the menu bar (on): see [The menu bar](#the-menu-bar).
@@ -393,8 +375,6 @@ Plugins' list grows when you make the window taller.
 - Hide application after copying to clipboard.
 - Focus search after unlocking database.
 
-**Plugins** — see [Plugins](#plugins).
-
 ## Database settings
 
 **File ▸ Database Settings…** (per database):
@@ -425,7 +405,6 @@ Plugins' list grows when you make the window taller.
 |---|---|
 | Databases | wherever you save them |
 | Preferences | `~/Library/Preferences/io.camb.hermit.vault.plist` (`defaults read io.camb.hermit.vault`) |
-| Plugins | `~/Library/Application Support/Vault` |
 | Browser's socket, while Vault runs | `~/Library/Application Support/Hermit OS/run/vault.sock`, mode 0600 |
 | Quick Look copies | a temporary folder, deleted when the preview closes |
 
@@ -471,16 +450,17 @@ Vault is MacPass 0.8.2 with these changes:
 - Hermit OS window chrome: a title bar over an icon-only toolbar that
   cannot be customised, a fixed-width search field at its end, and rows
   that select on mouse-down. Liquid Glass is off.
-- Its own identity (`io.camb.hermit.vault`): preferences, plugin folder
-  and document types are separate from MacPass's, so both can be installed.
+- Its own identity (`io.camb.hermit.vault`): preferences and
+  document types are separate from MacPass's, so both can be installed.
 - **Lives in the menu bar** (optional, on by default): Minimize hides a
   window into it and Vault leaves the Dock while no window is open.
 - A treasure chest for its icon and its databases' icons, in place of
   MacPass's padlock, and a key for `.keyx` key files, which it also opens.
 - Fills Browser's sign-in forms itself (`src/browser_fill.m`), with no
-  plugin. Vault never contacts macpass.app: there is no Browse Available
-  Plugins and no download of MacPass's plugin list, and no question about
-  it at launch.
+  plugin.
+- No plugins: MacPass's are loaded into the process that holds the open
+  databases, so Vault has none. What they stored in entries stays there,
+  and Show Plugin Data shows it. Vault never contacts macpass.app.
 - Fixes: the private-window setting for opening URLs now works (it has no
   control in Preferences; `defaults write io.camb.hermit.vault
   UsePrivateBrowsingWhenOpeningURLs -bool YES` turns it on, and only

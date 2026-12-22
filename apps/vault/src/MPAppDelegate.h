@@ -33,8 +33,6 @@ APPKIT_EXTERN NSString *const MPDidChangeStoredKeyFilesSettings;
 @property (strong) NSMenuItem *fixAutotypeMenuItem;
 @property (strong) NSMenuItem *fileNewMenuItem;
 @property (strong) NSMenu *itemMenu;
-@property (strong) NSMenu *importMenu;
-@property (strong) NSMenu *exportMenu;
 
 @property (strong, readonly) MPEntryContextMenuDelegate *itemActionMenuDelegate;
 /* Vault in the menu bar: the chest, and Minimize into it (vault_menu_bar.h). */
@@ -52,7 +50,6 @@ APPKIT_EXTERN NSString *const MPDidChangeStoredKeyFilesSettings;
  */
 - (IBAction)show_about:(id)sender;
 - (IBAction)showPreferences:(id)sender;
-- (IBAction)showPluginPrefences:(id)sender;
 - (IBAction)showPasswordCreator:(id)sender;
 - (IBAction)showAutotypeDoctor:(id)sender;
 - (IBAction)createNewDatabase:(id)sender;

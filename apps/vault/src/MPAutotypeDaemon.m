@@ -31,8 +31,6 @@
 #import "MPDocument.h"
 #import "MPDocumentWindowController.h"
 #import "MPPasteBoardController.h"
-#import "MPPlugin.h"
-#import "MPPluginHost.h"
 #import "MPSettingsHelper.h"
 #import "MPUserNotificationCenterDelegate.h"
 #import "NSApplication+MPAdditions.h"

@@ -49,24 +49,6 @@
 /* Alert message displayed when Autotype performs self check and lacks accessibilty permissions */
 "ALERT_AUTOTYPE_MISSING_ACCESSIBILTY_PERMISSIONS_MESSAGE_TEXT" = "Vault не может выполнить автоввод";
 
-/* Button in dialog to leave plugin ds disabled and continiue! */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_BUTTON_OK" = "ОК";
-
-/* Button in dialog to open plugin preferences pane! */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_BUTTON_OPEN_PREFERENCES" = "Открыть настройки";
-
-/* Informative text of the alert displayed when plugins where disabled due to incompatibilty */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_INFORMATIVE_TEXT" = "Некоторые плагины были отключены, так как они не совместимы с текущей версией Vault. Перейдите в настройки для подробностей.";
-
-/* Message text of the alert displayed when plugins where disabled due to incompatibilty */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_MESSAGE" = "Обнаружены несовместимые плагины";
-
-/* Alert informative text when plugins or their settings change and require a restart */
-"ALERT_INFORMATIVE_TEXT_PLUGINS_CHANGED_SUGGEST_RESTART" = "Изменения плагинов и глобальных настроек плагинов, будут применены только после перезапуска. Перезапустить Vault сейчас?";
-
-/* Alert informative text to ask the user if he really want to uninstall the plugin */
-"ALERT_INFORMATIVE_TEXT_REALLY_UNINSTALL_PLUGIN" = "Плагин будет перемещен в Корзину";
-
 /* Button in dialog to cancel merge of KDB file changes! */
 "ALERT_MERGE_CANCEL" = "Отмена";
 
@@ -78,12 +60,6 @@
 
 /* Alert message warning user about KDB file merge */
 "ALERT_MERGE_KDB_FILE_MESSAGE" = "Необходимо объединение KDB файлов";
-
-/* Alert message text when plugins or their settings change and require a restart */
-"ALERT_MESSAGE_PLUGINS_CHANGED_SUGGEST_RESTART" = "Настройки плагина изменены. Пожалуйста, перезапустите программу.";
-
-/* Alert message text to ask the user if he really want to uninstall the plugin. Include %@ placeholder for plugin name */
-"ALERT_MESSAGE_TEXT_REALLY_UNINSTALL_PLUGIN_%@" = "Должен ли плагин %@ быть удален?";
 
 /* Attachments column title (shows counts)
    Menu item to toggle display of attachment count column in entry table */
@@ -352,9 +328,6 @@
 /* Keyfile not valid */
 "ERROR_INVALID_KEYFILE" = "Неверный файл ключа!";
 
-/* Error description given when adding an invalid plugin */
-"ERROR_INVALID_PLUGIN" = "Недействительный плагин";
-
 /* Error description for missing accessibilty permissions */
 "ERROR_NO_ACCESSIBILITY_PERMISSIONS" = "Vault не имеет разрешения на управление компьютером (Универсальный доступ)";
 
@@ -426,12 +399,6 @@
 /* Button in dialog to reopen the file! */
 "KEEP_OTHER_DISCARD_MINE" = "Оставить Другие, Отменить Мои";
 
-/* Do not install the plugin */
-"KEEP_PLUGIN" = "Оставить Плагин";
-
-/* Do not restart Vault */
-"KEEP_RUNNING" = "Оставить Запущеным";
-
 /* last week */
 "LAST_WEEK" = "Прошлая неделя";
 
@@ -440,9 +407,6 @@
 
 /* Message in the open panel to add attachments to an entry */
 "MESSAGE_ADD_ATTACHMENT_OPEN_PANEL" = "Выберите файл для вложения";
-
-/* Message in the add plugin open panel */
-"MESSAGE_ADD_PLUGIN_OPEN_PANEL" = "Выберите плагин для установки";
 
 /* Message in the open panel to import an XML file */
 "MESSAGE_XML_OPEN_PANEL" = "Выберите XML файл для импорта";
@@ -510,9 +474,6 @@
 /* Open button in the open panel to add attachments to an entry */
 "OPEN_BUTTON_ADD_ATTACHMENT_OPEN_PANEL" = "Приложить";
 
-/* Open button in the add plugin open panel */
-"OPEN_BUTTON_ADD_PLUGIN_OPEN_PANEL" = "Установить";
-
 /* Open button in the open panel to import an XML file */
 "OPEN_BUTTON_IMPORT_XML_OPEN_PANEL" = "Импорт";
 
@@ -569,60 +530,6 @@
 /* Window displayed to the user to pick an amout of characters */
 "PICKFIELD_WINDOW_TITLE" = "Выбор полей";
 
-/* Label for the button when a download is in progress! */
-"PLUGIN_BROWSER_ACTION_DOWNLOAD_IN_PROGRESS" = "Загрузка";
-
-/* Label for the button when a download did not succeed */
-"PLUGIN_BROWSER_ACTION_RETRY_FAILED_DOWNLOAD" = "Повторить загрузку";
-
-/* Label for the button to show a downloaded file */
-"PLUGIN_BROWSER_ACTION_SHOW_DOWNLOADED_FILE" = "Показать загруженный файл";
-
-/* Button to download the Plugin */
-"PLUGIN_BROWSER_DOWNLOAD_PLUGIN_BUTTON" = "Скачать";
-
-/* Status for an up-to-date plugin in the plugin browser */
-"PLUGIN_BROWSER_LATEST_VERSION_INSTALLED" = "Установлена последняя версия";
-
-/* Status for an outdated plugin version in the plugin browser */
-"PLUGIN_BROWSER_NEWER_VERSION_%@_AVAILABLE" = "Доступна версия %@";
-
-/* Status for an uninstalled plugin in the plugin browser */
-"PLUGIN_BROWSER_PLUGIN_NOT_INSTALLED" = "Не установлен";
-
-/* Status for an unkonw plugin version in the plugin browser */
-"PLUGIN_BROWSER_UNKNOWN_PLUGIN_VERSION_INSTALLED_%@" = "Неизвестная версия";
-
-/* Error for a plugin that is disabled. */
-"PLUGIN_ERROR_DISABLED_PLUGIN" = "Этот плагин отключен пользователем";
-
-/* Plugin is not with this version of Vault */
-"PLUGIN_ERROR_HOST_VERSION_NOT_SUPPORTED" = "Плагин не совместим с текущей версией Vault";
-
-/* The plugin could not be initalized */
-"PLUGIN_ERROR_INTILIZATION_FAILED" = "Плагин не может быть установлен";
-
-/* Error for a plugin that was not signed properly */
-"PLUGIN_ERROR_UNSECURE_PLUGIN" = "Плагин не подписан";
-
-/* Plugin specifies the wrong principla class! */
-"PLUGIN_ERROR_WRONG_PRINCIPAL_CLASS" = "Неподходящий основной класс в плагине";
-
-/* name for disabled unloaded plugin */
-"PLUGIN_NAME_DISABLED_%@" = "🚫 %@";
-
-/* Name for unloaded plugin with errors */
-"PLUGIN_NAME_ERROR_%@" = "⚠️ %@";
-
-/* Label for plugin settings tab */
-"PLUGIN_SETTINGS" = "Плагины";
-
-/* Generic message displayed if no details are know why a plugin was not loaded. */
-"PLUGIN_SETTINGS_GENERIC_ERROR_MESSAGE" = "Плагин не может быть загружен.";
-
-/* Plugin version. Include a %@ placeholder for version string */
-"PLUGIN_VERSION_%@" = "Версия: %@";
-
 /* Menu item to preview the selected attached file. */
 "PREVIEW" = "Предпросмотр";
 
@@ -634,9 +541,6 @@
 
 /* Message text for the recommend password change alert */
 "RECOMMEND_PASSWORD_CHANGE_ALERT_TITLE" = "Пожалуйста, измените пароль базы данных!";
-
-/* Restart */
-"RESTART" = "Перезапустить";
 
 /* Action to restore and Entry to a previous state of it's history */
 "RESTORE_HISTORY_ENTRY" = "Восстановить Историческую Запись";
@@ -756,9 +660,6 @@
 
 /* Move Group to Trash */
 "TRASH_GROUP" = "Удалить группу";
-
-/* Uninstall plugin */
-"UNINSTALL" = "Удалить";
 
 /* No comment provided by engineer. */
 "UNKNOWN_FILE_VERSION" = "Неизвестная версия базы";

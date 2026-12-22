@@ -90,11 +90,6 @@ NSString *const kMPSettingsKeyUpdatePasswordOnTemplateEntries                   
 NSString *const kMPSettingsKeyGeneratePasswordForNewEntires                     = @"GeneratePasswordForNewEntires";
 NSString *const kMPSettingsKeyHideAfterCopyToClipboard                          = @"HideAfterCopyToClipboard";
 
-NSString *const kMPSettingsKeyLoadUnsecurePlugins                               = @"LoadUnsecurePlugins";
-NSString *const kMPSettingsKeyLoadIncompatiblePlugins                           = @"LoadIncompatiblePlugins";
-NSString *const kMPSettingsKeyDisabledPlugins                                   = @"DisabledPlugins";
-NSString *const kMPSettingsKeyHideIncopatiblePluginsWarning                     = @"HideIncopatiblePluginsWarning";
-
 NSString *const kMPSettingsKeyFaviconDownloadMethod                             = @"FaviconDownloadMethod";
 
 NSString *const kMPSettingsKeyAllowScreenshots                                  = @"AllowScreenshots";
@@ -110,6 +105,10 @@ NSString *const kMPDeprecatedSettingsKeyEnableHttpServer                        
 NSString *const kMPDeprecatedSettingsKeyShowMenuItem                            = @"ShowMenuItem";
 NSString *const kMPDeprecatedSettingsKeyDefaultPasswordRounds                   = @"KeyDefaultPasswordRounds";
 NSString *const kMPDepricatedSettingsKeyLoadUnsecurePlugins                     = @"MPLoadUnsecurePlugins";
+NSString *const kMPDeprecatedSettingsKeyLoadUnsecurePlugins                     = @"LoadUnsecurePlugins";
+NSString *const kMPDeprecatedSettingsKeyLoadIncompatiblePlugins                 = @"LoadIncompatiblePlugins";
+NSString *const kMPDeprecatedSettingsKeyDisabledPlugins                         = @"DisabledPlugins";
+NSString *const kMPDeprecatedSettingsKeyHideIncompatiblePluginsWarning          = @"HideIncopatiblePluginsWarning";
 NSString *const kMPDepricatedSettingsKeyAutotypeHideAccessibiltyWarning         = @"AutotypeHideAccessibiltyWarning";
 
 @implementation MPSettingsHelper
@@ -123,7 +122,6 @@ NSString *const kMPDepricatedSettingsKeyAutotypeHideAccessibiltyWarning         
   [self _migrateURLDoubleClickPreferences];
   [self _migrateEntrySearchFlags];
   [self _migrateRememberedKeyFiles];
-  [self _migrateLoadUnsecurePlugins];
   [self _removeDeprecatedValues];
 }
 
@@ -170,11 +168,8 @@ NSString *const kMPDepricatedSettingsKeyAutotypeHideAccessibiltyWarning         
       kMPSettingsKeyPasswordEnsureOccurance: @NO,
       kMPSettingsKeyDoubleClickURLAction: @(MPDoubleClickURLActionCopy),
       kMPSettingsKeyDoubleClickTitleAction: @(MPDoubleClickTitleActionInspect),
-      kMPSettingsKeyLoadUnsecurePlugins: @NO,
       kMPSettingsKeyUpdatePasswordOnTemplateEntries: @YES,
       kMPSettingsKeyGeneratePasswordForNewEntires: @YES,
-      kMPSettingsKeyDisabledPlugins: @[],
-      kMPSettingsKeyLoadIncompatiblePlugins: @NO,
       kMPSettingsKeyQuitOnLastWindowClose: @NO,
       kMPSettingsKeyShowInMenuBar: @YES,
       kMPSettingsKeyEnableAutosave: @YES,
@@ -204,6 +199,10 @@ NSString *const kMPDepricatedSettingsKeyAutotypeHideAccessibiltyWarning         
                             kMPDeprecatedSettingsKeyEnableHttpServer,
                             kMPDeprecatedSettingsKeyShowMenuItem,
                             kMPDepricatedSettingsKeyLoadUnsecurePlugins,
+                            kMPDeprecatedSettingsKeyLoadUnsecurePlugins,
+                            kMPDeprecatedSettingsKeyLoadIncompatiblePlugins,
+                            kMPDeprecatedSettingsKeyDisabledPlugins,
+                            kMPDeprecatedSettingsKeyHideIncompatiblePluginsWarning,
                             kMPDepricatedSettingsKeyAutotypeHideAccessibiltyWarning
     ];
 });
@@ -298,17 +297,6 @@ return deprecatedSettings;
   }
   if(didHash) {
     [NSUserDefaults.standardUserDefaults setObject:hashedDict forKey:kMPSettingsKeyRememeberdKeysForDatabases];
-  }
-}
-
-+ (void)_migrateLoadUnsecurePlugins {
-  id value = [NSUserDefaults.standardUserDefaults objectForKey:kMPDepricatedSettingsKeyLoadUnsecurePlugins];
-  if(!value) {
-    return; // value already migrated or was set to default value
-  }
-  BOOL oldValue = [NSUserDefaults.standardUserDefaults boolForKey:kMPDepricatedSettingsKeyLoadUnsecurePlugins];
-  if(oldValue != [[self _standardDefaults][kMPDepricatedSettingsKeyLoadUnsecurePlugins] boolValue]) {
-    [NSUserDefaults.standardUserDefaults setBool:oldValue forKey:kMPSettingsKeyLoadUnsecurePlugins];
   }
 }
 

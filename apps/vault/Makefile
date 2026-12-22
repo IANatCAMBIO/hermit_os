@@ -175,7 +175,7 @@ all: $(BUNDLE)
 include $(HERMIT_ROOT)/lib/make/app_icon.mk
 
 # Bundle resources: the localizations, the KeePass entry icons (loaded by
-# name, so copied flat into Resources), the plugin list and the menu bar's
+# name, so copied flat into Resources) and the menu bar's
 # chest (the app icon's artwork cropped to its edges, as the menu bar item
 # shows it larger than the icon's margin would allow). $(KEY_ICON), the
 # key, is the icon of .keyx files (Info.plist names it).
@@ -192,12 +192,12 @@ $(BUNDLE): $(MACOS)/$(APP) $(RESOURCE_FILES) VERSION $(ICON) $(KEY_ICON) Makefil
 	@plutil -replace CFBundleVersion -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace LSMinimumSystemVersion -string "$(LINK_MACOS)" $(CONTENTS)/Info.plist
 	@plutil -replace VaultBuildDate -string "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" $(CONTENTS)/Info.plist
-	@cp -RX $(LPROJ_DIRS) resources/icons/*.pdf resources/plugins.json resources/menu_bar_icon.png $(ICON) $(KEY_ICON) $(RSRC)/
+	@cp -RX $(LPROJ_DIRS) resources/icons/*.pdf resources/menu_bar_icon.png $(ICON) $(KEY_ICON) $(RSRC)/
 	@for d in vendor/keepasskit/KeePassKit/Localization/*.lproj; do \
 	    mkdir -p $(RSRC)/$$(basename $$d) && \
 	    cp -X $$d/Localizable.strings $(RSRC)/$$(basename $$d)/KeePassKit.strings; \
 	done
-	@codesign --force --sign "$(CODESIGN_IDENTITY)" \
+	@codesign --force --options runtime --sign "$(CODESIGN_IDENTITY)" \
 	    --entitlements resources/vault.entitlements $(BUNDLE)
 	@touch $(BUNDLE)
 
@@ -319,7 +319,7 @@ test-build:
 # Vault's with its own identifier (so its settings are its own) and no
 # document or type declarations (so Launch Services never offers it for a
 # database), and its Resources are a link to Vault.app's, so localized
-# strings, the entry icons and plugins.json load as they do in Vault.
+# strings and the entry icons load as they do in Vault.
 TEST_OBJS     = $(filter-out build/obj/src/main.o,$(OBJS))
 TEST_OBJLIST  = $(TEST_DIR)/objects.list
 TEST_CFLAGS   = $(filter-out -MMD -MP -mmacosx-version-min=%,$(CFLAGS)) -I tests

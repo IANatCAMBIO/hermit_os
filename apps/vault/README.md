@@ -9,7 +9,7 @@ fully open source, and built with a plain Makefile.
 
 Unlike Passwords, Vault types your sign-ins into any app, not just
 Safari (Auto-Type, ⌃⌥M), and fills them in
-[Browser](../browser/README.md) with no extension or plugin.
+[Browser](../browser/README.md) with no extension.
 
 ## Quickstart
 
@@ -76,7 +76,7 @@ files with; Vault opens them from File ▸ Open either way.
 ## Uninstalling
 
 1. Quit Vault and delete `~/Applications/Vault.app`.
-2. Optionally remove its settings and plugins:
+2. Optionally remove its settings, and the plugins of an earlier version:
    `defaults delete io.camb.hermit.vault` and
    `~/Library/Application Support/Vault`.
 
@@ -98,8 +98,7 @@ Compared with Apple's Passwords:
   entry's user name and password into the frontmost app, following a
   sequence you can edit per entry, with window matching and pick-characters
   for sites that ask for "the 3rd and 7th character"
-- **Fills Browser's sign-in forms** itself, with no extension, plugin or
-  account
+- **Fills Browser's sign-in forms** itself, with no extension or account
 - **Key files** as well as, or instead of, a master password
 - **One-time codes (TOTP)** stored with the entry, shown with a countdown
 - **Everything KeePass keeps**: groups, custom fields, file attachments,
@@ -109,7 +108,7 @@ Compared with Apple's Passwords:
   open; click the chest to bring it back (optional, on by default)
 - A password generator with an entropy meter, and search across every field
 - Locks on idle, sleep or screen sleep; clears copied passwords after a
-  delay; plugins
+  delay
 
 Everything in detail, including Auto-Type, keyboard shortcuts and every
 preference, is in [USER_GUIDE.md](docs/USER_GUIDE.md).

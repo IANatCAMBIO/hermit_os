@@ -368,12 +368,12 @@ static void
 check_preferences(void)
 {
     __weak NSWindow *weak_window = nil;
-    NSArray *tabs = @[ @"general", @"security", @"integration", @"workflow", @"plugins" ];
+    NSArray *tabs = @[ @"general", @"security", @"integration", @"workflow" ];
 
     @autoreleasepool {
         MPPreferencesWindowController *controller = [[MPPreferencesWindowController alloc] init];
         check_title_bar(controller.window, @"preferences");
-        for (NSUInteger tab = MPPreferencesTabGeneral; tab <= MPPreferencesTabPlugins; tab++) {
+        for (NSUInteger tab = MPPreferencesTabGeneral; tab <= MPPreferencesTabWorkflow; tab++) {
             [controller showPreferencesTab:tab];
             check_spin(0.2);
             check_view(controller.window, [@"preferences-" stringByAppendingString:tabs[tab]]);

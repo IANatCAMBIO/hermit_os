@@ -27,36 +27,30 @@
 #import "MPGeneralPreferencesController.h"
 #import "MPIntegrationPreferencesController.h"
 #import "MPWorkflowPreferencesController.h"
-#import "MPPluginPreferencesController.h"
 #import "MPSecurityPreferencesController.h"
 
-/* The tabs, in the row's order: the controller, the tile's symbol and
- * colour, and whether its pane stretches (Plugins' table takes a taller
- * window). Indexed by MPPreferencesTab. */
+/* The tabs, in the row's order: the controller and the tile's symbol and
+ * colour. Indexed by MPPreferencesTab. */
 typedef struct {
   Class (*controller)(void);
   NSString *symbol;
   NSColor *(*colour)(void);
-  BOOL stretches;
 } preferences_tab_spec;
 
 static Class general_class(void)     { return MPGeneralPreferencesController.class; }
 static Class security_class(void)    { return MPSecurityPreferencesController.class; }
 static Class integration_class(void) { return MPIntegrationPreferencesController.class; }
 static Class workflow_class(void)    { return MPWorkflowPreferencesController.class; }
-static Class plugins_class(void)     { return MPPluginPreferencesController.class; }
 static NSColor *blue(void)   { return NSColor.systemBlueColor; }
 static NSColor *red(void)    { return NSColor.systemRedColor; }
 static NSColor *purple(void) { return NSColor.systemPurpleColor; }
 static NSColor *green(void)  { return NSColor.systemGreenColor; }
-static NSColor *orange(void) { return NSColor.systemOrangeColor; }
 
 static const preferences_tab_spec preferences_tabs[] = {
-  [MPPreferencesTabGeneral]     = { general_class,     @"gearshape",             blue,   NO  },
-  [MPPreferencesTabSecurity]    = { security_class,    @"lock.shield",           red,    NO  },
-  [MPPreferencesTabIntegration] = { integration_class, @"keyboard",              purple, NO  },
-  [MPPreferencesTabWorkflow]    = { workflow_class,    @"arrow.triangle.branch", green,  NO  },
-  [MPPreferencesTabPlugins]     = { plugins_class,     @"puzzlepiece.extension", orange, YES },
+  [MPPreferencesTabGeneral]     = { general_class,     @"gearshape",             blue   },
+  [MPPreferencesTabSecurity]    = { security_class,    @"lock.shield",           red    },
+  [MPPreferencesTabIntegration] = { integration_class, @"keyboard",              purple },
+  [MPPreferencesTabWorkflow]    = { workflow_class,    @"arrow.triangle.branch", green  },
 };
 
 @interface MPPreferencesWindowController ()
@@ -86,7 +80,7 @@ static const preferences_tab_spec preferences_tabs[] = {
                                                                     symbol:preferences_tabs[i].symbol
                                                                     colour:preferences_tabs[i].colour()
                                                                       pane:controller.view
-                                                                 stretches:preferences_tabs[i].stretches]];
+                                                                 stretches:NO]];
     }
     self.controllers = controllers;
     [self install_sections:sections];

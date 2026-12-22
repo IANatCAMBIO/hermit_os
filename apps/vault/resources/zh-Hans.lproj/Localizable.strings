@@ -22,24 +22,6 @@
 /* Action to add an entry via template */
 "ADD_TREMPLATE_ENTRY" = "创建模板项目";
 
-/* Button in dialog to leave plugin ds disabled and continiue! */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_BUTTON_OK" = "好";
-
-/* Button in dialog to open plugin preferences pane! */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_BUTTON_OPEN_PREFERENCES" = "打开插件设置...";
-
-/* Informative text of the alert displayed when plugins where disabled due to incompatibilty */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_INFORMATIVE_TEXT" = "";
-
-/* Message text of the alert displayed when plugins where disabled due to incompatibilty */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_MESSAGE" = "检测到不兼容的插件";
-
-/* Alert informative text when plugins or their settings change and require a restart */
-"ALERT_INFORMATIVE_TEXT_PLUGINS_CHANGED_SUGGEST_RESTART" = "对于插件和全局的插件设置改动，需要重启 Vault 才能有效。现在重启 Vault 吗？";
-
-/* Alert informative text to ask the user if he really want to uninstall the plugin */
-"ALERT_INFORMATIVE_TEXT_REALLY_UNINSTALL_PLUGIN" = "这个插件将会被移动到废纸篓。";
-
 /* Button in dialog to cancel merge of KDB file changes! */
 "ALERT_MERGE_CANCEL" = "取消";
 
@@ -299,9 +281,6 @@
 /* Keyfile not valid */
 "ERROR_INVALID_KEYFILE" = "密钥文件不正确！";
 
-/* Error description given when adding an invalid plugin */
-"ERROR_INVALID_PLUGIN" = "无效插件";
-
 /* Error description for missing accessibility permissions */
 "ERROR_NO_ACCESSIBILITY_PERMISSIONS" = "Vault 没有权限控制您的计算机（辅助功能）";
 
@@ -391,9 +370,6 @@
 /* Button in dialog to reopen the file! */
 "KEEP_OTHER_DISCARD_MINE" = "保留他人的，丢弃我的改动";
 
-/* Do not restart Vault */
-"KEEP_RUNNING" = "保持运行";
-
 /* last week */
 "LAST_WEEK" = "上周";
 
@@ -402,9 +378,6 @@
 
 /* Message in the open panel to add attachments to an entry */
 "MESSAGE_ADD_ATTACHMENT_OPEN_PANEL" = "选择要添加的附件";
-
-/* Message in the add plugin open panel */
-"MESSAGE_ADD_PLUGIN_OPEN_PANEL" = "选择要安装的插件";
 
 /* Message in the open panel to import an XML file */
 "MESSAGE_XML_OPEN_PANEL" = "选择要导入的 XML 文件";
@@ -472,9 +445,6 @@
 /* Open button in the open panel to add attachments to an entry */
 "OPEN_BUTTON_ADD_ATTACHMENT_OPEN_PANEL" = "添加";
 
-/* Open button in the add plugin open panel */
-"OPEN_BUTTON_ADD_PLUGIN_OPEN_PANEL" = "安装";
-
 /* Open button in the open panel to import an XML file */
 "OPEN_BUTTON_IMPORT_XML_OPEN_PANEL" = "导入";
 
@@ -525,39 +495,6 @@
 /* Menu item to perform autotype with the selected entry */
 "PERFORM_AUTOTYPE_FOR_ENTRY" = "执行自动键入";
 
-/* Label for the button when a download is in progress! */
-"PLUGIN_BROWSER_ACTION_DOWNLOAD_IN_PROGRESS" = "正在下载...";
-
-/* Label for the button when a download did not succeed */
-"PLUGIN_BROWSER_ACTION_RETRY_FAILED_DOWNLOAD" = "失败，重试下载";
-
-/* Label for the button to show a downloaded file */
-"PLUGIN_BROWSER_ACTION_SHOW_DOWNLOADED_FILE" = "在“访达”中显示...";
-
-/* Button to download the Plugin */
-"PLUGIN_BROWSER_DOWNLOAD_PLUGIN_BUTTON" = "下载";
-
-/* Status for an up-to-date plugin in the plugin browser */
-"PLUGIN_BROWSER_LATEST_VERSION_INSTALLED" = "已安装最新版本";
-
-/* Status for an uninstalled plugin in the plugin browser */
-"PLUGIN_BROWSER_PLUGIN_NOT_INSTALLED" = "未安装";
-
-/* Error for a plugin that is disabled. */
-"PLUGIN_ERROR_DISABLED_PLUGIN" = "插件被用户禁用";
-
-/* Plugin is not with this version of Vault */
-"PLUGIN_ERROR_HOST_VERSION_NOT_SUPPORTED" = "插件不支持此版本的 Vault";
-
-/* The plugin could not be initalized */
-"PLUGIN_ERROR_INTILIZATION_FAILED" = "插件不能被初始化";
-
-/* Error for a plugin that was not signed properly */
-"PLUGIN_ERROR_UNSECURE_PLUGIN" = "插件签名不合法";
-
-/* Label for plugin settings tab */
-"PLUGIN_SETTINGS" = "插件";
-
 /* Menu item to preview the selected attached file. */
 "PREVIEW" = "预览";
 
@@ -569,9 +506,6 @@
 
 /* Message text for the recommend password change alert */
 "RECOMMEND_PASSWORD_CHANGE_ALERT_TITLE" = "请更改数据库密码！";
-
-/* Restart */
-"RESTART" = "重启";
 
 /* Menu item to save the selected attached file.
    Save file menu item title when save will just save the file */
@@ -697,9 +631,6 @@
 
 /* Move Group to Trash */
 "TRASH_GROUP" = "将组移入废纸篓";
-
-/* Uninstall plugin */
-"UNINSTALL" = "卸载";
 
 /* No comment provided by engineer. */
 "UNKNOWN_FILE_VERSION" = "未知数据库版本";

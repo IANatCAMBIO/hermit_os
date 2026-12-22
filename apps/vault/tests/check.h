@@ -93,7 +93,7 @@ check_forget_settings(void)
 /*
  * check_setup — refuse to run outside the sandbox the Makefile sets up,
  * then start from empty settings with Vault's defaults registered, as
- * Vault registers them at launch, and the plugin repository kept offline.  Exits with status 2 when the program
+ * Vault registers them at launch.  Exits with status 2 when the program
  * is not in a test bundle, or when VAULT_TEST_SCRATCH or VAULT_TEST_DATA
  * is missing or the scratch folder is not under build/tests.
  *
@@ -148,7 +148,7 @@ check_result(void)
  * controller, and the menu bar), as an accessory application so no Dock
  * icon appears and the user's front app keeps the keyboard.  It does not
  * finish launching: that would start Vault's daemons (global Auto-Type
- * hot key, idle lock, plugin loading) and its welcome window.
+ * hot key, idle lock) and its welcome window.
  *
  * Inputs: none
  * Output: the application delegate (kept for the life of the program).

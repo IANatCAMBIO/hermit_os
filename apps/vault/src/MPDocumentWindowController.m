@@ -47,8 +47,6 @@
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-#import "MPPluginHost.h"
-#import "MPPlugin.h"
 
 #import "KeePassKit/KeePassKit.h"
 
@@ -312,56 +310,6 @@ typedef NS_ENUM(NSUInteger, MPAlertContext) {
       NSError *error;
       KPKTree *tree = [[KPKTree alloc] initWithXmlContentsOfURL:openPanel.URL error:&error];
       [self _open_import:tree error:error];
-    }
-  }];
-}
-
-- (void)importWithPlugin:(id)sender {
-  if(![sender isKindOfClass:NSMenuItem.class]) {
-    return;
-  }
-  NSMenuItem *menuItem = sender;
-  if(![menuItem.representedObject isKindOfClass:NSString.class]) {
-    return;
-  }
-  
-  NSWindow *sheetWindow = ((MPDocument *)self.document).windowForSheet;
-  if(!sheetWindow) {
-    return;
-  }
-  NSString *bundleIdentifier = menuItem.representedObject;
-  MPPlugin<MPImportPlugin> *importPlugin = (MPPlugin<MPImportPlugin> *)[MPPluginHost.sharedHost pluginWithBundleIdentifier:bundleIdentifier];
-  NSOpenPanel *openPanel = NSOpenPanel.openPanel;
-  [importPlugin prepareOpenPanel:openPanel];
-  [openPanel beginSheetModalForWindow:sheetWindow completionHandler:^(NSModalResponse result) {
-    if(result == NSModalResponseOK) {
-      KPKTree *importedTree = [importPlugin treeForRunningOpenPanel:openPanel];
-      [openPanel orderOut:nil];
-      [self _open_import:importedTree error:nil];
-    }
-  }];
-}
-
-- (void)exportWithPlugin:(id)sender {
-  if(![sender isKindOfClass:NSMenuItem.class]) {
-    return;
-  }
-  NSMenuItem *menuItem = sender;
-  if(![menuItem.representedObject isKindOfClass:NSString.class]) {
-    return;
-  }
-  
-  NSWindow *sheetWindow = ((MPDocument *)self.document).windowForSheet;
-  if(!sheetWindow) {
-    return;
-  }
-  NSString *bundleIdentifier = menuItem.representedObject;
-  MPPlugin<MPExportPlugin> *exportPlugin = (MPPlugin<MPExportPlugin> *)[MPPluginHost.sharedHost pluginWithBundleIdentifier:bundleIdentifier];
-  NSSavePanel *savePanel = NSSavePanel.savePanel;
-  [exportPlugin prepareSavePanel:savePanel];
-  [savePanel beginSheetModalForWindow:sheetWindow completionHandler:^(NSModalResponse result) {
-    if(result == NSModalResponseOK) {
-      [exportPlugin exportTree:((MPDocument *)self.document).tree forRunningSavePanel:savePanel];
     }
   }];
 }

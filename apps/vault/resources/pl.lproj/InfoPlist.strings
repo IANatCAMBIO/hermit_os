@@ -7,9 +7,6 @@
 /* (No Comment) */
 "KDBX Database" = "Baza KDBX";
 
-/* (No Comment) */
-"Vault Plugin" = "Wtyczka Vault";
-
 /* Privacy - AppleEvents Sending Usage Description */
 "NSAppleEventsUsageDescription" = "Vault może używać AppleEvent do wykonywania funkcji autouzupełniania";
 

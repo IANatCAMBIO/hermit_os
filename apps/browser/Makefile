@@ -103,8 +103,10 @@ $(shell mkdir -p build && (echo '$(CODESIGN_IDENTITY)' | cmp -s - build/codesign
          [ -d $(BUNDLE) ] && touch -t 200001010000 $(BUNDLE); true; }))
 endif
 
-# sign: codesign one thing, saying nothing unless it fails.
-sign = codesign --force --sign "$(CODESIGN_IDENTITY)" $(1) 2>build/codesign.log \
+# sign: codesign the app with the hardened runtime, which Vault requires of
+# it (docs/BUILD.md), saying nothing unless it fails.
+ENTITLEMENTS = resources/browser.entitlements
+sign = codesign --force --options runtime --entitlements $(ENTITLEMENTS) --sign "$(CODESIGN_IDENTITY)" $(1) 2>build/codesign.log \
        || { cat build/codesign.log >&2; exit 1; }
 
 # -Werror=unguarded-availability: an API newer than the deployment target
@@ -151,7 +153,7 @@ VAULT_ICON = build/vault_icon.png
 $(VAULT_ICON): $(HERMIT_ROOT)/apps/vault/resources/menu_bar_icon.png Makefile | build
 	@sips -Z 60 $< --out $@ >/dev/null
 
-$(BUNDLE): $(APP_BIN) resources/Info.plist resources/help.html resources/new_tab.html VERSION src/identity.h $(ICON_SRC) $(ICON) $(VAULT_ICON)
+$(BUNDLE): $(APP_BIN) resources/Info.plist $(ENTITLEMENTS) resources/help.html resources/new_tab.html VERSION src/identity.h $(ICON_SRC) $(ICON) $(VAULT_ICON)
 	@rm -rf $(RSRC) && mkdir -p $(RSRC)
 	@cp resources/Info.plist $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleName -string "$(APP_NAME)" $(CONTENTS)/Info.plist

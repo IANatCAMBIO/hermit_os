@@ -37,24 +37,6 @@
 /* Action to add an entry via template */
 "ADD_TREMPLATE_ENTRY" = "Aggiungi Modello";
 
-/* Button in dialog to leave plugin ds disabled and continiue! */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_BUTTON_OK" = "OK";
-
-/* Button in dialog to open plugin preferences pane! */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_BUTTON_OPEN_PREFERENCES" = "Mostra Impostazioni Plugin…";
-
-/* Informative text of the alert displayed when plugins where disabled due to incompatibilty */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_INFORMATIVE_TEXT" = "Alcuni plugin sono stati disattivati perché non sono compatibili con questa versione di Vault. Aprire le impostazioni plugin per ulteriori dettagli.";
-
-/* Message text of the alert displayed when plugins where disabled due to incompatibilty */
-"ALERT_INCOMPATIBLE_PLUGINS_ENCOUNTERED_MESSAGE" = "Plugin Incompatibili trovati.";
-
-/* Alert informative text when plugins or their settings change and require a restart */
-"ALERT_INFORMATIVE_TEXT_PLUGINS_CHANGED_SUGGEST_RESTART" = "Cambiamenti ai plugin e alle impostazioni globali plugin entrano in vigore solo dopo un riavvio. Riavviare adesso Vault?";
-
-/* Alert informative text to ask the user if he really want to uninstall the plugin */
-"ALERT_INFORMATIVE_TEXT_REALLY_UNINSTALL_PLUGIN" = "Il plugin verrà messo nel cestino.";
-
 /* Button in dialog to cancel merge of KDB file changes! */
 "ALERT_MERGE_CANCEL" = "Annulla";
 
@@ -66,12 +48,6 @@
 
 /* Alert message warning user about KDB file merge */
 "ALERT_MERGE_KDB_FILE_MESSAGE" = "Sta per unire un database KDB";
-
-/* Alert message text when plugins or their settings change and require a restart */
-"ALERT_MESSAGE_PLUGINS_CHANGED_SUGGEST_RESTART" = "Sono stati cambiate la impostazioni plugin. Prego riavviare.";
-
-/* Alert message text to ask the user if he really want to uninstall the plugin. Include %@ placeholder for plugin name */
-"ALERT_MESSAGE_TEXT_REALLY_UNINSTALL_PLUGIN_%@" = "Il plugin %@ deve veramente essere deinstallato?";
 
 /* Attachments column title (shows counts)
  Menu item to toggle display of attachment count column in entry table */
@@ -328,9 +304,6 @@
 /* Keyfile not valid */
 "ERROR_INVALID_KEYFILE" = "Chiave invalida!";
 
-/* Error description given when adding an invalid plugin */
-"ERROR_INVALID_PLUGIN" = "Plugin invalido";
-
 /* Error description for missing accessibility permissions */
 "ERROR_NO_ACCESSIBILITY_PERMISSIONS" = "Vault non ha il permesso per controllare il suo computer (Accessibilità)";
 
@@ -402,12 +375,6 @@
 /* Button in dialog to reopen the file! */
 "KEEP_OTHER_DISCARD_MINE" = "Tenere l'Altra Versione, Scartare la Mia";
 
-/* Do not install the plugin */
-"KEEP_PLUGIN" = "Tenere Plugin";
-
-/* Do not restart Vault */
-"KEEP_RUNNING" = "Non Riavviare";
-
 /* last week */
 "LAST_WEEK" = "Settimana scorsa";
 
@@ -416,9 +383,6 @@
 
 /* Message in the open panel to add attachments to an entry */
 "MESSAGE_ADD_ATTACHMENT_OPEN_PANEL" = "Scegliere il documento da allegare";
-
-/* Message in the add plugin open panel */
-"MESSAGE_ADD_PLUGIN_OPEN_PANEL" = "Scegliere il plugin da installare";
 
 /* Message in the open panel to import an XML file */
 "MESSAGE_XML_OPEN_PANEL" = "Scegliere il documento XML da caricare";
@@ -486,9 +450,6 @@
 /* Open button in the open panel to add attachments to an entry */
 "OPEN_BUTTON_ADD_ATTACHMENT_OPEN_PANEL" = "Allega";
 
-/* Open button in the add plugin open panel */
-"OPEN_BUTTON_ADD_PLUGIN_OPEN_PANEL" = "Installa";
-
 /* Open button in the open panel to import an XML file */
 "OPEN_BUTTON_IMPORT_XML_OPEN_PANEL" = "Carica";
 
@@ -545,60 +506,6 @@
 /* Window displayed to the user to pick an amout of characters */
 "PICKFIELD_WINDOW_TITLE" = "Selezionamento Campo";
 
-/* Label for the button when a download is in progress! */
-"PLUGIN_BROWSER_ACTION_DOWNLOAD_IN_PROGRESS" = "Scaricando…";
-
-/* Label for the button when a download did not succeed */
-"PLUGIN_BROWSER_ACTION_RETRY_FAILED_DOWNLOAD" = "Errore. Scaricare di nuovo.";
-
-/* Label for the button to show a downloaded file */
-"PLUGIN_BROWSER_ACTION_SHOW_DOWNLOADED_FILE" = "Mostra in Finder…";
-
-/* Button to download the Plugin */
-"PLUGIN_BROWSER_DOWNLOAD_PLUGIN_BUTTON" = "Scarica";
-
-/* Status for an up-to-date plugin in the plugin browser */
-"PLUGIN_BROWSER_LATEST_VERSION_INSTALLED" = "Installata la versione attuale";
-
-/* Status for an outdated plugin version in the plugin browser */
-"PLUGIN_BROWSER_NEWER_VERSION_%@_AVAILABLE" = "Versiona più nuova (%@) disponibile.";
-
-/* Status for an uninstalled plugin in the plugin browser */
-"PLUGIN_BROWSER_PLUGIN_NOT_INSTALLED" = "Non installato";
-
-/* Status for an unkonw plugin version in the plugin browser */
-"PLUGIN_BROWSER_UNKNOWN_PLUGIN_VERSION_INSTALLED_%@" = "Versione sconosciuta %@ installata";
-
-/* Error for a plugin that is disabled. */
-"PLUGIN_ERROR_DISABLED_PLUGIN" = "Il plugin è disattivato dall'utente";
-
-/* Plugin is not with this version of Vault */
-"PLUGIN_ERROR_HOST_VERSION_NOT_SUPPORTED" = "Il plugin non è compatibile con questa versione di Vault";
-
-/* The plugin could not be initalized */
-"PLUGIN_ERROR_INTILIZATION_FAILED" = "Non è riuscito l'inizializzazione del plugin";
-
-/* Error for a plugin that was not signed properly */
-"PLUGIN_ERROR_UNSECURE_PLUGIN" = "Il plugin non è correttamente firmato";
-
-/* Plugin specifies the wrong principal class! */
-"PLUGIN_ERROR_WRONG_PRINCIPAL_CLASS" = "Classe principale inaspettata nel plugin";
-
-/* name for disabled unloaded plugin */
-"PLUGIN_NAME_DISABLED_%@" = "🚫 %@";
-
-/* Name for unloaded plugin with errors */
-"PLUGIN_NAME_ERROR_%@" = "⚠️ %@";
-
-/* Label for plugin settings tab */
-"PLUGIN_SETTINGS" = "Plugin";
-
-/* Generic message displayed if no details are know why a plugin was not loaded. */
-"PLUGIN_SETTINGS_GENERIC_ERROR_MESSAGE" = "Non è riuscito il caricamento del plugin.";
-
-/* Plugin version. Include a %@ placeholder for version string */
-"PLUGIN_VERSION_%@" = "Versione: %@";
-
 /* Menu item to preview the selected attached file. */
 "PREVIEW" = "Anteprima";
 
@@ -610,9 +517,6 @@
 
 /* Message text for the recommend password change alert */
 "RECOMMEND_PASSWORD_CHANGE_ALERT_TITLE" = "Cambiare la password del database!";
-
-/* Restart */
-"RESTART" = "Riavviare";
 
 /* Action to restore an Entry to a previous state of its history */
 "RESTORE_HISTORY_ENTRY" = "Ripristina Voce Cronologia";
@@ -729,9 +633,6 @@
 
 /* Move Group to Trash */
 "TRASH_GROUP" = "Cestinare il Gruppo";
-
-/* Uninstall plugin */
-"UNINSTALL" = "Deinstalla";
 
 /* No comment provided by engineer. */
 "UNKNOWN_FILE_VERSION" = "Versione database sconosciuta";

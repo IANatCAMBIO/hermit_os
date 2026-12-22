@@ -82,8 +82,16 @@ never touched.
 
 ## Code signing
 
-The bundle is signed ad hoc. Browser asks for no privacy grant, so a
-signature that changes with every build costs nothing.
+The bundle is signed with the first "Apple Development" identity in your
+keychain, or ad hoc if there is none; override with
+`make CODESIGN_IDENTITY="…"`. It has the hardened runtime, so that no other
+program can start Browser with a library of its own inside and ask Vault for
+sign-ins as Browser. `resources/browser.entitlements` allows what Browser
+needs under it: the camera and microphone, for pages you allow, and
+libraries signed by others (library validation off), which native plugins
+and MacPorts' SQLite are. macOS enforces this only with System Integrity
+Protection on: with it off, as the mods in `mods/` need, a library can still
+be put into any app.
 
 ## Platform notes
 
@@ -98,8 +106,9 @@ signature that changes with every build costs nothing.
   `screenCaptureEnabled` are set (by key, as `developerExtrasEnabled` is),
   and screen sharing reaches the app only through WebKit's private
   `_webView:requestDisplayCapturePermissionForOrigin:…` delegate method.
-  The app is not sandboxed and not signed with the hardened runtime, so
-  no camera or audio-input entitlement is needed.
+  The hardened runtime also asks for the camera and audio-input
+  entitlements (`resources/browser.entitlements`). The app is not
+  sandboxed.
 
 - **WebKit has no C API on macOS.** The engine is reached through the
   Objective-C `WKWebView` and its delegates; everything that needs no
@@ -213,7 +222,8 @@ signature that changes with every build costs nothing.
   (`apps/vault/src/browser_fill.m`) over the protocol in
   `lib/vault_fill/src/vault_protocol.h`, which both apps include. It
   recognises Browser by bundle identifier (read from `src/identity.h` by
-  Vault's Makefile) and signing certificate, so build and install both
+  Vault's Makefile), signing certificate and hardened runtime, so build and
+  install both
   with the same `CODESIGN_IDENTITY`, and again after changing it; signed
   ad hoc, Vault serves no one, since anyone can claim an identifier.
   `HERMIT_VAULT_SOCKET` moves the socket at both ends for tests;

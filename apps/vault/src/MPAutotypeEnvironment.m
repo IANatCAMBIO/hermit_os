@@ -8,8 +8,6 @@
 
 #import "MPAutotypeEnvironment.h"
 #import "NSRunningApplication+MPAdditions.h"
-#import "MPPluginHost.h"
-#import "MPPlugin.h"
 
 @implementation MPAutotypeEnvironment
 
@@ -34,16 +32,6 @@
       _pid = [frontApplicationInfoDict[MPProcessIdentifierKey] intValue];
       _windowTitle = frontApplicationInfoDict[MPWindowTitleKey];
       _windowId = (CGWindowID)[frontApplicationInfoDict[MPWindowIDKey] integerValue];
-      
-      /* if we have any resolvers, let them provide the window title */
-      NSArray *resolvers = [MPPluginHost.sharedHost windowTitleResolverForRunningApplication:targetApplication];
-      for(MPPlugin<MPAutotypeWindowTitleResolverPlugin> *resolver in resolvers) {
-        NSString *windowTitle = [resolver windowTitleForRunningApplication:targetApplication];
-        if(windowTitle.length > 0) {
-          _windowTitle = windowTitle;
-          break;
-        }
-      }
     }
     
   }

@@ -27,7 +27,6 @@ FOUNDATION_EXPORT NSString *const MPAutotypeErrorDomain;
 
 typedef NS_ENUM(NSInteger, MPErrorCodes) {
   MPErrorNoPasswordOrKeyFile = 10000,
-  MPErrorInvalidPlugin,
   MPErrorAutotypeIsMissingAccessibiltyPermissions,
   MPErrorAutotypeIsMissingScreenRecordingPermissions,
 };

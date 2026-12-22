@@ -83,8 +83,7 @@ is also the oldest macOS the built app runs on.
 | libxml2 | KissXML's parser (from the SDK) |
 
 At build time the Makefile also runs `sips`, `iconutil`, `plutil` and
-`codesign`, all in `/usr/bin`. At run time Vault runs `/usr/bin/codesign`
-to check a plugin's signature before loading it.
+`codesign`, all in `/usr/bin`.
 
 ## Build targets
 
@@ -114,9 +113,9 @@ failure). They link against every Vault object except `main.o`.
 
 Each program runs from a bundle of its own under `build/tests`, whose
 Info.plist is Vault's with its own identifier and no document types, and
-whose Resources link to `Vault.app`'s, so strings, icons and the plugin
-list load as they do in Vault. Each runs with `HOME` set to a fresh
-scratch folder, so tests never see your databases or plugins.
+whose Resources link to `Vault.app`'s, so strings and icons
+load as they do in Vault. Each runs with `HOME` set to a fresh
+scratch folder, so tests never see your databases.
 Preferences are kept apart differently, since the preferences daemon
 ignores `HOME`: each test has its own identifier
 (`io.camb.hermit.vault.test.<name>`), `tests/check.h` refuses to run under
@@ -140,7 +139,6 @@ The sample databases are `tests/data/test_password_1234.kdb` and
 | `tests/unit/index_path_test.m` | `-[NSIndexPath containsIndexPath:]` |
 | `tests/unit/key_mapper_test.m` | characters map to keys and back on the current keyboard layout |
 | `tests/unit/pickchars_parser_test.m` | `{PICKCHARS}` options, valid and invalid, and down-arrow conversion |
-| `tests/unit/plugin_version_test.m` | plugin version strings: classification, splitting, comparison with wildcards |
 | `tests/features/database_upgrade_test.m` | unlocking the KDBX 3.1 sample offers the upgrade (its window is ordered in, fully transparent, as AppKit attaches sheets only to windows on screen); Upgrade and Save writes KDBX 4.0 with Argon2id and the entry intact; Not Now with Don't ask again leaves the file alone and stops the offer; a `.kdb` database saved as a new `.kdbx` file is KDBX 4 and the `.kdb` file is unchanged |
 | `tests/features/database_settings_test.m` | Database Settings ▸ Security: choosing Argon2id shows its defaults; Generate Parameters is disabled while it measures and fills in the iterations; OK puts them on the database, and unlocking with them takes about a second |
 | `tests/features/menu_bar_test.m` | with Keep Vault in the menu bar on (the default) the chest is in the menu bar at 20 points; Vault leaves the Dock with no window open; ⌘M and a window's Minimize button go to the menu bar object; Minimize hides the window and Vault leaves the Dock, Show Vault brings it back; closing the last window never quits; turning the setting off takes the chest away, brings hidden windows back and gives Minimize back to the window. Vault's Dock icon comes and goes while it runs |
@@ -153,7 +151,6 @@ The sample databases are `tests/data/test_password_1234.kdb` and
 | `tests/features/autotype_test.m` | an entry's default sequence becomes keystrokes; global Auto-Type picks entries by window title and by window association; the Auto-Type builder's Set Autotype Sequence writes to the entry |
 | `tests/features/password_generator_test.m` | the generator honours length, character classes, "ensure occurrence" and custom characters; entropy grows with length |
 | `tests/features/totp_test.m` | an `otpauth://` URL saved to an entry gives the RFC 6238 test codes |
-| `tests/features/plugin_repository_test.m` | the plugin list is the bundled one, MacPass's AutotypeURL and MacPassHTTP; it says which plugin versions are compatible; an entry needs a bundle identifier |
 | `tests/features/browser_fill_test.m` | what Vault tells Browser: which entries match a site (host or a domain above it, same port; never a lookalike, a shared suffix or an IP address's tail), closest first; nothing while locked; a login or one-time code only for an entry of the site asked about; malformed requests refused |
 | `tests/features/open_panel_test.m` | the open panel accepts every type registered for kdb and kdbx, or any file with "Allow all files"; a file's type comes from its contents |
 | `tests/ui/ui_check.m` | the database window (with its entry and group inspectors), Preferences (every tab), Database Settings (every tab), Password Edit, Password Creator and the welcome window: a real title bar, the database window's toolbar, no overlapping sibling views, no ambiguous layout, release on close, light and dark snapshots in `build/ui` |
@@ -188,7 +185,7 @@ The sample databases are `tests/data/test_password_1234.kdb` and
   editing a header rebuilds what includes it; every object also depends on
   the Makefile.
 - **Resources.** `resources/` holds the Info.plist, the entitlements, the
-  KeePass entry icons (PDF), `plugins.json`, the localizations
+  KeePass entry icons (PDF), the localizations
   (`*.lproj`), the 1024 px app icon (turned into `build/app_icon.icns` by
   the recipe the Hermit OS apps share, `lib/make/app_icon.mk`), and
   `menu_bar_icon.png` (the same chest cropped to its edges, 128 px, for
@@ -210,9 +207,7 @@ The sample databases are `tests/data/test_password_1234.kdb` and
 ## Version
 
 `VERSION` holds the version (0.8.2, MacPass's at the fork) and becomes
-`CFBundleShortVersionString` and `CFBundleVersion`. It stays at MacPass's
-numbering because plugins declare which host versions they are compatible
-with.
+`CFBundleShortVersionString` and `CFBundleVersion`.
 
 ## Code signing
 
@@ -223,9 +218,12 @@ Screen Recording grants across rebuilds, as macOS ties them to the bundle
 ID and certificate; an ad-hoc signature is tied to one build. Changing the
 identity re-signs on the next `make`.
 
-The entitlements (`resources/vault.entitlements`) are Apple Events (to
-open URLs in a chosen browser) and disabled library validation (to load
-plugins signed by others). Vault has no keychain entitlements: those
+The bundle has the hardened runtime, so that no other program can put a
+library of its own into the process that holds the open databases. macOS
+enforces that only with System Integrity Protection on: with it off, as the
+mods in `mods/` need, a library can still be put into any app. The one
+entitlement (`resources/vault.entitlements`) is Apple Events (to open URLs
+in a chosen browser). Vault has no keychain entitlements: those
 require a provisioning profile, and without one macOS kills the app at
 launch. That is why Vault has no Touch ID unlock.
 
@@ -236,6 +234,6 @@ launch. That is why Vault has no Touch ID unlock.
 - `UIDesignRequiresCompatibility` in the Info.plist turns Liquid Glass off
   on macOS 26.
 - Vault and MacPass can be installed side by side: their bundle IDs,
-  preferences, plugin folders and document types differ. When both are
+  preferences and document types differ. When both are
   installed, Finder may open `.kdbx` files with MacPass; Vault's open
   panel accepts them either way.

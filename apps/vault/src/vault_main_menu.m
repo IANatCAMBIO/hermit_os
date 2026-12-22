@@ -176,14 +176,12 @@ vault_install_main_menu(MPAppDelegate *delegate)
     [file_menu addItem:NSMenuItem.separatorItem];
     [file_menu addItem:item(MENU_STRING(@"zvE-0h-UxI.title", @"Merge With…"),
                             @selector(mergeWithOther:), @"", 0, nil)];
-    delegate.importMenu = submenu(file_menu, MENU_STRING(@"4q9-u1-pcm.title", @"Import From"));
-    [delegate.importMenu addItem:item(MENU_STRING(@"rW0-r1-QYL.title", @"XML…"),
+    NSMenu *import_menu = submenu(file_menu, MENU_STRING(@"4q9-u1-pcm.title", @"Import From"));
+    [import_menu addItem:item(MENU_STRING(@"rW0-r1-QYL.title", @"XML…"),
                                       @selector(importFromXML:), @"", 0, nil)];
-    delegate.importMenu.delegate = delegate;
-    delegate.exportMenu = submenu(file_menu, MENU_STRING(@"p8h-Fg-h1O.title", @"Export To"));
-    [delegate.exportMenu addItem:item(MENU_STRING(@"1259.title", @"XML…"),
+    NSMenu *export_menu = submenu(file_menu, MENU_STRING(@"p8h-Fg-h1O.title", @"Export To"));
+    [export_menu addItem:item(MENU_STRING(@"1259.title", @"XML…"),
                                       @selector(exportAsXML:), @"", 0, nil)];
-    delegate.exportMenu.delegate = delegate;
     [file_menu addItem:NSMenuItem.separatorItem];
     [file_menu addItem:item(MENU_STRING(@"1231.title", @"Database Settings…"),
                             @selector(showDatabaseSettings:), @"", 0, nil)];
