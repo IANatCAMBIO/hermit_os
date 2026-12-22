@@ -95,95 +95,26 @@ So: comments and indentation are fine in the global allowlist, and should be
 avoided in per-tweak whitelists. Keep per-tweak whitelist files to one bare
 executable name per line.
 
-## The loader leaks into children of injected apps (but no tweak does)
+## The loader stays out of the children of injected apps
 
-Both gating layers decide where **tweak code** runs, and they do that job: no
-tweak dylib is ever mapped into a process outside its own whitelist. But
-`libopener.dylib` (the loader) and `fridagum.dylib` (its frida-gum runtime)
-spread wider than the lists, by plain environment inheritance, and it is worth
-understanding why — the gating is not broken, this is a layer below it.
+An app the allowlist permits is launched by launchd through `xpcproxy` with
+`DYLD_INSERT_LIBRARIES=/private/var/ammonia/core/libopener.dylib`. Programs the
+app starts itself (Electron helpers, and for Terminal every shell and command)
+inherit its environment, and the gating hook, which lives in `liblibinfect`, is
+not in the app to stop that. So `libopener` takes itself out of the variable as
+the first thing its constructor does (`leave_environment` in
+`opener/opener.m`). The app keeps its tweaks, as dyld has loaded `libopener` by
+then; its children load neither the loader nor `fridagum`, and no tweak,
+whether that tweak has a whitelist or a blacklist.
 
-How the env is actually set (verified live, strict mode):
+- **Only the `libopener.dylib` element goes.** Every other element stays:
+  dropping `liblibinfect` would leave launches further down unhooked.
+- **Launches through launchd are unaffected.** `xpcproxy` is hooked and adds
+  `libopener` for each allowed app.
+- **An app that re-executes itself** (an updater, a "relaunch") comes up
+  without tweaks until it is next launched through launchd.
 
-- A GUI app the allowlist permits is launched by launchd through `xpcproxy`.
-  `liblibinfect` runs in `xpcproxy`, and because `xpcproxy` sanitises its own
-  environment before the exec, the app comes up with exactly
-  `DYLD_INSERT_LIBRARIES=/private/var/ammonia/core/libopener.dylib` — **just
-  the loader, not `liblibinfect`.** The app therefore has **no `posix_spawn`
-  hook of its own** (that hook lives in `liblibinfect`, which is not present).
-- When that app spawns a child itself — Electron helpers, a crashpad handler,
-  or, for Terminal, every shell and every command you run — the child inherits
-  the app's environment verbatim, including `DYLD_INSERT_LIBRARIES=…libopener`.
-  Nothing rebuilds or strips it, because the gating hook is not in the app. So
-  `libopener` + `fridagum` load into the child too. `libopener` then reads the
-  per-tweak whitelists, finds the child's executable listed nowhere, and loads
-  **no tweak** (`opener/opener.m:103`). Layer 2 does its job; the loader rode
-  in regardless.
-
-The contrast that proves the mechanism: a **launchd-spawned** child of the same
-app (e.g. Mail's `maild` / `icloudmailagent` XPC agents) goes back through the
-`xpcproxy` → `liblibinfect` path, where strict-mode gating applies and denies
-them — those come up with **no ammonia images and no `DYLD` var at all**. Only
-children spawned *directly by an injected GUI app* inherit the loader.
-
-Consequences:
-
-- **Tweak-injection correctness is unaffected** — the property "a tweak runs
-  only in apps on its whitelist" holds.
-- **Footprint / attack surface is wider than the lists** — frida-gum is mapped
-  into app helper processes and into everything a listed app spawns. Terminal
-  is the sharp edge: being allowlisted, it hands `libopener` + frida to every
-  CLI process you launch from it.
-
-If you want to close that gap, see the note under *Stripping the loader from
-inherited environments* below before changing anything — a naive
-`unsetenv("DYLD_INSERT_LIBRARIES")` can sever the injection chain.
-
-### Stripping the loader from inherited environments
-
-The fix cannot live in `liblibinfect`'s `build_spawn_env`: that hook is not
-present in the injected GUI app, so it never runs for the app's own spawns. The
-only process able to stop the inheritance is the one doing the leaking, so the
-scrub belongs in **`libopener`'s constructor** — remove its own entry from
-`environ` so children do not inherit it. This does not affect the current
-process (dyld has already loaded `libopener` and its tweaks before the
-constructor runs; `unsetenv` only changes what children inherit).
-
-Two hazards to respect:
-
-- **Remove only the `libopener.dylib` element, never the whole variable.** In
-  the strict-mode GUI env observed, `DYLD_INSERT_LIBRARIES` holds *only*
-  `libopener`, so a blanket `unsetenv` happens to be harmless there. But it is
-  not safe in general: the append path in `build_spawn_env` can produce
-  `liblibinfect:libopener`, and blanking the variable would drop
-  `liblibinfect` too, **severing the infection-propagation chain** — GUI apps
-  launched from that subtree would no longer be hooked or gated at all. Do
-  colon-list surgery that preserves every other element (handle only / first /
-  middle / last position, and avoid partial-string matches).
-- **Do it in the earliest possible constructor,** before the ObjC runtime and
-  frida spin up threads, so the `unsetenv` does not race a `getenv` on another
-  thread.
-
-What the correct (opener-only, in-constructor) strip changes:
-
-- App helpers and everything a listed app spawns stop loading `libopener` +
-  frida. None of them were getting a tweak, so nothing visible is lost; CLI
-  commands launched from Terminal come up clean.
-- Normal app launches are unaffected — they go through launchd/`xpcproxy`,
-  which re-adds `libopener` for allowlisted targets independently of
-  inheritance.
-
-What to check before shipping it:
-
-- **Apps that re-exec themselves** (updaters, "relaunch" flows) would lose the
-  loader on the re-exec and come up untweaked until launchd relaunches them.
-  Minor and self-healing, but expect a one-launch gap.
-
-An alternative to stripping is to inject `liblibinfect` into the GUI apps too,
-so their spawns are gated like launchd's. That deliberately puts the frida
-`posix_spawn` interceptor inside every GUI app — more invasive and more
-stability risk than the loader-only design currently accepts, which is why the
-constructor scrub is the lighter option.
+`LOADER_INHERITANCE_NOTES.md` has the investigation behind this.
 
 ## How to spot-check a live system
 

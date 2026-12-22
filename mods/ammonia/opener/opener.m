@@ -143,7 +143,46 @@ typedef bool (*GumInterceptorRevertFunc_t)(void *interceptor,
                                            void *target);
 
 
+/*
+ * leave_environment — take this library out of DYLD_INSERT_LIBRARIES, so the
+ * programs this process starts (Electron helpers, every command run from a
+ * terminal) do not load it. Whatever else is in the list stays: without
+ * liblibinfect in it, launches further down would not be hooked.
+ *
+ * Inputs:
+ *   none
+ *
+ * Output:
+ *   none; the environment is changed for children only.
+ */
+static void
+leave_environment(void)
+{
+    const char *list = getenv("DYLD_INSERT_LIBRARIES");
+    char       *kept = list != NULL ? calloc(1, strlen(list) + 1) : NULL;
+    char       *copy = kept != NULL ? strdup(list) : NULL;
+    char       *rest = copy;
+    for (char *path; (path = strsep(&rest, ":")) != NULL; ) {
+        if (path[0] == '\0' || strcmp(path, SupportFolderP "libopener.dylib") == 0) {
+            continue;
+        }
+        if (kept[0] != '\0') {
+            strcat(kept, ":");
+        }
+        strcat(kept, path);                 /* fits: never longer than the list */
+    }
+    if (copy != NULL && kept[0] == '\0') {
+        unsetenv("DYLD_INSERT_LIBRARIES");
+    } else if (copy != NULL) {
+        setenv("DYLD_INSERT_LIBRARIES", kept, 1);
+    }
+    free(copy);
+    free(kept);
+}
+
 void __attribute__((constructor)) ctor_main(void) {
+    leave_environment();    /* first: before frida starts threads that may read it */
+
     // Make frida interceptor availible to tweaks
     void *hooking = dlopen("/private/var/ammonia/core/fridagum.dylib", RTLD_NOW | RTLD_GLOBAL);
     if (hooking == NULL) {

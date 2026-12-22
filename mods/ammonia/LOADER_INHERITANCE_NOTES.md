@@ -1,15 +1,17 @@
 # Research record: libopener env inheritance into children of injected apps
 
-**Status:** investigated and documented, **deferred — no code change made.**
+**Status:** fixed on 2026-12-22 by the constructor scrub of section 5
+(`leave_environment` in `opener/opener.m`); `WHITELISTS.md` describes how it
+works now. The rest of this file is the record as written before the fix. It
+says children load no tweak: that held for tweaks with a whitelist only, not
+for one with a blacklist (`window_corners`).
 **Date of investigation:** 2026-11-05.
 **Scope:** validating that the ammonia whitelist is effective (tweaks inject
 only into listed apps), which uncovered a loader-level inheritance behaviour
 worth fixing later.
 
-This file is the evidence + decision record so the work can be picked up cold.
-The distilled version lives in `WHITELISTS.md` (section *The loader leaks into
-children of injected apps* and its *Stripping the loader…* subsection); this
-file keeps the raw findings and the exact commands behind them.
+This file is the evidence + decision record: the raw findings and the exact
+commands behind them.
 
 ---
 

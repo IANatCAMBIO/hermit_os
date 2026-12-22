@@ -7,6 +7,13 @@ malicious behaviour but several correctness, memory, and robustness bugs. All
 nine are fixed in this change. Each entry lists the symptom, the root cause, and
 the fix.
 
+### Changed
+
+- **The loader no longer spreads to children** — `opener/opener.m`
+  `libopener` takes itself out of `DYLD_INSERT_LIBRARIES` before anything else,
+  so Electron helpers and commands run from Terminal stop loading it and
+  frida-gum.
+
 ### Fixed
 
 1. **Env-buffer leak on every spawn** — `libinfect/libinfect.m`
