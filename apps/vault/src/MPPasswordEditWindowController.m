@@ -259,7 +259,13 @@ typedef NS_ENUM(NSUInteger, MPPasswordEditKeyError) {
   const BOOL hasPassword = HNHUIBoolForState(self.hasPasswordSwitchButton.state);
   NSString *password = hasPassword ? self.passwordTextField.stringValue : nil;
   MPDocument *document = self.document;
-  [document changePassword:password keyFileURL:self.keyfilePathControl.URL];
+  NSError *error = nil;
+  if(![document changePassword:password keyFileURL:self.keyfilePathControl.URL error:&error]) {
+    self.keyErrorTextField.stringValue = error.localizedDescription ?: NSLocalizedString(@"WARNING_NO_PASSWORD", "Warning if no password is set when chaning the password");
+    self.keyErrorTextField.textColor = NSColor.redColor;
+    self.keyErrorGridRow.hidden = NO;
+    return;
+  }
   [self dismissSheet:NSModalResponseOK];
 }
 

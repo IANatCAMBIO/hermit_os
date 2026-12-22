@@ -147,6 +147,7 @@ The sample databases are `tests/data/test_password_1234.kdb` and
 | `tests/features/database_test.m` | open and unlock both formats, wrong password, toolbar search, add an entry and a group, edit and undo, Save As and reopen, lock and unlock |
 | `tests/features/contents_proof_test.m` | a save as KDBX 4 is read back and recorded as sound, as is an unlock; nothing for KDBX 3.1, a copy saved elsewhere or a wrong password; a changed byte in the encrypted data is recorded as damage; a save damaged, cut short or missing on disk is reported, a file another program saved with another key is not |
 | `tests/features/key_file_test.m` | a .keyx file opened from Finder is chosen on a locked database's unlock screen, which stays locked; with none open it opens no document |
+| `tests/features/master_key_test.m` | the unlock form and Change Password with a password only, a key file only and both: each saved database opens with its new key and not with the old one; a key file that cannot be read is refused and leaves the old key in use |
 | `tests/features/autotype_test.m` | an entry's default sequence becomes keystrokes; global Auto-Type picks entries by window title and by window association; the Auto-Type builder's Set Autotype Sequence writes to the entry |
 | `tests/features/password_generator_test.m` | the generator honours length, character classes, "ensure occurrence" and custom characters; entropy grows with length |
 | `tests/features/totp_test.m` | an `otpauth://` URL saved to an entry gives the RFC 6238 test codes |

@@ -20,6 +20,7 @@
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 
+#import "composite_key.h"
 #import "MPDocument.h"
 #import "MPUserNotificationCenterDelegate.h"
 #import "MPAppDelegate.h"
@@ -587,15 +588,17 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
   return isUnlocked;
 }
 
-- (BOOL)changePassword:(NSString *)password keyFileURL:(NSURL *)keyFileURL {
+- (BOOL)changePassword:(NSString *)password keyFileURL:(NSURL *)keyFileURL error:(NSError *__autoreleasing*)error {
   /* sanity check? */
   if(password.length == 0 && keyFileURL == nil) {
     return NO;
   }
-  NSData *keyFileData = keyFileURL ? [NSData dataWithContentsOfURL:keyFileURL] : nil;
-  self.compositeKey = [[KPKCompositeKey alloc] init];
-  [self.compositeKey addKey:[KPKKey keyWithPassword:password]];
-  [self.compositeKey addKey:[KPKKey keyWithKeyFileData:keyFileData]];
+  /* the key in use is replaced only by a complete new one */
+  KPKCompositeKey *compositeKey = composite_key_create(password, keyFileURL, error);
+  if(!compositeKey) {
+    return NO;
+  }
+  self.compositeKey = compositeKey;
   
   self.tree.metaData.masterKeyChanged = NSDate.date;
   /* Key change is not undoable so just recored the change as done */

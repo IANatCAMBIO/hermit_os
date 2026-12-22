@@ -26,6 +26,7 @@
 #import "MPAppDelegate.h"
 #import "MPDocument.h"
 #import "MPSettingsHelper.h"
+#import "composite_key.h"
 #import "vault_main_menu.h"
 #import "shared_db.h"
 
@@ -223,9 +224,7 @@ check_sample_copy(NSString *name)
 static inline KPKCompositeKey *
 check_password_key(NSString *password)
 {
-    KPKCompositeKey *key = [[KPKCompositeKey alloc] init];
-    [key addKey:[KPKKey keyWithPassword:password]];
-    return key;
+    return composite_key_create(password, nil, NULL);
 }
 
 /*

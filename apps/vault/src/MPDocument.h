@@ -120,10 +120,11 @@ FOUNDATION_EXPORT NSString *const MPDocumentGroupKey;
  *
  *  @param password   new password, can be nil
  *  @param keyFileURL new key URL can be nil
+ *  @param error      set when the key file cannot be read. Can be NULL
  *
- *  @return YES if the password was change, NO otherwise
+ *  @return YES if the password was change, NO otherwise; the old key then stays in use
  */
-- (BOOL)changePassword:(NSString *)password keyFileURL:(NSURL *)keyFileURL;
+- (BOOL)changePassword:(NSString *)password keyFileURL:(NSURL *)keyFileURL error:(NSError *__autoreleasing*)error;
 /**
  *  Returns the suggest key URL for this document. This might be nil.
  *  If the user did disable remeberKeyFiles in the settings, this always returns nil

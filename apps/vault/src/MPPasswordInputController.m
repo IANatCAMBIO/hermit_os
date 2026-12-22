@@ -20,6 +20,7 @@
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 
+#import "composite_key.h"
 #import "MPPasswordInputController.h"
 #import "MPAppDelegate.h"
 #import "MPDocumentWindowController.h"
@@ -245,13 +246,9 @@
   
   BOOL cancel = (sender == self.cancelButton);
   NSURL* keyURL = self.keyPathControl.URL;
-  NSData *keyFileData = keyURL ? [NSData dataWithContentsOfURL:keyURL] : nil;
-  KPKKey* passwordKey = [KPKKey keyWithPassword:password];
-  KPKKey* fileKey = [KPKKey keyWithKeyFileData:keyFileData];
-  KPKCompositeKey* compositeKey = [[KPKCompositeKey alloc] init];
-  [compositeKey addKey:passwordKey];
-  [compositeKey addKey:fileKey];
-  if(self.completionHandler(compositeKey, keyURL, cancel, &error) || cancel) {
+  KPKCompositeKey *compositeKey = cancel ? nil : composite_key_create(password, keyURL, &error);
+  /* an unreadable key file is shown like a wrong password; the handler is not asked */
+  if((compositeKey || cancel) && (self.completionHandler(compositeKey, keyURL, cancel, &error) || cancel)) {
     return;
   }
   [self _showError:error];
