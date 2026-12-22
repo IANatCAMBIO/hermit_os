@@ -513,6 +513,26 @@ int shared_db_poll(shared_db *db, int *changed, int64_t *rev_tasks,
 int shared_db_rev(shared_db *db, const char *name, int64_t *rev, char **err);
 
 /* ------------------------------------------------------------------------ */
+/* Reading rows                                                              */
+/* ------------------------------------------------------------------------ */
+
+/*
+ * shared_db_next_row — step a query to its next row: the loop condition of
+ * every row loop, so that a read that failed half-way is not taken for the
+ * end of the data.  A failure is written to stderr.
+ *
+ * Inputs:
+ *   st     — a prepared, bound query.
+ *   failed — set to 1 on a failure and otherwise left alone, so the caller
+ *            sets it to 0 before the loop; NULL when a short list does no
+ *            harm.
+ *
+ * Output:
+ *   1 when there is a row to read, 0 at the end or on a failure.
+ */
+int shared_db_next_row(sqlite3_stmt *st, int *failed);
+
+/* ------------------------------------------------------------------------ */
 /* Transactions                                                              */
 /* ------------------------------------------------------------------------ */
 
@@ -521,12 +541,18 @@ int shared_db_rev(shared_db *db, const char *name, int64_t *rev, char **err);
  * lock is taken up front, waiting out the busy timeout, so a write never
  * fails half-way with SQLITE_BUSY.  Transactions do not nest.
  *
+ * Refused for good once another program has brought the file to a schema
+ * this build does not know (a newer app was installed while this one ran);
+ * from the moment shared_db_changed or shared_db_poll sees that, every
+ * other write on the connection fails too.  Restarting the app cures it.
+ *
  * Inputs:
  *   db  — open read-write connection with no transaction open.
  *   err — optional error out-param.
  *
  * Output:
- *   0 on success; -1 when a transaction is already open or BEGIN failed.
+ *   0 on success; -1 when a transaction is already open, BEGIN failed or
+ *   the file's schema is no longer this build's.
  */
 int shared_db_begin(shared_db *db, char **err);
 

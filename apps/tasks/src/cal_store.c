@@ -86,8 +86,8 @@ cal_store_bindings(TaskDatabase *db, gboolean *complete)
     if (complete != NULL) *complete = FALSE;
     if (st == NULL) return out;
 
-    int rc;
-    while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+    int failed = 0;
+    while (shared_db_next_row(st, &failed)) {
         cal_binding_t *b = g_new0(cal_binding_t, 1);
         b->task_id         = sqlite3_column_int64(st, 0);
         b->calendar_id     = text(st, 1);
@@ -97,7 +97,7 @@ cal_store_bindings(TaskDatabase *db, gboolean *complete)
         b->pushed_title    = text(st, 5);
         g_ptr_array_add(out, b);
     }
-    if (complete != NULL) *complete = rc == SQLITE_DONE;
+    if (complete != NULL) *complete = !failed;
     sqlite3_finalize(st);
     return out;
 }

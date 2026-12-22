@@ -170,6 +170,9 @@ if (shared_db_begin(db, &err) == 0) {
     /* writes on shared_db_handle(db) */
     shared_db_commit(db, &err);          /* rolls back on failure */
 }
+/* Rows: a read that fails half-way is not the end of the data.           */
+int failed = 0;
+while (shared_db_next_row(stmt, &failed)) { /* read the row */ }
 /* Every SHARED_DB_POLL_SECONDS, and right after each of my own commits:
  * did anyone else commit, and to my data?  One snapshot answers both.    */
 int changed = 0;

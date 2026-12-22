@@ -506,17 +506,17 @@ task_query(TaskDatabase *db, const gchar *sql, gint nbind, gint64 a, gint64 b,
            gboolean *complete)
 {
     GPtrArray *out = g_ptr_array_new();
-    int        rc  = SQLITE_ERROR;
+    int        failed = 0;
     sqlite3_stmt *st = NULL;
     if (sqlite3_prepare_v2(shared_db_handle(db->shared), sql, -1, &st, NULL) == SQLITE_OK) {
         if (nbind >= 1) sqlite3_bind_int64(st, 1, a);
         if (nbind >= 2) sqlite3_bind_int64(st, 2, b);
-        while ((rc = sqlite3_step(st)) == SQLITE_ROW)
+        while (shared_db_next_row(st, &failed))
             g_ptr_array_add(out, read_task(st));
+    } else {
+        failed = !step_done(db, NULL, "task query", NULL);
     }
-    if (rc != SQLITE_DONE)
-        g_warning("db: task query: %s", sqlite3_errmsg(shared_db_handle(db->shared)));
-    if (complete != NULL) *complete = rc == SQLITE_DONE;
+    if (complete != NULL) *complete = !failed;
     sqlite3_finalize(st);
     return out;
 }
@@ -1092,7 +1092,7 @@ task_db_task_completions(TaskDatabase *db, gint64 task_id)
             "WHERE task_id = ? ORDER BY completed_at DESC, id DESC", -1,
             &st, NULL) == SQLITE_OK) {
         sqlite3_bind_int64(st, 1, task_id);
-        while (sqlite3_step(st) == SQLITE_ROW) {
+        while (shared_db_next_row(st, NULL)) {
             TaskCompletion *c = g_new0(TaskCompletion, 1);
             c->id           = sqlite3_column_int64(st, 0);
             c->task_id      = sqlite3_column_int64(st, 1);
@@ -1221,7 +1221,7 @@ task_db_attachments(TaskDatabase *db, gint64 task_id)
             "SELECT id, task_id, path FROM attachments WHERE task_id = ? "
             "ORDER BY added_at, id", -1, &st, NULL) == SQLITE_OK) {
         sqlite3_bind_int64(st, 1, task_id);
-        while (sqlite3_step(st) == SQLITE_ROW) {
+        while (shared_db_next_row(st, NULL)) {
             TaskAttachment *a = g_new0(TaskAttachment, 1);
             a->id      = sqlite3_column_int64(st, 0);
             a->task_id = sqlite3_column_int64(st, 1);
@@ -1275,7 +1275,7 @@ task_db_attachment_counts(TaskDatabase *db)
     if (sqlite3_prepare_v2(shared_db_handle(db->shared),
             "SELECT task_id, COUNT(*) FROM attachments GROUP BY task_id",
             -1, &st, NULL) == SQLITE_OK)
-        while (sqlite3_step(st) == SQLITE_ROW)
+        while (shared_db_next_row(st, NULL))
             g_hash_table_insert(map,
                 GINT_TO_POINTER(sqlite3_column_int64(st, 0)),
                 GINT_TO_POINTER(sqlite3_column_int(st, 1)));
@@ -1375,7 +1375,7 @@ tag_query(TaskDatabase *db, const gchar *sql, gint64 param)
     if (sqlite3_prepare_v2(shared_db_handle(db->shared), sql, -1, &st, NULL) == SQLITE_OK) {
         if (sqlite3_bind_parameter_count(st) > 0)
             sqlite3_bind_int64(st, 1, param);
-        while (sqlite3_step(st) == SQLITE_ROW)
+        while (shared_db_next_row(st, NULL))
             g_ptr_array_add(out, read_tag(st));
     } else {
         step_done(db, NULL, "tag query", NULL);
@@ -1526,7 +1526,7 @@ task_db_tag_open_counts(TaskDatabase *db)
             "SELECT tt.tag_id, COUNT(*) FROM task_tags tt JOIN tasks t ON t.id = tt.task_id "
             "WHERE t.deleted = 0 AND t.status <> " DONE_SQL " GROUP BY tt.tag_id",
             -1, &st, NULL) == SQLITE_OK) {
-        while (sqlite3_step(st) == SQLITE_ROW)
+        while (shared_db_next_row(st, NULL))
             g_hash_table_insert(map, GINT_TO_POINTER(sqlite3_column_int64(st, 0)),
                                 GINT_TO_POINTER(sqlite3_column_int(st, 1)));
     } else {
@@ -1557,7 +1557,7 @@ task_db_tags_by_task(TaskDatabase *db)
             "JOIN tags n ON n.id = tt.tag_id "
             "JOIN tasks t ON t.id = tt.task_id WHERE t.deleted = 0 "
             "ORDER BY tt.task_id, n.name COLLATE NOCASE, n.id", -1, &st, NULL) == SQLITE_OK) {
-        while (sqlite3_step(st) == SQLITE_ROW) {
+        while (shared_db_next_row(st, NULL)) {
             gpointer   key  = GINT_TO_POINTER(sqlite3_column_int64(st, 4));
             GPtrArray *tags = g_hash_table_lookup(map, key);
             if (tags == NULL) {

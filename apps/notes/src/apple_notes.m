@@ -993,7 +993,7 @@ map_attachments_get(gint64 note_id)
     sqlite3_stmt *st = NULL;
     if (sqlite3_prepare_v2(map, "SELECT key, apple_id FROM attachment_map WHERE note_id = ?", -1, &st, NULL) == SQLITE_OK) {
         sqlite3_bind_int64(st, 1, note_id);
-        while (sqlite3_step(st) == SQLITE_ROW) {
+        while (shared_db_next_row(st, NULL)) {
             found[@((const char *)sqlite3_column_text(st, 0))] = @((const char *)sqlite3_column_text(st, 1));
         }
     }
@@ -1044,7 +1044,7 @@ map_note_ids(void)
     NSMutableArray *ids = [NSMutableArray array];
     sqlite3_stmt *st = NULL;
     if (sqlite3_prepare_v2(map, "SELECT note_id FROM note_map", -1, &st, NULL) == SQLITE_OK) {
-        while (sqlite3_step(st) == SQLITE_ROW) {
+        while (shared_db_next_row(st, NULL)) {
             [ids addObject:@(sqlite3_column_int64(st, 0))];
         }
     }

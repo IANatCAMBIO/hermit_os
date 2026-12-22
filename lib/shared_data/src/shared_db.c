@@ -606,6 +606,7 @@ struct shared_db {
     sqlite3 *sq;            /* the SQLite handle, opened NOMUTEX            */
     char    *path;          /* the path it was opened with                  */
     int64_t  data_version;  /* PRAGMA data_version last seen                */
+    int64_t  schema;        /* the file's user_version when it was opened   */
     int      readonly;      /* opened by shared_db_open_readonly            */
 };
 
@@ -819,13 +820,14 @@ drop_triggers_and_views(sqlite3 *sq, char **err)
     char         *sql = NULL;            /* the DROP statements, joined   */
     size_t        len = 0;
     int           rc  = 0;
+    int           failed = 0;            /* the list could not be read    */
 
     if (sqlite3_prepare_v2(sq, "SELECT type, name FROM sqlite_master"
                                " WHERE type IN ('trigger', 'view')", -1, &st,
                            NULL) != SQLITE_OK) {
         return shared_db_set_err(err, "listing triggers: %s", sqlite3_errmsg(sq));
     }
-    while (rc == 0 && sqlite3_step(st) == SQLITE_ROW) {
+    while (rc == 0 && shared_db_next_row(st, &failed)) {
         char *one = sqlite3_mprintf("DROP %s \"%w\";",
                                     strcmp((const char *)sqlite3_column_text(st, 0),
                                            "view") == 0 ? "VIEW" : "TRIGGER",
@@ -840,6 +842,9 @@ drop_triggers_and_views(sqlite3 *sq, char **err)
             len += add;
         }
         sqlite3_free(one);
+    }
+    if (failed) {
+        rc = shared_db_set_err(err, "listing triggers: %s", sqlite3_errmsg(sq));
     }
     sqlite3_finalize(st);
     if (rc == 0 && sql != NULL) {
@@ -934,6 +939,7 @@ migrate_titles(sqlite3 *sq, char **err)
     sqlite3_stmt *rows = NULL;
     sqlite3_stmt *set  = NULL;
     int           rc   = 0;
+    int           failed = 0;            /* the titles could not be read  */
 
     if (sqlite3_prepare_v2(sq, MIGRATE_100_TITLES_SQL, -1, &rows, NULL) != SQLITE_OK
         || sqlite3_prepare_v2(sq, "UPDATE tasks SET title = ?1 || ' - ' || title,"
@@ -941,7 +947,7 @@ migrate_titles(sqlite3 *sq, char **err)
                                   " WHERE id = ?2", -1, &set, NULL) != SQLITE_OK) {
         rc = shared_db_set_err(err, "preparing the title step: %s", sqlite3_errmsg(sq));
     }
-    while (rc == 0 && sqlite3_step(rows) == SQLITE_ROW) {
+    while (rc == 0 && shared_db_next_row(rows, &failed)) {
         const char *title  = (const char *)sqlite3_column_text(rows, 1);
         const char *folder = (const char *)sqlite3_column_text(rows, 2);
         if (title_has_folder(title != NULL ? title : "", folder)) {
@@ -953,6 +959,9 @@ migrate_titles(sqlite3 *sq, char **err)
             rc = shared_db_set_err(err, "prefixing a title: %s", sqlite3_errmsg(sq));
         }
         sqlite3_reset(set);
+    }
+    if (failed) {
+        rc = shared_db_set_err(err, "reading the titles: %s", sqlite3_errmsg(sq));
     }
     sqlite3_finalize(rows);
     sqlite3_finalize(set);
@@ -1399,8 +1408,9 @@ migrate_from_209(sqlite3 *sq, char **err)
         sqlite3_finalize(paths);
         return shared_db_set_err(err, "%s", sqlite3_errmsg(sq));
     }
-    int rc = 0;
-    while (rc == 0 && sqlite3_step(paths) == SQLITE_ROW) {
+    int rc     = 0;
+    int failed = 0;
+    while (rc == 0 && shared_db_next_row(paths, &failed)) {
         const char *path = (const char *)sqlite3_column_text(paths, 0);
         char *copy = strdup(path != NULL ? path : "");
         if (copy == NULL) {
@@ -1427,6 +1437,9 @@ migrate_from_209(sqlite3 *sq, char **err)
             }
         }
         free(copy);
+    }
+    if (failed) {
+        rc = shared_db_set_err(err, "reading the bookmark folders: %s", sqlite3_errmsg(sq));
     }
     sqlite3_finalize(paths);
     sqlite3_finalize(file);
@@ -2445,6 +2458,7 @@ open_connection(const char *path, enum open_mode mode, char **err)
     db->sq = sq;
     db->path = copy;
     db->readonly = readonly;
+    db->schema = s.user_version;
 
     /* An older file: a verified backup first (the module's own scheme, in
      * the backup folder), then the migration.  No backup, no migration.   */
@@ -2468,6 +2482,7 @@ open_connection(const char *path, enum open_mode mode, char **err)
             shared_db_close(db);
             return NULL;
         }
+        db->schema = SHARED_DB_SCHEMA_VERSION;
     }
     return db;
 }
@@ -2519,10 +2534,54 @@ shared_db_file(shared_db *db)
     return db->path;
 }
 
+/* shared_db_next_row — documented in shared_db.h.                           */
+int
+shared_db_next_row(sqlite3_stmt *st, int *failed)
+{
+    int rc = sqlite3_step(st);
+    if (rc != SQLITE_ROW && rc != SQLITE_DONE) {
+        fprintf(stderr, "shared_db: reading rows: %s (%s)\n",
+                sqlite3_errmsg(sqlite3_db_handle(st)), sqlite3_sql(st));
+        if (failed != NULL) {
+            *failed = 1;
+        }
+    }
+    return rc == SQLITE_ROW;
+}
+
+/*
+ * check_schema — is the file still at the schema it was opened at?  When
+ * another program has migrated it since, the connection
+ * stops writing for good (PRAGMA query_only); reading goes on.
+ *
+ * Inputs:
+ *   db  — open connection.
+ *   err — optional error out-param.
+ *
+ * Output:
+ *   0 when it is, -1 when it is not or cannot be told.
+ */
+static int
+check_schema(shared_db *db, char **err)
+{
+    int64_t version = 0;
+    if (shared_db_query_i64(db->sq, &version, err, "PRAGMA user_version") != 0) {
+        return -1;
+    }
+    if (version == db->schema) {
+        return 0;
+    }
+    shared_db_exec_sql(db->sq, "PRAGMA query_only = ON", NULL);
+    return shared_db_set_err(err, "%s: updated to schema %lld by a newer app; "
+                             "quit and reopen this one to go on", db->path,
+                             (long long)version);
+}
+
 /*
  * take_data_version — read PRAGMA data_version and compare it with the
  * value this connection last saw, remembering the new one (the one place
- * shared_db_changed and shared_db_poll decide "changed").
+ * shared_db_changed and shared_db_poll decide "changed").  What changed may
+ * be the schema: check_schema then stops this connection's writes.
  *
  * Inputs:
  *   db  — open connection.
@@ -2543,6 +2602,11 @@ take_data_version(shared_db *db, char **err)
         return 0;
     }
     db->data_version = now;
+    char *why = NULL;
+    if (check_schema(db, &why) != 0) {
+        fprintf(stderr, "shared_db: %s\n", why != NULL ? why : "?");
+        free(why);
+    }
     return 1;
 }
 
@@ -2626,7 +2690,15 @@ shared_db_begin(shared_db *db, char **err)
         return shared_db_set_err(err, "%s: a transaction is already open",
                                  db->path);
     }
-    return shared_db_exec_sql(db->sq, "BEGIN IMMEDIATE", err);
+    /* Under the write lock, so no migration can come in between.          */
+    if (shared_db_exec_sql(db->sq, "BEGIN IMMEDIATE", err) != 0) {
+        return -1;
+    }
+    if (check_schema(db, err) != 0) {
+        shared_db_rollback(db);
+        return -1;
+    }
+    return 0;
 }
 
 /* shared_db_commit — documented in shared_db.h.                             */

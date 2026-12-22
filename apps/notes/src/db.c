@@ -816,7 +816,7 @@ static GList *
 collect_meta(sqlite3_stmt *stmt, gboolean cached)
 {
     GList *out = NULL;                   /* accumulated OnNoteMeta* rows    */
-    while (sqlite3_step(stmt) == SQLITE_ROW)
+    while (shared_db_next_row(stmt, NULL))
         out = g_list_prepend(out, meta_from_row(stmt));
     if (cached) {
         sqlite3_reset(stmt);
@@ -979,7 +979,7 @@ static GList *
 run_tag_query(sqlite3_stmt *stmt, gboolean sources)
 {
     GList *out = NULL;                   /* accumulated OnTag* rows         */
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
+    while (shared_db_next_row(stmt, NULL)) {
         OnTag *t = g_new0(OnTag, 1);
         t->id       = sqlite3_column_int64(stmt, 0);
         t->name     = g_strdup((const gchar *)sqlite3_column_text(stmt, 1));
@@ -1164,21 +1164,27 @@ tag_link(OnDatabase *db, gint64 note_id, const gchar *name)
 /* ---------------------------------------------------------------------------
  * note_tag_ids() — the ids of the tags a note carries (note_tags, either
  * source).
- * Returns a new GArray of gint64; g_array_unref() it.
+ * Returns a new GArray of gint64; g_array_unref() it.  NULL when they could
+ * not all be read: the tags the note's tasks lose are worked out from it.
  * ------------------------------------------------------------------------- */
 static GArray *
 note_tag_ids(OnDatabase *db, gint64 note_id)
 {
     GArray       *out  = g_array_new(FALSE, FALSE, sizeof(gint64));
     sqlite3_stmt *stmt = prepare(db, "SELECT tag_id FROM note_tags WHERE note_id = ?");
-    if (stmt == NULL)
-        return out;
+    if (stmt == NULL) {
+        g_array_unref(out);
+        return NULL;
+    }
     sqlite3_bind_int64(stmt, 1, note_id);
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
+    int failed = 0;
+    while (shared_db_next_row(stmt, &failed)) {
         gint64 id = sqlite3_column_int64(stmt, 0);
         g_array_append_val(out, id);
     }
     sqlite3_finalize(stmt);
+    if (failed)
+        g_clear_pointer(&out, g_array_unref);
     return out;
 }
 
@@ -1209,6 +1215,8 @@ static gboolean
 tasks_follow_tags(OnDatabase *db, gint64 note_id, const GArray *before)
 {
     GArray  *after = note_tag_ids(db, note_id);
+    if (after == NULL)
+        return FALSE;
     gboolean ok    = TRUE;               /* the outcome                     */
     for (guint i = 0; ok && i < after->len; i++) {
         gint64 id = g_array_index(after, gint64, i);
@@ -1259,7 +1267,7 @@ on_db_note_set_text_tags(OnDatabase *db, gint64 note_id, GList *tag_names)
 
     GArray  *before = note_tag_ids(db, note_id);   /* the set as it was    */
     GString *keep   = g_string_new("");  /* the kept ids, "1,5,9"           */
-    gboolean ok     = TRUE;              /* overall success flag            */
+    gboolean ok     = before != NULL;    /* overall success flag            */
     for (GList *l = tag_names; ok && l != NULL; l = l->next) {
         gint64 id = tag_link(db, note_id, l->data);
         ok = id != 0;
@@ -1278,7 +1286,7 @@ on_db_note_set_text_tags(OnDatabase *db, gint64 note_id, GList *tag_names)
     if (ok)
         ok = tasks_follow_tags(db, note_id, before);
     g_string_free(keep, TRUE);
-    g_array_unref(before);
+    g_clear_pointer(&before, g_array_unref);
     return txn_end(db, own, ok);
 }
 
@@ -1294,7 +1302,7 @@ on_db_note_ids_with_tag(OnDatabase *db, gint64 tag_id)
     if (stmt == NULL)
         return out;
     sqlite3_bind_int64(stmt, 1, tag_id);
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
+    while (shared_db_next_row(stmt, NULL)) {
         gint64 id = sqlite3_column_int64(stmt, 0);
         g_array_append_val(out, id);
     }
@@ -1640,7 +1648,7 @@ on_db_action_links(OnDatabase *db, gint64 note_id)
     if (stmt == NULL)
         return rows;
     sqlite3_bind_int64(stmt, 1, note_id);
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
+    while (shared_db_next_row(stmt, NULL)) {
         OnActionLink row;
         link_from_row(stmt, &row);
         g_array_append_val(rows, row);
@@ -1816,7 +1824,7 @@ on_db_note_save_actions(OnDatabase *db, gint64 note_id, GList *items,
             ok = FALSE;
         } else {
             sqlite3_bind_int64(stmt, 1, note_id);
-            while (sqlite3_step(stmt) == SQLITE_ROW) {
+            while (shared_db_next_row(stmt, NULL)) {
                 GoneLine line = { sqlite3_column_int64(stmt, 0),
                                   sqlite3_column_int64(stmt, 1) };
                 if (!g_hash_table_contains(kept, &line.uid))
@@ -1871,7 +1879,7 @@ on_db_action_pending(OnDatabase *db, gint64 note_id)
     if (stmt == NULL)
         return ids;
     sqlite3_bind_int64(stmt, 1, note_id);
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
+    while (shared_db_next_row(stmt, NULL)) {
         gint64 id = sqlite3_column_int64(stmt, 0);
         g_array_append_val(ids, id);
     }
@@ -1982,7 +1990,7 @@ static GList *
 run_action_query(sqlite3_stmt *stmt)
 {
     GList *out = NULL;                   /* accumulated OnActionItem rows   */
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
+    while (shared_db_next_row(stmt, NULL)) {
         OnActionItem *it = g_new0(OnActionItem, 1);
         it->note_id = sqlite3_column_int64(stmt, 0);
         it->ord     = sqlite3_column_int(stmt, 1);
@@ -2134,7 +2142,7 @@ run_id_query(sqlite3_stmt *stmt)
 {
     GArray *ids = g_array_new(FALSE, FALSE, sizeof(gint64));
     if (stmt != NULL) {
-        while (sqlite3_step(stmt) == SQLITE_ROW) {
+        while (shared_db_next_row(stmt, NULL)) {
             gint64 id = sqlite3_column_int64(stmt, 0);
             g_array_append_val(ids, id);
         }
@@ -2252,7 +2260,7 @@ count_map_from_query(OnDatabase *db, const gchar *sql)
                                             g_free, NULL);
     sqlite3_stmt *stmt = prepare(db, sql);
     if (stmt != NULL) {
-        while (sqlite3_step(stmt) == SQLITE_ROW) {
+        while (shared_db_next_row(stmt, NULL)) {
             gint64 *key = g_new(gint64, 1);
             *key = sqlite3_column_int64(stmt, 0);
             g_hash_table_insert(map, key,
@@ -2307,7 +2315,7 @@ text_map_from_stmt(sqlite3_stmt *stmt)
                                             g_free, g_free);
     if (stmt == NULL)
         return map;
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
+    while (shared_db_next_row(stmt, NULL)) {
         gint64 *key = g_new(gint64, 1);
         *key = sqlite3_column_int64(stmt, 0);
         g_hash_table_insert(map, key,

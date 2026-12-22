@@ -3428,6 +3428,58 @@ test_stress(void)
 }
 
 /*
+ * test_migrated_behind — a file another program brings to a newer schema
+ * while it is open: this connection stops writing and goes on reading.
+ * A read that fails is told apart from the end of the rows.
+ *
+ * Inputs:  none.
+ * Output:  none (failures are counted).
+ */
+static void
+test_migrated_behind(void)
+{
+    char *path = tpath("behind.db");
+    shared_db *a = shared_db_open(path, NULL);
+    shared_db *b = shared_db_open(path, NULL);
+    shared_db *c = shared_db_open(path, NULL);
+    CHECK(a != NULL && b != NULL && c != NULL, "open three times");
+    CHECK(write_setting(a, "k", "1") == 0, "writes before the migration");
+
+    char bump[64];
+    snprintf(bump, sizeof bump, "PRAGMA user_version = %d", SHARED_DB_SCHEMA_VERSION + 1);
+    CHECK(sqlite3_exec(shared_db_handle(b), bump, NULL, NULL, NULL) == SQLITE_OK, "migrated by another");
+
+    char *err = NULL;
+    CHECK(shared_db_begin(a, &err) == -1 && err != NULL && strstr(err, "reopen") != NULL,
+          "no transaction starts");
+    free(err);
+    CHECK(sqlite3_get_autocommit(shared_db_handle(a)), "and none is left open");
+    CHECK(shared_db_changed(c) == 1
+          && sqlite3_exec(shared_db_handle(c), "DELETE FROM shared_settings", NULL, NULL, NULL) != SQLITE_OK,
+          "seen by a poll, a single write is refused too");
+    char *value = NULL;
+    CHECK(shared_settings_get(c, "k", &value, NULL) == 1 && value != NULL && strcmp(value, "1") == 0,
+          "reading goes on");
+    free(value);
+
+    sqlite3_stmt *st = NULL;
+    int failed = 0;
+    sqlite3_prepare_v2(shared_db_handle(c), "SELECT 1 UNION ALL SELECT abs(-9223372036854775807 - 1)",
+                       -1, &st, NULL);
+    CHECK(shared_db_next_row(st, &failed) == 1 && !failed, "a row, then");
+    CHECK(shared_db_next_row(st, &failed) == 0 && failed, "a failed read says so");
+    sqlite3_finalize(st);
+    failed = 0;
+    sqlite3_prepare_v2(shared_db_handle(c), "SELECT 1 WHERE 0", -1, &st, NULL);
+    CHECK(shared_db_next_row(st, &failed) == 0 && !failed, "the end of the rows does not");
+    sqlite3_finalize(st);
+    shared_db_close(a);
+    shared_db_close(b);
+    shared_db_close(c);
+    free(path);
+}
+
+/*
  * main — run every test against $SHARED_DB_TEST_DIR.
  *
  * Inputs:  none (environment: SHARED_DB_TEST_DIR, a dev/test directory).
@@ -3467,6 +3519,7 @@ main(void)
     test_location();
     test_data_version();
     test_poll();
+    test_migrated_behind();
     test_backup();
     test_backup_crash();
     test_backup_policy();
