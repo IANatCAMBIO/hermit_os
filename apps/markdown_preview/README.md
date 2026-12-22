@@ -10,7 +10,8 @@ system.
 - GitHub-style rendering (tables, task lists, code blocks) via `marked`.
 - Mermaid diagrams via `mermaid`, both bundled in the app: works offline.
 - Relative images and links resolve against the file's folder; links to other
-  `.md` files open in the same window; web links open in the browser.
+  `.md` files open in the same window; web links open in the browser, and
+  links to any other file show it in Finder.
 - In-page `#anchor` links scroll to the heading.
 - Re-renders (keeping the scroll position) when you switch back to the app
   after the file changed, or with Reload.
@@ -55,8 +56,10 @@ defaults delete io.camb.hermit.markdown_preview   # same as View > Use Default F
 
 ## Notes
 
-- Raw HTML in a markdown file is rendered as-is (not sanitized), so open only
-  files you trust. Mermaid runs in its `strict` security level.
+- Raw HTML in a markdown file is limited to formatting, links and images, as
+  on GitHub: scripts, styles, frames and forms are left out, and the page
+  loads nothing but images. Images on the web are fetched, so their server
+  sees that the file was opened. Mermaid runs in its `strict` security level.
 - The icon is a rendering of the macOS Preview app's icon (Apple's artwork),
   kept in `resources/app_icon.png` for personal use; replace that file
   before sharing the app.

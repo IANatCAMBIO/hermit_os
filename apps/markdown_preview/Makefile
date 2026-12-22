@@ -41,7 +41,7 @@ DEPS     = $(OBJS:.o=.d)
 # under vendor/ (vendor/README.md) is vendor/<lib>/<lib>.js plus its
 # LICENSE; the bundle holds them as vendor/<lib>.js and vendor/LICENSE.<lib>,
 # where viewer.html loads the scripts.
-VIEWER      = resources/viewer.html
+VIEWER      = resources/viewer.html resources/viewer.js
 VENDOR_LIBS = marked mermaid
 VENDOR      = $(foreach l,$(VENDOR_LIBS),vendor/$(l)/$(l).js vendor/$(l)/LICENSE)
 
@@ -123,20 +123,33 @@ test-build:
 	@! grep -q 'warning:' $(BUILD_LOG) || { grep 'warning:' $(BUILD_LOG); echo "test-build: warnings"; exit 1; }
 	@plutil -lint $(CONTENTS)/Info.plist >/dev/null
 	@test -x $(MACOS)/$(APP)
-	@test -f $(RSRC)/viewer.html && test -f $(RSRC)/vendor/marked.js && test -f $(RSRC)/vendor/mermaid.js
+	@test -f $(RSRC)/viewer.html && test -f $(RSRC)/viewer.js && test -f $(RSRC)/vendor/marked.js && test -f $(RSRC)/vendor/mermaid.js
 	@codesign --verify --strict $(BUNDLE)
 	@echo "test-build: ok"
 
 # The app is a thin shell around bundled scripts, so there is no engine to
-# unit-test and no features beyond what the UI check covers. None written yet.
+# unit-test and no features beyond what the UI check covers.
 test-unit:
 	@echo "test-unit: nothing to test yet"
 
 test-features:
 	@echo "test-features: no feature tests yet"
 
-test-ui:
-	@echo "test-ui: no interface check yet (tests/ui/ui_check.m)"
+# test-ui: tests/ui/ui_check.m shows a hostile document in the real window,
+# from a throwaway bundle under build/ holding the viewer as the app does.
+UI_CHECK_APP = build/ui_check.app/Contents
+UI_CHECK_BIN = $(UI_CHECK_APP)/MacOS/ui_check
+UI_OBJS      = $(filter-out build/main.o,$(OBJS))
+
+$(UI_CHECK_BIN): tests/ui/ui_check.m $(UI_OBJS) $(VIEWER) $(VENDOR) Makefile | build
+	@rm -rf build/ui_check.app && mkdir -p $(UI_CHECK_APP)/MacOS $(UI_CHECK_APP)/Resources/vendor
+	@cp $(VIEWER) $(UI_CHECK_APP)/Resources/
+	@for l in $(VENDOR_LIBS); do cp vendor/$$l/$$l.js $(UI_CHECK_APP)/Resources/vendor/ || exit 1; done
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< $(UI_OBJS)
+
+test-ui: $(UI_CHECK_BIN)
+	./$(UI_CHECK_BIN)
+	@echo "test-ui: ok"
 
 clean:
 	@rm -rf build $(BUNDLE)

@@ -11,6 +11,7 @@ static NSString *const toolbar_reload_id = @"reload";
                                        WKNavigationDelegate, NSMenuItemValidation>
 @property (nonatomic, readwrite) NSURL *file_url;
 @property (nonatomic) WKWebView *web_view;
+@property (nonatomic) NSURL *viewer_url;
 @property (nonatomic) NSDate *rendered_date;
 @property (nonatomic) BOOL page_ready;
 @property (nonatomic) id font_observer;
@@ -97,8 +98,10 @@ init_with_file_url:(NSURL *)url
         [weak_self apply_font];
     }];
 
-    NSURL *viewer = [[NSBundle mainBundle] URLForResource:@"viewer" withExtension:@"html"];
-    [self.web_view loadFileURL:viewer allowingReadAccessToURL:[NSURL fileURLWithPath:@"/"]];
+    /* Read access to everything, because a document's images can be anywhere;
+     * the page runs no script but the app's own (viewer.html). */
+    self.viewer_url = [[NSBundle mainBundle] URLForResource:@"viewer" withExtension:@"html"];
+    [self.web_view loadFileURL:self.viewer_url allowingReadAccessToURL:[NSURL fileURLWithPath:@"/"]];
 
     [self show_file:url];
     [window center];
@@ -270,8 +273,10 @@ webView:(WKWebView *)web_view didFinishNavigation:(WKNavigation *)navigation
 
 /*
  * webView:decidePolicyForNavigationAction:decisionHandler: — keep the window
- * on the viewer page. A clicked link to a markdown file replaces the shown
- * file; any other clicked link opens in the default handler.
+ * on the viewer page: nothing else is ever loaded in it. A clicked link to a
+ * markdown file replaces the shown file, a web or mail address opens in its
+ * app, any other file is shown in Finder rather than opened (it could be a
+ * program), and other schemes are ignored.
  */
 - (void)
 webView:(WKWebView *)web_view
@@ -279,7 +284,8 @@ decidePolicyForNavigationAction:(WKNavigationAction *)action
 decisionHandler:(void (^)(WKNavigationActionPolicy))handler
 {
     if (action.navigationType != WKNavigationTypeLinkActivated) {
-        handler(WKNavigationActionPolicyAllow);
+        BOOL is_viewer = [action.request.URL isEqual:self.viewer_url];
+        handler(is_viewer ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
         return;
     }
     handler(WKNavigationActionPolicyCancel);
@@ -289,7 +295,9 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))handler
         NSURLComponents *parts = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
         parts.fragment = nil;
         [self show_file:parts.URL];
-    } else {
+    } else if (url.isFileURL) {
+        [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[url]];
+    } else if ([@[@"http", @"https", @"mailto"] containsObject:url.scheme.lowercaseString]) {
         [[NSWorkspace sharedWorkspace] openURL:url];
     }
 }

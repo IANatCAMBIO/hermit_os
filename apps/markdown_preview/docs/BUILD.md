@@ -34,9 +34,11 @@ copy those two files over `vendor/marked/marked.js` and
 | `make clean` | remove `build/` and the bundle |
 | `make test` | `test-build`, `test-unit`, `test-features`, `test-ui` |
 
-Only `test-build` does anything yet (zero warnings, valid plist, resources
-present, signature verifies); the others are placeholders. None of them is
-part of `make`, `run` or `install`.
+`test-build` checks for zero warnings, a valid plist, the resources and the
+signature; `test-ui` shows a hostile document in the real window and checks
+that nothing in it runs or takes the window elsewhere, and that Markdown and
+diagrams are still drawn. The other two are placeholders. None of them is part
+of `make`, `run` or `install`.
 
 ## Layout
 
@@ -44,8 +46,10 @@ part of `make`, `run` or `install`.
 - `src/preview_window.{h,m}` — window, toolbar, WKWebView, reload logic, the
   font panel and the menu actions behind it.
 - `src/font_pref.{h,m}` — the chosen body font, in NSUserDefaults.
-- `resources/viewer.html` — page and styles; `render(md, base)` draws markdown
-  and mermaid blocks, `set_font(family, size)` restyles it.
+- `resources/viewer.html` — page, styles and the content security policy.
+- `resources/viewer.js` — its script: `render(md, base)` draws markdown and
+  mermaid blocks, `sanitize(root)` limits the HTML in them,
+  `set_font(family, size)` restyles the page.
 - `resources/Info.plist`, `VERSION` — bundle metadata (version is injected).
 - `resources/app_icon.png` — 1024 px icon; the shared
   `lib/make/app_icon.mk` turns it into `build/app_icon.icns` with `sips` and
