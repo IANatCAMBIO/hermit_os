@@ -8,7 +8,7 @@
 #     IANatCAMBIO/...), so the IANatCAMBIO key is the one used; or
 #   - any commit being pushed has an author or committer other than
 #     IANatCAMBIO's noreply address (for example a work identity picked up
-#     from a global git config).
+#     from a global git config), or the commits cannot be listed.
 #
 # Inputs: $2 = the remote URL; stdin = "<local ref> <local sha> <remote ref>
 #         <remote sha>" lines, as git gives them.
@@ -35,7 +35,13 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         range="$remote_sha..$local_sha"
     fi
     # shellcheck disable=SC2086
-    bad=$(git log --format='%h %ae %ce' $range | awk -v ok="$allowed_email" '$2 != ok || $3 != ok')
+    if ! commits=$(git log --format='%h %ae %ce' $range); then
+        echo "pre-push: refusing $local_ref: its commits cannot be listed (run 'git fetch' if the remote has moved)" >&2
+        status=1
+        continue
+    fi
+    bad=$(printf '%s' "${commits:+$commits
+}" | awk -v ok="$allowed_email" '$2 != ok || $3 != ok')
     if [ -n "$bad" ]; then
         echo "pre-push: refusing $local_ref: commits not authored and committed as $allowed_email:" >&2
         echo "$bad" >&2
