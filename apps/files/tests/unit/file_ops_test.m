@@ -192,6 +192,16 @@ main(void)
         [fm removeItemAtURL:quit_src error:nil];
         [fm removeItemAtURL:quit_dst error:nil];
 
+        /* An item replacing the folder it is in would be deleted with it. */
+        NSURL *same_out = [a URLByAppendingPathComponent:@"same"];
+        NSURL *same_in = [same_out URLByAppendingPathComponent:@"same"];
+        [fm createDirectoryAtURL:same_in withIntermediateDirectories:YES attributes:nil error:nil];
+        write_file([same_in URLByAppendingPathComponent:@"f.txt"], @"kept");
+        NSError *inside = transfer(@[same_in], a, NO, NO, FilesConflictOverwrite, nil);
+        check(inside != nil && [read_file([same_in URLByAppendingPathComponent:@"f.txt"]) isEqualToString:@"kept"],
+              @"replace: refused for the folder the item is in, which stays");
+        [fm removeItemAtURL:same_out error:nil];
+
         /* Locked file: copied, still locked, nothing left behind. */
         NSURL *locked = [a URLByAppendingPathComponent:@"locked.txt"];
         write_file(locked, @"locked");

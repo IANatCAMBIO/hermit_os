@@ -89,7 +89,8 @@ real_path(NSURL *url)
  * following symbolic links. On the way down it clears the user lock flags
  * (UF_IMMUTABLE, UF_APPEND) on every item and gives folders owner rwx, so
  * locked items and read-only folders (Go's module cache, some installers)
- * can be emptied; folders are removed on the way back up. Keeps going
+ * can be emptied; folders are removed on the way back up. A volume mounted
+ * inside is not entered: its folder fails as busy. Keeps going
  * after a failure so as much as possible is deleted.
  *
  * Inputs:
@@ -103,7 +104,7 @@ static int
 remove_tree(const char *path, char *fail, size_t fail_len)
 {
     char *const roots[] = { (char *)path, NULL };
-    FTS *fts = fts_open(roots, FTS_PHYSICAL | FTS_NOCHDIR, NULL);
+    FTS *fts = fts_open(roots, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, NULL);
     if (!fts) {
         snprintf(fail, fail_len, "%s", path);
         return errno;
@@ -527,7 +528,8 @@ byte_watch_end(byte_watch_t *w)
  *   bytes         — receives the files' total size
  *   cancel        — polled during the walk; non-zero stops it. May be NULL.
  *
- * Output: the files' URLs; empty if there are none or on cancel.
+ * Output: the files' URLs, empty if there are none; nil on cancel, or if
+ *         part of the item could not be read.
  */
 static NSArray<NSURL *> *
 walk_files(NSURL *url, BOOL dataless_only, int64_t *bytes, const atomic_int *cancel)
@@ -536,12 +538,14 @@ walk_files(NSURL *url, BOOL dataless_only, int64_t *bytes, const atomic_int *can
     *bytes = 0;
     char *const roots[] = { (char *)url.fileSystemRepresentation, NULL };
     FTS *fts = fts_open(roots, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, NULL);
-    if (!fts) return files;
+    if (!fts) return nil;
 
+    BOOL whole = YES;
     FTSENT *e;
-    while ((e = fts_read(fts)) != NULL) {
-        if (cancel && atomic_load(cancel)) break;
-        if (e->fts_info == FTS_F
+    while (whole && (e = fts_read(fts)) != NULL) {
+        whole = !(cancel && atomic_load(cancel)) && e->fts_info != FTS_DNR
+                && e->fts_info != FTS_ERR && e->fts_info != FTS_NS;
+        if (whole && e->fts_info == FTS_F
             && (!dataless_only || (e->fts_statp->st_flags & SF_DATALESS))) {
             [files addObject:[NSURL fileURLWithFileSystemRepresentation:e->fts_path
                                                             isDirectory:NO relativeToURL:nil]];
@@ -549,7 +553,7 @@ walk_files(NSURL *url, BOOL dataless_only, int64_t *bytes, const atomic_int *can
         }
     }
     fts_close(fts);
-    return files;
+    return whole ? files : nil;
 }
 
 /*
@@ -748,7 +752,15 @@ await_uploads(NSURL *dst, NSString *name, copy_ctx_t *c)
     int64_t walked = 0;
     NSMutableArray<NSURL *> *files = [NSMutableArray array];
     int64_t total = 0;
-    for (NSURL *file in walk_files(dst, NO, &walked, c->cancel)) {
+    NSArray<NSURL *> *found = walk_files(dst, NO, &walked, c->cancel);
+    if (!found) {                    /* unknown is not confirmed */
+        if (c->cancel && atomic_load(c->cancel)) {
+            return [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil];
+        }
+        return described_error([NSString stringWithFormat:
+            @"\"%@\" could not be read to confirm its upload to %@.", dst.lastPathComponent, name]);
+    }
+    for (NSURL *file in found) {
         /* Finder's own view settings, which no provider accepts and which
          * hold none of the user's data: waiting for it never ends. */
         if ([file.lastPathComponent isEqualToString:@".DS_Store"]) continue;
@@ -1544,6 +1556,14 @@ hash_validate:(BOOL)hash_validate
                     log_line(&ctx, @"\"%@\" already exists: keeping both, saving as \"%@\"",
                              src.lastPathComponent, dst.lastPathComponent);
                 } else {
+                    if ([src_path hasPrefix:[real_path(dst) stringByAppendingString:@"/"]]) {
+                        NSError *inside = described_error([NSString stringWithFormat:
+                            @"\"%@\" can't replace the folder it is in.", src.lastPathComponent]);
+                        if (!first_err) first_err = inside;
+                        errors++;
+                        log_line(&ctx, @"✗ %@", inside.localizedDescription);
+                        continue;
+                    }
                     replace = YES;
                     log_line(&ctx, @"\"%@\" already exists: replacing it once the new "
                                    @"one is complete", dst.lastPathComponent);

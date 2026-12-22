@@ -582,8 +582,8 @@ login_shell(void)
 /*
  * sync_shell_function — adds Files' `open` function to ~/.zshrc (install,
  * replacing an older copy) or takes it out, leaving the rest of the file as
- * it is, logged. The file is written in place, so a symlinked ~/.zshrc
- * keeps its link. Installing is skipped when the login shell is not zsh;
+ * it is, logged. The file is replaced as a whole, so a failed write leaves
+ * it as it was; it keeps its mode, and a symlinked ~/.zshrc its link. Installing is skipped when the login shell is not zsh;
  * removing always runs.
  *
  * Inputs:
@@ -623,8 +623,13 @@ sync_shell_function(BOOL install, FilesChangeLog *log)
         }
     }
     BOOL needed = before && ![want isEqualToString:before];
+    NSError *write_err = nil;
     if (needed) {
-        [want writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nil];
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSNumber *mode    = [fm attributesOfItemAtPath:path error:nil][NSFilePosixPermissions];
+        if ([want writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&write_err] && mode) {
+            [fm setAttributes:@{NSFilePosixPermissions: mode} ofItemAtPath:path error:&write_err];
+        }
     }
     NSString *after = [NSFileManager.defaultManager fileExistsAtPath:path]
                       ? [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil]
@@ -644,6 +649,7 @@ sync_shell_function(BOOL install, FilesChangeLog *log)
     [log check:ok
           what:install ? @"~/.zshrc has Files' open function" : @"~/.zshrc has no open function from Files"
         verify:shell_verify];
+    if (write_err) [log note:@"Error" text:write_err.localizedDescription];
     if (needed) {
         [log note:@"Note" text:@"Open a new Terminal window, or run `source ~/.zshrc`, for it to "
                                 "take effect in a shell that is already open."];
