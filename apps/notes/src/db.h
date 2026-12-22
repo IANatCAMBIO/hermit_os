@@ -250,6 +250,11 @@ gboolean on_db_note_save(OnDatabase *db, gint64 id, const gchar *title,
  * not exist or cannot be read (*stamp is then zeroed).                    */
 gboolean on_db_note_stamp(OnDatabase *db, gint64 id, OnNoteStamp *stamp);
 
+/* on_db_note_gone() — whether the database says there is no note `id`:
+ * FALSE when there is one, and also when it could not be read, which must
+ * never pass for a deletion.                                              */
+gboolean on_db_note_gone(OnDatabase *db, gint64 id);
+
 /* on_db_note_saved_stamp() — note `id`'s stamp as this connection's last
  * on_db_note_save left it, taken from the bytes it wrote rather than read
  * back: what on_db_note_stamp would answer right after that save, without

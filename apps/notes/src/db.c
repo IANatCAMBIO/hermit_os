@@ -1906,6 +1906,21 @@ on_db_note_stamp(OnDatabase *db, gint64 id, OnNoteStamp *stamp)
 }
 
 /*
+ * on_db_note_gone — see db.h.
+ */
+gboolean
+on_db_note_gone(OnDatabase *db, gint64 id)
+{
+    sqlite3_stmt *stmt = cached_prepare(db, "SELECT 1 FROM notes WHERE id=?");
+    if (stmt == NULL)
+        return FALSE;
+    sqlite3_bind_int64(stmt, 1, id);
+    gboolean gone = sqlite3_step(stmt) == SQLITE_DONE;
+    sqlite3_reset(stmt);
+    return gone;
+}
+
+/*
  * on_db_note_saved_stamp — see db.h.
  */
 gboolean

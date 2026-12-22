@@ -1122,7 +1122,7 @@ reload_from_row
  * check_outside — the database changed outside the app: has another writer
  * (an agent, say) rewritten this note since this editor loaded or saved
  * it (its stamp, blob hash included)?  Gone: the editor closes without
- * saving.  Rewritten, no unsaved edits here: reloaded.  Rewritten with
+ * saving.  Not readable just now: nothing happens.  Rewritten, no unsaved edits here: reloaded.  Rewritten with
  * unsaved edits here: nothing is overwritten silently either way — the
  * editor keeps its version and asks (show_outside_notice).
  */
@@ -1131,6 +1131,7 @@ check_outside
 {
     OnNoteStamp now;
     if (!on_db_note_stamp(self.app->db, self.note_id, &now)) {
+        if (!on_db_note_gone(self.app->db, self.note_id)) return;
         self.discard = YES;
         [self.window close];
         return;

@@ -1597,6 +1597,27 @@ test_calendar(OnDatabase *db)
     check(on_db_event_note(db, "ev1", at) == 0, "event note: deleting the note unbinds it");
 }
 
+/*
+ * test_gone — a note is gone only when the database says so, not when it
+ * cannot be read.
+ *
+ * Inputs:
+ *   db — the open test database
+ */
+static void
+test_gone(OnDatabase *db)
+{
+    gint64 note = on_note_new_from_text(db, NULL, "Still here");
+    check(!on_db_note_gone(db, note) && on_db_note_gone(db, note + 1000),
+          "gone: a note that is there is not, one that never was is");
+    gboolean own;
+    on_db_txn_begin(db, &own);
+    sqlite3_exec(db->handle, "ALTER TABLE notes RENAME TO notes_away", NULL, NULL, NULL);
+    check(!on_db_note_gone(db, note + 1000), "gone: not when the notes cannot be read");
+    on_db_txn_end(db, own, FALSE);
+    check(on_db_note_gone(db, note + 1000), "gone: told again once they can");
+}
+
 int
 main(void)
 {
@@ -1621,6 +1642,7 @@ main(void)
     test_files(app.db, data_dir);
     test_image_rows(app.db, pictures);
     test_calendar(app.db);
+    test_gone(app.db);
     on_app_shutdown(&app);
     return check_result();
 }

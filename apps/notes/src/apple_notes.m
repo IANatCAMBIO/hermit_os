@@ -1420,7 +1420,9 @@ push_note(gint64 note_id)
 
 /*
  * retire_note — a note left the database: move its copy to Recently
- * Deleted and forget the binding.
+ * Deleted and forget the binding.  Nothing happens while the database does
+ * not say the note is gone: a sweep whose list could not be read in full
+ * takes every note missing from it for a deleted one.
  *
  * Inputs:
  *   note_id — the note
@@ -1428,6 +1430,9 @@ push_note(gint64 note_id)
 static void
 retire_note(gint64 note_id)
 {
+    if (!on_db_note_gone(the_app->db, note_id)) {
+        return;
+    }
     NSString *apple_id = nil;
     if (map_get(note_id, &apple_id, NULL) && trash_folder != nil) {
         [moc performBlockAndWait:^{
