@@ -327,9 +327,10 @@ on) are `shared_settings` keys with the prefix `browser_`.
 |---|---|---|
 | backup_enabled | "1"/"0" periodic backups | 1 |
 | backup_dir | absolute directory; unset/"" = `backups/` beside the open file | |
-| backup_interval_min | minutes between backups (0..10080); 0 = manual only | 60 |
+| backup_interval_min | minutes between backups (0..10080); 0 = manual only | 1440 |
 | backup_keep | backups retained (1..500) | 2 |
 | backup_last_at | unix seconds of the last SUCCESSFUL backup (written only then) | |
+| backup_same_at | unix seconds a periodic pass last found the database unchanged since its newest backup and made no copy | |
 | backup_claim_at | unix seconds an app claimed the due periodic backup — a 10-minute LEASE: the other app skips while it is younger; removed on success, kept on failure (the retry waits out the lease) | |
 | backup_last_error | the last failure, removed by a success | |
 

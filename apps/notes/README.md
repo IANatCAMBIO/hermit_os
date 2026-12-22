@@ -150,7 +150,7 @@ Compared with Apple Notes:
   search across all notes
 - **Backups and integrity checks are not Notes' job**: Hermit OS Database Manager,
   the menu-bar app that owns the shared file (`../hermit_db`), makes the
-  hourly verified copies and runs the checks for both apps
+  daily verified copies and runs the checks for both apps
 - **Export writes one file per note**, Markdown or HTML, each starting
   with its tags
 

@@ -130,6 +130,9 @@
  * second is already taken.  Names sort chronologically; retention sorts by
  * name and only ever touches names of exactly this shape.                  */
 #define SHARED_DB_BACKUP_PREFIX "shared_data-"
+/* The same for the backup made before a migration: a series of its own, so
+ * ordinary backups never push it out.  Each keeps SHARED_SETTING_BACKUP_KEEP. */
+#define SHARED_DB_MIGRATION_BACKUP_PREFIX "shared_data-before-update-"
 
 /* A backup in progress is built inside a private directory in the backup
  * directory named SHARED_DB_BACKUP_TMP_PREFIX + 6 mkdtemp characters, and
@@ -269,9 +272,8 @@
 #define SHARED_SETTING_BACKUP_CLAIM_AT     "backup_claim_at"
 /* Message of the last failed backup; removed by a successful one.         */
 #define SHARED_SETTING_BACKUP_LAST_ERROR   "backup_last_error"
-/* Unix seconds a periodic pass last found the file identical to its newest
- * backup and made no copy (shared_backup_series' copy; the shared database
- * itself is always copied, so only a series of another file has this).    */
+/* Unix seconds a periodic pass last found the content identical to its
+ * newest backup and made no copy (shared_backup_series' copy).            */
 #define SHARED_SETTING_BACKUP_SAME_AT      "backup_same_at"
 
 /* The Vault database Hermit OS Database Manager looks after: a KeePass file
@@ -288,7 +290,7 @@
 #define SHARED_SETTING_VAULT_COPY   "vault_copy_sha256"
 
 #define SHARED_BACKUP_ENABLED_DEFAULT      1
-#define SHARED_BACKUP_INTERVAL_MIN_DEFAULT 60
+#define SHARED_BACKUP_INTERVAL_MIN_DEFAULT 1440    /* daily                */
 #define SHARED_BACKUP_INTERVAL_MIN_MAX     10080   /* one week             */
 #define SHARED_BACKUP_INTERVAL_MIN_STEP    15      /* the settings stepper */
 #define SHARED_BACKUP_KEEP_DEFAULT          2
@@ -703,7 +705,10 @@ int shared_db_backup(shared_db *db, char **out_path, char **err);
  * two apps polling at once run it once.  Then shared_db_backup's pass: a
  * verified copy writes LAST_AT and removes the claim (a pruning failure
  * after it is recorded in LAST_ERROR); a failed copy records LAST_ERROR
- * and keeps the claim, so the next attempt waits out the lease.
+ * and keeps the claim, so the next attempt waits out the lease.  A database
+ * whose rows are those of its newest backup, the backup passes' own records
+ * apart, is not copied again: SHARED_SETTING_BACKUP_SAME_AT records the
+ * look, which counts as a backup for when the next is due.
  *
  * Inputs:
  *   db       — open read-write connection, no transaction open.
@@ -712,8 +717,8 @@ int shared_db_backup(shared_db *db, char **out_path, char **err);
  *   err      — optional error out-param.
  *
  * Output:
- *   1 when a backup ran and succeeded, 0 when none was due (or another app
- *   holds the claim), -1 on failure.
+ *   1 when a backup ran and succeeded, 0 when none was due or needed (or
+ *   another app holds the claim), -1 on failure.
  */
 int shared_db_backup_if_due(shared_db *db, time_t now, char **out_path,
                             char **err);
@@ -730,6 +735,7 @@ typedef struct {
     const char *name_prefix;  /* a backup's name before the time...          */
     const char *name_suffix;  /* ... and after it, the extension included    */
     const char *live_path;    /* the file backed up: pruning never deletes it */
+    const char *spare_path;   /* a backup pruning leaves alone too, or NULL  */
     /* Write a verified copy of the live file to `dest`, which does not
      * exist.  `newest` is the newest backup on a periodic pass (NULL when
      * there is none, or on Back Up Now): when it already holds the same
@@ -749,11 +755,9 @@ typedef struct {
 /*
  * shared_series_backup, shared_series_backup_if_due — the shared_db_*
  * calls above for any series: the same folder, checks, order, records and
- * results.  Two differences.  A series other than the shared database's own
+ * results.  One difference: a series other than the shared database's own
  * is also due when it was last looked at before the shared database's last
- * backup, so the two keep one cadence.  And a due pass whose copy is
- * declined records SHARED_SETTING_BACKUP_SAME_AT, which counts as a look,
- * and returns 0.
+ * backup, so the two keep one cadence.
  *
  * Inputs:
  *   db     — as above: the shared database, which holds every series'
@@ -809,7 +813,8 @@ typedef int (*shared_db_restore_guard)(const char *path, void *ctx,
  *      (SHARED_DB_CREATE_TMP_INFIX's shape, so a crash's leftover is swept
  *      by the next creation) — before anything else, so step 3's pruning
  *      cannot remove the backup being restored;
- *   3. best effort, a backup of the live file in the usual scheme (a
+ *   3. best effort, a backup of the live file in the usual scheme, whose
+ *      pruning spares `backup` (a
  *      damaged live file may fail it; step 6 keeps that file anyway);
  *   4. the backup settings (SHARED_SETTING_BACKUP_ENABLED, _DIR,
  *      _INTERVAL_MIN, _KEEP, _LAST_AT), and the Vault database's path and

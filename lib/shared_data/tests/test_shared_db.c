@@ -1942,6 +1942,17 @@ test_backup(void)
     CHECK(shared_db_backup_if_due(db, t0 + 30, NULL, NULL) == 0,
           "not due before the interval");
 
+    /* Due, but nothing changed since: looked at, not copied.  */
+    out = NULL;
+    CHECK(shared_db_backup_if_due(db, t0 + 60, &out, NULL) == 0 && out == NULL
+          && count_backups(dir) == 1, "an unchanged database is not copied");
+    CHECK(get_setting_int(db, SHARED_SETTING_BACKUP_SAME_AT) == (int64_t)t0 + 60
+          && get_setting_int(db, SHARED_SETTING_BACKUP_LAST_AT) == (int64_t)t0
+          && get_setting_int(db, SHARED_SETTING_BACKUP_CLAIM_AT) == -1,
+          "the look is recorded, the last copy's time is not");
+    shared_settings_set(db, SHARED_SETTING_BACKUP_SAME_AT, NULL, NULL);
+    exec_db(db, "UPDATE tasks SET title = 'c' WHERE title = 'b';");
+
     /* The lease: a fresh claim by another app blocks; a stale one or one
      * from the future does not.                                           */
     time_t t1 = t0 + 60;
@@ -1985,6 +1996,7 @@ test_backup(void)
     for (int i = 2; i <= 4; i++) {
         /* A claim in the future (a clock that went back) is no claim.    */
         shared_settings_set(db, SHARED_SETTING_BACKUP_CLAIM_AT, stamp, NULL);
+        exec_db(db, "INSERT INTO tasks (title) VALUES ('more');");
         CHECK(shared_db_backup_if_due(db, t0 + 60 * i, NULL, NULL) == 1,
               "backup %d", i);
     }
@@ -1997,6 +2009,7 @@ test_backup(void)
     /* A failure: last_error recorded, last_at unchanged, the claim kept,
      * so the next attempt waits out the lease.                          */
     time_t t5 = t0 + 600;
+    exec_db(db, "INSERT INTO tasks (title) VALUES ('t5');");
     int64_t last_before = get_setting_int(db, SHARED_SETTING_BACKUP_LAST_AT);
     shared_settings_set(db, SHARED_SETTING_BACKUP_DIR, "relative", NULL);
     err = NULL;
@@ -2032,6 +2045,7 @@ test_backup(void)
         fclose(f);
     }
     time_t t6 = t5 + 4 * SHARED_BACKUP_CLAIM_LEASE_SEC;
+    exec_db(db, "INSERT INTO tasks (title) VALUES ('t6');");
     shared_settings_set(db, SHARED_SETTING_BACKUP_CLAIM_AT, NULL, NULL);
     out = NULL;
     err = NULL;
@@ -2360,7 +2374,15 @@ test_migrate_200(void)
         return;
     }
     char *backups = tpath("mig200/" SHARED_DB_BACKUP_DIR_NAME);
-    CHECK(count_backups(backups) == 1, "one backup, made before migrating from 200");
+    CHECK(count_backups(backups) == 1
+          && count_prefixed(backups, SHARED_DB_MIGRATION_BACKUP_PREFIX) == 1,
+          "one backup, made before migrating from 200, named for it");
+    for (int i = 0; i <= SHARED_BACKUP_KEEP_DEFAULT; i++) {
+        CHECK(shared_db_backup(db, NULL, NULL) == 0, "an ordinary backup");
+    }
+    CHECK(count_prefixed(backups, SHARED_DB_MIGRATION_BACKUP_PREFIX) == 1
+          && count_backups(backups) == 1 + SHARED_BACKUP_KEEP_DEFAULT,
+          "ordinary backups never push out the one before the migration");
     free(backups);
     CHECK(query_i64(db, "PRAGMA user_version") == SHARED_DB_SCHEMA_VERSION,
           "migrated from 200: user_version");
@@ -3038,6 +3060,7 @@ test_restore(void)
     CHECK(shared_db_backup(db, &backup, NULL) == 0 && backup != NULL, "backup");
     exec_db(db, "INSERT INTO tasks (title) VALUES ('new');");
     shared_settings_set(db, SHARED_SETTING_BACKUP_INTERVAL_MIN, "30", NULL);
+    shared_settings_set(db, SHARED_SETTING_BACKUP_KEEP, "1", NULL);
     shared_settings_set(db, SHARED_SETTING_BACKUP_CLAIM_AT, "5", NULL);
     shared_db_close(db);
     if (backup == NULL) {
@@ -3104,6 +3127,7 @@ test_restore(void)
         shared_db_close(db);
     }
     CHECK(safety != NULL && file_exists(safety), "the replaced file was backed up");
+    CHECK(file_exists(backup), "that did not push out the backup restored");
     if (safety != NULL) {
         shared_db *copy = shared_db_open_readonly(safety, NULL);
         CHECK(copy != NULL && query_i64(copy, "SELECT COUNT(*) FROM tasks") == 2,

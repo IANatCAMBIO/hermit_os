@@ -102,8 +102,10 @@ NOT_MIRRORED = {
     "SHARED_DB_STR": "a preprocessor helper (stringize after expansion)",
     "SHARED_DB_CREATE_TMP_INFIX": ("only the module creates a database "
                                    "file; the scripts never do"),
-    "SHARED_SETTING_BACKUP_SAME_AT": ("only the manager's Vault backups "
-                                      "write it; the scripts never do"),
+    "SHARED_SETTING_BACKUP_SAME_AT": ("only the periodic passes write it; "
+                                      "the scripts never do"),
+    "SHARED_DB_MIGRATION_BACKUP_PREFIX": ("only the module migrates; the "
+                                          "scripts never do"),
     "SHARED_SETTING_VAULT_PATH": ("the Vault database is the manager's; the "
                                   "scripts never touch it"),
     "SHARED_SETTING_VAULT_PROOFS": ("Vault writes it and the manager reads "

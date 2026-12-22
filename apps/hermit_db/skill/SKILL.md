@@ -26,7 +26,7 @@ creates the file, atomically (built complete, then linked into place), so
 an empty (0-byte) file, a schema-less file or a missing file with a
 non-empty `-wal` beside it is never legitimate — refused, untouched; see
 FIRST_AID.md.  The manager also checks the file's integrity and makes the
-hourly backups.  `python3 scripts/shared_db.py constants` prints the
+daily backups.  `python3 scripts/shared_db.py constants` prints the
 values the apps agree on (status codes, the "needs a pull" SQL, backup
 policy).
 

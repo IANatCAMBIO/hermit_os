@@ -135,7 +135,7 @@ Compared with Reminders:
   item from a note loses the task it became and nothing else: the line in
   the note keeps its text, with a ✅ where the `!` was
 - **One database, looked after in one place** — its integrity checks and
-  hourly verified backups are Hermit OS Database Manager's (`../hermit_db`), the
+  daily verified backups are Hermit OS Database Manager's (`../hermit_db`), the
   same for Notes
 - **Recurring tasks that are never "done"** — ticking one completes an
   iteration: it is logged in the task, and the due date moves to the next

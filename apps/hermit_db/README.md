@@ -3,7 +3,7 @@
 Hermit OS Database Manager is the small menu bar app that owns the one SQLite file
 the [Notes](../notes) and [Tasks](../tasks) apps share. It creates that
 database when there is none, adopts it when there is, checks its
-integrity at launch and daily, and makes the hourly verified backups.
+integrity at launch and daily, and makes the daily verified backups.
 Neither app does any of that any more: they open the file it looks after,
 and say so if it is not there.
 
@@ -67,7 +67,7 @@ them now refuses to run until the database exists.
 **What it does from then on.** At launch, and once a day, it runs
 SQLite's integrity check against the file and tells you only if
 something is wrong. Every minute it asks whether a backup is due under
-the policy stored in the database (on by default: hourly, keeping the
+the policy stored in the database (on by default: daily, keeping the
 newest 2) and makes one when it is: a verified copy under
 `~/Library/Application Support/Hermit OS/backups/`, or a folder you choose.
 

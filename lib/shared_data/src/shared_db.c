@@ -2323,7 +2323,9 @@ create_file(const char *path, char **err)
 
 /* Defined with the backups below; open_connection backs a file up before
  * it migrates it.                                                          */
-static int backup_run(shared_db *db, time_t now, char **out_path, char **err);
+static int backup_run(shared_db *db, const char *name_prefix,
+                      const char *spare_path, time_t now, char **out_path,
+                      char **err);
 
 /* How open_connection treats the file: the three public open calls.      */
 enum open_mode {
@@ -2449,7 +2451,8 @@ open_connection(const char *path, enum open_mode mode, char **err)
     if (!is_current(&s)) {
         char *backup = NULL;
         char *why    = NULL;
-        if (backup_run(db, time(NULL), &backup, &why) != 0) {
+        if (backup_run(db, SHARED_DB_MIGRATION_BACKUP_PREFIX, NULL, time(NULL),
+                       &backup, &why) != 0) {
             shared_db_set_err(err, "%s: not migrated to schema version %d: "
                               "the backup that must come first failed: %s",
                               path, SHARED_DB_SCHEMA_VERSION,
@@ -3573,10 +3576,29 @@ newest_good(const shared_backup_series *series, const char *dir,
 }
 
 /*
+ * is_file — whether a stat result is that of the file at a path, compared by
+ * device and inode.
+ *
+ * Inputs:
+ *   st   — the stat result.
+ *   path — the path; NULL for none.
+ *
+ * Output:
+ *   1 when it is, 0 when not or there is no such file.
+ */
+static int
+is_file(const struct stat *st, const char *path)
+{
+    struct stat other;
+    return path != NULL && stat(path, &other) == 0
+           && st->st_dev == other.st_dev && st->st_ino == other.st_ino;
+}
+
+/*
  * prune_backups — delete the oldest backups of a series in `dir` beyond
  * `keep`.  Only names of the series' shape are considered, and never the
- * live file (compared by device and inode) or the newest backup the series
- * knows to be good (newest_good).
+ * live file, the series' spare_path (is_file) or the newest backup the
+ * series knows to be good (newest_good).
  *
  * Inputs:
  *   series — the series.
@@ -3596,8 +3618,6 @@ prune_backups(const shared_backup_series *series, const char *dir,
     size_t count = 0;
     int rc = list_backups(series, dir, &names, &count, err);
     if (rc == 0 && (int64_t)count > keep) {
-        struct stat live;
-        int have_live = stat(series->live_path, &live) == 0;
         size_t good = newest_good(series, dir, names, count);
         for (size_t i = 0; i < count - (size_t)keep; i++) {
             if (i == good) {
@@ -3607,10 +3627,10 @@ prune_backups(const shared_backup_series *series, const char *dir,
             struct stat st;
             if (path == NULL) {
                 rc = shared_db_set_err(err, "out of memory");
-            } else if (stat(path, &st) == 0 && have_live
-                       && st.st_dev == live.st_dev
-                       && st.st_ino == live.st_ino) {
-                /* The live file itself: never touched.                    */
+            } else if (stat(path, &st) == 0
+                       && (is_file(&st, series->live_path)
+                           || is_file(&st, series->spare_path))) {
+                /* The live file, or the one to spare: never touched.      */
             } else if (unlink(path) != 0 && errno != ENOENT && rc == 0) {
                 int e = errno;
                 rc = shared_db_set_err(err, "cannot delete old backup %s: %s",
@@ -3648,23 +3668,120 @@ newest_backup(const shared_backup_series *series, const char *dir)
 }
 
 /*
+ * same_rows — whether a query gives the same rows, value for value and in
+ * the same order, on two connections.
+ *
+ * Inputs:
+ *   a, b — the connections.
+ *   sql  — the query; NULL (out of memory making it) is no match.
+ *
+ * Output:
+ *   1 when it does, 0 when not or when either fails.
+ */
+static int
+same_rows(sqlite3 *a, sqlite3 *b, const char *sql)
+{
+    sqlite3_stmt *sa = NULL, *sb = NULL;
+    int same = sql != NULL
+               && sqlite3_prepare_v2(a, sql, -1, &sa, NULL) == SQLITE_OK
+               && sqlite3_prepare_v2(b, sql, -1, &sb, NULL) == SQLITE_OK
+               && sqlite3_column_count(sa) == sqlite3_column_count(sb);
+    int columns = same ? sqlite3_column_count(sa) : 0;
+    int ra = SQLITE_ROW;
+    while (same && ra == SQLITE_ROW) {
+        ra = sqlite3_step(sa);
+        same = (ra == SQLITE_ROW || ra == SQLITE_DONE)
+               && sqlite3_step(sb) == ra;
+        for (int i = 0; same && ra == SQLITE_ROW && i < columns; i++) {
+            int type = sqlite3_column_type(sa, i);
+            if (type != sqlite3_column_type(sb, i)) {
+                same = 0;
+            } else if (type == SQLITE_INTEGER) {
+                same = sqlite3_column_int64(sa, i)
+                       == sqlite3_column_int64(sb, i);
+            } else if (type == SQLITE_FLOAT) {
+                same = sqlite3_column_double(sa, i)
+                       == sqlite3_column_double(sb, i);
+            } else if (type != SQLITE_NULL) {
+                const void *va = sqlite3_column_blob(sa, i);
+                const void *vb = sqlite3_column_blob(sb, i);
+                int size = sqlite3_column_bytes(sa, i);
+                same = size == sqlite3_column_bytes(sb, i)
+                       && (size == 0
+                           || (va != NULL && vb != NULL
+                               && memcmp(va, vb, (size_t)size) == 0));
+            }
+        }
+    }
+    sqlite3_finalize(sa);
+    sqlite3_finalize(sb);
+    return same;
+}
+
+/*
+ * same_content — whether two backups hold the same database: version,
+ * schema and every row but those in which backup passes record themselves
+ * (which each pass changes).  Both are VACUUM INTO copies, so equal tables
+ * are stored, and read here, in the same order.
+ *
+ * Inputs:
+ *   path_a, path_b — the backups.
+ *
+ * Output:
+ *   1 when they do, 0 when not or when either cannot be read to its end.
+ */
+static int
+same_content(const char *path_a, const char *path_b)
+{
+    sqlite3 *a = NULL, *b = NULL;
+    sqlite3_stmt *tables = NULL;
+    int same = open_handle(path_a, SQLITE_OPEN_READONLY, &a, NULL) == 0
+               && open_handle(path_b, SQLITE_OPEN_READONLY, &b, NULL) == 0
+               && same_rows(a, b, "PRAGMA user_version")
+               && same_rows(a, b, "SELECT type, name, sql FROM sqlite_schema"
+                                  " ORDER BY type, name")
+               && sqlite3_prepare_v2(a, "SELECT name FROM sqlite_schema"
+                                        " WHERE type = 'table'"
+                                        " AND substr(name, 1, 7) <> 'sqlite_'",
+                                     -1, &tables, NULL)
+                  == SQLITE_OK;
+    int rc = SQLITE_ROW;
+    while (same && (rc = sqlite3_step(tables)) == SQLITE_ROW) {
+        const char *name = (const char *)sqlite3_column_text(tables, 0);
+        char *sql = sqlite3_mprintf(
+            "SELECT * FROM \"%w\" NOT INDEXED%s", name,
+            strcmp(name, "shared_settings") != 0 ? ""
+                : " WHERE key NOT LIKE '%" SHARED_SETTING_BACKUP_LAST_AT "'"
+                  " AND key NOT LIKE '%" SHARED_SETTING_BACKUP_SAME_AT "'"
+                  " AND key NOT LIKE '%" SHARED_SETTING_BACKUP_CLAIM_AT "'"
+                  " AND key NOT LIKE '%" SHARED_SETTING_BACKUP_LAST_ERROR "'");
+        same = same_rows(a, b, sql);
+        sqlite3_free(sql);
+    }
+    sqlite3_finalize(tables);
+    sqlite3_close(a);
+    sqlite3_close(b);
+    return same && rc == SQLITE_DONE;
+}
+
+/*
  * copy_database — the shared database's own copy (shared_backup_series'
  * copy): VACUUM INTO, then verify_backup.  The copy stays in
  * rollback-journal mode, a single self-contained file.
  *
  * Inputs:
  *   dest   — the file to write.
- *   newest — unused: a live database is always copied.
+ *   newest — a backup to decline the copy for when it holds the same
+ *            (same_content), or NULL.
  *   ctx    — the open read-write connection, no transaction open.
  *   err    — optional error out-param.
  *
  * Output:
- *   0 when `dest` is a verified copy, -1 on failure.
+ *   0 when `dest` is a verified copy, 1 when declined, -1 on failure.
  */
 static int
 copy_database(const char *dest, const char *newest, void *ctx, char **err)
 {
-    (void)newest;
     shared_db *db = ctx;
     sqlite3_stmt *stmt = NULL;
     struct stamps source;
@@ -3679,6 +3796,9 @@ copy_database(const char *dest, const char *newest, void *ctx, char **err)
                                sqlite3_errmsg(db->sq));
     }
     sqlite3_finalize(stmt);
+    if (rc == 0 && newest != NULL && same_content(dest, newest)) {
+        return 1;
+    }
     return rc == 0 ? verify_backup(dest, source.user_version, err) : -1;
 }
 
@@ -3888,19 +4008,25 @@ series_run(shared_db *db, const shared_backup_series *series, time_t now,
  * (shared_db_backup's contract).
  *
  * Inputs:
- *   db       — open read-write connection, no transaction open.
- *   now      — the time recorded and used in the file name.
- *   out_path — optional out: the new backup's path (set whenever a
- *              verified copy was made).
- *   err      — optional error out-param.
+ *   db          — open read-write connection, no transaction open.
+ *   name_prefix — SHARED_DB_BACKUP_PREFIX, or
+ *                 SHARED_DB_MIGRATION_BACKUP_PREFIX before a migration.
+ *   spare_path  — a backup its pruning leaves alone, or NULL.
+ *   now         — the time recorded and used in the file name.
+ *   out_path    — optional out: the new backup's path (set whenever a
+ *                 verified copy was made).
+ *   err         — optional error out-param.
  *
  * Output:
  *   0 on success, -1 on failure (series_run).
  */
 static int
-backup_run(shared_db *db, time_t now, char **out_path, char **err)
+backup_run(shared_db *db, const char *name_prefix, const char *spare_path,
+           time_t now, char **out_path, char **err)
 {
     shared_backup_series series = own_series(db);
+    series.name_prefix = name_prefix;
+    series.spare_path  = spare_path;
     return series_run(db, &series, now, 0, out_path, err) < 0 ? -1 : 0;
 }
 
@@ -3908,7 +4034,8 @@ backup_run(shared_db *db, time_t now, char **out_path, char **err)
 int
 shared_db_backup(shared_db *db, char **out_path, char **err)
 {
-    return backup_run(db, time(NULL), out_path, err);
+    return backup_run(db, SHARED_DB_BACKUP_PREFIX, NULL, time(NULL), out_path,
+                      err);
 }
 
 /* shared_series_backup — documented in shared_db.h.                         */
@@ -4164,6 +4291,8 @@ restore_settings(const char *tmp, char *const *values, char **err)
  *
  * Inputs:
  *   path       — the live database file.
+ *   backup     — the backup being restored, which the new one must not
+ *                push out.
  *   values     — out: RESTORE_CARRIED_COUNT malloc'd values (NULL = unset).
  *   out_safety — out: malloc'd path of the backup made, or NULL.
  *
@@ -4171,14 +4300,16 @@ restore_settings(const char *tmp, char *const *values, char **err)
  *   1 when `values` were read, 0 when the live file could not be read.
  */
 static int
-restore_live(const char *path, char **values, char **out_safety)
+restore_live(const char *path, const char *backup, char **values,
+             char **out_safety)
 {
     *out_safety = NULL;
     shared_db *db = shared_db_open_existing(path, NULL);
     if (db == NULL) {
         return 0;
     }
-    backup_run(db, time(NULL), out_safety, NULL);
+    backup_run(db, SHARED_DB_BACKUP_PREFIX, backup, time(NULL), out_safety,
+               NULL);
     int read = 1;
     for (size_t i = 0; i < RESTORE_CARRIED_COUNT; i++) {
         if (shared_settings_get(db, restore_carried[i], &values[i], NULL) < 0) {
@@ -4360,7 +4491,7 @@ restore_build(const char *path, const char *backup, char **out_safety,
     char *values[RESTORE_CARRIED_COUNT] = { NULL };
     int rc = restore_copy(backup, tmp, err);
     if (rc == 0) {
-        int have = restore_live(path, values, out_safety);
+        int have = restore_live(path, backup, values, out_safety);
         rc = restore_settings(tmp, have ? values : NULL, err);
     }
     if (rc == 0) {

@@ -121,7 +121,9 @@ the lantern's tooltip.
 
 ## Backups
 
-Backups are on by default: every hour, keeping the newest 2.
+Backups are on by default: once a day, keeping the newest 2. When nothing
+has changed since the newest backup no copy is made, so the two kept are
+two different states of your data.
 Every minute the daemon asks the database whether one is due under the
 policy stored in it; the pass itself is the shared module's:
 
@@ -135,6 +137,10 @@ policy stored in it; the pass itself is the shared module's:
    second is taken;
 4. only then are the oldest backups beyond the retention removed — and
    only files named like a backup.
+
+The backup made before an update changes the database's structure is named
+`shared_data-before-update-….db`. The newest 2 of those are kept as well,
+and ordinary backups never push them out.
 
 A crash leaves at most an `.in-progress-…` directory, which the next pass
 sweeps once it is an hour old. The database and its `-wal` / `-shm`
@@ -156,6 +162,7 @@ lists, compiled rules and site icons are left out: it fetches or makes them
 again.
 
 **What the database records.** `backup_last_at` (the last verified copy),
+`backup_same_at` (when a pass last found nothing new to copy),
 `backup_last_error` (why the last pass failed — also set when a copy was
 made but old ones could not be removed), and a ten-minute claim
 (`backup_claim_at`) so that two processes polling at once make one
