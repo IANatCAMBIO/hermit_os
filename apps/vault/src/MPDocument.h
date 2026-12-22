@@ -153,9 +153,18 @@ FOUNDATION_EXPORT NSString *const MPDocumentGroupKey;
 - (BOOL)shouldEnforcePasswordChange;
 - (BOOL)shouldRecommendPasswordChange;
 
-- (void)importTree:(KPKTree *)tree;
+/*
+ * open_imported_tree: — show imported data as a new, unsaved database with
+ * a window of its own; the databases already open are not touched. It has
+ * no key yet: the first save asks for one.
+ *
+ * Inputs:
+ *   tree — the imported data, not nil
+ *
+ * Output: the new document, already shown and with the document controller.
+ */
++ (MPDocument *)open_imported_tree:(KPKTree *)tree;
 - (void)writeXMLToURL:(NSURL *)url;
-- (void)readXMLfromURL:(NSURL *)url;
 - (void)mergeWithContentsFromURL:(NSURL *)url key:(KPKCompositeKey *)key;
 
 /* Undoable Intiialization of elements */

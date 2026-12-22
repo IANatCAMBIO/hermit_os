@@ -276,9 +276,30 @@ typedef NS_ENUM(NSUInteger, MPAlertContext) {
   }];
 }
 
+/*
+ * _open_import:error: — open what an import read as a new database, or say
+ * why there is nothing to open.
+ *
+ * Inputs:
+ *   tree  — the imported data, or nil when the file could not be read
+ *   error — why it could not, may be nil
+ *
+ * Output: none
+ */
+- (void)_open_import:(KPKTree *)tree error:(NSError *)error {
+  if(tree) {
+    [MPDocument open_imported_tree:tree];
+    return;
+  }
+  NSAlert *alert = error ? [NSAlert alertWithError:error] : [[NSAlert alloc] init];
+  alert.messageText = NSLocalizedStringWithDefaultValue(@"IMPORT_FAILED", nil, NSBundle.mainBundle, @"The file could not be imported.",
+                                                        "Alert message when an import could not read the file");
+  alert.informativeText = error.localizedDescription ?: @"";
+  [alert beginSheetModalForWindow:self.window completionHandler:nil];
+}
+
 - (void)importFromXML:(id)sender {
   NSOpenPanel *openPanel = [NSOpenPanel openPanel];
-  MPDocument *document = self.document;
   openPanel.allowsMultipleSelection = NO;
   openPanel.canChooseDirectories = NO;
   openPanel.canChooseFiles = YES;
@@ -287,8 +308,10 @@ typedef NS_ENUM(NSUInteger, MPAlertContext) {
   openPanel.message = NSLocalizedString(@"MESSAGE_XML_OPEN_PANEL", "Message in the open panel to import an XML file");
   [openPanel beginSheetModalForWindow:self.window completionHandler:^(NSInteger result) {
     if(result == NSModalResponseOK) {
-      [document readXMLfromURL:openPanel.URL];
-      [self.splitViewController showOutline];
+      [openPanel orderOut:nil]; // the new window or the alert comes next
+      NSError *error;
+      KPKTree *tree = [[KPKTree alloc] initWithXmlContentsOfURL:openPanel.URL error:&error];
+      [self _open_import:tree error:error];
     }
   }];
 }
@@ -313,7 +336,8 @@ typedef NS_ENUM(NSUInteger, MPAlertContext) {
   [openPanel beginSheetModalForWindow:sheetWindow completionHandler:^(NSModalResponse result) {
     if(result == NSModalResponseOK) {
       KPKTree *importedTree = [importPlugin treeForRunningOpenPanel:openPanel];
-      [self.document importTree:importedTree];
+      [openPanel orderOut:nil];
+      [self _open_import:importedTree error:nil];
     }
   }];
 }

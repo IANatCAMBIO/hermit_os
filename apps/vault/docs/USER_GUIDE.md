@@ -74,8 +74,8 @@ Strongbox and KeePassium use, so the same file opens on other platforms.
   keeping the newer version of each entry and the older one in its
   history; use it when two synced copies have diverged. If the other file
   has a different password, Vault asks for it.
-- **File ▸ Import From ▸ XML…** replaces the open database's contents with
-  a KeePass XML file; you set a new password when you save. **File ▸
+- **File ▸ Import From ▸ XML…** opens a KeePass XML file as a new, unsaved
+  database; the open one is not changed. You set a password when you save. **File ▸
   Export To ▸ XML…** writes KeePass's unencrypted XML. An exported file
   holds every password in plain text: delete it once you are done with it.
   Plugins can add other formats to both menus.

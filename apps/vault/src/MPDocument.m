@@ -417,10 +417,16 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
   // else do nothing!
 }
 
-- (void)importTree:(KPKTree *)tree {
-  self.tree = tree;
-  self.compositeKey = nil;
-  self.encryptedData = nil;
++ (MPDocument *)open_imported_tree:(KPKTree *)tree {
+  MPDocument *document = [[MPDocument alloc] init];
+  document.fileType = MPKdbxDocumentUTI;
+  database_upgrade_set_recommended_kdf(tree.metaData);
+  document.tree = tree;
+  [document updateChangeCount:NSChangeDone];
+  [NSDocumentController.sharedDocumentController addDocument:document];
+  [document makeWindowControllers];
+  [document showWindows];
+  return document;
 }
 
 - (void)writeXMLToURL:(NSURL *)url {
@@ -429,12 +435,6 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
   if(![xmlData writeToURL:url options:0 error:&error]) {
     // error handling
   }
-}
-
-- (void)readXMLfromURL:(NSURL *)url {
-  NSError *error;
-  KPKTree *tree = [[KPKTree alloc] initWithXmlContentsOfURL:url error:&error];
-  [self importTree:tree];
 }
 
 - (void)mergeWithContentsFromURL:(NSURL *)url key:(KPKCompositeKey *)key {
@@ -474,8 +474,18 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
   }
   
   if(otherTree) {
+    /*
+     Another program may have given our file a new key: use it from now on, or the next save would
+     put the old one back. Not when ours was changed later, here, and is still to be saved.
+     */
+    NSDate *ours = self.tree.metaData.masterKeyChanged;
+    NSDate *theirs = otherTree.metaData.masterKeyChanged;
+    BOOL oursIsNewer = ours && theirs && [ours compare:theirs] == NSOrderedDescending;
     [self.tree synchronizeWithTree:otherTree mode:KPKSynchronizationModeSynchronize options:options];
-    /* the key might have changed so update ours! */
+    if([url isEqual:self.fileURL] && !oursIsNewer) {
+      self.compositeKey = key;
+      self.tree.metaData.masterKeyChanged = theirs;
+    }
     [self updateChangeCount:NSChangeDone]; // Register change since we did mark document as edited
     NSDictionary *attributes = [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:nil];
     self.fileModificationDate = attributes.fileModificationDate; // Update to date on disk to prevent alert pop up on save!
