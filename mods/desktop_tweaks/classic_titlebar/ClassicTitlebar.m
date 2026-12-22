@@ -31,12 +31,29 @@
 
 #pragma mark - Window classification
 
+// True for Electron's NSWindow subclass. The Electron treatment branch
+// shouldn't fire for native AppKit apps because their toolbar and
+// titlebar-accessory APIs are legitimate UI that we must not strip.
+static BOOL CTIsElectronWindow(NSWindow *window) {
+    Class cls = NSClassFromString(@"ElectronNSWindow");
+    return cls && [window isKindOfClass:cls];
+}
+
 // Filters out windows where forcing a traditional titlebar would be wrong
-// (panels, popovers, status-bar windows, tiny utility windows).
+// (panels, popovers, status-bar windows, tiny utility windows, sheets and
+// native windows without a title bar).
 static BOOL CTIsTargetWindow(NSWindow *window) {
     if (!window) return NO;
     if ([window isKindOfClass:NSClassFromString(@"NSStatusBarWindow")]) return NO;
     if ([window isKindOfClass:NSClassFromString(@"NSPanel")]) return NO;
+
+    // An app that draws a window without a title bar (a splash screen, an
+    // overlay, full-screen video) or a sheet means it. Electron's frameless
+    // main windows are the exception this tweak exists for.
+    if (!CTIsElectronWindow(window) &&
+        (window.isSheet || !(window.styleMask & NSWindowStyleMaskTitled))) {
+        return NO;
+    }
 
     NSRect f = window.frame;
     if (f.size.width < 320 || f.size.height < 200) return NO;
@@ -45,14 +62,6 @@ static BOOL CTIsTargetWindow(NSWindow *window) {
         return NO;
     }
     return YES;
-}
-
-// True for Electron's NSWindow subclass. The Electron treatment branch
-// shouldn't fire for native AppKit apps because their toolbar and
-// titlebar-accessory APIs are legitimate UI that we must not strip.
-static BOOL CTIsElectronWindow(NSWindow *window) {
-    Class cls = NSClassFromString(@"ElectronNSWindow");
-    return cls && [window isKindOfClass:cls];
 }
 
 // Three real window stacks live behind whitelisted apps' NSWindows:
@@ -88,6 +97,13 @@ static CTWindowStack CTClassifyWindow(NSWindow *window) {
 
 #pragma mark - Base treatment
 
+// Calls a method that takes nothing and returns an NSRect. Through the
+// method's own function, not objc_msgSend: on x86_64 a struct this size is
+// returned by objc_msgSend_stret, and plain objc_msgSend crashes.
+static NSRect CTCallForRect(id object, SEL selector) {
+    return ((NSRect (*)(id, SEL))[object methodForSelector:selector])(object, selector);
+}
+
 // macOS 26 leading-aligns the window title whenever the Liquid Glass
 // ("Solarium") appearance is active and the window has neither a
 // Preference-style toolbar nor a leading titlebar accessory
@@ -110,7 +126,7 @@ static void CTCenterTitleIfStale(NSWindow *window) {
     }
     NSView *field = ((id (*)(id, SEL))objc_msgSend)(themeFrame, fieldSel);
     if (!field) return;
-    NSRect want = ((NSRect (*)(id, SEL))objc_msgSend)(themeFrame, frameSel);
+    NSRect want = CTCallForRect(themeFrame, frameSel);
     if (fabs(want.origin.x - field.frame.origin.x) > 0.5) {
         ((void (*)(id, SEL))objc_msgSend)(themeFrame, relayoutSel);
     }
@@ -412,7 +428,9 @@ static void CTSwizzleInstanceMethod(Class cls, SEL original, SEL replacement) {
 // setStyleMask is part of the base treatment: every target window must have
 // FullSizeContentView stripped so the native titlebar can occupy its space.
 - (void)ct_setStyleMask:(NSWindowStyleMask)styleMask {
-    if (CTIsTargetWindow(self)) {
+    // A native window giving up its title bar is about to stop being a target.
+    if (CTIsTargetWindow(self) &&
+        (CTIsElectronWindow(self) || (styleMask & NSWindowStyleMaskTitled))) {
         styleMask = CTDesiredStyleMask(styleMask);
     }
     if (self.styleMask != styleMask) {
@@ -511,7 +529,7 @@ static void CTSwizzleInstanceMethod(Class cls, SEL original, SEL replacement) {
 - (NSRect)ct_defaultTitlebarTitleRect {
     SEL centeredSel = NSSelectorFromString(@"_defaultCenteredTitlebarTitleRect");
     if (CTIsTargetWindow(self.window) && [self respondsToSelector:centeredSel]) {
-        return ((NSRect (*)(id, SEL))objc_msgSend)(self, centeredSel);
+        return CTCallForRect(self, centeredSel);
     }
     return [self ct_defaultTitlebarTitleRect];
 }
