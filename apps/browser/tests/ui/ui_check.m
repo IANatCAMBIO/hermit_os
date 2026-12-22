@@ -532,7 +532,7 @@ main(int argc, const char *argv[])
              * buttons, and the ⋯ menu, last, holding reader, downloads, the
              * Library and Sort Tabs (disabled with one tab). */
             NSMenuToolbarItem *more = (NSMenuToolbarItem *)toolbar.items.lastObject;
-            NSToolbarItem *shield_item = toolbar.items[toolbar.items.count - 4];
+            NSToolbarItem *shield_item = toolbar.items[address_index + 2];
             NSButton *certificate = [tab valueForKey:@"certificate_button"];
             NSTextField *address_field = [tab valueForKey:@"address"];
             /* Measured from the field's layout edges, as laid out: its frame
@@ -547,12 +547,13 @@ main(int argc, const char *argv[])
                   && certificate.image == shared_ui_symbol(@"lock.open.fill", browser_look_glyph_font)
                   && [toolbar.items[address_index - 1].itemIdentifier isEqualToString:NSToolbarSpaceItemIdentifier]
                   && [toolbar.items[address_index + 1].itemIdentifier isEqualToString:NSToolbarSpaceItemIdentifier]
-                  && toolbar.items.count == address_index + 6 && [more isKindOfClass:NSMenuToolbarItem.class]
+                  && toolbar.items.count == address_index + 7 && [more isKindOfClass:NSMenuToolbarItem.class]
                   && [toolbar.items[address_index + 3].itemIdentifier isEqualToString:@"show-downloads"]
                   && [toolbar.items[address_index + 4].itemIdentifier isEqualToString:@"show-library"]
+                  && [toolbar.items[address_index + 5].itemIdentifier isEqualToString:@"show-automation"]
                   && [more.itemIdentifier isEqualToString:@"browser.overflow"] && more.bordered && !more.showsIndicator
                   && more.image == shared_ui_symbol(@"ellipsis", 0.0),
-                  "browser window: a space, the address item with the lock inside its field's left end, a space, the shield, Downloads, Library, the ⋯ menu");
+                  "browser window: a space, the address item with the lock inside its field's left end, a space, the shield, Downloads, Library, Automation, the ⋯ menu");
             check([shield_item.itemIdentifier isEqualToString:@"content-blocker"] && shield_item.image == shared_ui_symbol(@"shield.lefthalf.filled", 0.0)
                   && [tab validateUserInterfaceItem:shield_item] && [shield_item.toolTip isEqualToString:@"0 items blocked on this page"],
                   "browser window: the shield is the content-blocker command, whole while blocking, its tooltip the page's count");
@@ -701,24 +702,25 @@ main(int argc, const char *argv[])
             [NSNotificationCenter.defaultCenter postNotificationName:browser_store_changed_note object:nil];
             [tab validateUserInterfaceItem:bookmark];
             check([bookmark.title hasPrefix:@"Remove Bookmark"], "commands: the other face once bookmarked");
-            /* Files' star inside the address field at its right end, the
-             * field as wide as the box and its text kept clear: ★ for a
-             * bookmarked page. */
-            NSButton *star = (NSButton *)address.subviews.lastObject;
-            NSRect star_in_field = [field convertRect:[star alignmentRectForFrame:star.bounds] fromView:star];
+            /* The bookmark glyph inside the address field at its right end,
+             * the field as wide as the box and its text kept clear: filled
+             * for a bookmarked page. */
+            NSButton *mark = (NSButton *)address.subviews.lastObject;
+            NSRect mark_in_field = [field convertRect:[mark alignmentRectForFrame:mark.bounds] fromView:mark];
             NSRect field_text    = [field.cell drawingRectForBounds:field.bounds];
-            NSRect star_box      = [field alignmentRectForFrame:field.frame];   /* the field's layout edges, in the address item */
-            check([star isKindOfClass:shared_link_button.class] && !star.bordered && [star.title isEqualToString:@"★"]
-                  && star.font.pointSize == browser_look_glyph_font && star_in_field.size.width == browser_look_star_w
-                  && NSMaxX(star_in_field) == NSMaxX([field convertRect:star_box fromView:address]) - browser_look_field_pad
-                  && NSMaxX(field_text) <= NSMinX(star_in_field) - browser_look_field_gap
-                  && NSMaxX(star_box) == address.frame.size.width,
-                  "browser window: Files' ★ inside the address field's right end for a bookmarked page");
+            NSRect field_edges   = [field alignmentRectForFrame:field.frame];   /* the field's layout edges, in the address item */
+            check([mark isKindOfClass:shared_link_button.class] && !mark.bordered
+                  && mark.image == shared_ui_symbol(@"bookmark.fill", browser_look_glyph_font)
+                  && mark_in_field.size.width == browser_look_bookmark_w
+                  && NSMaxX(mark_in_field) == NSMaxX([field convertRect:field_edges fromView:address]) - browser_look_field_pad
+                  && NSMaxX(field_text) <= NSMinX(mark_in_field) - browser_look_field_gap
+                  && NSMaxX(field_edges) == address.frame.size.width,
+                  "browser window: a filled bookmark inside the address field's right end for a bookmarked page");
             int64_t bookmark_id = 0;
             browser_store_bookmark_find(store, tab.current_url.UTF8String, &bookmark_id, NULL);
             browser_store_bookmark_remove(store, bookmark_id, NULL);
             [NSNotificationCenter.defaultCenter postNotificationName:browser_store_changed_note object:nil];
-            check([star.title isEqualToString:@"☆"], "browser window: the outline once the bookmark is gone");
+            check(mark.image == shared_ui_symbol(@"bookmark", browser_look_glyph_font), "browser window: the outline once the bookmark is gone");
             browser_store_bookmark_add(store, "page", tab.current_url.UTF8String, 0, 0, NULL);   /* the Library counts it below */
             [NSNotificationCenter.defaultCenter postNotificationName:browser_store_changed_note object:nil];
             NSMenuItem *back = shared_command_menu_item(@"back", nil);
@@ -840,10 +842,31 @@ main(int argc, const char *argv[])
                   && links == 1 && [NSFileManager.defaultManager fileExistsAtPath:report],
                   "downloads: Clear empties the list, leaves the files, and the popover says so");
             check(browser_downloads_record(report.fileSystemRepresentation, 1700000000, NULL) == 0, "downloads: one recorded again");
+            /* The Downloads button's badge counts downloads finished since
+             * the popover was last opened; opening it clears the count. */
+            NSToolbarItem *downloads_item = nil;
+            for (NSToolbarItem *item in tab.window.toolbar.items) {
+                if ([item.itemIdentifier isEqualToString:@"show-downloads"]) {
+                    downloads_item = item;
+                }
+            }
+            context.unseen_downloads = 2;
+            [tab validateUserInterfaceItem:downloads_item];
+            BOOL badged = YES;
+            if (@available(macOS 26.0, *)) {
+                badged = [downloads_item.badge.text isEqualToString:[NSItemBadge badgeWithCount:2].text];
+            }
+            check(badged && [downloads_item.toolTip isEqualToString:@"2 new downloads"],
+                  "downloads: the button's badge and tooltip count the new downloads");
             [tab run_command:shared_command_menu_item(@"show-downloads", nil)];
             check_spin(0.2);
             NSPopover *shown = [tab valueForKey:@"downloads_popover"];
             check(shown.shown, "downloads: the command shows the popover");
+            BOOL cleared_badge = YES;
+            if (@available(macOS 26.0, *)) {
+                cleared_badge = downloads_item.badge == nil;
+            }
+            check(context.unseen_downloads == 0 && cleared_badge, "downloads: opening the popover clears the badge");
             [tab run_command:shared_command_menu_item(@"show-downloads", nil)];
             check_spin(0.2);
             check(!shown.shown, "downloads: the command again closes it");
@@ -1542,16 +1565,17 @@ main(int argc, const char *argv[])
             NSButton *reader_box = [toolbar_table viewAtColumn:0 row:4 makeIfNecessary:YES];
             NSButton *downloads_box = [toolbar_table viewAtColumn:0 row:5 makeIfNecessary:YES];
             NSTableCellView *downloads_name = [toolbar_table viewAtColumn:1 row:5 makeIfNecessary:YES];
-            check([settings.window.title isEqualToString:@"Toolbar"] && toolbar_table.numberOfRows == 8
+            NSButton *automation_box = [toolbar_table viewAtColumn:0 row:8 makeIfNecessary:YES];
+            check([settings.window.title isEqualToString:@"Toolbar"] && toolbar_table.numberOfRows == 9
                   && back_box.state == NSControlStateValueOn && downloads_box.state == NSControlStateValueOn
-                  && reader_box.state == NSControlStateValueOff
+                  && automation_box.state == NSControlStateValueOn && reader_box.state == NSControlStateValueOff
                   && [downloads_name.textField.stringValue isEqualToString:@"Downloads"],
-                  "settings: Toolbar lists eight buttons, Back and Downloads ticked, Reader not");
+                  "settings: Toolbar lists nine buttons, Back, Downloads and Automation ticked, Reader not");
             check(snapshot(settings.window, dir, @"settings-toolbar"), "snapshot: settings, Toolbar");
             downloads_box.state = NSControlStateValueOff;
             [NSApp sendAction:downloads_box.action to:downloads_box.target from:downloads_box];
             char *chosen = browser_store_setting(store, BROWSER_SETTING_TOOLBAR, "");
-            check_str(chosen, "back,forward,reload,content-blocker,show-library", "settings: an untick takes the button out of the stored choice");
+            check_str(chosen, "back,forward,reload,content-blocker,show-library,show-automation", "settings: an untick takes the button out of the stored choice");
             free(chosen);
             [NSApp sendAction:NSSelectorFromString(@"restore_toolbar:") to:settings from:nil];
             char *restored = browser_store_setting(store, BROWSER_SETTING_TOOLBAR, NULL);

@@ -8,6 +8,7 @@
 #import "certificate_panel.h"
 #import "commands.h"
 #import "control.h"
+#import "automation_popover.h"
 #import "downloads_popover.h"
 #import "look.h"
 #import "reader_mode.h"
@@ -125,7 +126,7 @@ drawingRectForBounds:(NSRect)bounds
     NSRect r = [super drawingRectForBounds:bounds];
     NSEdgeInsets edges = self.controlView.alignmentRectInsets;
     CGFloat left  = NSMinX(bounds) + edges.left + browser_look_field_pad + browser_look_lock_w + browser_look_field_gap;
-    CGFloat right = NSMaxX(bounds) - edges.right - browser_look_field_pad - browser_look_star_w - browser_look_field_gap;
+    CGFloat right = NSMaxX(bounds) - edges.right - browser_look_field_pad - browser_look_bookmark_w - browser_look_field_gap;
     r.origin.x   = left;
     r.size.width = right - left;
     return r;
@@ -470,9 +471,13 @@ open_in:(NSMenuItem *)sender
 }
 
 /*
- * search_selection: — Search With: the page's selection (text fields
- * included, which a script's getSelection does not see), searched for by
- * the UI delegate.
+ * search_selection: — Search With: the page's selection, searched for by
+ * the UI delegate.  The selection is read by a script in the client world
+ * (out of the page's reach): getSelection, or the selected part of the
+ * focused text field, which getSelection does not see, following focus
+ * into same-origin frames.  WebKit's NSServicesMenuRequestor route
+ * (writeSelectionToPasteboard:types:) answers YES and declares the string
+ * type but leaves the pasteboard empty (macOS 26), so it is not used.
  *
  * Inputs:
  *   sender — the menu item
@@ -480,19 +485,35 @@ open_in:(NSMenuItem *)sender
 - (void)
 search_selection:(NSMenuItem *)sender
 {
-    /* WKWebView answers the Services menu (NSServicesMenuRequestor)
-     * without declaring it in its public header. */
-    id<NSServicesMenuRequestor> requestor = (id<NSServicesMenuRequestor>)self;
-    if (![requestor respondsToSelector:@selector(writeSelectionToPasteboard:types:)]) {
-        return;
-    }
-    NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
-    NSString     *text  = [requestor writeSelectionToPasteboard:board types:@[ NSPasteboardTypeString ]]
-                          ? [board stringForType:NSPasteboardTypeString] : nil;
-    [board releaseGlobally];
-    if (text.length > 0) {
-        [(id<browser_web_search>)self.UIDelegate search_web_for:text];
-    }
+    static NSString *const script =
+        @"(() => {"
+         "  let doc = document;"
+         "  for (;;) {"
+         "    const el = doc.activeElement;"
+         "    if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) {"
+         "      try {"
+         "        if (el.selectionEnd > el.selectionStart) {"
+         "          return el.value.substring(el.selectionStart, el.selectionEnd);"
+         "        }"
+         "      } catch (e) {}"
+         "    }"
+         "    if (el && (el.tagName === 'IFRAME' || el.tagName === 'FRAME')) {"
+         "      try { if (el.contentDocument) { doc = el.contentDocument; continue; } } catch (e) {}"
+         "    }"
+         "    return String(doc.getSelection() || '');"
+         "  }"
+         "})()";
+    __weak browser_web_view *weak_self = self;
+    [self evaluateJavaScript:script inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld
+           completionHandler:^(id result, NSError *error) {
+        (void)error;
+        NSString *text = [result isKindOfClass:NSString.class]
+                         ? [(NSString *)result stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]
+                         : nil;
+        if (text.length > 0) {
+            [(id<browser_web_search>)weak_self.UIDelegate search_web_for:text];
+        }
+    }];
 }
 
 @end
@@ -514,13 +535,16 @@ search_selection:(NSMenuItem *)sender
 @property (nonatomic, strong) NSTextField *find_result;
 @property (nonatomic, strong) NSLayoutConstraint *find_bar_height;
 @property (nonatomic, strong) NSTextField *status_label;
+@property (nonatomic, strong) NSBox *automation_banner;          /* automation_agent's notice, a red strip above the page */
+@property (nonatomic, strong) NSTextField *automation_label;     /* ... its text                                          */
+@property (nonatomic, strong) NSLayoutConstraint *automation_banner_height;   /* 0 while no agent drives the tab */
 @property (nonatomic, strong) message_proxy *proxy;
 @property (nonatomic, copy)   NSString *completion_url;    /* the history URL the address field completed to */
 @property (nonatomic, copy)   NSString *completion_shown;  /* ... and the text it shows for it                */
 @property (nonatomic, assign) BOOL completing;             /* while the field's text is being set here       */
 @property (nonatomic, assign) BOOL bookmarked;             /* the current URL has a bookmark                  */
 @property (nonatomic, assign) BOOL reader_on;              /* reader mode is over the page (a new page ends it) */
-@property (nonatomic, strong) NSButton *bookmark_star;     /* the bookmark glyph at the address field's end (refresh_bookmarked) */
+@property (nonatomic, strong) NSButton *bookmark_button;     /* the bookmark glyph at the address field's end (refresh_bookmarked) */
 @property (nonatomic, copy)   NSString *current_host;
 @property (nonatomic, copy)   NSString *status_message;    /* show_status's text; a hover replaces it         */
 @property (nonatomic, strong) NSMapTable<WKDownload *, id> *downloads;   /* in flight → where each lands (NSNull until decided) */
@@ -530,6 +554,7 @@ search_selection:(NSMenuItem *)sender
 @property (nonatomic, strong) NSTimer *title_timer;             /* the title's history write, pending (note_title) */
 @property (nonatomic, assign) NSUInteger process_deaths;        /* content-process deaths since the last load started */
 @property (nonatomic, strong) browser_downloads_popover *downloads_popover;   /* the open Downloads popover, if any */
+@property (nonatomic, strong) browser_automation_popover *automation_popover; /* the open Automation popover, if any */
 @property (nonatomic, strong) browser_blocker_popover *blocker_popover;       /* the open shield popover, if any    */
 @property (nonatomic, weak)   NSPopover *click_closed_popover;  /* the popover a mouse-down outside it closed (toggle_popover_closed) */
 @property (nonatomic, assign) NSInteger click_closed_event;     /* that click's event number                                 */
@@ -904,6 +929,28 @@ build_layout
     [root addSubview:self.find_bar];
     [root addSubview:self.web_view];
 
+    /* The automation notice (automation_agent): a red strip across the top
+     * of the content, above the Find bar and the page.  It is the window's
+     * own view, not markup in the page, so a site can neither hide nor
+     * imitate it, and the page an agent reads or pictures is unchanged. */
+    self.automation_banner = [[NSBox alloc] initWithFrame:NSZeroRect];
+    self.automation_banner.translatesAutoresizingMaskIntoConstraints = NO;
+    self.automation_banner.boxType     = NSBoxCustom;
+    self.automation_banner.borderWidth = 0;
+    self.automation_banner.fillColor   = NSColor.systemRedColor;
+    self.automation_banner.hidden      = YES;
+    [root addSubview:self.automation_banner];
+    self.automation_label = [NSTextField labelWithString:@""];
+    self.automation_label.translatesAutoresizingMaskIntoConstraints = NO;
+    self.automation_label.font          = [NSFont boldSystemFontOfSize:NSFont.systemFontSize];
+    self.automation_label.textColor     = NSColor.whiteColor;
+    self.automation_label.alignment     = NSTextAlignmentCenter;
+    self.automation_label.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    [self.automation_label setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                                     forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [self.automation_banner addSubview:self.automation_label];
+    self.automation_banner_height = [self.automation_banner.heightAnchor constraintEqualToConstant:0];
+
     /* The status bar: a 1 pt rule, then the bar itself (shared_look_status_h)
      * with its label centred on the bar alone, as Files lays it out; a
      * rule inside the bar would leave the text half a point low. */
@@ -930,7 +977,15 @@ build_layout
 
     self.find_bar_height = [self.find_bar.heightAnchor constraintEqualToConstant:0];
     [NSLayoutConstraint activateConstraints:@[
-        [self.find_bar.topAnchor constraintEqualToAnchor:root.topAnchor],
+        [self.automation_banner.topAnchor constraintEqualToAnchor:root.topAnchor],
+        [self.automation_banner.leadingAnchor constraintEqualToAnchor:root.leadingAnchor],
+        [self.automation_banner.trailingAnchor constraintEqualToAnchor:root.trailingAnchor],
+        self.automation_banner_height,
+        [self.automation_label.centerYAnchor constraintEqualToAnchor:self.automation_banner.centerYAnchor],
+        [self.automation_label.centerXAnchor constraintEqualToAnchor:self.automation_banner.centerXAnchor],
+        [self.automation_label.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.automation_banner.leadingAnchor constant:browser_look_find_pad],
+        [self.automation_label.trailingAnchor constraintLessThanOrEqualToAnchor:self.automation_banner.trailingAnchor constant:-browser_look_find_pad],
+        [self.find_bar.topAnchor constraintEqualToAnchor:self.automation_banner.bottomAnchor],
         [self.find_bar.leadingAnchor constraintEqualToAnchor:root.leadingAnchor],
         [self.find_bar.trailingAnchor constraintEqualToAnchor:root.trailingAnchor],
         self.find_bar_height,
@@ -1162,10 +1217,10 @@ toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar
 toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSToolbarItemIdentifier)ident willBeInsertedIntoToolbar:(BOOL)flag
 {
     if ([ident isEqualToString:address_item_ident]) {
-        /* The same field as Files' path bar, with its bookmark star: a
-         * rounded, monospaced, single-line field in a box that carries the
-         * item's size, and Files' ☆ (★ when the page is bookmarked) inside
-         * the field at its right end.  The certificate button is a bare
+        /* The same field as Files' path bar: a rounded, monospaced,
+         * single-line field in a box that carries the item's size, and a
+         * bookmark glyph (filled when the page is bookmarked) inside the
+         * field at its right end, where Files has its favorites star.  The certificate button is a bare
          * glyph too, inside the field at its left end, where a browser's
          * lock goes, its glyph the connection's state (update_security).
          * The cell keeps the text clear of both.  Both are
@@ -1197,12 +1252,12 @@ toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSToolbarItemIdentifier)iden
         lock.bordered = NO;   /* a bare glyph over the field */
         [box addSubview:lock];
         self.certificate_button = lock;
-        NSButton *star = [shared_link_button buttonWithTitle:@"☆" target:self action:@selector(bookmark_page)];
-        star.translatesAutoresizingMaskIntoConstraints = NO;
-        star.bordered = NO;   /* a bare glyph, no button background */
-        star.font     = [NSFont systemFontOfSize:browser_look_glyph_font];
-        [box addSubview:star];
-        self.bookmark_star = star;
+        NSButton *mark = [shared_link_button buttonWithImage:shared_ui_symbol(@"bookmark", browser_look_glyph_font) target:self
+                                            action:@selector(bookmark_page)];
+        mark.translatesAutoresizingMaskIntoConstraints = NO;
+        mark.bordered = NO;   /* a bare glyph over the field */
+        [box addSubview:mark];
+        self.bookmark_button = mark;
         [NSLayoutConstraint activateConstraints:@[
             [box.heightAnchor constraintEqualToConstant:browser_look_address_h],
             [box.widthAnchor constraintGreaterThanOrEqualToConstant:browser_look_address_min_w],
@@ -1210,9 +1265,9 @@ toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSToolbarItemIdentifier)iden
             [field.leadingAnchor constraintEqualToAnchor:box.leadingAnchor],
             [field.trailingAnchor constraintEqualToAnchor:box.trailingAnchor],
             [field.centerYAnchor constraintEqualToAnchor:box.centerYAnchor],
-            [star.trailingAnchor constraintEqualToAnchor:field.trailingAnchor constant:-browser_look_field_pad],
-            [star.centerYAnchor constraintEqualToAnchor:field.centerYAnchor],
-            [star.widthAnchor constraintEqualToConstant:browser_look_star_w],
+            [mark.trailingAnchor constraintEqualToAnchor:field.trailingAnchor constant:-browser_look_field_pad],
+            [mark.centerYAnchor constraintEqualToAnchor:field.centerYAnchor],
+            [mark.widthAnchor constraintEqualToConstant:browser_look_bookmark_w],
             [lock.leadingAnchor constraintEqualToAnchor:field.leadingAnchor constant:browser_look_field_pad],
             [lock.centerYAnchor constraintEqualToAnchor:field.centerYAnchor],
             [lock.widthAnchor constraintEqualToConstant:browser_look_lock_w],
@@ -1483,9 +1538,11 @@ show_certificate
 /*
  * refresh_bookmarked — is the page bookmarked?  Cached for the menu
  * item's validation, which AppKit asks after every event, and shown on the
- * button at the address field's end: a filled star (star.fill) for a
- * bookmarked page, an outline (star) for one that is not, with
- * a tooltip saying what a click does, as Files' star.
+ * button at the address field's end: a filled bookmark (bookmark.fill)
+ * for a bookmarked page, an outline (bookmark) for one that is not, with
+ * a tooltip saying what a click does.  The other Hermit OS apps mark
+ * favorites with a star; Browser keeps bookmarks, so it shows the bookmark
+ * glyph instead, on purpose.
  */
 - (void)
 refresh_bookmarked
@@ -1493,9 +1550,9 @@ refresh_bookmarked
     NSString *url = self.current_url;
     int64_t   id  = 0;
     self.bookmarked = url.length > 0 && browser_store_bookmark_find(self.context.store, url.UTF8String, &id, NULL) == 1;
-    self.bookmark_star.title   = self.bookmarked ? @"★" : @"☆";
-    self.bookmark_star.toolTip = self.bookmarked ? @"Remove Bookmark…" : @"Add Bookmark…";
-    self.bookmark_star.enabled = url.length > 0;
+    self.bookmark_button.image   = shared_ui_symbol(self.bookmarked ? @"bookmark.fill" : @"bookmark", browser_look_glyph_font);
+    self.bookmark_button.toolTip = self.bookmarked ? @"Remove Bookmark…" : @"Add Bookmark…";
+    self.bookmark_button.enabled = url.length > 0;
 }
 
 /* ── Loading ────────────────────────────────────────────────────────────── */
@@ -1737,7 +1794,39 @@ focus_address
 show_status:(NSString *)message
 {
     self.status_message = message;
-    self.status_label.stringValue = message ?: @"";
+    shared_ui_status_show(self.status_label, message, NO);
+}
+
+/*
+ * show_passing_status: — see browser_window.h.
+ */
+- (void)
+show_passing_status:(NSString *)message
+{
+    self.status_message = nil;     /* a hover ends it, as it ends no steady one */
+    shared_ui_status_show(self.status_label, message, YES);
+}
+
+/*
+ * setAutomation_agent: — see browser_window.h.
+ *
+ * Inputs:
+ *   agent — who is driving, or nil
+ */
+- (void)
+setAutomation_agent:(NSString *)agent
+{
+    /* U+FE0E asks for the ‼ as text, drawn white like the rest: the emoji
+     * form is red, and vanishes on the red strip. */
+    _automation_agent = agent.length > 0 ? [agent copy] : nil;
+    BOOL shown = _automation_agent != nil;
+    self.automation_banner.hidden          = !shown;
+    self.automation_banner_height.constant = shown ? browser_look_automation_banner_h : 0;
+    self.automation_label.stringValue      = shown ? [NSString stringWithFormat:@"\u203C\uFE0E This tab is being controlled by automation: %@ \u203C\uFE0E", agent] : @"";
+    NSString *tip = shown ? @"A program is driving this tab over the control socket. "
+                            @"Switch automation off (Tools ▸ Automation, the toolbar's antenna, or Settings ▸ General) to end it." : nil;
+    self.automation_banner.toolTip = tip;
+    self.automation_label.toolTip  = tip;
 }
 
 /*
@@ -1746,7 +1835,7 @@ show_status:(NSString *)message
 - (void)
 hover_link:(NSString *)href
 {
-    self.status_label.stringValue = href.length > 0 ? href : (self.status_message ?: @"");
+    shared_ui_status_show(self.status_label, href.length > 0 ? href : self.status_message, NO);
 }
 
 /* ── The address field ──────────────────────────────────────────────────── */
@@ -2130,7 +2219,7 @@ page_report_changed:(NSNotification *)note
 - (void)
 popover_will_close:(NSNotification *)note
 {
-    if (note.object != self.blocker_popover && note.object != self.downloads_popover) {
+    if (note.object != self.blocker_popover && note.object != self.downloads_popover && note.object != self.automation_popover) {
         return;
     }
     NSEvent *event = NSApp.currentEvent;
@@ -2228,6 +2317,9 @@ store_changed:(NSNotification *)note
         self.web_view.customUserAgent = agent;
     }
     apply_back_cache(self.web_view.configuration.preferences, self.context.back_cache);
+    if (!self.context.control.enabled) {
+        self.automation_agent = nil;
+    }
     if (self.context.control.enabled != self.automation_scripts) {
         /* Automation was switched: the next page has its scripts or not,
          * and a page already open gets them now. */
@@ -2449,7 +2541,7 @@ webView:(WKWebView *)view didStartProvisionalNavigation:(WKNavigation *)navigati
     }
     self.process_deaths = 0;
     [self show_status:@""];
-    self.status_label.stringValue = [NSString stringWithFormat:@"Loading %@…", view.URL.host ?: @""];
+    shared_ui_status_show(self.status_label, [NSString stringWithFormat:@"Loading %@…", view.URL.host ?: @""], NO);
 }
 
 /*
@@ -2523,7 +2615,7 @@ webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)navigation
     [self.context.plugins page_loaded:url title:view.title];
     [self.context.favicons fetch_for_web_view:view persist:!self.is_private];
     [self update_favicon];
-    self.status_label.stringValue = self.status_message ?: @"";
+    shared_ui_status_show(self.status_label, self.status_message ?: @"", NO);
     [self finish_load:YES];
 }
 
@@ -2675,7 +2767,7 @@ show_load_error:(NSError *)error
         @BROWSER_APP_NAME, browser_html_escape(failing.absoluteString ?: @""), browser_html_escape(error.localizedDescription)];
     self.error_navigation   = [self.web_view loadHTMLString:page baseURL:failing];
     self.pending_navigation = self.error_navigation;
-    self.status_label.stringValue = error.localizedDescription;
+    shared_ui_status_show(self.status_label, error.localizedDescription, NO);
 }
 
 /*
@@ -2840,8 +2932,21 @@ download:(WKDownload *)download decideDestinationUsingResponse:(NSURLResponse *)
 }
 
 /*
+ * revalidate_all_toolbars — every window's toolbar validates again, so a
+ * count kept in the shared context (the Downloads button's badge) shows
+ * at once in all of them.
+ */
+static void
+revalidate_all_toolbars(void)
+{
+    for (browser_window *window in [browser_window all_windows]) {
+        [window.window.toolbar validateVisibleItems];
+    }
+}
+
+/*
  * downloadDidFinish: — a download landed: record it for the Downloads
- * button (downloads.h) and say so.
+ * button (downloads.h), count it on that button's badge and say so.
  *
  * Inputs:
  *   download — the download
@@ -2861,6 +2966,8 @@ downloadDidFinish:(WKDownload *)download
         free(err);
         return;
     }
+    self.context.unseen_downloads++;
+    revalidate_all_toolbars();
     [self show_status:[NSString stringWithFormat:@"Downloaded %@ — see ⋯ ▸ Show Downloads", name]];
 }
 
@@ -3233,7 +3340,7 @@ webView:(WKWebView *)view runOpenPanelWithParameters:(WKOpenPanelParameters *)pa
     initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL *> *))complete
 {
     shared_ui_pick_path(parameters.allowsDirectories ? SharedPickFolder : SharedPickOpenFile,
-                        @"Choose a file for the page", @"Choose", nil, nil, ^(NSString *path) {
+                        @"Choose a file for the page", @"Choose", nil, nil, nil, ^(NSString *path) {
         complete(path != nil ? @[[NSURL fileURLWithPath:path]] : nil);
     });
 }
@@ -3399,8 +3506,8 @@ save_page
 {
     NSString *name = [(self.web_view.title.length > 0 ? self.web_view.title : @"page") stringByAppendingPathExtension:@"webarchive"];
     __weak browser_window *weak_self = self;
-    shared_ui_pick_path(SharedPickSaveFile, [NSString stringWithFormat:@"Save as %@", name], @"Save",
-                        @[UTTypeWebArchive], nil, ^(NSString *path) {
+    shared_ui_pick_path(SharedPickSaveFile, @"Save the page as a web archive", @"Save",
+                        @[UTTypeWebArchive], nil, name, ^(NSString *path) {
         if (path == nil) {
             return;
         }
@@ -3467,7 +3574,7 @@ static void
 run_open_file(id target, id sender)
 {
     __weak browser_window *window = target;
-    shared_ui_pick_path(SharedPickOpenFile, @"Open a file", @"Open", nil, nil, ^(NSString *path) {
+    shared_ui_pick_path(SharedPickOpenFile, @"Open a file", @"Open", nil, nil, nil, ^(NSString *path) {
         if (path != nil) {
             [window load_url:[NSURL fileURLWithPath:path]];
         }
@@ -3594,14 +3701,14 @@ run_bookmark_page(id target, id sender)
 }
 
 /*
- * validate_bookmark_page — a filled star for a bookmarked page.
+ * validate_bookmark_page — a filled bookmark for a bookmarked page.
  */
 static BOOL
 validate_bookmark_page(id target, id item, SharedCommandState *state)
 {
     browser_window *window = target;
     if (window.bookmarked) {
-        shared_command_state_set(state, @"Remove Bookmark…", @"star.fill", NO);
+        shared_command_state_set(state, @"Remove Bookmark…", @"bookmark.fill", NO);
         state.tooltip = @"This page is bookmarked";
     }
     return window.current_url.length > 0;
@@ -3962,9 +4069,13 @@ show_popover(browser_window *window, NSPopover *popover, NSArray<NSString *> *id
         [popover showRelativeToToolbarItem:button];
         return;
     }
+    /* A one-point strip along the content's top (the content view is not
+     * flipped), the popover under it.  A zero-height rect ON the top edge
+     * counts as outside the view, and AppKit then hangs the popover from
+     * the window's bottom instead. */
     NSView *content = window.window.contentView;
-    [popover showRelativeToRect:NSMakeRect(0, NSMaxY(content.bounds), NSWidth(content.bounds), 0)
-                         ofView:content preferredEdge:NSRectEdgeMaxY];
+    [popover showRelativeToRect:NSMakeRect(0, NSMaxY(content.bounds) - 1, NSWidth(content.bounds), 1)
+                         ofView:content preferredEdge:NSRectEdgeMinY];
 }
 
 /*
@@ -4001,10 +4112,36 @@ toggle_popover_closed(browser_window *window, NSPopover *popover)
 }
 
 /*
+ * set_toolbar_badge — a toolbar button's red count badge (the shield's
+ * items blocked, the Downloads button's new downloads), none at zero.
+ * AppKit's own toolbar badge (NSItemBadge) is macOS 26's; earlier systems
+ * show the count in the tooltip alone.
+ *
+ * Inputs:
+ *   item  — the item being validated (only a toolbar item takes a badge)
+ *   count — the count
+ */
+static void
+set_toolbar_badge(id item, NSUInteger count)
+{
+    if (@available(macOS 26.0, *)) {
+        if (![item isKindOfClass:NSToolbarItem.class]) {
+            return;
+        }
+        NSToolbarItem *toolbar_item = item;
+        NSString *want = count > 0 ? [NSItemBadge badgeWithCount:(NSInteger)count].text : nil;
+        if (want != toolbar_item.badge.text && ![want isEqualToString:toolbar_item.badge.text]) {
+            toolbar_item.badge = count > 0 ? [NSItemBadge badgeWithCount:(NSInteger)count] : nil;
+        }
+    }
+}
+
+/*
  * run_show_downloads — Show Downloads: the recent downloads in a popover
  * under the command's own toolbar button when Settings ▸ Toolbar shows
  * it, else under the ⋯ menu button, where the command lives; again while
- * it is open closes it.
+ * it is open closes it.  Opening it clears the button's badge of new
+ * downloads in every window.
  */
 static void
 run_show_downloads(id target, id sender)
@@ -4015,6 +4152,58 @@ run_show_downloads(id target, id sender)
     }
     window.downloads_popover = [[browser_downloads_popover alloc] init];
     show_popover(window, window.downloads_popover, @[@"show-downloads", overflow_item_ident]);
+    window.context.unseen_downloads = 0;
+    revalidate_all_toolbars();
+}
+
+/*
+ * validate_show_downloads — the Downloads button's red badge counts the
+ * downloads finished since Show Downloads was last opened, as does its
+ * tooltip; none at zero.
+ */
+static BOOL
+validate_show_downloads(id target, id item, SharedCommandState *state)
+{
+    browser_window *window = target;
+    NSUInteger unseen = window.context.unseen_downloads;
+    set_toolbar_badge(item, unseen);
+    if (unseen > 0) {
+        state.tooltip = unseen == 1 ? @"1 new download"
+                      : [NSString stringWithFormat:@"%lu new downloads", (unsigned long)unseen];
+    }
+    return YES;
+}
+
+/*
+ * run_show_automation — Automation: the control socket's switch and this
+ * session's requests in a popover under the toolbar's antenna
+ * (automation_popover.h), or the toolbar's edge without it; again while it
+ * is open closes it.
+ */
+static void
+run_show_automation(id target, id sender)
+{
+    browser_window *window = target;
+    if (toggle_popover_closed(window, window.automation_popover)) {
+        return;
+    }
+    window.automation_popover = [[browser_automation_popover alloc] init_with_context:window.context window:window.window];
+    show_popover(window, window.automation_popover, @[@"show-automation"]);
+}
+
+/*
+ * validate_show_automation — the antenna is struck through while the
+ * socket is closed, whole while it is open.
+ */
+static BOOL
+validate_show_automation(id target, id item, SharedCommandState *state)
+{
+    browser_window *window = target;
+    if (window.context.control.enabled) {
+        shared_command_state_set(state, nil, @"antenna.radiowaves.left.and.right", NO);
+        state.tooltip = @"Automation is on: the switch for the control socket, and this session's requests";
+    }
+    return YES;
 }
 
 /*
@@ -4034,30 +4223,6 @@ run_content_blocker(id target, id sender)
 }
 
 /*
- * set_blocked_badge — the shield's red badge: the count of items blocked
- * on the page, none at zero.  AppKit's own toolbar badge (NSItemBadge) is
- * macOS 26's; earlier systems show the count in the tooltip alone.
- *
- * Inputs:
- *   item  — the item being validated (only a toolbar item takes a badge)
- *   count — the count
- */
-static void
-set_blocked_badge(id item, NSUInteger count)
-{
-    if (@available(macOS 26.0, *)) {
-        if (![item isKindOfClass:NSToolbarItem.class]) {
-            return;
-        }
-        NSToolbarItem *toolbar_item = item;
-        NSString *want = count > 0 ? [NSItemBadge badgeWithCount:(NSInteger)count].text : nil;
-        if (want != toolbar_item.badge.text && ![want isEqualToString:toolbar_item.badge.text]) {
-            toolbar_item.badge = count > 0 ? [NSItemBadge badgeWithCount:(NSInteger)count] : nil;
-        }
-    }
-}
-
-/*
  * validate_content_blocker — the shield's glyph says what the blocker is
  * doing for the page: whole while it blocks, struck through while it is
  * off or the site is allowed; while it blocks, a red badge and the
@@ -4069,7 +4234,7 @@ validate_content_blocker(id target, id item, SharedCommandState *state)
     browser_window *window = target;
     BOOL blocking = window.context.adblock.enabled
                  && (window.current_host.length == 0 || [window.context.adblock blocks_host:window.current_host]);
-    set_blocked_badge(item, blocking ? window.page_report.blocked : 0);
+    set_toolbar_badge(item, blocking ? window.page_report.blocked : 0);
     if (!window.context.adblock.enabled) {
         shared_command_state_set(state, @"Content Blocker", @"shield.slash", NO);
         state.tooltip = @"The content blocker is switched off in Settings";
@@ -4113,7 +4278,8 @@ static const shared_command_handler_t handlers[] = {
     { @"next-tab",            run_next_tab,            validate_tabs },
     { @"previous-tab",        run_previous_tab,        validate_tabs },
     { @"sort-tabs",           run_sort_tabs,           validate_tabs },
-    { @"show-downloads",      run_show_downloads,      NULL },
+    { @"show-downloads",      run_show_downloads,      validate_show_downloads },
+    { @"show-automation",     run_show_automation,     validate_show_automation },
     { @"content-blocker",     run_content_blocker,     validate_content_blocker },
 };
 

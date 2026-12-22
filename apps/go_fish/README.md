@@ -99,7 +99,7 @@ go_fish/
 ├── README.md
 ├── Makefile               # compiles ./src → ./go_fish.app; also `cert`, `run`, `test`
 ├── go_fish.app            # the built bundle (produced by make)
-├── USER_GUIDE.md, BUILD.md
+├── docs/                  # USER_GUIDE.md, BUILD.md
 ├── src/                   # Objective-C source
 ├── resources/             # Info.plist, app_icon.png (icon and menu-bar hook), maui.png
 └── tests/unit/            # switcher state-machine tests (make test)
@@ -107,10 +107,10 @@ go_fish/
 
 ## Documentation
 
-- [USER_GUIDE.md](USER_GUIDE.md) — full keyboard/mouse reference, menu
+- [USER_GUIDE.md](docs/USER_GUIDE.md) — full keyboard/mouse reference, menu
   items, auto-launch / "Start at boot", system shortcuts,
   configuration, troubleshooting
-- [BUILD.md](BUILD.md) — build requirements, code
+- [BUILD.md](docs/BUILD.md) — build requirements, code
   signing, cross-compilation
 
 ## How it works
@@ -150,7 +150,7 @@ Written in Objective-C against AppKit, Accessibility, and CoreGraphics:
   binary) is what lets it launch with no Terminal window: LaunchServices
   runs a `.app` directly, whereas a loose Unix binary in Login Items is
   hosted by Terminal.app. The binary tracks permission-failure attempts
-  in `~/Library/Application Support/go_fish/attempts.txt`, giving up
+  in `~/Library/Application Support/Hermit OS/go_fish/attempts.txt`, giving up
   cleanly (`exit 0`) after the 3rd failed preflight so a missing grant
   can't re-prompt on every login.
 

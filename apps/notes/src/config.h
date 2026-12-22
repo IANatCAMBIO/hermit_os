@@ -7,7 +7,7 @@
  * directory:
  *
  *     $NOTES_DATA_DIR                          when that is set
- *     ~/Library/Application Support/Notes      otherwise
+ *     ~/Library/Application Support/Hermit OS/notes      otherwise
  *
  *     <data dir>/notes.ini            the settings (this module)
  *     <data dir>/notes.lock           the app lock (app_lifecycle.h)

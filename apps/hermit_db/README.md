@@ -5,7 +5,11 @@ the [Notes](../notes) and [Tasks](../tasks) apps share. It creates that
 database when there is none, adopts it when there is, checks its
 integrity at launch and daily, and makes the hourly verified backups.
 Neither app does any of that any more: they open the file it looks after,
-and say so if it is not there. The repository also holds the
+and say so if it is not there.
+
+Point it at your [Vault](../vault) database too, the KeePass file your
+passwords are in, and it looks after that the same way: checked, backed
+up and restorable, without its master password. The repository also holds the
 **hermit_data agent skill** ([skill/](skill/README.md)): how an AI agent
 reads and changes that same database directly and safely.
 
@@ -46,7 +50,7 @@ restarting a running one.
 | `make test` | release checks: a warning-free build, the core tests, the daemon's passes, the window check, and the skill's tests |
 | `make clean` | remove `build/` and the bundle |
 
-See [BUILD.md](BUILD.md) for the toolchain, dependencies and test targets.
+See [BUILD.md](docs/BUILD.md) for the toolchain, dependencies and test targets.
 
 ## First run
 
@@ -64,8 +68,14 @@ them now refuses to run until the database exists.
 SQLite's integrity check against the file and tells you only if
 something is wrong. Every minute it asks whether a backup is due under
 the policy stored in the database (on by default: hourly, keeping the
-newest 48) and makes one when it is: a verified copy under
+newest 2) and makes one when it is: a verified copy under
 `~/Library/Application Support/Hermit OS/backups/`, or a folder you choose.
+
+**The Vault database.** Open the window, switch to **Vault**, press
+**Choose Database…** and pick the `.kdbx` file you already use. It stays
+where it is; the app records its path, checks it, and makes a first
+backup at once. If the file is in iCloud Drive, macOS may ask once whether
+the app may read files there.
 
 **Start at login.** A keeper that is not running makes no backups. The
 window's **Launch** section (or System Settings ▸ General ▸ Login Items)
@@ -88,9 +98,10 @@ Everything is reversible.
 2. Quit it from the lantern's menu (right-click or ⌃-click ▸ Quit).
 3. Delete `~/Applications/hermit_db.app`.
 
-The database, its backups and the lock file stay in
-`~/Library/Application Support/Hermit OS/`; Notes and Tasks keep using the
-database. Delete that folder only if you mean to lose every note and task.
+The database, its backups, the Vault database's backups and the `run` folder
+stay in `~/Library/Application Support/Hermit OS/`; Notes and Tasks keep using the
+database. Delete that folder only if you mean to lose every note and task,
+and the Vault backups. The Vault database itself is not in it.
 
 ## Features
 
@@ -108,6 +119,11 @@ database. Delete that folder only if you mean to lose every note and task.
   the database at the same path; the file it replaces is backed up and
   moved, untouched, into a `pre-restore-…` folder, and the restore stops
   if Notes, Tasks or Browser still has the file open.
+- **The Vault database too** — any KeePass file, wherever it is (iCloud
+  Drive included): its structure checked for truncation and damage, its contents known to be
+  sound when Vault has verified those very bytes, copied
+  still encrypted only when it has changed, restored with the replaced file
+  kept, and never opened: no password is asked for.
 - **A fingerprint on demand** — the file's size and SHA-256 as it stands,
   copyable, comparable with `shasum -a 256` or with a backup.
 - **Who has the database open** — every process holding the file, by
@@ -122,7 +138,7 @@ database. Delete that folder only if you mean to lose every note and task.
   do, so an AI agent manages notes and tasks through the database rather
   than through the apps. See [skill/README.md](skill/README.md).
 
-The full reference is in [USER_GUIDE.md](USER_GUIDE.md).
+The full reference is in [USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## License
 

@@ -27,6 +27,7 @@
 #import "MPDocument.h"
 #import "MPSettingsHelper.h"
 #import "vault_main_menu.h"
+#import "shared_db.h"
 
 #define CHECK_BUNDLE_PREFIX @"io.camb.hermit.vault.test."
 
@@ -113,6 +114,13 @@ check_setup(void)
     }
     /* One line at a time, so a test killed for hanging shows how far it got. */
     setvbuf(stdout, NULL, _IOLBF, 0);
+    /* The shared database, which Vault never creates, as the Database Manager would have made it. */
+    const char *shared = getenv(SHARED_DB_ENV_VAR);
+    if (shared == NULL || ![@(shared) hasPrefix:scratch]) {
+        fprintf(stderr, "refusing to run: %s must name a file in the scratch folder\n", SHARED_DB_ENV_VAR);
+        exit(2);
+    }
+    shared_db_close(shared_db_open(shared, NULL));
     check_forget_settings();
     [MPSettingsHelper setupDefaults];
 }

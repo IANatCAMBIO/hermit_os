@@ -26,13 +26,17 @@ Mac that you can read, back up and move.
 
 Shared code lives in [lib/](lib): `shared_data`, the one SQLite database
 module Notes, Tasks, Browser and the Database Manager compile in, and
-`shared_ui`, the interface pieces the apps share, and `make`, the
-Makefile fragments they include (the icon recipe). [mods/](mods) holds
+`shared_ui`, the interface pieces the apps share, `vault_fill`, what
+Browser and Vault say when Browser fills a sign-in from Vault,
+`vault_proof`, how Vault tells the Database Manager which files it found
+sound, and `make`,
+the Makefile fragments they include (the icon recipe). [mods/](mods) holds
 optional system tweaks (a classic cursor, title bar and window-corner
 tweaks) and a vendored copy of the Ammonia tweak loader they run under.
 
-Each app has its own README (what it does, first run, uninstalling) and
-build notes, and the larger ones a USER_GUIDE.md with the full reference.
+Each app has its own README (what it does, first run, uninstalling), and
+in its `docs/` folder its build notes (BUILD.md) and, for the larger ones,
+a USER_GUIDE.md with the full reference.
 
 ## Installation
 
@@ -77,7 +81,8 @@ its own first run and settings.
 ### Configuration
 
 - **Where the data lives**: `~/Library/Application Support/Hermit OS/`
-  (the shared database, its backups and Browser's files). To keep the
+  (the shared database, its backups and every app's own files; `run/` holds
+  only locks and sockets). To keep the
   database elsewhere, quit the apps, move it, and write its absolute path
   as the one line of `~/Library/Application Support/Hermit OS/location`;
   every app follows that file. The backup folder is chosen in the Database

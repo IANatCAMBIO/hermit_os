@@ -14,10 +14,8 @@ data, code style, verification.
 - NEVER touch the owner's live data, not even to read:
   `~/Library/Mobile Documents/com~apple~CloudDocs/Notes/`,
   `~/.local/share/notes/`, `~/.config/notes/`, `~/.cache/notes-*.sock`,
-  the GTK build's `notes` binary, `notes.ini`
-  and `dist/` left at the repo root (ignored; `notes.ini` points at the
-  real notes), the sibling apps `../tasks`, `../files`.  Never run a GTK
-  `notes` binary.
+  the sibling apps `../tasks`, `../files`.  Never run a GTK `notes`
+  binary.
 - The notes live in the database Notes SHARES with Tasks
   (`../../lib/shared_data`, in lib/ of this repository — read `../../lib/shared_data/PLAN.md`;
   never edit it from here).  Notes never creates, checks or backs up that

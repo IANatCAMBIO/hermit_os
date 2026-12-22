@@ -9,7 +9,7 @@ fully open source, and built with a plain Makefile.
 
 Unlike Passwords, Vault types your sign-ins into any app, not just
 Safari (Auto-Type, ⌃⌥M), and fills them in
-[Browser](../browser/README.md) through its plugin.
+[Browser](../browser/README.md) with no extension or plugin.
 
 ## Quickstart
 
@@ -42,7 +42,7 @@ is quit first and reopened afterwards.
 | `make test` | release checks: a warning-free build, unit, feature and interface tests |
 | `make clean` | remove `build/` and the bundle |
 
-See [BUILD.md](BUILD.md) for the toolchain, the vendored libraries and
+See [BUILD.md](docs/BUILD.md) for the toolchain, the vendored libraries and
 the test targets.
 
 ## First run
@@ -98,8 +98,8 @@ Compared with Apple's Passwords:
   entry's user name and password into the frontmost app, following a
   sequence you can edit per entry, with window matching and pick-characters
   for sites that ask for "the 3rd and 7th character"
-- **Fills Browser's sign-in forms** through Browser's plugin, with no
-  extension or account
+- **Fills Browser's sign-in forms** itself, with no extension, plugin or
+  account
 - **Key files** as well as, or instead of, a master password
 - **One-time codes (TOTP)** stored with the entry, shown with a countdown
 - **Everything KeePass keeps**: groups, custom fields, file attachments,
@@ -112,7 +112,7 @@ Compared with Apple's Passwords:
   delay; plugins
 
 Everything in detail, including Auto-Type, keyboard shortcuts and every
-preference, is in [USER_GUIDE.md](USER_GUIDE.md).
+preference, is in [USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## License
 

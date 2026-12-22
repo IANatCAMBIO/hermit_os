@@ -737,7 +737,7 @@ pick_other_app_for:(files_type_record *)rec
                         [NSString stringWithFormat:@"Choose the application to open %@ files",
                          type_phrase(rec)],
                         @"Choose", @[UTTypeApplicationBundle], @"/Applications",
-                        ^(NSString *path) {
+                        nil, ^(NSString *path) {
         if (path) [weak_self set_app:[NSURL fileURLWithPath:path] for_record:rec];
     });
 }

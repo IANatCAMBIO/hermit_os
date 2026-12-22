@@ -41,7 +41,7 @@ the previous copy, quitting and reopening a running Browser.
 | `make test` | release checks: a warning-free build, the unit, feature and interface tests |
 | `make clean` | remove `build/` and the bundle |
 
-See [BUILD.md](BUILD.md) for the toolchain, dependencies and every target.
+See [BUILD.md](docs/BUILD.md) for the toolchain, dependencies and every target.
 
 ## First run
 
@@ -75,13 +75,18 @@ Settings ▸ General ▸ "Allow automation over the control socket". While it
 is on, programs running as your user (Claude Code, through the skill
 `make install` put in `~/.claude/skills/hermit-browser`) can read and act
 on every tab, cookie and history row through a socket only your account
-can open. A tab's status bar shows each request made of it.
+can open. A tab's status bar shows each request made of it, and every
+tab an agent acts on carries a red banner above the page naming the
+agent and its process until you switch automation off; reading cookies,
+history or bookmarks shows as a passing message in the status bar. Tools ▸
+Automation, or the antenna in the toolbar, opens a popover with the switch
+(on for the length of an agent's help), this session's requests, and an
+export of them to a `.log` file.
 
 **Vault.** Only if you use it (the Hermit OS password manager in
-`apps/vault`, a fork of MacPass): `make install-plugin` puts Browser's
-plugin in Vault's folder; restart Vault, then tick Settings ▸ Autofill ▸
-"Fill sign-in forms and one-time codes from Vault". See the
-[user guide](USER_GUIDE.md#vault).
+`apps/vault`, a fork of MacPass): install Vault too, signed with the same
+certificate, then tick Settings ▸ Autofill ▸ "Fill sign-in forms and
+one-time codes from Vault". See the [user guide](docs/USER_GUIDE.md#vault).
 
 ## Uninstalling
 
@@ -91,10 +96,7 @@ Everything is reversible:
    Desktop & Dock ▸ Default web browser.
 2. Quit Browser and delete `~/Applications/Browser.app`.
 3. Delete `~/.claude/skills/hermit-browser` (the Claude Code skill).
-4. If you installed the Vault plugin, delete
-   `~/Library/Application Support/Vault/hermit_browser.mpplugin`, then
-   reopen Vault.
-5. To remove its data, delete `~/Library/Application Support/Hermit OS/browser`
+4. To remove its data, delete `~/Library/Application Support/Hermit OS/browser`
    (filter lists, compiled rules, plugins) and, in Database Manager, drop
    the `browser_bookmark`, `browser_history` and `browser_site` tables or
    leave them: the other apps ignore them.
@@ -140,7 +142,7 @@ Everything is reversible:
   payment cards fill forms from a menu under the field, or on demand with
   ⌥⌘A and ⌥⌘C. Card numbers live in the macOS Keychain, not in the
   database; passwords are left to the password manager you already use.
-- **Vault, without auto-type.** With the optional plugin, a small chest
+- **Vault, without auto-type.** With Vault running, a small chest
   button beside each user name, password and one-time code field fills it
   straight from the site's Vault entry: no keystrokes to go astray. Off
   unless you turn it on.
@@ -171,7 +173,7 @@ Everything is reversible:
   authentication, file uploads, and a search engine of your choice for
   words typed in the address field.
 
-The complete reference is [USER_GUIDE.md](USER_GUIDE.md).
+The complete reference is [USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## License
 

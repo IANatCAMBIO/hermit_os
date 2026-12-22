@@ -3092,12 +3092,35 @@ shared_backup_policy_get(shared_db *db, const char *key, int64_t *value,
                              key);
 }
 
+/* Bytes enough for a series' key prefix and any SHARED_SETTING_BACKUP_*.   */
+#define SERIES_KEY_MAX 64
+
+/*
+ * series_key — the key under which one series records its passes.
+ *
+ * Inputs:
+ *   series — the series.
+ *   key    — SHARED_SETTING_BACKUP_LAST_AT, _SAME_AT, _CLAIM_AT or
+ *            _LAST_ERROR.
+ *   buf    — SERIES_KEY_MAX bytes for the answer.
+ *
+ * Output:
+ *   buf, holding the series' key prefix and `key`.
+ */
+static const char *
+series_key(const shared_backup_series *series, const char *key, char *buf)
+{
+    snprintf(buf, SERIES_KEY_MAX, "%s%s", series->key_prefix, key);
+    return buf;
+}
+
 /* shared_db_set_backup_dir — documented in shared_db.h.                     */
 int
 shared_db_set_backup_dir(shared_db *db, const char *path, char **err)
 {
+    const char *key = SHARED_SETTING_BACKUP_DIR;
     if (path == NULL || path[0] == '\0') {
-        return shared_settings_set(db, SHARED_SETTING_BACKUP_DIR, NULL, err);
+        return shared_settings_set(db, key, NULL, err);
     }
     struct stat st;
     if (path[0] != '/') {
@@ -3110,7 +3133,7 @@ shared_db_set_backup_dir(shared_db *db, const char *path, char **err)
     if (access(path, W_OK | X_OK) != 0) {
         return shared_db_set_err(err, "%s is not writable", path);
     }
-    return shared_settings_set(db, SHARED_SETTING_BACKUP_DIR, path, err);
+    return shared_settings_set(db, key, path, err);
 }
 
 /* shared_db_backup_dir — documented in shared_db.h.                         */
@@ -3132,8 +3155,8 @@ shared_db_backup_dir(shared_db *db, char **err)
         return NULL;
     }
     if (dir == NULL) {
-        /* "backups" in the open file's own directory (db->path is
-         * absolute, so it has a '/').                                     */
+        /* The default folder in the open database's own directory
+         * (db->path is absolute, so it has a '/').                        */
         const char *slash = strrchr(db->path, '/');
         dir = str_printf("%.*s/%s", (int)(slash - db->path), db->path,
                          SHARED_DB_BACKUP_DIR_NAME);
@@ -3150,21 +3173,22 @@ shared_db_backup_dir(shared_db *db, char **err)
 }
 
 /*
- * is_backup_name — does a directory entry name a backup this module wrote:
- * SHARED_DB_BACKUP_PREFIX, 8 digits, '-', 6 digits, 'Z', optional "_" + 2
- * digits, ".db"?
+ * is_backup_name — does a directory entry name a backup of this series:
+ * its name prefix, 8 digits, '-', 6 digits, 'Z', optional "_" + 2 digits,
+ * its name suffix?
  *
  * Inputs:
- *   name — directory entry name.
+ *   series — the series.
+ *   name   — directory entry name.
  *
  * Output:
  *   1 when it does, 0 when not.
  */
 static int
-is_backup_name(const char *name)
+is_backup_name(const shared_backup_series *series, const char *name)
 {
-    size_t plen = strlen(SHARED_DB_BACKUP_PREFIX);
-    if (strncmp(name, SHARED_DB_BACKUP_PREFIX, plen) != 0) {
+    size_t plen = strlen(series->name_prefix);
+    if (strncmp(name, series->name_prefix, plen) != 0) {
         return 0;
     }
     const char *p = name + plen;
@@ -3183,7 +3207,7 @@ is_backup_name(const char *name)
         }
         p += 3;
     }
-    return strcmp(p, ".db") == 0;
+    return strcmp(p, series->name_suffix) == 0;
 }
 
 /*
@@ -3343,21 +3367,23 @@ clean_stale(const char *dir)
 
 /*
  * publish_backup — give the verified copy its final name in `dir`: the
- * UTC time `now` as SHARED_DB_BACKUP_PREFIX "YYYYMMDD-HHMMSSZ.db", or the
- * first free "_NN" variant.  link_exclusive fails with EEXIST instead of
+ * UTC time `now` as "YYYYMMDD-HHMMSSZ" between the series' name prefix and
+ * suffix, or the first free "_NN" variant.  link_exclusive fails with EEXIST instead of
  * replacing a file, so no existing file is ever overwritten.
  *
  * Inputs:
- *   copy — the verified copy (in the private temporary directory).
- *   dir  — backup directory.
- *   now  — the time the name records.
- *   err  — optional error out-param.
+ *   series — the series.
+ *   copy   — the verified copy (in the private temporary directory).
+ *   dir    — backup directory.
+ *   now    — the time the name records.
+ *   err    — optional error out-param.
  *
  * Output:
  *   malloc'd final path; NULL on failure.
  */
 static char *
-publish_backup(const char *copy, const char *dir, time_t now, char **err)
+publish_backup(const shared_backup_series *series, const char *copy,
+               const char *dir, time_t now, char **err)
 {
     struct tm tm;
     char stamp[32];
@@ -3368,9 +3394,10 @@ publish_backup(const char *copy, const char *dir, time_t now, char **err)
     }
     for (int seq = 0; seq < 100; seq++) {
         char *path = seq == 0
-            ? str_printf("%s/%s%s.db", dir, SHARED_DB_BACKUP_PREFIX, stamp)
-            : str_printf("%s/%s%s_%02d.db", dir, SHARED_DB_BACKUP_PREFIX,
-                         stamp, seq);
+            ? str_printf("%s/%s%s%s", dir, series->name_prefix, stamp,
+                         series->name_suffix)
+            : str_printf("%s/%s%s_%02d%s", dir, series->name_prefix, stamp,
+                         seq, series->name_suffix);
         if (path == NULL) {
             shared_db_set_err(err, "out of memory");
             return NULL;
@@ -3446,55 +3473,136 @@ compare_names(const void *a, const void *b)
 }
 
 /*
- * prune_backups — delete the oldest backups in `dir` beyond `keep` (oldest
- * = first by name, which is chronological).  Only names of the backup
- * shape are considered, and never the live database (compared by device
- * and inode).
+ * free_names — free a list list_backups made.
  *
  * Inputs:
- *   dir       — backup directory.
- *   keep      — how many to retain (>= 1).
- *   live_path — the live database file.
- *   err       — optional error out-param.
+ *   names — the list, or NULL.
+ *   count — how many.
+ *
+ * Output:
+ *   none.
+ */
+static void
+free_names(char **names, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        free(names[i]);
+    }
+    free(names);
+}
+
+/*
+ * list_backups — the names of a series' backups in `dir`, oldest first
+ * (by name, which is chronological).
+ *
+ * Inputs:
+ *   series — the series.
+ *   dir    — backup directory.
+ *   names  — out: the malloc'd list (free_names it; NULL when empty or on
+ *            failure).
+ *   count  — out: how many.
+ *   err    — optional error out-param.
+ *
+ * Output:
+ *   0 on success, -1 when the directory could not be read.
+ */
+static int
+list_backups(const shared_backup_series *series, const char *dir,
+             char ***names, size_t *count, char **err)
+{
+    *names = NULL;
+    *count = 0;
+    DIR *d = opendir(dir);
+    if (d == NULL) {
+        int e = errno;
+        return shared_db_set_err(err, "cannot read %s: %s", dir, strerror(e));
+    }
+    int rc = 0;
+    struct dirent *ent;
+    while (rc == 0 && (ent = readdir(d)) != NULL) {
+        if (!is_backup_name(series, ent->d_name)) {
+            continue;
+        }
+        char **grown = realloc(*names, (*count + 1) * sizeof **names);
+        char *name = grown != NULL ? strdup(ent->d_name) : NULL;
+        if (grown != NULL) {
+            *names = grown;
+        }
+        if (name == NULL) {
+            rc = shared_db_set_err(err, "out of memory");
+        } else {
+            (*names)[(*count)++] = name;
+        }
+    }
+    closedir(d);
+    if (rc != 0) {
+        free_names(*names, *count);
+        *names = NULL;
+        *count = 0;
+    } else if (*count > 1) {
+        qsort(*names, *count, sizeof **names, compare_names);
+    }
+    return rc;
+}
+
+/*
+ * newest_good — the newest backup the series knows to be good.
+ *
+ * Inputs:
+ *   series — the series.
+ *   dir    — backup directory.
+ *   names  — list_backups' answer, oldest first.
+ *   count  — how many.
+ *
+ * Output:
+ *   its index; `count` when none is known to be.
+ */
+static size_t
+newest_good(const shared_backup_series *series, const char *dir,
+            char **names, size_t count)
+{
+    for (size_t i = series->good != NULL ? count : 0; i > 0; i--) {
+        char *path = str_printf("%s/%s", dir, names[i - 1]);
+        int good = path != NULL && series->good(path, series->ctx);
+        free(path);
+        if (good) {
+            return i - 1;
+        }
+    }
+    return count;
+}
+
+/*
+ * prune_backups — delete the oldest backups of a series in `dir` beyond
+ * `keep`.  Only names of the series' shape are considered, and never the
+ * live file (compared by device and inode) or the newest backup the series
+ * knows to be good (newest_good).
+ *
+ * Inputs:
+ *   series — the series.
+ *   dir    — backup directory.
+ *   keep   — how many to retain (>= 1).
+ *   err    — optional error out-param.
  *
  * Output:
  *   0 on success, -1 when the directory could not be read or a delete
  *   failed.
  */
 static int
-prune_backups(const char *dir, int64_t keep, const char *live_path,
-              char **err)
+prune_backups(const shared_backup_series *series, const char *dir,
+              int64_t keep, char **err)
 {
-    DIR *d = opendir(dir);
-    if (d == NULL) {
-        int e = errno;
-        return shared_db_set_err(err, "cannot read %s: %s", dir, strerror(e));
-    }
     char **names = NULL;
     size_t count = 0;
-    int rc = 0;
-    struct dirent *ent;
-    while (rc == 0 && (ent = readdir(d)) != NULL) {
-        if (!is_backup_name(ent->d_name)) {
-            continue;
-        }
-        char **grown = realloc(names, (count + 1) * sizeof *names);
-        char *name = grown != NULL ? strdup(ent->d_name) : NULL;
-        if (grown != NULL) {
-            names = grown;
-        }
-        if (name == NULL) {
-            rc = shared_db_set_err(err, "out of memory");
-        } else {
-            names[count++] = name;
-        }
-    }
-    closedir(d);
+    int rc = list_backups(series, dir, &names, &count, err);
     if (rc == 0 && (int64_t)count > keep) {
-        qsort(names, count, sizeof *names, compare_names);
         struct stat live;
-        int have_live = stat(live_path, &live) == 0;
+        int have_live = stat(series->live_path, &live) == 0;
+        size_t good = newest_good(series, dir, names, count);
         for (size_t i = 0; i < count - (size_t)keep; i++) {
+            if (i == good) {
+                continue;
+            }
             char *path = str_printf("%s/%s", dir, names[i]);
             struct stat st;
             if (path == NULL) {
@@ -3502,7 +3610,7 @@ prune_backups(const char *dir, int64_t keep, const char *live_path,
             } else if (stat(path, &st) == 0 && have_live
                        && st.st_dev == live.st_dev
                        && st.st_ino == live.st_ino) {
-                /* The live database itself: never touched.                */
+                /* The live file itself: never touched.                    */
             } else if (unlink(path) != 0 && errno != ENOENT && rc == 0) {
                 int e = errno;
                 rc = shared_db_set_err(err, "cannot delete old backup %s: %s",
@@ -3511,105 +3619,179 @@ prune_backups(const char *dir, int64_t keep, const char *live_path,
             free(path);
         }
     }
-    for (size_t i = 0; i < count; i++) {
-        free(names[i]);
-    }
-    free(names);
+    free_names(names, count);
     return rc;
 }
 
 /*
- * make_copy — the copy itself: a fresh private temporary directory in
- * `dir`, VACUUM INTO a file inside it, verification, publish_backup, and
- * the temporary directory removed again whatever happened.  The copy stays
- * in rollback-journal mode, a single self-contained file.
+ * newest_backup — the newest backup of a series in `dir`.
  *
  * Inputs:
- *   db  — open read-write connection, no transaction open.
- *   dir — backup directory.
- *   now — the time the name records.
- *   err — optional error out-param.
+ *   series — the series.
+ *   dir    — backup directory.
  *
  * Output:
- *   malloc'd path of the new, verified backup; NULL on failure.
+ *   malloc'd path; NULL when there is none or the folder cannot be read
+ *   (the pass then simply makes a copy).
  */
 static char *
-make_copy(shared_db *db, const char *dir, time_t now, char **err)
+newest_backup(const shared_backup_series *series, const char *dir)
 {
+    char **names = NULL;
+    size_t count = 0;
+    char *path = NULL;
+    if (list_backups(series, dir, &names, &count, NULL) == 0 && count > 0) {
+        path = str_printf("%s/%s", dir, names[count - 1]);
+    }
+    free_names(names, count);
+    return path;
+}
+
+/*
+ * copy_database — the shared database's own copy (shared_backup_series'
+ * copy): VACUUM INTO, then verify_backup.  The copy stays in
+ * rollback-journal mode, a single self-contained file.
+ *
+ * Inputs:
+ *   dest   — the file to write.
+ *   newest — unused: a live database is always copied.
+ *   ctx    — the open read-write connection, no transaction open.
+ *   err    — optional error out-param.
+ *
+ * Output:
+ *   0 when `dest` is a verified copy, -1 on failure.
+ */
+static int
+copy_database(const char *dest, const char *newest, void *ctx, char **err)
+{
+    (void)newest;
+    shared_db *db = ctx;
+    sqlite3_stmt *stmt = NULL;
+    struct stamps source;
+    int rc = read_stamps(db->sq, &source, err) == 0 ? 0 : -1;
+    if (rc == 0
+        && (sqlite3_prepare_v2(db->sq, "VACUUM INTO ?", -1, &stmt, NULL)
+                != SQLITE_OK
+            || sqlite3_bind_text(stmt, 1, dest, -1, SQLITE_TRANSIENT)
+                != SQLITE_OK
+            || sqlite3_step(stmt) != SQLITE_DONE)) {
+        rc = shared_db_set_err(err, "VACUUM INTO %s failed: %s", dest,
+                               sqlite3_errmsg(db->sq));
+    }
+    sqlite3_finalize(stmt);
+    return rc == 0 ? verify_backup(dest, source.user_version, err) : -1;
+}
+
+/*
+ * own_series — the shared database's own backups as a series.
+ *
+ * Inputs:
+ *   db — open connection.
+ *
+ * Output:
+ *   the series (it borrows db).
+ */
+static shared_backup_series
+own_series(shared_db *db)
+{
+    return (shared_backup_series){
+        .key_prefix  = "",
+        .name_prefix = SHARED_DB_BACKUP_PREFIX,
+        .name_suffix = ".db",
+        .live_path   = db->path,
+        .copy        = copy_database,
+        .ctx         = db,
+    };
+}
+
+/*
+ * make_copy — the copy itself: a fresh private temporary directory in
+ * `dir`, the series' copy written and verified inside it, publish_backup,
+ * and the temporary directory removed again whatever happened.
+ *
+ * Inputs:
+ *   series — the series.
+ *   dir    — backup directory.
+ *   newest — the backup an unchanged file may be left at, or NULL to copy
+ *            regardless.
+ *   now    — the time the name records.
+ *   path   — out: malloc'd path of the new, verified backup, else NULL.
+ *   err    — optional error out-param.
+ *
+ * Output:
+ *   0 when a backup was made, 1 when the file is the same as `newest` and
+ *   none was, -1 on failure.
+ */
+static int
+make_copy(const shared_backup_series *series, const char *dir,
+          const char *newest, time_t now, char **path, char **err)
+{
+    *path = NULL;
     char *tmp = str_printf("%s/%sXXXXXX", dir, SHARED_DB_BACKUP_TMP_PREFIX);
     if (tmp == NULL) {
-        shared_db_set_err(err, "out of memory");
-        return NULL;
+        return shared_db_set_err(err, "out of memory");
     }
     if (mkdtemp(tmp) == NULL) {
         int e = errno;
         shared_db_set_err(err, "cannot create a temporary directory in %s: %s",
                           dir, strerror(e));
         free(tmp);
-        return NULL;
+        return -1;
     }
-    char *copy = str_printf("%s/copy.db", tmp);
-    char *path = NULL;
-    sqlite3_stmt *stmt = NULL;
-    struct stamps source;
-    if (copy == NULL) {
-        shared_db_set_err(err, "out of memory");
-    } else if (read_stamps(db->sq, &source, err) != 0) {
-        /* reported */
-    } else if (sqlite3_prepare_v2(db->sq, "VACUUM INTO ?", -1, &stmt, NULL)
-                   != SQLITE_OK
-               || sqlite3_bind_text(stmt, 1, copy, -1, SQLITE_TRANSIENT)
-                   != SQLITE_OK
-               || sqlite3_step(stmt) != SQLITE_DONE) {
-        shared_db_set_err(err, "VACUUM INTO %s failed: %s", copy,
-                          sqlite3_errmsg(db->sq));
-    } else if (verify_backup(copy, source.user_version, err) == 0) {
-        path = publish_backup(copy, dir, now, err);
+    char *copy = str_printf("%s/copy%s", tmp, series->name_suffix);
+    int rc = copy != NULL ? series->copy(copy, newest, series->ctx, err)
+                          : shared_db_set_err(err, "out of memory");
+    if (rc == 0) {
+        *path = publish_backup(series, copy, dir, now, err);
+        rc = *path != NULL ? 0 : -1;
     }
-    sqlite3_finalize(stmt);
     remove_tmp_dir(tmp);
     free(copy);
     free(tmp);
-    return path;
+    return rc;
 }
 
 /*
  * record_outcome — write a pass's outcome into shared_settings in one
- * transaction.  When a verified copy was made: LAST_AT = now and CLAIM_AT
+ * transaction.  When the pass did its work: `done_key` = now and CLAIM_AT
  * removed (the copy exists, whatever came after it).  LAST_ERROR = `msg`
  * when something failed (the copy, or only the pruning after it), else
- * removed.  A failed copy leaves LAST_AT and the claim as they were.
+ * removed.  A failed copy leaves the times and the claim as they were.
  *
  * Inputs:
- *   db     — open read-write connection, no transaction open.
- *   now    — the time recorded when a copy was made.
- *   copied — nonzero when a verified copy was made.
- *   msg    — the failure, or NULL when the pass fully succeeded.
- *   err    — optional error out-param.
+ *   db       — open read-write connection, no transaction open.
+ *   series   — the series the keys belong to.
+ *   now      — the time recorded.
+ *   done_key — SHARED_SETTING_BACKUP_LAST_AT when a verified copy was made,
+ *              _SAME_AT when none was needed, NULL when the copy failed.
+ *   msg      — the failure, or NULL when the pass fully succeeded.
+ *   err      — optional error out-param.
  *
  * Output:
  *   0 when recorded, -1 when the write failed.
  */
 static int
-record_outcome(shared_db *db, time_t now, int copied, const char *msg,
-               char **err)
+record_outcome(shared_db *db, const shared_backup_series *series, time_t now,
+               const char *done_key, const char *msg, char **err)
 {
-    char stamp[32];
+    char stamp[32], buf[SERIES_KEY_MAX];
     snprintf(stamp, sizeof stamp, "%lld", (long long)now);
     if (shared_db_begin(db, err) != 0) {
         return -1;
     }
     int rc = 0;
-    if (copied
-        && (shared_settings_set(db, SHARED_SETTING_BACKUP_LAST_AT, stamp,
+    if (done_key != NULL
+        && (shared_settings_set(db, series_key(series, done_key, buf), stamp,
                                 err) != 0
-            || shared_settings_set(db, SHARED_SETTING_BACKUP_CLAIM_AT, NULL,
-                                   err) != 0)) {
+            || shared_settings_set(db, series_key(series,
+                                       SHARED_SETTING_BACKUP_CLAIM_AT, buf),
+                                   NULL, err) != 0)) {
         rc = -1;
     }
     if (rc == 0
-        && shared_settings_set(db, SHARED_SETTING_BACKUP_LAST_ERROR, msg,
-                               err) != 0) {
+        && shared_settings_set(db, series_key(series,
+                                   SHARED_SETTING_BACKUP_LAST_ERROR, buf),
+                               msg, err) != 0) {
         rc = -1;
     }
     if (rc != 0) {
@@ -3620,21 +3802,27 @@ record_outcome(shared_db *db, time_t now, int copied, const char *msg,
 }
 
 /*
- * backup_run — one backup pass (shared_db_backup's contract).
+ * series_run — one backup pass of a series (shared_series_backup's
+ * contract).
  *
  * Inputs:
- *   db       — open read-write connection, no transaction open.
- *   now      — the time recorded and used in the file name.
- *   out_path — optional out: the new backup's path (set whenever a
- *              verified copy was made).
- *   err      — optional error out-param.
+ *   db        — open read-write connection, no transaction open.
+ *   series    — the series.
+ *   now       — the time recorded and used in the file name.
+ *   skip_same — nonzero to let the series' copy decline a file its newest
+ *               backup already holds.
+ *   out_path  — optional out: the new backup's path (set whenever a
+ *               verified copy was made).
+ *   err       — optional error out-param.
  *
  * Output:
- *   0 on success, -1 on failure (recorded in BACKUP_LAST_ERROR; a copy
- *   whose pruning failed still records BACKUP_LAST_AT).
+ *   1 when a backup was made, 0 when none was needed, -1 on failure
+ *   (recorded in BACKUP_LAST_ERROR; a copy whose pruning failed still
+ *   records BACKUP_LAST_AT).
  */
 static int
-backup_run(shared_db *db, time_t now, char **out_path, char **err)
+series_run(shared_db *db, const shared_backup_series *series, time_t now,
+           int skip_same, char **out_path, char **err)
 {
     if (out_path != NULL) {
         *out_path = NULL;
@@ -3651,18 +3839,20 @@ backup_run(shared_db *db, time_t now, char **out_path, char **err)
     int64_t keep = SHARED_BACKUP_KEEP_DEFAULT;
     char *dir = shared_db_backup_dir(db, &msg);
     char *path = NULL;
-    int rc = -1;
+    int copied = -1;                    /* make_copy's answer               */
     if (dir != NULL
         && shared_backup_policy_get(db, SHARED_SETTING_BACKUP_KEEP, &keep,
                                     &msg) == 0) {
         clean_stale(dir);
-        path = make_copy(db, dir, now, &msg);
+        char *newest = skip_same ? newest_backup(series, dir) : NULL;
+        copied = make_copy(series, dir, newest, now, &path, &msg);
+        free(newest);
     }
-    int copied = path != NULL;
-    if (copied) {
+    int rc = copied == 0 ? 1 : copied == 1 ? 0 : -1;
+    if (copied == 0) {
         char *prune_msg = NULL;
-        rc = prune_backups(dir, keep, db->path, &prune_msg);
-        if (rc != 0) {
+        if (prune_backups(series, dir, keep, &prune_msg) != 0) {
+            rc = -1;
             msg = str_printf("backup %s made, but removing old backups "
                              "failed: %s", path,
                              prune_msg != NULL ? prune_msg : "unknown error");
@@ -3675,13 +3865,15 @@ backup_run(shared_db *db, time_t now, char **out_path, char **err)
     }
     free(dir);
     free(path);
-    if (record_outcome(db, now, copied,
-                       rc == 0 ? NULL : msg != NULL ? msg : "backup failed",
-                       rc == 0 ? &msg : NULL) != 0) {
+    if (record_outcome(db, series, now,
+                       copied == 0 ? SHARED_SETTING_BACKUP_LAST_AT
+                       : copied == 1 ? SHARED_SETTING_BACKUP_SAME_AT : NULL,
+                       rc >= 0 ? NULL : msg != NULL ? msg : "backup failed",
+                       rc >= 0 ? &msg : NULL) != 0) {
         rc = -1;
     }
-    if (rc == 0) {
-        return 0;
+    if (rc >= 0) {
+        return rc;
     }
     if (err != NULL) {
         *err = msg != NULL ? msg : strdup("backup failed");
@@ -3691,6 +3883,27 @@ backup_run(shared_db *db, time_t now, char **out_path, char **err)
     return rc;
 }
 
+/*
+ * backup_run — one backup pass of the shared database itself
+ * (shared_db_backup's contract).
+ *
+ * Inputs:
+ *   db       — open read-write connection, no transaction open.
+ *   now      — the time recorded and used in the file name.
+ *   out_path — optional out: the new backup's path (set whenever a
+ *              verified copy was made).
+ *   err      — optional error out-param.
+ *
+ * Output:
+ *   0 on success, -1 on failure (series_run).
+ */
+static int
+backup_run(shared_db *db, time_t now, char **out_path, char **err)
+{
+    shared_backup_series series = own_series(db);
+    return series_run(db, &series, now, 0, out_path, err) < 0 ? -1 : 0;
+}
+
 /* shared_db_backup — documented in shared_db.h.                             */
 int
 shared_db_backup(shared_db *db, char **out_path, char **err)
@@ -3698,10 +3911,18 @@ shared_db_backup(shared_db *db, char **out_path, char **err)
     return backup_run(db, time(NULL), out_path, err);
 }
 
-/* shared_db_backup_if_due — documented in shared_db.h.                      */
+/* shared_series_backup — documented in shared_db.h.                         */
 int
-shared_db_backup_if_due(shared_db *db, time_t now, char **out_path,
-                        char **err)
+shared_series_backup(shared_db *db, const shared_backup_series *series,
+                     char **out_path, char **err)
+{
+    return series_run(db, series, time(NULL), 0, out_path, err) < 0 ? -1 : 0;
+}
+
+/* shared_series_backup_if_due — documented in shared_db.h.                  */
+int
+shared_series_backup_if_due(shared_db *db, const shared_backup_series *series,
+                            time_t now, char **out_path, char **err)
 {
     if (out_path != NULL) {
         *out_path = NULL;
@@ -3709,28 +3930,44 @@ shared_db_backup_if_due(shared_db *db, time_t now, char **out_path,
     if (shared_db_begin(db, err) != 0) {
         return -1;
     }
-    int64_t enabled = 0, interval = 0, last = 0, claim = 0;
+    char buf[SERIES_KEY_MAX];
+    int64_t enabled = 0, interval = 0, last = 0, same = 0, claim = 0;
+    int64_t shared_last = 0;            /* the shared database's last backup */
     if (shared_backup_policy_get(db, SHARED_SETTING_BACKUP_ENABLED, &enabled,
                                  err) != 0
         || shared_backup_policy_get(db, SHARED_SETTING_BACKUP_INTERVAL_MIN,
                                     &interval, err) != 0
-        || shared_backup_policy_get(db, SHARED_SETTING_BACKUP_LAST_AT, &last,
-                                    err) != 0
-        || shared_backup_policy_get(db, SHARED_SETTING_BACKUP_CLAIM_AT,
-                                    &claim, err) != 0) {
+        || shared_backup_policy_get(db, SHARED_SETTING_BACKUP_LAST_AT,
+                                    &shared_last, err) != 0
+        || shared_settings_get_int(db, series_key(series,
+                                       SHARED_SETTING_BACKUP_LAST_AT, buf),
+                                   0, &last, err) != 0
+        || shared_settings_get_int(db, series_key(series,
+                                       SHARED_SETTING_BACKUP_SAME_AT, buf),
+                                   0, &same, err) != 0
+        || shared_settings_get_int(db, series_key(series,
+                                       SHARED_SETTING_BACKUP_CLAIM_AT, buf),
+                                   0, &claim, err) != 0) {
         shared_db_rollback(db);
         return -1;
     }
+    if (same > last) {                  /* found unchanged since the copy   */
+        last = same;
+    }
     int64_t t = (int64_t)now;
-    int due = enabled != 0 && interval > 0
-              && (t - last >= interval * 60 || last > t);
+    /* Of the shared database's own series `last` is `shared_last`.          */
+    int due = enabled != 0
+              && (last < shared_last
+                  || (interval > 0
+                      && (t - last >= interval * 60 || last > t)));
     int claimed = claim != 0 && claim <= t
                   && t - claim < SHARED_BACKUP_CLAIM_LEASE_SEC;
     if (due && !claimed) {
         char stamp[32];
         snprintf(stamp, sizeof stamp, "%lld", (long long)t);
-        if (shared_settings_set(db, SHARED_SETTING_BACKUP_CLAIM_AT, stamp,
-                                err) != 0) {
+        if (shared_settings_set(db, series_key(series,
+                                    SHARED_SETTING_BACKUP_CLAIM_AT, buf),
+                                stamp, err) != 0) {
             shared_db_rollback(db);
             return -1;
         }
@@ -3741,7 +3978,16 @@ shared_db_backup_if_due(shared_db *db, time_t now, char **out_path,
     if (!due || claimed) {
         return 0;
     }
-    return backup_run(db, now, out_path, err) == 0 ? 1 : -1;
+    return series_run(db, series, now, 1, out_path, err);
+}
+
+/* shared_db_backup_if_due — documented in shared_db.h.                      */
+int
+shared_db_backup_if_due(shared_db *db, time_t now, char **out_path,
+                        char **err)
+{
+    shared_backup_series series = own_series(db);
+    return shared_series_backup_if_due(db, &series, now, out_path, err);
 }
 
 /* ===========================================================================
@@ -3750,13 +3996,19 @@ shared_db_backup_if_due(shared_db *db, time_t now, char **out_path,
 
 /* The backup settings shared_db_restore carries from the live file into
  * the restored copy: where and how often backups are made, and when the
- * last one was.                                                             */
+ * last one was — and which file is the Vault database, with what its own
+ * passes recorded.                                                       */
 static const char *const restore_carried[] = {
     SHARED_SETTING_BACKUP_ENABLED,
     SHARED_SETTING_BACKUP_DIR,
     SHARED_SETTING_BACKUP_INTERVAL_MIN,
     SHARED_SETTING_BACKUP_KEEP,
     SHARED_SETTING_BACKUP_LAST_AT,
+    SHARED_SETTING_VAULT_PATH,
+    SHARED_VAULT_KEY_PREFIX SHARED_SETTING_BACKUP_LAST_AT,
+    SHARED_VAULT_KEY_PREFIX SHARED_SETTING_BACKUP_SAME_AT,
+    SHARED_SETTING_VAULT_PROOFS,
+    SHARED_SETTING_VAULT_COPY,
 };
 #define RESTORE_CARRIED_COUNT (sizeof restore_carried / sizeof *restore_carried)
 
@@ -3765,6 +4017,8 @@ static const char *const restore_carried[] = {
 static const char *const restore_dropped[] = {
     SHARED_SETTING_BACKUP_CLAIM_AT,
     SHARED_SETTING_BACKUP_LAST_ERROR,
+    SHARED_VAULT_KEY_PREFIX SHARED_SETTING_BACKUP_CLAIM_AT,
+    SHARED_VAULT_KEY_PREFIX SHARED_SETTING_BACKUP_LAST_ERROR,
 };
 
 /*

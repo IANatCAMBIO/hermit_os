@@ -1,6 +1,6 @@
 # Tasks — User Guide
 
-The full reference for Tasks. See [README.md](README.md) to install it and
+The full reference for Tasks. See [README.md](../README.md) to install it and
 [BUILD.md](BUILD.md) to build it.
 
 - [Tags](#tags)
@@ -232,7 +232,7 @@ migration tool instead.
 files wherever they are, and are not copied):
 
 ```
-~/Library/Application Support/Tasks/
+~/Library/Application Support/Hermit OS/tasks/
     tasks.ini        the settings
 ```
 
@@ -363,11 +363,11 @@ phase) and Objective-C written in a C style for the interface. No Xcode
 project, no nibs.
 
 - [BUILD.md](BUILD.md) — toolchain, dependencies, targets, platform notes.
-- [docs/porting/INTERFACES.md](docs/porting/INTERFACES.md) — the contract for the UI
+- [docs/porting/INTERFACES.md](porting/INTERFACES.md) — the contract for the UI
   work: frozen headers, ownership rules, the command table, work packages.
-- [docs/porting/GTK_PORTING_MAP.md](docs/porting/GTK_PORTING_MAP.md) — what the GTK
+- [docs/porting/GTK_PORTING_MAP.md](porting/GTK_PORTING_MAP.md) — what the GTK
   app does, feature by feature.
-- [docs/porting/FILES_PLAYBOOK.md](docs/porting/FILES_PLAYBOOK.md) — AppKit
+- [docs/porting/FILES_PLAYBOOK.md](porting/FILES_PLAYBOOK.md) — AppKit
   conventions and lessons from the Files app.
 - `docs/porting/gtk_reference/` — the GTK sources and documents, kept as the
   behavioural reference until the port is complete. They describe the GTK

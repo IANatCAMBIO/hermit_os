@@ -1,8 +1,7 @@
 /*
  * vault — filling sign-in forms and one-time codes from Vault.
  *
- * Vault runs Browser's plugin (vault_plugin/), which answers on a local
- * socket (vault_protocol.h).  While the setting is on, a user script
+ * Vault answers on a local socket (lib/vault_fill's vault_protocol.h).  While the setting is on, a user script
  * puts a small fill button beside every sign-in and one-time-code field.
  * Only a click on one asks Vault which entries are for that site: the one
  * there is fills that field at once, several are offered in a menu, and

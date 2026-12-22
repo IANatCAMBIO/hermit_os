@@ -1,7 +1,7 @@
 # Browser User Guide
 
 The full reference for Browser once it is installed. For installation see
-[README.md](README.md); for building, [BUILD.md](BUILD.md).
+[README.md](../README.md); for building, [BUILD.md](BUILD.md).
 
 - [Windows and tabs](#windows-and-tabs)
 - [The address field](#the-address-field)
@@ -48,7 +48,7 @@ private windows only. Bookmarks still work in them.
 
 The toolbar holds Back, Forward, Reload (Stop while loading), the
 address field with the certificate button inside its left end (a closed
-lock on a secure page, an open one otherwise) and its bookmark star at
+lock on a secure page, an open one otherwise) and its bookmark button at
 the right end, and, at the toolbar's right, the content blocker's
 **shield** (see [Content blocking](#content-blocking)), the Downloads
 and Library buttons, and
@@ -75,8 +75,8 @@ page: nothing is fetched and nothing goes into history. The keyboard is
 already in the address field, ready for an address or search words. Home
 (⇧⌘H) still goes to the home page set in Settings ▸ General.
 Settings ▸ Toolbar changes which buttons the toolbar shows: Back,
-Forward, Reload, the shield, Downloads and Library can be taken out, and
-Reader and Sort Tabs can each get a button of their own. The address
+Forward, Reload, the shield, Downloads, Library and Automation can be
+taken out, and Reader and Sort Tabs can each get a button of their own. The address
 field and the ⋯ menu are always there.
 
 **Back and Forward lists.** Press and hold Back (or Forward) to drop a
@@ -116,9 +116,11 @@ window fetches icons too but keeps none on disk. The Library's **Fetch
 Missing Icons** button gets the icons of bookmarks you have not visited
 since (see below). The address field is the
 same as Files' path field: the certificate lock sits inside its left end,
-before the address, and Files' star sits inside its right end, ★ when
-the page is bookmarked and ☆ when it is not; a click adds or removes the
-bookmark. The pointer becomes the hand over either glyph, the sign
+before the address, and a bookmark glyph sits inside its right end,
+filled when the page is bookmarked and an outline when it is not; a click
+adds or removes the bookmark. (Files and the other Hermit OS apps mark
+favorites with a star; Browser keeps bookmarks, so it uses the bookmark
+glyph instead.) The pointer becomes the hand over either glyph, the sign
 that it can be clicked.
 A thin progress bar at the right of the status bar fills as a page loads,
 and the status bar shows the link under the pointer (links inside a
@@ -185,7 +187,7 @@ say, shows whatever text it has.
 
 ## Bookmarks and history
 
-⌘D, or the star at the end of the address field, bookmarks the page (a
+⌘D, or the bookmark at the end of the address field, bookmarks the page (a
 panel asks for a title, an address and a folder, the folder starting at the top
 level, Bookmarks; the address is read as the address field reads it, so
 `example.com` becomes `http://example.com`, and words that are not an
@@ -325,9 +327,9 @@ not shown.
 
 **Setting it up.**
 
-1. In the source folder, run `make install` and `make install-plugin` (both
-   signed with the same certificate, see [BUILD.md](BUILD.md)).
-2. Quit and reopen Vault, and unlock your database.
+1. Run `make install` in `apps/browser` and in `apps/vault`, both signed
+   with the same certificate (see [BUILD.md](BUILD.md)).
+2. Open Vault and unlock your database.
 3. Tick Settings ▸ Autofill ▸ "Fill sign-in forms and one-time codes from
    Vault".
 
@@ -367,8 +369,8 @@ Only a real click works the button: a script in the page cannot press it.
   advertisement or a widget, is never filled: its button only says so.
 - **No button:** pages without HTTPS, sign-up and change-password forms.
 
-**What protects it.** The plugin answers only a program signed as Browser
-and with the same certificate as the plugin, over a socket only your
+**What protects it.** Vault answers only a program signed as Browser
+and with the same certificate as Vault, over a socket only your
 account can open, and only while the database is unlocked. Browser asks for
 a password only when you choose its entry, and keeps it nowhere. Once
 filled, a value is in the page like one you typed: the page, Browser's own
@@ -586,9 +588,10 @@ height you gave it until Browser quits:
   off by default, and the note under it names the socket's path.
 - **Toolbar** — the buttons every window's toolbar shows, a checkbox
   each, in the order they stand: Back, Forward and Reload before the
-  address field; Content Blocker (the shield), Reader, Downloads, Library
-  and Sort Tabs after it. Back, Forward, Reload, Content Blocker,
-  Downloads and Library are ticked by default. The others are the ⋯ menu's commands, which stay in
+  address field; Content Blocker (the shield), Reader, Downloads, Library,
+  Sort Tabs and Automation (the antenna, which opens the
+  [Automation popover](#the-automation-popover)) after it. Back, Forward, Reload, Content Blocker,
+  Downloads, Library and Automation are ticked by default. Reader and Sort Tabs are the ⋯ menu's commands, which stay in
   the menu whether or not they have a button too, and Show Downloads
   drops from its own button when it has one. The address field and the ⋯
   menu cannot be removed. Restore Default goes back to the default set;
@@ -641,13 +644,61 @@ always.
 Browser can be driven by programs on the same Mac, Claude Code first among
 them. Settings ▸ General ▸ "Allow automation over the control socket"
 makes Browser listen on a Unix socket,
-`~/Library/Application Support/Hermit OS/browser/control.sock`, created so
+`~/Library/Application Support/Hermit OS/run/browser.sock`, created so
 that only your user account can open it. The switch is off by default;
 while it is on, everything you can see or do in the browser is reachable
 through the socket, cookies and history included, so turn it on when you
-mean to be driven and off when you do not. Each request a tab receives is
-shown in that tab's status bar ("Automation: GET /tabs/3/outline"), so
-automation is never invisible. While the switch is off, pages carry none
+mean to be driven and off when you do not. The
+[Automation popover](#the-automation-popover) has the same switch at its
+top: keep it off in ordinary use, switch it on while an agent helps you,
+and off again when it is done.
+
+### The Automation popover
+
+Tools ▸ Automation opens it, as does the toolbar's antenna (struck
+through while the socket is closed; Settings ▸ Toolbar can take it out). From the top:
+
+- **Allow automation** — the master switch, the same setting as Settings
+  ▸ General's, with a line saying what its state means.
+- **The log** — this session's requests, newest first: what was asked
+  ("GET /tabs/3/outline"), then when and by whom (the agent's name and
+  process, as the banner gives them). A request that failed shows its
+  status in red. The list follows new requests while the popover is
+  open, scrolls past a screenful and shows the newest 200.
+- **Export Log…** — asks where to save, suggesting
+  `browser-automation-<date>-<time>.log`, and writes every request since
+  Browser was started, one line each, oldest first:
+  `2026-12-22T09:48:06.123-05:00 Claude Code 1a2b3c4d (claude, pid 47526):
+  GET /tabs/3/outline -> 200 (tab 3)`.
+- **Clear** — empties the list in the popover. It does not touch the
+  session's record: Export still writes everything, cleared rows
+  included.
+
+The log is kept in memory only: quitting Browser forgets it, so export
+before you quit when you want a record.
+
+Automation is never invisible. Each request a tab receives is shown in
+that tab's status bar ("Automation: GET /tabs/3/outline"), and from the
+first one on, a red banner across the top of the tab, above the page,
+reads "‼️ This tab is being controlled by automation: Claude Code
+1a2b3c4d (claude, pid 47526) ‼️" until automation is switched off. Only
+the tabs an agent has acted on carry it: switching automation on marks
+nothing, and listing the tabs (`GET /tabs`) or reading cookies, history
+or bookmarks acts on no tab. Those requests show instead as a passing
+message in the front window's status bar ("Automation: GET /cookies —
+Claude Code 1a2b3c4d (claude, pid 47526)"), which fades after a few
+seconds. The banner is Browser's own, drawn outside
+the page, so a site can neither hide nor imitate it, and the page an
+agent reads or pictures does not include it. The banner names the agent
+twice over. The first part is what the program says it is, in an
+`X-Agent` request header (the skill sends "Claude Code" and the first
+characters of its session id); a program can claim any name there. The
+part in brackets is not its word: Browser asks the system which process
+is at the other end of the socket, looks past `curl` and the shells that
+ran it, and names the program that started them with its process id,
+which you can check in Activity Monitor or with `ps -p 47526`. A program
+that sends no header is named by its process alone. `GET /` answers with
+the same identity under `agent`. While the switch is off, pages carry none
 of automation's scripts, so ordinary browsing pays nothing for them;
 turning it on gives the open pages their scripts at once. The console a
 tab reports is its main frame's: lines written inside embedded frames are
@@ -657,8 +708,8 @@ The protocol is plain HTTP over the socket, one request per connection,
 JSON in and out, so `curl --unix-socket` is the whole client:
 
 ```sh
-SOCK="$HOME/Library/Application Support/Hermit OS/browser/control.sock"
-curl -s --unix-socket "$SOCK" http://browser/tabs
+SOCK="$HOME/Library/Application Support/Hermit OS/run/browser.sock"
+curl -s --unix-socket "$SOCK" -H 'X-Agent: My Script' http://browser/tabs
 curl -s --unix-socket "$SOCK" -X POST http://browser/tabs -d '{"url":"https://example.org/"}'
 curl -s --unix-socket "$SOCK" http://browser/tabs/1/outline
 curl -s --unix-socket "$SOCK" -X POST http://browser/tabs/1/click -d '{"ref":4}'
@@ -673,7 +724,7 @@ way Reader mode finds it. The routes:
 
 | Route | What it does |
 |---|---|
-| `GET /` | the app, version, process id, tab count and socket path |
+| `GET /` | the app, version, process id, tab count, socket path, and `agent`: who Browser takes the caller to be |
 | `GET /tabs`, `POST /tabs`, `GET /tabs/N`, `DELETE /tabs/N` | list, open (`url` or `input`, `private`, `beside` a tab, `front`), describe, close |
 | `POST /tabs/N/go`, `/back`, `/forward`, `/reload`, `/stop`, `/activate`; `GET /tabs/N/wait` | navigation; the answer comes when the load ends (`wait: false` to answer at once) |
 | `GET /tabs/N/outline` (`selector`, `interactive`, `format=json`), `/text` (`full`), `/html` | reading the page |
@@ -708,7 +759,11 @@ Files app with the file selected in its folder and a play button
 (**Open**) that opens the file in its app; **Open Downloads Folder** at
 the bottom shows the whole folder in Files. When Files is not installed
 Show in Files and Open Downloads Folder fall back to the Finder. **Clear**, at the bottom right, empties the list; the files stay
-in the folder. A download whose file has since been moved or deleted is left
+in the folder. When the toolbar shows the Downloads button (Settings ▸
+Toolbar), on macOS 26 a red badge on it counts the downloads finished
+since Show Downloads was last opened, in any window; opening it clears
+the badge, and the next download starts the count again. On earlier
+systems the count is in the button's tooltip. A download whose file has since been moved or deleted is left
 off the list. The list is kept in `downloads.txt` in the data directory
 (see Data and configuration); a private window's downloads are listed
 like any other.
@@ -759,8 +814,8 @@ they are in the File, History, Tools and Window menus.
 | Autofill addresses; cards without their numbers (name, last four digits, expiry) | `browser_address`, `browser_card` in the same database |
 | Card numbers | the login Keychain, service `io.camb.hermit.browser.card`, one item per card (Keychain Access shows them) |
 | Settings (home page, engine and custom search URL, blocker switch, enabled lists, custom lists, disabled plugins, autofill switch, Vault switch, bookmarks bar, address in title, user agent, toolbar buttons, automation switch, the permissions' defaults for every site, window size, plugin settings) | `shared_settings` in the same database, keys `browser_*` |
-| The control socket (while automation is on) | `~/Library/Application Support/Hermit OS/browser/control.sock`, mode 0600 |
-| The Vault plugin, and its socket while Vault runs | `~/Library/Application Support/Vault/hermit_browser.mpplugin`; `~/Library/Application Support/Hermit OS/vault/fill.sock`, mode 0600 |
+| The control socket (while automation is on) | `~/Library/Application Support/Hermit OS/run/browser.sock`, mode 0600 |
+| Vault's socket, while Vault runs | `~/Library/Application Support/Hermit OS/run/vault.sock`, mode 0600 |
 | The Claude Code skill | `~/.claude/skills/hermit-browser/SKILL.md` (from `make install`) |
 | Downloaded filter lists and the compiled set's stamp (`merged.stamp`) | `~/Library/Application Support/Hermit OS/browser/filters` |
 | Compiled WebKit rules | `~/Library/Application Support/Hermit OS/browser/rules` |

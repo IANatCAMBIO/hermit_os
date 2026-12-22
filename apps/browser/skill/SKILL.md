@@ -13,17 +13,29 @@ route says otherwise; errors are `{"error": "…"}` with a 4xx or 5xx status.
 ## Setup
 
 ```sh
-SOCK="$HOME/Library/Application Support/Hermit OS/browser/control.sock"
-b() { curl -s --unix-socket "$SOCK" "$@"; }           # the whole client
+SOCK="$HOME/Library/Application Support/Hermit OS/run/browser.sock"
+AGENT="Claude Code ${CLAUDE_CODE_SESSION_ID:0:8}"       # the name the user sees on the tab
+b() { curl -s --unix-socket "$SOCK" -H "X-Agent: $AGENT" "$@"; }   # the whole client
 b http://browser/                                      # {"app":"Browser","tabs":N,…}
 ```
 
 - **No socket or connection refused:** Browser is not running or the switch is
-  off. Ask the user to open Browser and turn the switch on (⌘, ▸ General).
+  off. Ask the user to open Browser and turn automation on (the switch at
+  the top of Tools ▸ Automation or the toolbar's antenna, or ⌘, ▸ General).
+  Every request you make is listed in that popover and in the session log
+  the user can export.
   Never try to start the app or flip the setting yourself.
 - A development copy started with `make run` listens at
-  `<repo>/dev/data/browser/control.sock` instead; the switch is per database.
+  `<repo>/dev/data/browser/browser.sock` instead; the switch is per database.
 - The host in the URL (`browser`) is ignored; only the path matters.
+- Every request goes through `b`, so it carries the `X-Agent` header: each
+  tab you act on (any `/tabs/ID/…` route, or a tab you open) shows the user
+  a red banner above the page, "This tab is being controlled by
+  automation: Claude Code 1a2b3c4d (claude, pid N)", until they switch
+  automation off. Tabs you never touch stay unmarked, so act only on the
+  tabs the task needs. Routes outside a tab (cookies, history, bookmarks,
+  the tab list) flash a passing status message naming you instead. Keep the header honest; `b http://browser/`
+  answers with the identity shown, under `agent`.
 - JSON bodies: `-H 'Content-Type: application/json' -d '{…}'`. Query
   parameters work for every string, number or flag too.
 

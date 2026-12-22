@@ -162,14 +162,15 @@ setToolbar_buttons:(NSArray<NSString *> *)idents
 
 /* The toolbar's optional buttons (browser_toolbar_button).                  */
 static const browser_toolbar_button toolbar_buttons[] = {
-    { @"back",            @"Back",            YES },
-    { @"forward",         @"Forward",         YES },
-    { @"reload",          @"Reload",          YES },
-    { @"content-blocker", @"Content Blocker", YES },
-    { @"reader-mode",     @"Reader",          NO  },
-    { @"show-downloads",  @"Downloads",       YES },
-    { @"show-library",    @"Library",         YES },
-    { @"sort-tabs",       @"Sort Tabs",       NO  },
+    { @"back",              @"Back",            YES },
+    { @"forward",           @"Forward",         YES },
+    { @"reload",            @"Reload",          YES },
+    { @"content-blocker",   @"Content Blocker", YES },
+    { @"reader-mode",       @"Reader",          NO  },
+    { @"show-downloads",    @"Downloads",       YES },
+    { @"show-library",      @"Library",         YES },
+    { @"sort-tabs",         @"Sort Tabs",       NO  },
+    { @"show-automation",   @"Automation",      YES },
 };
 
 const size_t browser_toolbar_leading_count = 3;

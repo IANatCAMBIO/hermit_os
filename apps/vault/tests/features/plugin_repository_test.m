@@ -1,17 +1,16 @@
 /*
  * plugin_repository_test — the list the plugin host checks every plugin
  * against before loading it (MPPluginRepository): it is Vault's bundled
- * list (resources/plugins.json), read at once with no network, Hermit OS
- * Browser's plugin among them; it says which plugin versions work with
- * this version of Vault; and an entry without a bundle identifier is not
- * an entry.
+ * list (resources/plugins.json), read at once with no network; it says
+ * which plugin versions work with this version of Vault; and an entry
+ * without a bundle identifier is not an entry.
  */
 
 #import "check.h"
 #import "MPPluginRepository.h"
 #import "MPPluginRepositoryItem.h"
 
-#define BROWSER_PLUGIN @"io.camb.hermit.browser.vault-plugin"
+#define AUTOTYPE_URL @"com.hicknhacksoftware.AutotypeURL"
 
 /*
  * repository_item — the item for a bundle identifier in the repository.
@@ -45,15 +44,15 @@ main(int argc, const char *argv[])
         check_setup();
 
         NSArray *identifiers = [MPPluginRepository.defaultRepository.availablePlugins valueForKey:@"bundleIdentifier"];
-        check(identifiers.count == 3 && [identifiers containsObject:BROWSER_PLUGIN],
-              @"the list is the bundled one, read at once, with Hermit OS Browser's plugin");
+        check(identifiers.count == 2 && [identifiers containsObject:AUTOTYPE_URL],
+              @"the list is the bundled one, read at once, with AutotypeURL");
 
-        MPPluginRepositoryItem *browser = repository_item(BROWSER_PLUGIN);
+        MPPluginRepositoryItem *autotype_url = repository_item(AUTOTYPE_URL);
         NSString *vault = NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"];
-        check([browser isPluginVersion:@"0.1.0" compatibleWithHostVersion:vault],
-              @"Browser's plugin 0.1.0 is compatible with this Vault");
-        check(![browser isPluginVersion:@"1.0" compatibleWithHostVersion:vault],
-              @"a Browser plugin version the list does not name is not");
+        check([autotype_url isPluginVersion:@"1.2" compatibleWithHostVersion:vault],
+              @"AutotypeURL 1.2 is compatible with this Vault");
+        check(![autotype_url isPluginVersion:@"2.0" compatibleWithHostVersion:vault],
+              @"an AutotypeURL version the list does not name is not");
 
         MPPluginRepositoryItem *nameless = [MPPluginRepositoryItem pluginItemFromDictionary:@{ @"name" : @"No Identifier" }];
         check(!nameless.isValid, @"an entry without a bundle identifier is not valid");

@@ -14,7 +14,7 @@
 <body>
 <h1>Browser</h1>
 <p>Browser is the Hermit OS web browser: WebKit, a toolbar, tabs, bookmarks and history in the shared Hermit OS
-database, a built-in content blocker, and plugins. The full guide is <code>USER_GUIDE.md</code> in the source
+database, a built-in content blocker, and plugins. The full guide is <code>docs/USER_GUIDE.md</code> in the source
 repository.</p>
 
 <h2>Getting around</h2>
@@ -28,9 +28,9 @@ repository.</p>
 <tr><td>⋯ menu</td><td>At the toolbar's right: Show Reader, Show Downloads, Show Library and Sort Tabs by Domain (greyed out with a single tab).</td></tr>
 <tr><td><kbd>⇧⌘R</kbd> or ⋯ ▸ Show Reader</td><td>Reader mode: the page's main text alone, in a clean column; again to show the page as it is.</td></tr>
 <tr><td>⋯ ▸ Sort Tabs by Domain</td><td>Puts the window's tabs in A to Z order of their sites (a leading www. is ignored); the tab you are on stays selected. Also in the Window menu.</td></tr>
-<tr><td><kbd>⌥⌘J</kbd> or ⋯ ▸ Show Downloads</td><td>The recent downloads, newest first, each with a <em>Show in Files</em> link that opens the Files app with the file selected; <em>Open Downloads Folder</em> shows the whole folder there.</td></tr>
+<tr><td><kbd>⌥⌘J</kbd> or ⋯ ▸ Show Downloads</td><td>The recent downloads, newest first, each with a <em>Show in Files</em> link that opens the Files app with the file selected; <em>Open Downloads Folder</em> shows the whole folder there. On macOS 26 a red badge on the Downloads button counts downloads finished since the list was last opened; opening it clears the count.</td></tr>
 <tr><td>Bookmarks bar</td><td>Under the toolbar, showing the Bookmarks Toolbar folder: a button per bookmark in it (with the site's icon) and per folder inside it. Folders nest ("Work / Clients"); the rest are in the Bookmarks menu. A click opens the bookmark in the current tab, <kbd>⌘</kbd>-click in a new tab. More than fit run off the right edge: a › arrow says so, and the mouse wheel or trackpad scrolls the bar sideways. View ▸ Hide Bookmarks Bar (<kbd>⌃⌘B</kbd>) hides it.</td></tr>
-<tr><td><kbd>⌘D</kbd> or the star</td><td>Bookmark the page (or remove its bookmark). The star at the end of the address field is filled in when the page is bookmarked.</td></tr>
+<tr><td><kbd>⌘D</kbd> or the bookmark glyph</td><td>Bookmark the page (or remove its bookmark). The bookmark at the end of the address field is filled in when the page is bookmarked.</td></tr>
 <tr><td>File ▸ Import from Firefox…</td><td>Bring a Firefox profile's bookmarks (folders kept), history, cookies and saved addresses over; Firefox can stay open.</td></tr>
 <tr><td><kbd>⌥⌘A</kbd> / <kbd>⌥⌘C</kbd></td><td>Fill the form around the focused field with a saved address / payment card. With "Offer to fill forms" on in Settings, the menu appears by itself when a field of such a form takes focus.</td></tr>
 <tr><td><kbd>⌥⌘L</kbd> / <kbd>⌘Y</kbd></td><td>The Library: bookmarks / history. The sidebar's folders fold with the triangle before them. Double-click a row to open it, a folder to step in; drag rows onto a folder to file them, or up and down to reorder; <kbd>⌥⌘N</kbd> makes a folder; <kbd>⌘⌫</kbd> deletes. The toolbar's Fetch Missing Icons downloads the site icons the listed pages lack.</td></tr>
@@ -68,7 +68,7 @@ its current page; Back then loads the previous address again. It applies to open
 number is kept in your macOS Keychain and read only when you choose the card, with just its last four digits and expiry
 in the database. The security code is never stored, and passwords are left to your password manager.</p>
 <p>If that is Vault, Settings ▸ Autofill can have Browser fill sign-in forms and one-time codes from it: click the
-chest beside a field to fill it, or press <kbd>⌥⌘P</kbd> to fill the whole form. It needs Browser’s Vault plugin; the user guide has the steps.</p>
+chest beside a field to fill it, or press <kbd>⌥⌘P</kbd> to fill the whole form. It needs Vault running and unlocked; the user guide has the steps.</p>
 
 <h2>Camera, microphone and pop-ups</h2>
 <p>A page that wants your camera, microphone or screen (a video call) asks first, naming the site; tick <em>Remember</em>
@@ -83,8 +83,12 @@ double-click a cookie to see it in full or copy its value; Remove deletes it.</p
 <h2>Automation</h2>
 <p>Settings ▸ General ▸ Allow automation over the control socket lets programs running as you, Claude Code among them,
 drive Browser over HTTP on a socket only your account can open: tabs, each page's outline and text, clicks and typing,
-screenshots, cookies, history and bookmarks. Off by default; a tab's status bar shows each request made of it. The
-routes are in <code>USER_GUIDE.md</code>.</p>
+screenshots, cookies, history and bookmarks. Off by default; Tools ▸ Automation, or the toolbar's antenna button,
+opens a popover with the same switch, this session's requests, and Export Log… to save them to a .log
+file (Clear empties the list, not the export). A tab's status bar shows each request made of it, and every tab an agent acts on has a red
+banner above the page naming the agent and its process (its id, to check in Activity Monitor) until automation is switched off.
+Reading cookies, history or bookmarks shows as a passing message in the front window's status bar. The
+routes are in <code>docs/USER_GUIDE.md</code>.</p>
 
 <h2>Plugins</h2>
 <p>A plugin is a folder in the plugins folder (Tools ▸ Open Plugins Folder) holding a <code>plugin.ini</code> that

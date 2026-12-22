@@ -2,7 +2,7 @@
  * identity.h — who this build is: the ONE place each name is spelled
  *
  * Hermit OS Database Manager is the menu bar app that creates and looks after the
- * SQLite file Notes and Tasks share.  Renaming it is an edit to this file
+ * SQLite file Notes and Tasks share, and looks after the Vault database.  Renaming it is an edit to this file
  * and nothing else: the Makefile reads the bundle name, identifier and
  * icon out of it (see `ident` there), and every module includes it.  Keep
  * each definition on one line in the form `#define NAME "value"` — that is
@@ -32,9 +32,13 @@
  * without its glow, filling the image, so it is legible at that size.       */
 #define CDB_MENU_BAR_ICON "menu_bar_icon.png"
 
-/* The lock that keeps the daemon to one copy per database: a file beside
- * the database, held with flock() for the life of the process.             */
+/* The lock that keeps the daemon to one copy per database: a file in the
+ * run folder beside the database, held with flock() for the life of the process.             */
 #define CDB_LOCK_FILENAME "hermit_db.lock"
+
+/* Vault's CFBundleIdentifier: its preferences say which database it opened
+ * last, where the panel that chooses one starts.                            */
+#define CDB_VAULT_BUNDLE_ID "io.camb.hermit.vault"
 
 /* The Info.plist key the Makefile stamps with the build time (UTC, ISO
  * 8601), shown in the About panel.                                          */

@@ -52,7 +52,7 @@ To try it without touching real data, `make seed && make run`.
 
 The sources compile against macOS 14, but the binary is linked for the
 macOS version your MacPorts GLib was built for, so that is the oldest
-system it really runs on. See [BUILD.md](BUILD.md) for the toolchain,
+system it really runs on. See [BUILD.md](docs/BUILD.md) for the toolchain,
 dependencies, test targets and the platform notes.
 
 ## First run
@@ -156,7 +156,7 @@ Compared with Apple Notes:
 
 Everything in detail — the tag model, the Tasks sync, the day planner and
 where the data lives — is in
-[USER_GUIDE.md](USER_GUIDE.md).
+[USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## License
 

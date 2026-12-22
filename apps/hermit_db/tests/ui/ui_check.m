@@ -2,11 +2,11 @@
  * ui_check.m — the window (src/db_window.h) built in-process on a scratch
  * database: its chrome (a titled window, no header bar), every line of
  * the plate filled once the launch check lands, the backup line's folder
- * and warning, the login row; light and dark PNG
+ * and warning, the login row, the Vault side with and without a file; light and dark PNG
  * snapshots; the window released on close.  Needs no Screen Recording or
  * Accessibility permission.
  *
- *   ui_check <snapshot dir>
+ *   ui_check <snapshot dir> [<a KDBX 3.1 file to show as the Vault database>]
  */
 
 #import <Cocoa/Cocoa.h>
@@ -14,6 +14,7 @@
 #import "db_window.h"
 
 #include "check.h"
+#include "vault_proof.h"
 #include "identity.h"
 #include "service.h"
 
@@ -39,6 +40,35 @@ view_with_identifier(NSView *root, NSString *identifier)
         }
     }
     return nil;
+}
+
+/*
+ * all_text_fits — whether every label under `root` that is shown has room
+ * for all of its text, inside the window.
+ *
+ * Inputs:
+ *   root — where to look
+ *
+ * Output: true when it does; each label that has not is printed.
+ */
+static bool
+all_text_fits(NSView *root)
+{
+    bool fits = true;
+    if ([root isKindOfClass:NSTextField.class] && !root.hiddenOrHasHiddenAncestor) {
+        NSTextField *field = (NSTextField *)root;
+        NSSize       need  = [field.cell cellSizeForBounds:NSMakeRect(0, 0, NSWidth(field.bounds), CGFLOAT_MAX)];
+        NSView      *all   = field.window.contentView;
+        fits = need.height <= NSHeight(field.bounds) + 1 && need.width <= NSWidth(field.bounds) + 1 &&
+               NSContainsRect(all.bounds, [field convertRect:field.bounds toView:all]);
+        if (!fits) {
+            printf("  no room: %s\n", field.stringValue.UTF8String);
+        }
+    }
+    for (NSView *v in root.subviews) {
+        fits = all_text_fits(v) && fits;
+    }
+    return fits;
 }
 
 /*
@@ -68,7 +98,7 @@ int
 main(int argc, char *argv[])
 {
     if (argc < 2) {
-        fprintf(stderr, "usage: ui_check <snapshot dir>\n");
+        fprintf(stderr, "usage: ui_check <snapshot dir> [<KDBX 3.1 file>]\n");
         return 2;
     }
     const char *path = check_sandbox();
@@ -111,7 +141,7 @@ main(int argc, char *argv[])
         check(view_with_identifier(root, @"status") == nil, "status: there is no status line");
 
         CFAbsoluteTime end = CFAbsoluteTimeGetCurrent() + 20.0;
-        while (cdb_service_checking(s) && CFAbsoluteTimeGetCurrent() < end) {
+        while (cdb_service_checking(s, cdb_shared) && CFAbsoluteTimeGetCurrent() < end) {
             check_pump(NULL, 0.05);
         }
         [controller refresh];
@@ -123,21 +153,77 @@ main(int argc, char *argv[])
               "backups: the default folder beside the database, with its warning, and no backup yet");
         NSString *db_dir = @(path).stringByDeletingLastPathComponent;
         check([backup.stringValue containsString:db_dir], "backups: the folder named is the sandbox's");
-        cdb_service_scan_peers(s);
+        cdb_service_scan_peers(s, cdb_shared);
         end = CFAbsoluteTimeGetCurrent() + 20.0;
-        while (cdb_service_scanning(s) && CFAbsoluteTimeGetCurrent() < end) {
+        while (cdb_service_scanning(s, cdb_shared) && CFAbsoluteTimeGetCurrent() < end) {
             check_pump(NULL, 0.05);
         }
         [controller refresh];
         check([peers.stringValue containsString:@"this app"], "connections: this process is listed as this app");
-        check([left.stringValue hasPrefix:@"Nothing left behind"] ||
-              [left.stringValue containsString:@"write-ahead log"],
-              "connections: the leftovers line is filled");
+        check(left.isHiddenOrHasHiddenAncestor == (left.stringValue.length == 0),
+              "connections: the leftovers line shows only when there is something to say");
 
+        check(all_text_fits(win.contentView), "layout: window-light: no text is cut off");
         check(snapshot(win, dir, @"window-light"), "snapshot: light");
         win.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
         check(snapshot(win, dir, @"window-dark"), "snapshot: dark");
         win.appearance = nil;
+
+        /* The Vault side: nothing chosen, then a file. */
+        NSTextField *file   = (NSTextField *)view_with_identifier(root, @"path");
+        NSButton    *choose = (NSButton *)view_with_identifier(root, @"vault-choose");
+        NSButton    *forget = (NSButton *)view_with_identifier(root, @"vault-forget");
+        CGFloat      top    = NSMaxY(win.frame);
+        check(choose.hidden && forget.hidden, "vault: its buttons are not on the shared side");
+        [controller show_which:cdb_vault];
+        check([health.stringValue isEqualToString:@"Not managed"] && !choose.hidden && choose.enabled && forget.hidden,
+              "vault: before one is chosen, only Choose Database…");
+        check(NSMaxY(win.frame) == top, "vault: the window keeps its top edge");
+        check(all_text_fits(win.contentView), "layout: vault-none: no text is cut off");
+        check(snapshot(win, dir, @"vault-none"), "snapshot: no Vault database");
+        if (argc > 2) {
+            NSString *vault = [db_dir stringByAppendingPathComponent:@"Master.kdbx"];
+            [NSFileManager.defaultManager copyItemAtPath:@(argv[2]) toPath:vault error:NULL];
+            cdb_service_set_vault(s, vault.fileSystemRepresentation);
+            end = CFAbsoluteTimeGetCurrent() + 20.0;
+            while ((cdb_service_checking(s, cdb_vault) || cdb_service_backing_up(s, cdb_vault)) &&
+                   CFAbsoluteTimeGetCurrent() < end) {
+                check_pump(NULL, 0.05);
+            }
+            cdb_service_scan_peers(s, cdb_vault);
+            while (cdb_service_scanning(s, cdb_vault) && CFAbsoluteTimeGetCurrent() < end) {
+                check_pump(NULL, 0.05);
+            }
+            [controller refresh];
+            check([health.stringValue hasPrefix:@"Structure intact — checked "] && !forget.hidden,
+                  "vault: the verdict claims the structure alone");
+            check([data.stringValue hasPrefix:@"KDBX 3.1, AES-256"], "vault: the format");
+            check([file.stringValue hasSuffix:@"/Master.kdbx"] && [backup.stringValue containsString:@"/" SHARED_DB_BACKUP_DIR_NAME] &&
+                  [backup.stringValue containsString:@"Last backup "], "vault: the file, its folder and its first backup");
+            check(all_text_fits(win.contentView), "layout: vault: no text is cut off");
+            check(snapshot(win, dir, @"vault"), "snapshot: the Vault database");
+
+            /* Vault proved other contents of the file, then these. */
+            static NSString * const said[] = { @"Structure intact — changed since verified", @"Contents verified — " };
+            vault_proof proof = { .when = 1700000000, .sound = true };
+            for (int i = 0; i < 2; i++) {
+                vault_proof_fingerprint("", 0, proof.sha256);
+                if (i == 1) {
+                    snprintf(proof.sha256, sizeof proof.sha256, "%s", cdb_service_sha256(s, cdb_vault));
+                }
+                vault_proof_add(&proof, vault.fileSystemRepresentation);
+                end = CFAbsoluteTimeGetCurrent() + 20.0;
+                do {
+                    check_pump(NULL, 0.05);
+                    [controller refresh];
+                } while (![health.stringValue hasPrefix:said[i]] && CFAbsoluteTimeGetCurrent() < end);
+                check([health.stringValue hasPrefix:said[i]] && all_text_fits(win.contentView),
+                      i == 0 ? "vault: changed since Vault verified it, in full" : "vault: verified by Vault, in full");
+            }
+            check(snapshot(win, dir, @"vault-verified"), "snapshot: the Vault database, verified");
+        }
+        [controller show_which:cdb_shared];
+        check([data.stringValue hasSuffix:@"tags"] && choose.hidden, "vault: and back to the shared side");
 
         weak_win = win;
         [win close];

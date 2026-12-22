@@ -96,6 +96,13 @@ NSString *browser_installed_safari_version(void);
 @property (nonatomic, copy) NSArray<NSString *> *toolbar_buttons;
 
 /*
+ * unseen_downloads — how many downloads finished since Show Downloads was
+ * last opened, in any window: the Downloads button's badge.  Counted in
+ * memory only, from zero at launch.
+ */
+@property (nonatomic, assign) NSUInteger unseen_downloads;
+
+/*
  * init_with_store: — the context over an open store: the blocker, the
  * plugins and the automation controller are made here (plugins load at
  * once; the blocker and the controller wait for their start).

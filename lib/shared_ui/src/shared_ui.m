@@ -277,7 +277,7 @@ shared_ui_confirm(NSWindow *parent, NSString *title, NSString *message, NSString
  */
 void
 shared_ui_pick_path(SharedPickKind kind, NSString *message, NSString *prompt,
-                    NSArray<UTType *> *types, NSString *start_dir, void (^done)(NSString *path))
+                    NSArray<UTType *> *types, NSString *start_dir, NSString *name, void (^done)(NSString *path))
 {
     NSSavePanel *panel;
     if (kind == SharedPickSaveFile) {
@@ -294,6 +294,7 @@ shared_ui_pick_path(SharedPickKind kind, NSString *message, NSString *prompt,
     panel.prompt  = prompt;
     if (types) panel.allowedContentTypes = types;
     if (start_dir) panel.directoryURL = [NSURL fileURLWithPath:start_dir isDirectory:YES];
+    if (name && kind == SharedPickSaveFile) panel.nameFieldStringValue = name;
 
     done([panel runModal] == NSModalResponseOK ? panel.URL.path : nil);
 }
@@ -451,9 +452,11 @@ splitViewDidResizeSubviews:(NSNotification *)note
 
 /*
  * SharedStatusLabel — a status bar's label (shared_ui_status_label): its
- * own class only so that shared_ui_use_ui_font can tell it apart.
+ * own class so that shared_ui_use_ui_font can tell it apart, and so it can
+ * count its messages for shared_ui_status_show.
  */
 @interface SharedStatusLabel : NSTextField
+@property (nonatomic, assign) NSUInteger message_id;   /* bumped by every message: only the latest one's fade clears the label */
 @end
 
 @implementation SharedStatusLabel
@@ -480,6 +483,41 @@ shared_ui_status_label(NSView *bar, NSLayoutYAxisAnchor *middle, NSTextAlignment
     [label.firstBaselineAnchor constraintEqualToAnchor:middle
                                               constant:round(label.font.capHeight / 2.0)].active = YES;
     return label;
+}
+
+/*
+ * shared_ui_status_show — a status message, steady or passing.
+ * Inputs are documented in shared_ui.h.
+ */
+void
+shared_ui_status_show(NSTextField *label, NSString *message, BOOL fade)
+{
+    label.stringValue = message ?: @"";
+    /* Through the animator even at once: a value set so replaces a fade in
+     * progress, where a plain assignment would be drawn over by the fade's
+     * remaining frames. */
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = 0.0;
+        label.animator.alphaValue = 1.0;
+    } completionHandler:nil];
+    if (![label isKindOfClass:SharedStatusLabel.class]) return;
+    SharedStatusLabel *status     = (SharedStatusLabel *)label;
+    NSUInteger         message_id = ++status.message_id;
+    if (!fade || label.stringValue.length == 0) return;
+    __weak SharedStatusLabel *weak_label = status;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(shared_look_status_hold * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SharedStatusLabel *held = weak_label;
+        if (held == nil || held.message_id != message_id) return;
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+            context.duration = shared_look_status_fade;
+            held.animator.alphaValue = 0.0;
+        } completionHandler:^{
+            SharedStatusLabel *faded = weak_label;
+            if (faded == nil || faded.message_id != message_id) return;
+            faded.stringValue = @"";
+            faded.alphaValue  = 1.0;
+        }];
+    });
 }
 
 /*

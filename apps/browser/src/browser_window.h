@@ -241,6 +241,26 @@
  */
 - (void)show_status:(NSString *)message;
 
+/*
+ * show_passing_status: — a message in the status bar that is held for a
+ * moment, then fades out (shared_ui_status_show), for news that needs no
+ * answer: what automation did outside any one tab.  A hover or the next
+ * message replaces it.
+ *
+ * Inputs:
+ *   message — the text
+ */
+- (void)show_passing_status:(NSString *)message;
+
+/* automation_agent — who is driving this tab over the control socket
+ * (control.h): the name the client gave and the process it runs under.
+ * Set, a red banner across the top of the tab, above the page, names it,
+ * so the user can tell which agent it is.  Only a tab a request acted on
+ * (a /tabs/{id} route, or the tab POST /tabs opened) gets it; it stays until
+ * automation is switched off (store_changed: sets it nil) or another
+ * agent takes over the tab.  nil (the default) hides the notice.          */
+@property (nonatomic, copy) NSString *automation_agent;
+
 /* A load is asked for or under way and has not finished: from load_url:
  * (or a navigation WebKit started) to the page, the error page or a
  * cancelled load.                                                           */

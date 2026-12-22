@@ -187,7 +187,8 @@ general_rows
         self.control_switch,
         shared_ui_note([NSString stringWithFormat:@"Claude Code and other programs on this Mac can then drive the browser over HTTP on %@, "
                         @"a socket only your user account can open: every tab, page, cookie and history row is reachable while this is on. "
-                        @"A tab’s status bar shows what was asked of it.", self.context.control.socket_path], content_w),
+                        @"A tab’s status bar shows what was asked of it, and a red banner above the page of every tab an agent acts on names it until this is off. "
+                        @"Tools ▸ Automation, or the toolbar’s antenna, has the same switch and this session's requests.", self.context.control.socket_path], content_w),
     ];
 }
 
@@ -312,7 +313,7 @@ autofill_rows
     card_buttons.translatesAutoresizingMaskIntoConstraints = NO;
     return @[
         self.vault_switch,
-        shared_ui_note(@"Needs Vault with Browser’s plugin, and an unlocked database. A fill button beside each sign-in or code field, and "
+        shared_ui_note(@"Needs Vault running with an unlocked database. A fill button beside each sign-in or code field, and "
                        @"Edit ▸ Fill from Vault, offer the entries whose URL is the site, or a domain it is under. Off, Browser never contacts Vault.", content_w),
         self.autofill_switch,
         shared_ui_note(@"Edit ▸ Fill Address and Fill Payment Card fill the form around the focused field at any time. "

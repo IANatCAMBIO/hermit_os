@@ -32,7 +32,7 @@
 /* The data directory is ~/Library/Application Support/<ON_DATA_DIR_NAME>:
  * notes.ini and the app lock live in it (see config.h for the policy).  The
  * notes are in the database shared with Tasks (shared_db.h), not here.     */
-#define ON_DATA_DIR_NAME "Notes"
+#define ON_DATA_DIR_NAME "Hermit OS/notes"
 
 /* Environment variable that replaces the data directory wholesale.  Every
  * development build, run and test sets it to a folder under dev/.           */

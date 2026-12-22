@@ -9,15 +9,13 @@
 #   make clean-dev    remove dev/ (the sandbox and test data)
 #   make test         the release checks: test-build test-unit test-features
 #                     test-ui (never part of all/run/install)
-#   make plugin       build the Vault plugin (build/hermit_browser.mpplugin)
-#   make install-plugin  install it for Vault (restart Vault after)
 #   make test-acid3   load http://acid3.acidtests.org/ in a WKWebView and
 #                     report the score (needs the network)
 #   make seed         (re)create the sandbox database with a few bookmarks
 #                     and visits
 #
 # Requires the Xcode command-line tools, MacPorts sqlite3 + pkgconf, and
-# lib/shared_data and lib/shared_ui in this repository.  See BUILD.md.
+# lib/shared_data and lib/shared_ui in this repository.  See docs/BUILD.md.
 # =============================================================================
 
 # The names of things live in src/identity.h and nowhere else: `ident` reads
@@ -63,7 +61,9 @@ HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 # ── The shared modules ───────────────────────────────────────────────────
 # The database module (schema, location, connections, checks) is
 # lib/shared_data's and is compiled in; the tool panel, the command
-# table and the small AppKit helpers are lib/shared_ui's.
+# table and the small AppKit helpers are lib/shared_ui's.  How Browser
+# asks Vault for sign-ins is lib/vault_fill's header, which Vault includes
+# too (header only).
 SHARED_DATA_DIR ?= $(HERMIT_ROOT)/lib/shared_data
 SHARED_SRC       = $(SHARED_DATA_DIR)/src/shared_db.c
 ifeq ($(wildcard $(SHARED_SRC)),)
@@ -74,6 +74,10 @@ SHARED_UI_SRCS = $(SHARED_UI_DIR)/src/shared_ui.m $(SHARED_UI_DIR)/src/shared_to
                  $(SHARED_UI_DIR)/src/shared_commands.m $(SHARED_UI_DIR)/src/shared_settings.m
 ifneq ($(words $(wildcard $(SHARED_UI_SRCS))),$(words $(SHARED_UI_SRCS)))
 $(error $(SHARED_UI_DIR)/src is missing sources: expected under lib/ in the Hermit OS repository, or set SHARED_UI_DIR)
+endif
+VAULT_FILL_DIR ?= $(HERMIT_ROOT)/lib/vault_fill
+ifeq ($(wildcard $(VAULT_FILL_DIR)/src/vault_protocol.h),)
+$(error $(VAULT_FILL_DIR)/src/vault_protocol.h not found: expected under lib/ in the Hermit OS repository, or set VAULT_FILL_DIR)
 endif
 
 # Compiled for macOS 14; linked for the build machine's macOS because
@@ -109,7 +113,7 @@ sign = codesign --force --sign "$(CODESIGN_IDENTITY)" $(1) 2>build/codesign.log 
 # -Wno-unused-parameter, Objective-C only: AppKit's delegate and action
 # signatures leave parameters unused.  The C core keeps the warning.
 COMMON   = -O2 -Wall -Wextra -Werror=unguarded-availability \
-           -mmacosx-version-min=$(MIN_MACOS) -I src -I $(SHARED_DATA_DIR)/src -I $(SHARED_UI_DIR)/src \
+           -mmacosx-version-min=$(MIN_MACOS) -I src -I $(SHARED_DATA_DIR)/src -I $(SHARED_UI_DIR)/src -I $(VAULT_FILL_DIR)/src \
            -MMD -MP $(PKG_CFLAGS)
 CFLAGS   = -std=c11 $(COMMON)
 MFLAGS   = -fobjc-arc $(COMMON) -Wno-unused-parameter
@@ -128,7 +132,7 @@ UI_OBJS   = $(patsubst src/%.m,build/%.o,$(UI_M_SRCS)) \
 APP_OBJS  = $(CORE_OBJS) $(filter-out build/main.o,$(UI_OBJS))
 DEPS      = $(CORE_OBJS:.o=.d) $(UI_OBJS:.o=.d)
 
-.PHONY: all run seed plugin install-plugin install install-skill clean clean-dev test test-build test-unit test-features test-ui test-acid3
+.PHONY: all run seed install install-skill clean clean-dev test test-build test-unit test-features test-ui test-acid3
 
 all: $(BUNDLE)
 
@@ -243,32 +247,6 @@ install: all install-skill
 	cp -R $(BUNDLE) "$(INSTALL_DIR)/$(BUNDLE)" && \
 	echo "Installed to $(INSTALL_DIR)/$(BUNDLE)" && \
 	if [ $$running = 1 ]; then open "$(INSTALL_DIR)/$(BUNDLE)" && echo "Reopened $(APP_NAME)"; fi
-
-# ── The Vault plugin ─────────────────────────────────────────────────────
-# vault_plugin/ runs inside Vault (apps/vault) and answers Browser
-# (vault_protocol.h).  It is written to MacPass's plugin API, whose classes
-# are looked up in the running app, so no Vault is needed to build it.  It
-# trusts only a Browser signed with its own certificate: build and install
-# both with the same CODESIGN_IDENTITY.  Vault lists it among its own
-# plugins, so it loads with no Vault setting changed.
-PLUGIN        = build/hermit_browser.mpplugin
-PLUGIN_BIN    = $(PLUGIN)/Contents/MacOS/hermit_browser
-VAULT_DIR     = $(HOME)/Library/Application Support/Vault
-
-plugin: $(PLUGIN)
-
-$(PLUGIN): vault_plugin/hermit_browser_plugin.m vault_plugin/vault_api.h vault_plugin/Info.plist src/vault_protocol.h src/identity.h VERSION Makefile | build
-	@rm -rf $@ && mkdir -p $(dir $(PLUGIN_BIN))
-	$(CC) $(filter-out -MMD -MP,$(MFLAGS)) -bundle $(LDFLAGS) -Wl,-U,'_OBJC_CLASS_$$_MPPlugin' -Wl,-U,'_OBJC_METACLASS_$$_MPPlugin' \
-	    -o $(PLUGIN_BIN) $< -framework Cocoa -framework Security
-	@cp vault_plugin/Info.plist $@/Contents/Info.plist
-	@plutil -replace CFBundleShortVersionString -string "$(VERSION)" $@/Contents/Info.plist
-	@plutil -replace CFBundleVersion -string "$(VERSION)" $@/Contents/Info.plist
-	@$(call sign,$@)
-
-install-plugin: plugin
-	@mkdir -p "$(VAULT_DIR)" && rm -rf "$(VAULT_DIR)/$(notdir $(PLUGIN))" && cp -R $(PLUGIN) "$(VAULT_DIR)/" && \
-	echo "Installed to $(VAULT_DIR)/$(notdir $(PLUGIN)); quit and reopen Vault to load it."
 
 clean:
 	@rm -rf build $(BUNDLE)

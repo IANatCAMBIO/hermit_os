@@ -543,7 +543,7 @@ refresh_rows:(const browser_bookmark_list *)all
         count = [count stringByAppendingFormat:@", %lu %@", (unsigned long)folders, folders == 1 ? @"folder" : @"folders"];
     }
     if (!self.fetching_icons) {
-        self.status_label.stringValue = count;
+        shared_ui_status_show(self.status_label, count, NO);
     }
     /* The date column's floor is its widest date, so a long Address gives
      * way before a date truncates. */
@@ -681,8 +681,8 @@ fetch_icons
             return;
         }
         if (done < total) {
-            self.status_label.stringValue = [NSString stringWithFormat:@"Fetching icons: %lu of %lu sites",
-                                             (unsigned long)done, (unsigned long)total];
+            shared_ui_status_show(self.status_label, [NSString stringWithFormat:@"Fetching icons: %lu of %lu sites",
+                                             (unsigned long)done, (unsigned long)total], NO);
             return;
         }
         self.fetching_icons = NO;
@@ -690,7 +690,7 @@ fetch_icons
         if (missing > 0) {
             text = [text stringByAppendingFormat:@"; %lu %@ none", (unsigned long)missing, missing == 1 ? @"site has" : @"sites have"];
         }
-        self.status_label.stringValue = text;
+        shared_ui_status_show(self.status_label, text, NO);
         [self.window.toolbar validateVisibleItems];
     }];
 }

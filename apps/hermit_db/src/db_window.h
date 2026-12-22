@@ -1,12 +1,16 @@
 /*
  * db_window.h — the window under the menu bar item: the Database section
- * of Notes' and Tasks' old Settings, now in one place.
+ * of Notes' and Tasks' old Settings, now in one place, for the shared
+ * database and the Vault database alike.
+ *
+ * The switch at the top says which of the two everything under it is
+ * about; the controls are the same ones.  For the Vault database, Choose
+ * Database… says which file it is and Stop Managing forgets it.
  *
  * The plate (health, the file, what it holds, its size and digest) and
  * Update; the rotating backups (the switch, the schedule, where they
  * land, Change Folder…, Restore…, Back Up Now); who has the database open and what
- * a crash left behind; whether the app starts at login; and a status
- * line for the latest event.  Every control writes through
+ * a crash left behind; and whether the app starts at login.  Every control writes through
  * at once — the policy to shared_settings, where the backups read it — so
  * there is no OK or Apply.  Main thread only.
  */
@@ -46,7 +50,15 @@
 - (void)show_below:(NSView *)anchor;
 
 /*
- * restore_from_backup: — Restore…: choose a file (the open panel starts in
+ * show_which: — turn the window to one of the databases.
+ *
+ * Inputs:
+ *   which — the database
+ */
+- (void)show_which:(cdb_which)which;
+
+/*
+ * restore_from_backup: — Restore…, for the database shown: choose a file (the open panel starts in
  * the backup folder), confirm in a tool panel, then hand it to the
  * service (cdb_service_restore).
  *

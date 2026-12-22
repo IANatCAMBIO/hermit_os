@@ -214,8 +214,9 @@ go_fish/
 │                          #   "Start at boot" toggle in Settings once go_fish runs
 ├── go_fish.app            # the built bundle (produced by make)
 ├── build/                 # the icon and test binaries (make clean removes)
-├── USER_GUIDE.md
-├── BUILD.md
+├── docs/
+│   ├── USER_GUIDE.md
+│   └── BUILD.md
 ├── VERSION                # the bundle version, stamped into Info.plist by make
 ├── resources/
 │   ├── Info.plist         # bundle metadata (CFBundleExecutable, LSUIElement, icon)

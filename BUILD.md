@@ -3,8 +3,8 @@
 Every component is plain C or Objective-C built by a plain Makefile with
 `clang`: no Xcode project, no SwiftUI, no package manager beyond MacPorts.
 The top-level `Makefile` runs the components' own Makefiles in order; each
-component's BUILD.md has its details (every target, test layout, platform
-notes).
+component's BUILD.md (an app's `docs/BUILD.md`) has its details (every
+target, test layout, platform notes).
 
 ## Toolchain and dependencies
 
@@ -12,7 +12,7 @@ notes).
 |---|---|---|---|
 | macOS | 14 (Sonoma) or later | everything | — |
 | Xcode Command Line Tools | `clang`, the macOS SDK, `sips`, `iconutil`, `plutil` | everything | `xcode-select --install` |
-| MacPorts `sqlite3` | 3.53 (≥ 3.27 for `VACUUM INTO`) | lib/shared_data, and every app that compiles it in (Notes, Tasks, Browser, Database Manager) | `sudo port install sqlite3` |
+| MacPorts `sqlite3` | 3.53 (≥ 3.27 for `VACUUM INTO`) | lib/shared_data, and every app that compiles it in (Notes, Tasks, Browser, Vault, Database Manager) | `sudo port install sqlite3` |
 | MacPorts `pkgconf` | — | finding sqlite3 and glib2 | `sudo port install pkgconf` |
 | MacPorts `glib2` | 2.88 | Notes and Tasks (their cores), the Database Manager's skill tests | `sudo port install glib2` |
 | Python | 3.9 or later | the Database Manager's agent skill and its tests | MacPorts or the system's |
@@ -29,10 +29,13 @@ share one file in WAL mode.
 ```
 lib/shared_data/   the shared SQLite database module (schema, location, backups, checks)
 lib/shared_ui/     the shared AppKit interface pieces (tool panel, tables, About panel, ...)
+lib/vault_fill/    what Browser and Vault say when Browser fills from Vault (one header)
+lib/vault_proof/   what Vault proved about its database, for the Database Manager (one header)
 lib/make/          Makefile fragments the apps include (app_icon.mk: the icon recipe)
 apps/<app>/        one app each, every one laid out the same way (below)
 mods/              system tweaks (need SIP off and Ammonia); not built into the apps
-tools/migrate/     the one-time camb.io → Hermit OS migration (make migrate)
+tools/migrate/     the one-time camb.io → Hermit OS migration (make migrate), and the move of
+                   Notes' and Tasks' files into the Hermit OS folder (their make install)
 tools/git-hooks/   the pre-push hook (make hooks)
 ```
 
@@ -40,13 +43,14 @@ Every app folder has the same layout; a folder that is not listed is not
 there, and an app leaves out the ones it has no use for:
 
 ```
-Makefile VERSION README.md USER_GUIDE.md BUILD.md   (LICENSE.<project> only for
-                                                    inherited code under another licence)
+Makefile VERSION README.md   (LICENSE.<project> only for inherited code
+                              under another licence)
 src/          the app's own code, flat
 resources/    exactly what the bundle ships: Info.plist, app_icon.png (1024 px), ...
 tests/        check.h, unit/, features/, ui/, data/ (fixtures)
 tools/        developer programs and scripts, never shipped
-docs/         developer documents and the README's images (docs/images/)
+docs/         USER_GUIDE.md, BUILD.md, developer documents and the README's
+              images (docs/images/)
 vendor/       third-party code as published, with vendor/README.md
 skill/        the app's Claude Code skill, if it has one
 plugins/      plugins the app loads, if any
@@ -59,8 +63,10 @@ by `lib/make/app_icon.mk`.
 The apps compile the libraries in from source. Each app's Makefile sets
 `HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)`, and from it
 `SHARED_DATA_DIR ?= $(HERMIT_ROOT)/lib/shared_data` and
-`SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui`. Override either on the
-`make` command line to build against another copy.
+`SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui`; Browser and Vault also
+set `VAULT_FILL_DIR ?= $(HERMIT_ROOT)/lib/vault_fill`, Vault and the
+Database Manager `VAULT_PROOF_DIR ?= $(HERMIT_ROOT)/lib/vault_proof`. Override any of them
+on the `make` command line to build against another copy.
 
 ## Targets
 

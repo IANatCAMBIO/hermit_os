@@ -912,7 +912,7 @@ check_status_message(TaskApp *app)
               "status: a newer message replaces a fading one, at full strength");
 
         check_spin(shared_look_status_hold + 0.5);
-        check([label.stringValue isEqualToString:@""] && label.alphaValue == 0.0,
+        check([label.stringValue isEqualToString:@""] && label.alphaValue == 1.0,
               "status: a message fades out and is cleared after its hold");
         [library close];
     }

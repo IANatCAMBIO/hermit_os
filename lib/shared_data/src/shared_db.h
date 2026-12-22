@@ -117,6 +117,10 @@
  * "Open Database File… / Set as Default" writes, so both apps follow it.   */
 #define SHARED_DB_POINTER_NAME "location"
 
+/* The folder inside that directory for what exists only while an app runs:
+ * locks and sockets.  Nothing in it is worth a backup.                    */
+#define SHARED_DB_RUN_DIR_NAME "run"
+
 /* The default backup directory's name inside that directory.               */
 #define SHARED_DB_BACKUP_DIR_NAME "backups"
 
@@ -265,12 +269,29 @@
 #define SHARED_SETTING_BACKUP_CLAIM_AT     "backup_claim_at"
 /* Message of the last failed backup; removed by a successful one.         */
 #define SHARED_SETTING_BACKUP_LAST_ERROR   "backup_last_error"
+/* Unix seconds a periodic pass last found the file identical to its newest
+ * backup and made no copy (shared_backup_series' copy; the shared database
+ * itself is always copied, so only a series of another file has this).    */
+#define SHARED_SETTING_BACKUP_SAME_AT      "backup_same_at"
+
+/* The Vault database Hermit OS Database Manager looks after: a KeePass file
+ * of its own, never part of this one.  Its absolute path; unset = none.   */
+#define SHARED_SETTING_VAULT_PATH          "vault_path"
+/* It is backed up with the shared database, under the one policy above.
+ * What its passes record (SHARED_SETTING_BACKUP_LAST_AT, _SAME_AT,
+ * _CLAIM_AT, _LAST_ERROR) is its own, after this prefix.                  */
+#define SHARED_VAULT_KEY_PREFIX            "vault_"
+/* What Vault proved about its database's contents (lib/vault_proof).      */
+#define SHARED_SETTING_VAULT_PROOFS "vault_proofs"
+/* SHA-256 of the fixed-name copy of the Vault database last put in the
+ * backup folder (apps/hermit_db, vault_file.h).                           */
+#define SHARED_SETTING_VAULT_COPY   "vault_copy_sha256"
 
 #define SHARED_BACKUP_ENABLED_DEFAULT      1
 #define SHARED_BACKUP_INTERVAL_MIN_DEFAULT 60
 #define SHARED_BACKUP_INTERVAL_MIN_MAX     10080   /* one week             */
 #define SHARED_BACKUP_INTERVAL_MIN_STEP    15      /* the settings stepper */
-#define SHARED_BACKUP_KEEP_DEFAULT         48
+#define SHARED_BACKUP_KEEP_DEFAULT          2
 #define SHARED_BACKUP_KEEP_MIN             1
 #define SHARED_BACKUP_KEEP_MAX             500
 #define SHARED_BACKUP_CLAIM_LEASE_SEC      600     /* ten minutes          */
@@ -697,6 +718,58 @@ int shared_db_backup(shared_db *db, char **out_path, char **err);
 int shared_db_backup_if_due(shared_db *db, time_t now, char **out_path,
                             char **err);
 
+/*
+ * A series of backups: whose they are.  The passes above are one series,
+ * the shared database's own; Hermit OS Database Manager keeps a second for
+ * the Vault database.  All follow the one policy (enabled, folder,
+ * interval, how many to keep); each records its own passes.  Strings are
+ * borrowed for the call.
+ */
+typedef struct {
+    const char *key_prefix;   /* before the keys that record its passes      */
+    const char *name_prefix;  /* a backup's name before the time...          */
+    const char *name_suffix;  /* ... and after it, the extension included    */
+    const char *live_path;    /* the file backed up: pruning never deletes it */
+    /* Write a verified copy of the live file to `dest`, which does not
+     * exist.  `newest` is the newest backup on a periodic pass (NULL when
+     * there is none, or on Back Up Now): when it already holds the same
+     * content the copy may be declined, so an unchanged file does not push
+     * its own older versions out.  Returns 0 when `dest` was written, 1
+     * when declined, -1 with *err set on failure.                         */
+    int       (*copy)(const char *dest, const char *newest, void *ctx,
+                      char **err);
+    /* Is this backup known to be good?  Optional (NULL: nothing is known).
+     * Pruning never deletes the newest one that is, so a run of copies
+     * nobody has vouched for cannot push it out; it is then kept beyond
+     * SHARED_SETTING_BACKUP_KEEP.  Returns nonzero when it is.             */
+    int       (*good)(const char *path, void *ctx);
+    void       *ctx;          /* passed to copy and good                     */
+} shared_backup_series;
+
+/*
+ * shared_series_backup, shared_series_backup_if_due — the shared_db_*
+ * calls above for any series: the same folder, checks, order, records and
+ * results.  Two differences.  A series other than the shared database's own
+ * is also due when it was last looked at before the shared database's last
+ * backup, so the two keep one cadence.  And a due pass whose copy is
+ * declined records SHARED_SETTING_BACKUP_SAME_AT, which counts as a look,
+ * and returns 0.
+ *
+ * Inputs:
+ *   db     — as above: the shared database, which holds every series'
+ *            settings.
+ *   series — the series.
+ *   the rest as above.
+ *
+ * Output:
+ *   as above.
+ */
+int shared_series_backup(shared_db *db, const shared_backup_series *series,
+                         char **out_path, char **err);
+int shared_series_backup_if_due(shared_db *db,
+                                const shared_backup_series *series,
+                                time_t now, char **out_path, char **err);
+
 /* ------------------------------------------------------------------------ */
 /* Restore                                                                   */
 /* ------------------------------------------------------------------------ */
@@ -739,9 +812,10 @@ typedef int (*shared_db_restore_guard)(const char *path, void *ctx,
  *   3. best effort, a backup of the live file in the usual scheme (a
  *      damaged live file may fail it; step 6 keeps that file anyway);
  *   4. the backup settings (SHARED_SETTING_BACKUP_ENABLED, _DIR,
- *      _INTERVAL_MIN, _KEEP, _LAST_AT) are carried from the live file into
- *      the copy and _CLAIM_AT and _LAST_ERROR removed from it: they
- *      describe where and when backups are made now, not then;
+ *      _INTERVAL_MIN, _KEEP, _LAST_AT), and the Vault database's path and
+ *      backup settings, are carried from the live file into the copy and
+ *      _CLAIM_AT and _LAST_ERROR removed from it: they describe where and
+ *      when backups are made now, not then;
  *   5. the copy is verified as a backup is, then `guard` is asked again;
  *   6. the live file and its sidecars are renamed into a new
  *      SHARED_DB_RESTORE_ASIDE_PREFIX folder beside it;

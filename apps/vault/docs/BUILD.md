@@ -1,6 +1,6 @@
 # Build
 
-How to build and test Vault. See [README.md](README.md) to install it and
+How to build and test Vault. See [README.md](../README.md) to install it and
 [USER_GUIDE.md](USER_GUIDE.md) to use it.
 
 ## Toolchain
@@ -25,7 +25,7 @@ macOS or compiled from source in this repository.
 
 **Vendored libraries** (`vendor/`), kept as plain files in their upstream
 layout; where each came from, at which commit, and the few patches Vault
-carries are listed in [vendor/README.md](vendor/README.md):
+carries are listed in [vendor/README.md](../vendor/README.md):
 
 | Library | What Vault uses it for |
 |---|---|
@@ -44,6 +44,29 @@ table that selects on mouse-down, the About panel, layout helpers),
 compiled in from source. It is found at `../../lib/shared_ui`, or set
 `SHARED_UI_DIR`. The day planner, calendar and Quick Task hotkey modules
 are left out, along with the frameworks they would pull in.
+
+**Filling Browser:** `lib/vault_fill` in this repository holds
+`vault_protocol.h`, what Vault and Browser say when Browser fills a
+sign-in (`src/browser_fill.m` is Vault's end). It is header only and
+includes `lib/shared_data/src/shared_db.h` for the Hermit OS data
+folder. Set `VAULT_FILL_DIR` or
+`SHARED_DATA_DIR` to find them elsewhere. Vault answers only Browser,
+whose bundle identifier the Makefile reads from
+`apps/browser/src/identity.h` (`BROWSER_IDENTITY`) and checks against
+Vault's own signing certificate: build and install both apps with the
+same `CODESIGN_IDENTITY`.
+
+**Proving the database:** `lib/vault_proof` holds `vault_proof.h`, the
+record of which files Vault found sound (`src/contents_proof.m` writes it)
+and Hermit OS Database Manager reads. The record is in the shared database,
+so `lib/shared_data/src/shared_db.c` is compiled in; it is all Vault does
+with that database, and Vault never creates it. Set `VAULT_PROOF_DIR` to
+find the header elsewhere.
+
+**SQLite:** MacPorts' (`sudo port install sqlite3 pkgconf`), the build every
+Hermit OS app uses on that file. Its static library is linked in, so Vault
+runs without MacPorts. MacPorts builds it for the macOS it runs on, so that
+is also the oldest macOS the built app runs on.
 
 **Apple frameworks**:
 
@@ -122,11 +145,13 @@ The sample databases are `tests/data/test_password_1234.kdb` and
 | `tests/features/database_settings_test.m` | Database Settings ▸ Security: choosing Argon2id shows its defaults; Generate Parameters is disabled while it measures and fills in the iterations; OK puts them on the database, and unlocking with them takes about a second |
 | `tests/features/menu_bar_test.m` | with Keep Vault in the menu bar on (the default) the chest is in the menu bar at 20 points; Vault leaves the Dock with no window open; ⌘M and a window's Minimize button go to the menu bar object; Minimize hides the window and Vault leaves the Dock, Show Vault brings it back; closing the last window never quits; turning the setting off takes the chest away, brings hidden windows back and gives Minimize back to the window. Vault's Dock icon comes and goes while it runs |
 | `tests/features/database_test.m` | open and unlock both formats, wrong password, toolbar search, add an entry and a group, edit and undo, Save As and reopen, lock and unlock |
+| `tests/features/contents_proof_test.m` | a save as KDBX 4 is read back and recorded as sound, as is an unlock; nothing for KDBX 3.1, a copy saved elsewhere or a wrong password; a changed byte in the encrypted data is recorded as damage; a save damaged, cut short or missing on disk is reported, a file another program saved with another key is not |
 | `tests/features/key_file_test.m` | a .keyx file opened from Finder is chosen on a locked database's unlock screen, which stays locked; with none open it opens no document |
 | `tests/features/autotype_test.m` | an entry's default sequence becomes keystrokes; global Auto-Type picks entries by window title and by window association; the Auto-Type builder's Set Autotype Sequence writes to the entry |
 | `tests/features/password_generator_test.m` | the generator honours length, character classes, "ensure occurrence" and custom characters; entropy grows with length |
 | `tests/features/totp_test.m` | an `otpauth://` URL saved to an entry gives the RFC 6238 test codes |
-| `tests/features/plugin_repository_test.m` | the plugin list is the bundled one, with Browser's plugin; it says which plugin versions are compatible; an entry needs a bundle identifier |
+| `tests/features/plugin_repository_test.m` | the plugin list is the bundled one, MacPass's AutotypeURL and MacPassHTTP; it says which plugin versions are compatible; an entry needs a bundle identifier |
+| `tests/features/browser_fill_test.m` | what Vault tells Browser: which entries match a site (host or a domain above it, same port; never a lookalike, a shared suffix or an IP address's tail), closest first; nothing while locked; a login or one-time code only for an entry of the site asked about; malformed requests refused |
 | `tests/features/open_panel_test.m` | the open panel accepts every type registered for kdb and kdbx, or any file with "Allow all files"; a file's type comes from its contents |
 | `tests/ui/ui_check.m` | the database window (with its entry and group inspectors), Preferences (every tab), Database Settings (every tab), Password Edit, Password Creator and the welcome window: a real title bar, the database window's toolbar, no overlapping sibling views, no ambiguous layout, release on close, light and dark snapshots in `build/ui` |
 

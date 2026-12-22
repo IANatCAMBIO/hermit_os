@@ -22,7 +22,7 @@
 static const int kAttemptsCap = 3;
 
 static NSString *attemptsFile(void) {
-    return [NSString stringWithFormat:@"%@/Library/Application Support/go_fish/attempts.txt",
+    return [NSString stringWithFormat:@"%@/Library/Application Support/Hermit OS/go_fish/attempts.txt",
             NSHomeDirectory()];
 }
 

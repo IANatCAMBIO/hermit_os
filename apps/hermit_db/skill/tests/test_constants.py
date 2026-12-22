@@ -102,6 +102,17 @@ NOT_MIRRORED = {
     "SHARED_DB_STR": "a preprocessor helper (stringize after expansion)",
     "SHARED_DB_CREATE_TMP_INFIX": ("only the module creates a database "
                                    "file; the scripts never do"),
+    "SHARED_SETTING_BACKUP_SAME_AT": ("only the manager's Vault backups "
+                                      "write it; the scripts never do"),
+    "SHARED_SETTING_VAULT_PATH": ("the Vault database is the manager's; the "
+                                  "scripts never touch it"),
+    "SHARED_SETTING_VAULT_PROOFS": ("Vault writes it and the manager reads "
+                                    "it; the scripts never touch it"),
+    "SHARED_SETTING_VAULT_COPY": ("the manager's alone; the scripts never "
+                                  "touch it"),
+    "SHARED_DB_RUN_DIR_NAME": ("locks and sockets; the scripts use none"),
+    "SHARED_VAULT_KEY_PREFIX": ("the Vault database is the manager's; the "
+                                "scripts never touch it"),
 }
 
 # Each shared SQL fragment: a loose pattern that finds any spelling of it

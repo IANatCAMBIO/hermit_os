@@ -68,39 +68,11 @@ static const char *const win_h_key = "win_h";
 @property (nonatomic, assign) on_timer_id_t refresh_timer;    /* ends "Refreshing Library…"; 0 = not shown */
 @property (nonatomic, strong) NSTextField *status_path;       /* centre: the selection */
 @property (nonatomic, strong) NSTextField *status_event;      /* right: the last event */
-@property (nonatomic, assign) on_timer_id_t status_timer;     /* clears status_event; 0 = none */
 @end
 
 /* The open library window's controller, or nil.  THE owner (see OWNERSHIP
  * in library_window.h). */
 static NotesLibraryWindow *library_window;
-
-/*
- * status_clear — the status timer's callback: the event message has been up
- * for shared_look_status_hold: fade it out over shared_look_status_fade, then clear
- * it (as Tasks' status bar does).  A newer message meanwhile is shown at
- * full strength by show_status:, which this must not then clear.
- *
- * Inputs:
- *   data — the NotesLibraryWindow, unretained: the controller removes the
- *          timer when its window closes
- */
-static void
-status_clear(void *data)
-{
-    NotesLibraryWindow *controller = (__bridge NotesLibraryWindow *)data;
-    NSTextField        *label      = controller.status_event;
-    NSString           *shown      = label.stringValue;
-    controller.status_timer = 0;
-    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) {
-        ctx.duration = shared_look_status_fade;
-        label.animator.alphaValue = 0.0;
-    } completionHandler:^{
-        if (![label.stringValue isEqualToString:shown]) return;   /* replaced meanwhile */
-        label.stringValue = @"";
-        label.alphaValue  = 1.0;
-    }];
-}
 
 @implementation NotesLibraryWindow
 
@@ -415,24 +387,6 @@ show_refreshing
 }
 
 /*
- * show_status: — the status bar's right side: an event message at full
- * strength (a fade under way is cut short), held for shared_look_status_hold
- * and then faded out (status_clear).
- *
- * Inputs:
- *   message — the message
- */
-- (void)
-show_status:(NSString *)message
-{
-    self.status_event.stringValue = message;
-    self.status_event.alphaValue  = 1.0;
-    on_timer_remove(self.status_timer);
-    self.status_timer = on_timer_add(shared_look_status_hold, false, status_clear,
-                                     (__bridge void *)self, NULL);
-}
-
-/*
  * toggle_sidebar — slide the sidebar away, or back, and remember which
  * (the sidebar_visible setting).
  */
@@ -616,8 +570,6 @@ windowWillClose:(NSNotification *)note
         on_app_config_set_int(win_y_key, (gint)frame.origin.y);
         on_app_config_set_size(win_w_key, win_h_key, (gint)size.width, (gint)size.height);
     }
-    on_timer_remove(self.status_timer);
-    self.status_timer = 0;
     on_timer_remove(self.refresh_timer);
     self.refresh_timer = 0;
     on_apple_notes_observe_progress(nil);
@@ -674,7 +626,8 @@ hook_note_saved(OnApp *app, gint64 note_id)
 }
 
 /*
- * hook_status — OnApp.notify_status: an event message for the status bar.
+ * hook_status — OnApp.notify_status: an event message for the status
+ * bar's right side, held and then faded out (shared_ui_status_show).
  * Also logged, so a development run shows the core's events on its
  * terminal even with the library window closed.
  *
@@ -686,7 +639,7 @@ static void
 hook_status(OnApp *app, const gchar *message)
 {
     NSLog(@"[status] %@", @(message));
-    [library_window show_status:@(message)];
+    if (library_window) shared_ui_status_show(library_window.status_event, @(message), YES);
 }
 
 /*

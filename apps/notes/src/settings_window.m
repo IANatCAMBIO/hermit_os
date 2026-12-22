@@ -418,7 +418,7 @@ browse_viewer:(id)sender
 {
     __weak NotesSettingsWindow *ws = self;
     shared_ui_pick_path(SharedPickOpenFile, @"Choose Image Viewer", @"Select", @[UTTypeApplicationBundle],
-                    @"/Applications", ^(NSString *path) {
+                    @"/Applications", nil, ^(NSString *path) {
         if (path == nil || ws == nil) return;
         ws.viewer.stringValue = path;
         [ws write_setting:"image_viewer" value:path.UTF8String];

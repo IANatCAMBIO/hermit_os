@@ -1,6 +1,6 @@
 # Hermit OS Database Manager — user guide
 
-Everything after [README.md](README.md) has you installed. Building it is
+Everything after [README.md](../README.md) has you installed. Building it is
 in [BUILD.md](BUILD.md).
 
 - [The lantern and its menu](#the-lantern-and-its-menu)
@@ -9,6 +9,7 @@ in [BUILD.md](BUILD.md).
 - [The integrity check](#the-integrity-check)
 - [Backups](#backups)
 - [Restoring a backup](#restoring-a-backup)
+- [The Vault database](#the-vault-database)
 - [Where things are](#where-things-are)
 - [Starting at login](#starting-at-login)
 - [Running from the source tree](#running-from-the-source-tree)
@@ -22,9 +23,9 @@ click** opens the window under it, or closes it when it is up. A
 | Item | Does |
 |---|---|
 | Show Database Window | the window, under the lantern |
-| Check Database Now | the integrity check, now (as **Update** in the window) |
-| Back Up Now | one backup pass, whatever the schedule |
-| Restore from Backup… | the window, then its **Restore…** (see [Restoring a backup](#restoring-a-backup)) |
+| Check Databases Now | the integrity check of both databases, now (as **Update** in the window) |
+| Back Up Now | one backup pass of each database, whatever the schedule |
+| Restore from Backup… | the window, then its **Restore…** for the database it shows (see [Restoring a backup](#restoring-a-backup)) |
 | About Hermit OS Database Manager | the About panel: version and build date |
 | Quit Hermit OS Database Manager | stops the daemon: no backups or checks until it runs again |
 
@@ -35,6 +36,11 @@ check's verdict, or why the last pass failed.
 
 One column, the Database section the Notes and Tasks Settings windows
 used to have, moved here.
+
+**Shared Data | Vault**, the switch at the top, says which database
+everything under it is about: the one Notes, Tasks and Browser share, or
+Vault's (see [The Vault database](#the-vault-database)). The
+backup settings are the same on both sides: there is one set of them.
 
 **The plate** states facts about the file and never changes it:
 
@@ -48,13 +54,14 @@ used to have, moved here.
 
 **Update** runs the integrity check and re-reads every line.
 
-**Back up the database automatically** is the master switch for the
-schedule. **Every _n_ minutes, keeping _m_ files** sets the interval (0
+**Back up both databases automatically** is the master switch for the one
+schedule. **Every _n_ minutes, keeping _m_ of each** sets the interval (0
 backs up only on Back Up Now) and the retention (at least 1). The line
 under them names the folder the copies go to, warns when that folder is
 inside the database's own, says when the last backup was made, and
 repeats why the last pass failed if it did. **Change Folder…** picks the
-destination; **Back Up Now** makes one pass regardless of the schedule.
+destination; **Back Up Now** backs up both databases regardless of the
+schedule.
 
 **Connections** says who has the database open and what a crash left
 behind (see [Connections](#connections)).
@@ -89,7 +96,7 @@ whole truth about who is connected. What a crash or an interruption
 | a backup claim | a backup pass claimed its turn (`backup_claim_at`) and never wrote `backup_last_at` | ignored once ten minutes old; a live one may belong to a pass in another process |
 | an unfinished backup folder | `.in-progress-…` in the backup folder, from a pass that died mid-copy | swept by the next pass once it is an hour old |
 
-When there is nothing, the line says so.
+When there is nothing, there is no second line.
 
 ## The integrity check
 
@@ -101,7 +108,7 @@ uid counter is ahead of every uid, no subtask of a subtask, every tag is
 carried by something, both change counters exist).
 
 It runs at launch, once a day while the app is running, and on
-**Update** or **Check Database Now**. It runs on a read-only connection
+**Update** or **Check Databases Now**. It runs on a read-only connection
 of its own and writes nothing: a verdict stamped into the file would make
 the check change the file it measured, and the fingerprint beside it
 move. So the verdict lives in memory for the life of the process and
@@ -114,7 +121,7 @@ the lantern's tooltip.
 
 ## Backups
 
-Backups are on by default: every hour, keeping the newest 48 (two days).
+Backups are on by default: every hour, keeping the newest 2.
 Every minute the daemon asks the database whether one is due under the
 policy stored in it; the pass itself is the shared module's:
 
@@ -141,6 +148,13 @@ the folder is beside the database: those copies are real backups, but a
 disk that takes the database takes them too. Point them at a disk the
 database does not live on.
 
+**The apps' files.** With each backup of the shared database goes an
+archive, `hermit_files-….tgz`, in the same folder and as many kept: the
+settings of Notes and Tasks, Notes' record of what it imported from Apple
+Notes, and Browser's open tabs, downloads list and plugins. Browser's filter
+lists, compiled rules and site icons are left out: it fetches or makes them
+again.
+
 **What the database records.** `backup_last_at` (the last verified copy),
 `backup_last_error` (why the last pass failed — also set when a copy was
 made but old ones could not be removed), and a ten-minute claim
@@ -150,8 +164,17 @@ backup. The policy keys are `backup_enabled`, `backup_interval_min`,
 
 ## Restoring a backup
 
-**Restore…** in the window (or **Restore from Backup…** in the lantern's
-menu) replaces the database with a copy you choose, in place: the file
+One **Restore…** puts back any of the backups: it tells by the file you
+choose whether that is the shared data, the Vault database
+([its own rules](#the-vault-database)) or the apps' files, and asks before
+it does anything.
+
+**The apps' files** (`hermit_files-….tgz`): quit Notes, Tasks and Browser
+first. What is there now moves into a `pre-restore-files-…` folder beside the
+database, which nothing deletes.
+
+**The shared data:** **Restore…** in the window (or **Restore from Backup…**
+in the lantern's menu) replaces the database with a copy you choose, in place: the file
 keeps its path, so Notes, Tasks and Browser open the restored data
 without being pointed anywhere.
 
@@ -191,6 +214,101 @@ own.
 If the current database is damaged, its backup in step 2 may fail; the
 restore goes on, and the `pre-restore-…` folder still holds the file.
 
+## The Vault database
+
+The passwords [Vault](../../vault) keeps are in a KeePass file of their
+own, `.kdbx`, encrypted with your master password. It stays separate from
+the shared database; the app looks after it beside it, from the outside:
+it never decrypts it and never asks for the password.
+
+**Choosing it.** On the window's **Vault** side, **Choose Database…**
+opens in the folder of the file Vault opened last. Pick the file you
+already use, wherever it is; it is not moved or changed. A file that is not
+a KeePass file is refused. **Stop Managing** forgets it; the file and its
+backups stay. If it is in iCloud Drive, macOS may ask whether the app may
+read files there, and a file iCloud has evicted is downloaded when it is
+checked.
+
+**The check** runs at launch, daily, on Update, and when a backup fails.
+Without the password it can tell whether the file is complete:
+
+| Format | What is checked |
+|---|---|
+| KDBX 4 | every header field, the header's own checksum, and the chain of encrypted blocks up to the end mark, which must be the end of the file. A file cut short, half written or half synced is found, as is any change to the header |
+| KDBX 3, KeePass 1 | the header's fields, and that the encrypted part is whole cipher blocks |
+
+A changed byte *inside* the encrypted data is out of its reach: those
+checksums are keyed with the password. Vault has the key, so it does that
+part. Each time it unlocks a KDBX 4 file, and after each save, for which it
+reads the file back from disk and opens it again, it records the file's
+SHA-256 and what it found. The app compares fingerprints, within a second or
+two of Vault recording something:
+
+| Health says | It means |
+|---|---|
+| *Contents verified — 13:24 today* | the file is, byte for byte, what Vault opened then and found sound |
+| *Structure intact — changed since verified* | the file is complete, but not what Vault last verified: another device or app saved it, or it was damaged. Unlock it in Vault to find out |
+| *Structure intact — checked …* | the file is complete; Vault has never verified it (always so for KDBX 3 and KeePass 1, whose format proves too little) |
+| *Problems found — …* | the file is incomplete, or Vault found its contents damaged |
+
+Only fingerprints, times and results are recorded (in the shared
+database, see [Where things are](#where-things-are)), never a password or key. The record
+is not signed: it guards against accidents, not against a program running
+as you that sets out to forge it. A key file, if you use one, is not looked
+after: keep a copy of it yourself, since the database cannot be opened
+without it.
+
+**Backups** follow the shared database's rules ([Backups](#backups)) with
+these differences:
+
+- they are byte-for-byte copies, still encrypted, named after the file:
+  `Master-YYYYMMDD-HHMMSSZ.kdbx`;
+- they are made when the shared database's are, in the same folder, with the
+  same number kept;
+- beside them is a copy under the file's own name, `Master.kdbx`, always the
+  current version: see [A copy for your phone](#a-copy-for-your-phone);
+- a scheduled pass makes a copy only when the file has changed since the
+  newest one, so the ones kept are different versions.
+  The line reads *Last backup …; unchanged as of …*. Back Up Now always
+  copies;
+- a damaged file is never copied, so it cannot push a good backup out;
+- the newest backup whose contents Vault verified is never removed, even
+  beyond the number kept.
+
+Retention goes by the file's name: after switching to a different file
+with the same name, the older file's backups count, and are removed, as
+its own.
+
+### A copy for your phone
+
+With the backup folder in iCloud Drive, a KeePass app on a phone can open
+`Master.kdbx` there and keep opening the same file. It is brought up to date
+within a minute or so of a change to the Vault database, never from a
+damaged file, and only while **Back up** is on.
+
+**Use it for reading only.** Nothing done to it comes back to the Vault
+database. If it was changed there, it is renamed `changed-Master-….kdbx`
+before the current version is put in its place, so the change is not lost:
+open that file in Vault to get it out. Nothing deletes it.
+
+**Connections.** Vault reads the file, closes it, and keeps the unlocked
+copy in memory, so it does not show as having the file open. The window
+therefore names the KeePass apps that are running (Vault, MacPass,
+KeePassXC, Strongbox) and *may* have it unlocked.
+
+**Restoring.** Quit Vault first: the restore is refused while a KeePass
+app is running, since it would save its own copy over the restored one.
+Then **Restore…** and choose a backup; the question that follows says
+whether Vault verified its contents. It must be complete, and not one Vault
+found damaged; the current file,
+damaged or not, is copied into the backup folder as `pre-restore-…`, which
+nothing ever deletes; and the backup takes the file's place in one step. If
+the file changed meanwhile (a sync, say) it is left alone. The restored
+file opens with the master password it had at the time.
+
+Restoring the *shared* database does not change which Vault database is
+looked after, or the backup settings.
+
 ## Where things are
 
 | What | Where |
@@ -198,7 +316,11 @@ restore goes on, and the `pre-restore-…` folder still holds the file.
 | The shared database (default) | `~/Library/Application Support/Hermit OS/shared_data.db` |
 | Its journal and shared memory | `shared_data.db-wal`, `shared_data.db-shm` beside it |
 | Backups (default) | `~/Library/Application Support/Hermit OS/backups/` |
-| The one-copy lock | `hermit_db.lock` beside the database |
+| The Vault database | wherever you keep it; its path is `vault_path` in the shared database's `shared_settings`, what its backup passes recorded the `vault_backup_…` keys |
+| Its backups | in the same folder as the shared database's |
+| What Vault proved | `vault_proofs` in the shared database's `shared_settings`, written by Vault only: one line per fingerprint, the last 1000 |
+| The apps' own files | `notes/`, `tasks/` and `browser/` in `~/Library/Application Support/Hermit OS/` |
+| Locks and sockets, needing no backup | `run/` in the same folder; the one-copy lock is `run/hermit_db.lock` |
 | A database kept elsewhere | the path in `~/Library/Application Support/Hermit OS/location` (one line), if that file exists |
 | The app | `~/Applications/hermit_db.app` |
 

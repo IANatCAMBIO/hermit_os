@@ -48,9 +48,18 @@ mkdir_p(const char *path)
     return rc;
 }
 
-/* browser_data_dir — see browser_paths.h.                                   */
-char *
-browser_data_dir(void)
+/*
+ * hermit_subdir — $BROWSER_DATA_DIR, or a folder of the Hermit OS folder,
+ * created when missing.
+ *
+ * Inputs:
+ *   relative — the folder, from the home directory
+ *
+ * Output:
+ *   as for browser_data_dir.
+ */
+static char *
+hermit_subdir(const char *relative)
 {
     const char *env = getenv(BROWSER_DATA_DIR_ENV);
     char       *dir = NULL;
@@ -65,13 +74,27 @@ browser_data_dir(void)
         if (home == NULL) {
             return NULL;
         }
-        dir = browser_path_join(home, SHARED_DB_DIR_RELATIVE "/" BROWSER_DATA_DIR_NAME);
+        dir = browser_path_join(home, relative);
     }
     if (dir != NULL && mkdir_p(dir) != 0) {
         free(dir);
         return NULL;
     }
     return dir;
+}
+
+/* browser_data_dir — see browser_paths.h.                                   */
+char *
+browser_data_dir(void)
+{
+    return hermit_subdir(SHARED_DB_DIR_RELATIVE "/" BROWSER_DATA_DIR_NAME);
+}
+
+/* browser_run_dir — see browser_paths.h.                                    */
+char *
+browser_run_dir(void)
+{
+    return hermit_subdir(SHARED_DB_DIR_RELATIVE "/" SHARED_DB_RUN_DIR_NAME);
 }
 
 /* browser_data_subdir — see browser_paths.h.                                */

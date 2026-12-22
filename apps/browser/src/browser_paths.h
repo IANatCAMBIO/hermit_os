@@ -41,6 +41,16 @@
 char *browser_data_dir(void);
 
 /*
+ * browser_run_dir — where Browser's socket goes: the Hermit OS folder's
+ * SHARED_DB_RUN_DIR_NAME, created when missing; a $BROWSER_DATA_DIR sandbox
+ * keeps it in itself.
+ *
+ * Output:
+ *   as for browser_data_dir.
+ */
+char *browser_run_dir(void);
+
+/*
  * browser_set_error — fill an optional malloc'd error out-param with a
  * formatted message: the convention of every C module here (the caller
  * frees it).

@@ -8,7 +8,7 @@
 #
 # Everything is compiled from source with clang: Vault's own code in src/
 # and the libraries it uses, vendored as plain files in vendor/ (see
-# BUILD.md for where each came from). No Xcode, no Carthage.
+# docs/BUILD.md for where each came from). No Xcode, no Carthage.
 
 APP      = Vault
 BUNDLE   = $(APP).app
@@ -82,12 +82,40 @@ VENDOR_SRCS = $(KEEPASSKIT_SRCS) $(KISSXML_SRCS) $(TRANSFORMERKIT_SRCS) \
               $(HNHUI_SRCS) $(DDHOTKEY_SRCS)
 APP_SRCS    = $(wildcard src/*.m)
 
+# Browser fills sign-ins from Vault (src/browser_fill.m) over the protocol
+# in lib/vault_fill, one header. Vault answers only Browser, named by the
+# bundle identifier Browser's own identity.h spells, read from there so it
+# is written once. What Vault proves about its database
+# (src/contents_proof.m) goes into the shared database, for Hermit OS
+# Database Manager, through lib/vault_proof, one header, and
+# lib/shared_data, compiled in from source. SQLite is MacPorts', the build
+# every process on that file must run.
+PKGCONF    := $(shell command -v pkg-config 2>/dev/null || echo /opt/local/bin/pkg-config)
+SQLITE_CFLAGS := $(shell $(PKGCONF) --cflags sqlite3)
+# Linked in whole, so that opening the passwords never depends on MacPorts
+# being there.
+SQLITE_LIBS   := $(wildcard $(shell $(PKGCONF) --variable=libdir sqlite3)/libsqlite3.a) -lz
+ifeq ($(SQLITE_LIBS),-lz)
+$(error sqlite3 not found by $(PKGCONF): sudo port install sqlite3 pkgconf)
+endif
+# Linked for the build machine's macOS: MacPorts builds SQLite for it.
+LINK_MACOS := $(shell sw_vers -productVersion | cut -d. -f1).0
+VAULT_FILL_DIR   ?= $(HERMIT_ROOT)/lib/vault_fill
+VAULT_PROOF_DIR  ?= $(HERMIT_ROOT)/lib/vault_proof
+SHARED_DATA_DIR  ?= $(HERMIT_ROOT)/lib/shared_data
+BROWSER_IDENTITY ?= $(HERMIT_ROOT)/apps/browser/src/identity.h
+BROWSER_FILL_CLIENT_ID := $(shell sed -n 's/^\#define BROWSER_BUNDLE_ID *"\(.*\)"/\1/p' $(BROWSER_IDENTITY) 2>/dev/null)
+ifeq ($(BROWSER_FILL_CLIENT_ID),)
+$(error $(BROWSER_IDENTITY) does not define BROWSER_BUNDLE_ID: expected apps/browser in the Hermit OS repository, or set BROWSER_IDENTITY)
+endif
+
 # Objects mirror their source path under build/obj, so two files of the
 # same name in different libraries cannot collide.
 obj_of      = $(patsubst %,build/obj/%.o,$(basename $(1)))
 VENDOR_OBJS = $(call obj_of,$(VENDOR_SRCS))
 APP_OBJS    = $(call obj_of,$(APP_SRCS)) \
-              $(patsubst $(SHARED_UI_DIR)/src/%.m,build/obj/shared_ui/%.o,$(SHARED_UI_SRCS))
+              $(patsubst $(SHARED_UI_DIR)/src/%.m,build/obj/shared_ui/%.o,$(SHARED_UI_SRCS)) \
+              build/obj/shared_db.o
 OBJS        = $(VENDOR_OBJS) $(APP_OBJS)
 DEPS        = $(OBJS:.o=.d)
 
@@ -115,7 +143,8 @@ COMMON_CFLAGS = -fobjc-arc -fmodules -O2 -mmacosx-version-min=14.0 -MMD -MP \
 # every Objective-C file gets Cocoa the same way.
 OBJC_PREFIX   = -include Cocoa/Cocoa.h
 CFLAGS        = $(COMMON_CFLAGS) $(OBJC_PREFIX) -Wall -Wextra -Wno-unused-parameter \
-                -I src -I $(SHARED_UI_DIR)/src
+                -I src -I $(SHARED_UI_DIR)/src -I $(VAULT_FILL_DIR)/src -I $(VAULT_PROOF_DIR)/src -I $(SHARED_DATA_DIR)/src $(SQLITE_CFLAGS) \
+                -DBROWSER_FILL_CLIENT_ID='"$(BROWSER_FILL_CLIENT_ID)"'
 # Vendored code is upstream's, kept as it was published so it can be
 # compared and updated, so its warnings are upstream's to fix, not Vault's.
 # It is built with -Wall less the kinds it raises, each one checked:
@@ -133,7 +162,7 @@ FRAMEWORKS = -framework Cocoa -framework Carbon -framework Quartz \
              -framework Security -framework CoreImage \
              -framework UniformTypeIdentifiers \
              -framework UserNotifications -framework ScreenCaptureKit
-LDFLAGS    = $(FRAMEWORKS) -lxml2
+LDFLAGS    = $(FRAMEWORKS) -lxml2 $(SQLITE_LIBS) -mmacosx-version-min=$(LINK_MACOS)
 
 .PHONY: all run install clean test test-build test-unit test-features test-ui
 
@@ -161,6 +190,7 @@ $(BUNDLE): $(MACOS)/$(APP) $(RESOURCE_FILES) VERSION $(ICON) $(KEY_ICON) Makefil
 	@cp resources/Info.plist $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleShortVersionString -string "$(VERSION)" $(CONTENTS)/Info.plist
 	@plutil -replace CFBundleVersion -string "$(VERSION)" $(CONTENTS)/Info.plist
+	@plutil -replace LSMinimumSystemVersion -string "$(LINK_MACOS)" $(CONTENTS)/Info.plist
 	@plutil -replace VaultBuildDate -string "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" $(CONTENTS)/Info.plist
 	@cp -RX $(LPROJ_DIRS) resources/icons/*.pdf resources/plugins.json resources/menu_bar_icon.png $(ICON) $(KEY_ICON) $(RSRC)/
 	@for d in vendor/keepasskit/KeePassKit/Localization/*.lproj; do \
@@ -173,7 +203,7 @@ $(BUNDLE): $(MACOS)/$(APP) $(RESOURCE_FILES) VERSION $(ICON) $(KEY_ICON) Makefil
 
 $(MACOS)/$(APP): $(OBJS)
 	@mkdir -p $(MACOS)
-	$(CC) $(LDFLAGS) -mmacosx-version-min=14.0 -o $@ $^
+	$(CC) $(LDFLAGS) -o $@ $^
 
 # ── Compiling ─────────────────────────────────────────────────────────────
 # The header folders are rebuilt whenever a header is added or removed
@@ -191,6 +221,13 @@ $(HEADERS_STAMP): $(ALL_VENDOR_HEADERS) Makefile
 build/obj/src/%.o: src/%.m $(HEADERS_STAMP) Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c -o $@ $<
+
+# The client's identifier is compiled into browser_fill.o.
+build/obj/src/browser_fill.o: $(BROWSER_IDENTITY)
+
+build/obj/shared_db.o: $(SHARED_DATA_DIR)/src/shared_db.c Makefile
+	@mkdir -p $(@D)
+	$(CC) -std=c11 -O2 -Wall -Wextra -mmacosx-version-min=14.0 -MMD -MP $(SQLITE_CFLAGS) -c -o $@ $<
 
 build/obj/shared_ui/%.o: $(SHARED_UI_DIR)/src/%.m Makefile
 	@mkdir -p $(@D)
@@ -285,7 +322,7 @@ test-build:
 # strings, the entry icons and plugins.json load as they do in Vault.
 TEST_OBJS     = $(filter-out build/obj/src/main.o,$(OBJS))
 TEST_OBJLIST  = $(TEST_DIR)/objects.list
-TEST_CFLAGS   = $(filter-out -MMD -MP,$(CFLAGS)) -I tests
+TEST_CFLAGS   = $(filter-out -MMD -MP -mmacosx-version-min=%,$(CFLAGS)) -I tests
 UNIT_TESTS    = $(patsubst tests/unit/%.m,$(TEST_DIR)/unit_%.app,$(wildcard tests/unit/*_test.m))
 FEATURE_TESTS = $(patsubst tests/features/%.m,$(TEST_DIR)/feature_%.app,$(wildcard tests/features/*_test.m))
 UI_CHECK      = $(TEST_DIR)/ui_check.app
@@ -331,6 +368,7 @@ define run_tests
 	    name=$$(basename $$t .app); echo "== $$name"; \
 	    rm -rf "$(TEST_RUN)/$$name" && mkdir -p "$(TEST_RUN)/$$name/home" && \
 	    HOME="$(TEST_RUN)/$$name/home" CFFIXED_USER_HOME="$(TEST_RUN)/$$name/home" \
+	    HERMIT_SHARED_DB="$(TEST_RUN)/$$name/shared_data.db" \
 	    VAULT_TEST_SCRATCH="$(TEST_RUN)/$$name" VAULT_TEST_DATA="$(CURDIR)/tests/data" \
 	    perl -e 'alarm shift; exec @ARGV' $(TEST_TIMEOUT) $$t/Contents/MacOS/$$name $(2) \
 	        || failed="$$failed $$name"; \

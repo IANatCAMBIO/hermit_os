@@ -35,13 +35,16 @@
 #import "MPTargetNodeResolving.h"
 #import "MPErrorRecoveryAttempter.h"
 #import "MPPasswordInputController.h"
+#import "contents_proof.h"
 #import "database_upgrade.h"
+#import "vault_ui.h"
 
 #import "KeePassKit/KeePassKit.h"
 
 #import "NSError+Messages.h"
 #import "NSString+MPPasswordCreation.h"
 #import "NSString+MPHash.h"
+#import "NSData+CommonCrypto.h"
 #import "NSApplication+MPAdditions.h"
 
 NSString *const MPDocumentDidAddGroupNotification             = @"io.camb.hermit.vault.MPDocumentDidAddGroupNotification";
@@ -85,6 +88,10 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
 @property (weak) IBOutlet NSImageView *warningViewImage;
 
 @property (atomic, assign) BOOL lockedForFileChange;
+
+/* The save under way, for its read-back (contents_proof.h): the key it is encrypted with and the SHA-256 of what it writes. */
+@property (atomic, strong) KPKCompositeKey *writtenKey;
+@property (atomic, copy) NSData *writtenHash;
 
 @end
 
@@ -222,12 +229,62 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
   // create a copy to allow for unblocking user interaction
   NSLog(@"Copying tree to save…");
   KPKTree *copy = [self.tree copy];
+  KPKCompositeKey *key = self.compositeKey; // the user may change or drop it once interaction is unblocked
   NSLog(@"Created copy…");
   [self unblockUserInteraction];
   NSLog(@"Starting encryption…");
-  NSData *data = [copy encryptWithKey:self.compositeKey format:format error:outError];
+  NSData *data = [copy encryptWithKey:key format:format error:outError];
   NSLog(@"Finished encryption…");
+  self.writtenKey = key;
+  self.writtenHash = data.SHA256Hash;
   return data;
+}
+
+/*
+ * saveToURL:… — save, then have the file read back from disk and opened
+ * (contents_proof.h): a save that went wrong is found now, while the
+ * database is still in memory, not at the next unlock. Not for a copy
+ * saved elsewhere, which is not the user's database.
+ *
+ * Inputs:
+ *   as NSDocument's
+ */
+- (void)saveToURL:(NSURL *)url ofType:(NSString *)typeName forSaveOperation:(NSSaveOperationType)saveOperation completionHandler:(void (^)(NSError *))completionHandler {
+  BOOL isDatabase = saveOperation == NSSaveOperation || saveOperation == NSSaveAsOperation || saveOperation == NSAutosaveInPlaceOperation;
+  [super saveToURL:url ofType:typeName forSaveOperation:saveOperation completionHandler:^(NSError *error) {
+    KPKCompositeKey *key = self.writtenKey;
+    NSData *hash = self.writtenHash;
+    self.writtenKey = nil;
+    self.writtenHash = nil;
+    if(!error && isDatabase && key) {
+      __weak MPDocument *weakSelf = self;
+      contents_proof_saved(url, key, hash, ^(NSString *reason) {
+        [weakSelf _warnAboutSavedFile:url reason:reason];
+      });
+    }
+    completionHandler(error);
+  }];
+}
+
+/*
+ * _warnAboutSavedFile:reason: — tell the user that the file just saved
+ * could not be opened again.
+ *
+ * Inputs:
+ *   url    — the file
+ *   reason — why
+ */
+- (void)_warnAboutSavedFile:(NSURL *)url reason:(NSString *)reason {
+  NSAlert *alert = [[NSAlert alloc] init];
+  alert.alertStyle = NSAlertStyleCritical;
+  alert.messageText = [NSString stringWithFormat:VAULT_UI_STRING(@"Localizable", @"saved_file.damaged.title", @"“%@” was saved, but the file is damaged"), url.lastPathComponent];
+  alert.informativeText = [NSString stringWithFormat:VAULT_UI_STRING(@"Localizable", @"saved_file.damaged.message", @"Vault read the file back and could not open it: %@\n\nKeep this database open and unlocked, and use File ▸ Save As… to save it to another disk."), reason];
+  if(self.windowForSheet) {
+    [alert beginSheetModalForWindow:self.windowForSheet completionHandler:nil];
+  }
+  else {
+    [alert runModal];
+  }
 }
 
 - (BOOL)readFromURL:(NSURL *)url ofType:(NSString *)typeName error:(NSError **)outError {
@@ -506,9 +563,16 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
 - (BOOL)unlockWithPassword:(KPKCompositeKey *)compositeKey keyFileURL:(NSURL *)keyFileURL error:(NSError *__autoreleasing*)error{
   // TODO: Make this API asynchronous
   self.compositeKey = compositeKey;
-  self.tree = [[KPKTree alloc] initWithData:self.encryptedData key:self.compositeKey error:error];
+  NSError *unlockError;
+  self.tree = [[KPKTree alloc] initWithData:self.encryptedData key:self.compositeKey error:&unlockError];
   
   BOOL isUnlocked = (nil != self.tree);
+  if(isUnlocked || unlockError) {
+    contents_proof_unlocked(self.encryptedData, self.fileURL, isUnlocked ? nil : unlockError);
+  }
+  if(!isUnlocked && error != NULL) {
+    *error = unlockError;
+  }
   
   if(isUnlocked) {
     /* only clear the data if we actually do not need it anymore */

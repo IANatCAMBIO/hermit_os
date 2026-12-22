@@ -2525,7 +2525,7 @@ add_attachment:(id)sender
 {
     __weak TasksEditorWindow *ws = self;
     shared_ui_pick_path(SharedPickOpenFile, @"Choose a file to attach to this task.",
-                        @"Attach", nil, nil, ^(NSString *path) {
+                        @"Attach", nil, nil, nil, ^(NSString *path) {
         TasksEditorWindow *s = ws;
         if (!s || s.is_shut_down || path == nil) return;
 

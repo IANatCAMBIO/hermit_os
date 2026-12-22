@@ -51,7 +51,7 @@ the app at `dev/data` inside the source tree and at a shared database
 there (`dev/data/shared_data.db`).
 
 While MacPorts GLib is linked in, the built app runs on the macOS version
-it was built on, or later. See [BUILD.md](BUILD.md) for the toolchain,
+it was built on, or later. See [BUILD.md](docs/BUILD.md) for the toolchain,
 dependencies, test targets and the platform notes.
 
 ## First run
@@ -148,7 +148,7 @@ Compared with Reminders:
 
 Everything in detail — the tag model, the Calendar setup, the reminder
 rules, where the data lives and the keyboard shortcuts — is in
-[USER_GUIDE.md](USER_GUIDE.md).
+[USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## License
 

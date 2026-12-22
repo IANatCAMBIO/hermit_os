@@ -15,7 +15,7 @@
 #include <signal.h>
 
 /* The About panel's credits. */
-static NSString * const about_motto = @"The one database Notes and Tasks share, looked after.";
+static NSString * const about_motto = @"The database your apps share, and Vault's, looked after.";
 
 /* The menu bar item's artwork: the lantern, at the menu bar's icon size. */
 static const CGFloat item_icon_size = 18.0;
@@ -99,7 +99,7 @@ applicationDidFinishLaunching:(NSNotification *)n
         free(why);
         return;
     }
-    NSLog(@"[launch] %s %s", kind == cdb_open_created ? "created" : "adopted", cdb_service_path(self.service));
+    NSLog(@"[launch] %s %s", kind == cdb_open_created ? "created" : "adopted", cdb_service_path(self.service, cdb_shared));
 
     [self build_status_item];
     self.window = [[cdb_window alloc] init_with_service:self.service];
@@ -122,7 +122,7 @@ build_status_item
 
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@CDB_APP_NAME];
     [menu addItemWithTitle:@"Show Database Window" action:@selector(show_window:) keyEquivalent:@""];
-    [menu addItemWithTitle:@"Check Database Now" action:@selector(check_now:) keyEquivalent:@""];
+    [menu addItemWithTitle:@"Check Databases Now" action:@selector(check_now:) keyEquivalent:@""];
     [menu addItemWithTitle:@"Back Up Now" action:@selector(backup_now:) keyEquivalent:@""];
     [menu addItemWithTitle:@"Restore from Backup\u2026" action:@selector(restore_from_backup:) keyEquivalent:@""];
     [menu addItem:NSMenuItem.separatorItem];
@@ -238,8 +238,8 @@ show_window:(id)sender
 }
 
 /*
- * check_now: — the menu's Check Database Now: the integrity check, its
- * verdict in the item's tooltip (and a tool panel when it is bad).
+ * check_now: — the menu's Check Databases Now: the integrity check of
+ * both, the verdicts in the window (and a tool panel when one is bad).
  *
  * Inputs:
  *   sender — the item (unused)
@@ -247,11 +247,12 @@ show_window:(id)sender
 - (void)
 check_now:(id)sender
 {
-    cdb_service_check_now(self.service);
+    cdb_service_check_now(self.service, cdb_shared);
+    cdb_service_check_now(self.service, cdb_vault);
 }
 
 /*
- * backup_now: — the menu's Back Up Now.
+ * backup_now: — the menu's Back Up Now, for both databases.
  *
  * Inputs:
  *   sender — the item (unused)
@@ -264,7 +265,8 @@ backup_now:(id)sender
 
 /*
  * restore_from_backup: — the menu's Restore from Backup…: the window
- * comes up under the item, then its Restore… runs (choose, confirm).
+ * comes up under the item, then its Restore… runs (choose, confirm) for
+ * the database it shows.
  *
  * Inputs:
  *   sender — the item (unused)
@@ -326,7 +328,8 @@ show_about:(id)sender
 - (NSApplicationTerminateReply)
 applicationShouldTerminate:(NSApplication *)sender
 {
-    if (self.service != NULL && cdb_service_restoring(self.service)) {
+    if (self.service != NULL && (cdb_service_restoring(self.service, cdb_shared) ||
+                                 cdb_service_restoring(self.service, cdb_vault))) {
         shared_ui_notice(self.window.window.isVisible ? self.window.window : nil,
                          @"A restore is running",
                          @CDB_APP_NAME @" quits once you ask again after the restore ends.", nil);

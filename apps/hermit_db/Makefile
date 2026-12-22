@@ -16,7 +16,7 @@
 # in this repository.
 #
 # Requires the Xcode command-line tools, MacPorts sqlite3 + pkgconf, and
-# lib/shared_data and lib/shared_ui in this repository.  See BUILD.md.
+# lib/shared_data and lib/shared_ui in this repository.  See docs/BUILD.md.
 # =============================================================================
 
 # The names of things live in src/identity.h and nowhere else: `ident` reads
@@ -69,6 +69,9 @@ SHARED_SRC       = $(SHARED_DATA_DIR)/src/shared_db.c
 ifeq ($(wildcard $(SHARED_SRC)),)
 $(error $(SHARED_SRC) not found: expected under lib/ in the Hermit OS repository, or set SHARED_DATA_DIR)
 endif
+# What Vault proves about its database's contents: one header, which Vault
+# includes too.
+VAULT_PROOF_DIR ?= $(HERMIT_ROOT)/lib/vault_proof
 SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui
 SHARED_UI_SRCS = $(SHARED_UI_DIR)/src/shared_ui.m $(SHARED_UI_DIR)/src/shared_tool_panel.m
 ifeq ($(wildcard $(SHARED_UI_SRCS)),)
@@ -108,7 +111,7 @@ sign = codesign --force --sign "$(CODESIGN_IDENTITY)" $(1) 2>build/codesign.log 
 # -Wno-unused-parameter, Objective-C only: AppKit's delegate and action
 # signatures leave parameters unused.  The C core keeps the warning.
 COMMON   = -O2 -Wall -Wextra -Werror=unguarded-availability \
-           -mmacosx-version-min=$(MIN_MACOS) -I src -I $(SHARED_DATA_DIR)/src -I $(SHARED_UI_DIR)/src \
+           -mmacosx-version-min=$(MIN_MACOS) -I src -I $(SHARED_DATA_DIR)/src -I $(VAULT_PROOF_DIR)/src -I $(SHARED_UI_DIR)/src \
            -MMD -MP -DCDB_VERSION='"$(VERSION)"' $(PKG_CFLAGS)
 CFLAGS   = -std=c11 $(COMMON)
 MFLAGS   = -fobjc-arc $(COMMON) -Wno-unused-parameter
@@ -119,7 +122,7 @@ APP_LIBS  = $(CORE_LIBS) -framework Cocoa -framework ServiceManagement \
             -framework UniformTypeIdentifiers
 
 # The core: no UI, shared by the app and the tests.
-CORE_SRCS = src/cdb.c src/service.c
+CORE_SRCS = src/cdb.c src/app_files.c src/vault_file.c src/service.c
 UI_M_SRCS = $(wildcard src/*.m)
 
 CORE_OBJS = $(patsubst src/%.c,build/%.o,$(CORE_SRCS)) build/shared_db.o
@@ -289,9 +292,11 @@ test-features: $(FEATURE_BINS)
 
 # test-ui: the window built in-process on a scratch database, its chrome
 # checked, light and dark PNG snapshots written to dev/snapshots.
+VAULT_SAMPLE = $(HERMIT_ROOT)/apps/vault/tests/data/test_password_1234.kdbx
+
 test-ui: $(UI_CHECK)
 	@rm -rf dev/snapshots && mkdir -p dev/snapshots
-	$(call run_tests,$(UI_CHECK),$(CURDIR)/dev/snapshots)
+	$(call run_tests,$(UI_CHECK),$(CURDIR)/dev/snapshots $(VAULT_SAMPLE))
 	@echo "test-ui: ok"
 
 # test-skill: the agent skill's tests (skill/Makefile): its Python scripts

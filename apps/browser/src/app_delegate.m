@@ -20,8 +20,9 @@
 
 #include <signal.h>
 
-/* The About panel's credits.                                                */
-static NSString *const about_lead = @"The Hermit OS web browser: WebKit, nothing in the way.";
+/* The About panel's credits: its quote.                                     */
+static NSString *const about_lead =
+    @"There is no cloud, it's just someone else's computer...\n— Anonymous";
 
 /* The help page in Contents/Resources (resources/help.html).                */
 static NSString *const help_page_name = @"help";
@@ -942,6 +943,8 @@ build_menu_bar
     [tools_menu addItem:NSMenuItem.separatorItem];
     [tools_menu addItem:command(@"reload-plugins")];
     [tools_menu addItem:command(@"open-plugins-folder")];
+    [tools_menu addItem:NSMenuItem.separatorItem];
+    [tools_menu addItem:command(@"show-automation")];
     [tools_menu addItem:NSMenuItem.separatorItem];
     [tools_menu addItem:command(@"show-downloads")];
 

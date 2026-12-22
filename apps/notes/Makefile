@@ -15,7 +15,7 @@
 #
 # Requires the Xcode command-line tools, MacPorts glib2 + sqlite3 + pkgconf,
 # and lib/shared_data and lib/shared_ui in this repository.
-# See BUILD.md.
+# See docs/BUILD.md.
 # =============================================================================
 
 # The names of things live in src/identity.h and nowhere else: `ident` reads
@@ -352,7 +352,7 @@ bnbf-scan: build/bnbf_scan
 # A running installed copy is asked to quit first (SIGTERM, which the app
 # turns into an ordinary Quit: editors flush, see app_lifecycle.h) and is
 # reopened afterwards. It is killed (SIGKILL) if it has not exited after 5 s. The
-# data directory (~/Library/Application Support/Notes) is outside the
+# data directory (~/Library/Application Support/Hermit OS/notes) is outside the
 # bundle, so replacing the bundle never touches settings or notes.
 INSTALL_DIR   = $(HOME)/Applications
 INSTALLED_BIN = $(INSTALL_DIR)/$(BUNDLE)/Contents/MacOS/$(BUNDLE_NAME)
@@ -369,6 +369,7 @@ install: all
 	    pkill -KILL -xf "$(INSTALLED_BIN)" 2>/dev/null; \
 	    echo "Stopped the running $(APP_NAME)"; \
 	fi; \
+	sh "$(HERMIT_ROOT)/tools/migrate/one_folder.sh" Notes && \
 	rm -rf "$(INSTALL_DIR)/$(BUNDLE)" && \
 	cp -R $(BUNDLE) "$(INSTALL_DIR)/$(BUNDLE)" && \
 	echo "Installed to $(INSTALL_DIR)/$(BUNDLE)" && \

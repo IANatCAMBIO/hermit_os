@@ -22,7 +22,7 @@ static NSString *scratch_dir;
 /*
  * start_curl — launch curl against the socket: a method, a path, an
  * optional JSON body; the body of the answer lands in a file, the status
- * on stdout.
+ * on stdout.  It names itself as the skill does, in X-Agent.
  *
  * Output:
  *   the task, running; its standardOutput is a pipe.
@@ -30,7 +30,8 @@ static NSString *scratch_dir;
 static NSTask *
 start_curl(NSString *method, NSString *path, NSString *body, NSString *out_file)
 {
-    NSMutableArray<NSString *> *args = [@[@"-s", @"--unix-socket", socket_path, @"-X", method, @"-o", out_file, @"-w", @"%{http_code}"] mutableCopy];
+    NSMutableArray<NSString *> *args = [@[@"-s", @"--unix-socket", socket_path, @"-X", method, @"-o", out_file, @"-w", @"%{http_code}",
+                                          @"-H", @"X-Agent:  control test\a "] mutableCopy];
     if (body != nil) {
         [args addObjectsFromArray:@[@"-H", @"Content-Type: application/json", @"--data-binary", body]];
     }
@@ -145,6 +146,13 @@ main(void)
         NSString *text = nil;
         check(call(@"GET", @"/", nil, &json, NULL) == 200 && [json[@"app"] isEqualToString:@"Browser"] && [json[@"tabs"] integerValue] == 0,
               "status: the app, no tabs yet");
+        /* curl's parent is this program, not a shell: it is the one named,
+         * after the name the request gave, its control character dropped. */
+        NSString *agent = [NSString stringWithFormat:@"control test (%s, pid %d)", getprogname(), (int)getpid()];
+        check([json[@"agent"] isEqualToString:agent], "status: the caller, by its X-Agent name and its process");
+        if (![json[@"agent"] isEqualToString:agent]) {
+            printf("     %s\n", [json[@"agent"] description].UTF8String);
+        }
         check(call(@"GET", @"/tabs", nil, &json, NULL) == 200 && [json isKindOfClass:NSArray.class] && [json count] == 0, "tabs: an empty list");
 
         /* A tab, loaded. */
@@ -159,6 +167,8 @@ main(void)
         NSString *t = [NSString stringWithFormat:@"/tabs/%ld", (long)tab];
         check(call(@"GET", @"/tabs", nil, &json, NULL) == 200 && [json count] == 1 && [json[0][@"id"] integerValue] == tab, "tabs: the one tab");
         check([browser_window window_with_id:(NSUInteger)tab] != nil, "tabs: its number finds the window");
+        check([[browser_window window_with_id:(NSUInteger)tab].automation_agent isEqualToString:agent],
+              "notice: the tab automation opened names the agent driving it");
 
         /* The outline and its refs. */
         check(call(@"GET", [t stringByAppendingString:@"/outline"], nil, NULL, &text) == 200
@@ -288,10 +298,39 @@ main(void)
         check(call(@"GET", @"/tabs/999", nil, &json, NULL) == 404, "routes: a tab that is not open is 404");
         check(call(@"POST", @"/tabs", @"not json", &json, NULL) == 400 && [json[@"error"] containsString:@"JSON"], "routes: a body that is not JSON is 400");
 
+        /* The session log: every answered request, the last one the
+         * missing tab's 404; Clear empties what the popover shows, not
+         * what Export writes. */
+        NSArray<browser_control_entry *> *logged = control.session_log;
+        browser_control_entry *last = logged.lastObject;
+        check(logged.count > 20 && [last.method isEqualToString:@"GET"] && [last.path isEqualToString:@"/tabs/999"]
+              && last.status == 404 && [last.agent isEqualToString:agent],
+              "log: each request kept, with its path, status and agent");
+        browser_control_entry *opened = nil;
+        for (browser_control_entry *entry in logged) {
+            if (opened == nil && [entry.method isEqualToString:@"POST"] && [entry.path isEqualToString:@"/tabs"] && entry.status == 200) {
+                opened = entry;
+            }
+        }
+        check(opened != nil && opened.tab_id == (NSUInteger)tab, "log: opening a tab names the tab it opened");
+        check([[last log_line] hasSuffix:[NSString stringWithFormat:@" %@: GET /tabs/999 -> 404", agent]],
+              "log: a line names the agent, the request and the status");
+        check(control.shown_log.count == logged.count, "log: the popover shows everything before a Clear");
+        [control clear_shown_log];
+        check(control.shown_log.count == 0 && control.session_log.count == logged.count, "log: Clear empties the shown list only");
+        call(@"GET", @"/", nil, NULL, NULL);
+        NSString *exported = [control log_text];
+        check(control.shown_log.count == 1
+              && [exported componentsSeparatedByString:@"\n"].count == control.session_log.count + 1 && [exported hasSuffix:@"\n"],
+              "log: requests after a Clear show again; the export has a line for every request of the session");
+
         /* Off: the socket goes. */
         control.enabled = NO;
         check(!control.listening && access(socket_path.fileSystemRepresentation, F_OK) != 0, "switch: off removes the socket");
         check(call(@"GET", @"/", nil, &json, NULL) == 0, "switch: nothing answers");
+        browser_window *driven = [browser_window window_with_id:(NSUInteger)tab];
+        check_wait(^int { return driven.automation_agent == nil; }, 5);
+        check(driven != nil && driven.automation_agent == nil, "notice: switching automation off clears it");
 
         for (browser_window *window in [browser_window all_windows]) {
             [window.window close];

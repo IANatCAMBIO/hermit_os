@@ -18,6 +18,7 @@ The build uses `-Wall -Wextra -Werror=unguarded-availability
 |---|---|---|
 | `lib/shared_ui` in this repository | tables, tool panels, commands, the split view, the look constants (compiled in from `../../lib/shared_ui/src`) | part of the `hermit_os` checkout |
 | `lib/shared_data` in this repository | the shared Hermit OS database module (`../../lib/shared_data/src/shared_db.c`) | part of the `hermit_os` checkout |
+| `lib/vault_fill` in this repository | what Browser and Vault say when Browser fills from Vault (`../../lib/vault_fill/src/vault_protocol.h`, header only) | part of the `hermit_os` checkout |
 | MacPorts `sqlite3` | the database (the system's library lacks what shared_data needs) | `sudo port install sqlite3` |
 | MacPorts `pkgconf` | finds sqlite3 | `sudo port install pkgconf` |
 | WebKit, Cocoa, UniformTypeIdentifiers, Security, Network frameworks | in macOS (Security holds the Keychain, for card numbers, and the certificate parsing; Network makes the TLS handshake Connection Info reports the version of) | — |
@@ -40,8 +41,6 @@ src/            the app: C core (store, url_input, filter_list, firefox_import,
                 cookie_import, certificate_panel, commands, session,
                 app_delegate)
 src/plugin_api.h  the native plugin ABI (ships with the app's sources)
-src/vault_protocol.h  what Browser and its Vault plugin say to each other
-vault_plugin/ the Vault plugin (Objective-C, loaded by Vault)
 resources/      Info.plist, help.html, new_tab.html, app_icon.png (the app
                 icon, a transparent 1024 px PNG; lib/make/app_icon.mk
                 packs it into build/app_icon.icns)
@@ -72,8 +71,6 @@ app and its bundle id; every metric lives in `src/look.h`.
 | `make test-build` | a from-scratch build with zero warnings; `plutil -lint` on Info.plist; the executable present; `codesign --verify` |
 | `make test-unit` | `tests/unit/*_test.c` linked against the C core alone: the URL parser, the store on a scratch database, the filter-list converter, the Firefox importer on a made-up profile, the download record, the user-agent table, the core's shared helpers (trimming, list growth, paths), the control socket's HTTP subset |
 | `make test-features` | `tests/features/*_test.m` against every app object but `main.o`: the content blocker merging lists offline (a rule two lists share written once, an exception in one cancelling another's block, the rules of earlier versions cleared away, a change taken back dropping the recompile, two changes in a row compiled once more), per-site allowance and custom lists, and the user's choices on a site (a domain allowed, one blocked, a hidden element) proved in a web view holding the blocker's rule lists and kept across a restart; the plugin loader with script plugins and a native plugin built from `tests/features/test_plugin.c`; autofill, filling from Vault by real clicks on its fill buttons against a stand-in for its plugin, the certificate panel on a minted certificate, the favicon store against a local `python3 -m http.server`, and the control socket driven with `curl --unix-socket`: tabs, the outline and its refs, actions, text, eval, screenshots, the console, a dialog answered while a click waits on it, cookies, history, bookmarks, refused routes and the switch |
-| `make plugin` | build `build/hermit_browser.mpplugin`, the Vault plugin |
-| `make install-plugin` | copy it to `~/Library/Application Support/Vault`; restart Vault to load it |
 | `make test-ui` | `tests/ui/ui_check.m`: builds the real windows in-process on a scratch database, checks the chrome (titled window, expanded icon-only toolbar, every toolbar item visible, the lock in the address item, the shield, the ⋯ menu's contents, the Settings ▸ Toolbar choice reaching the toolbar with the address field kept), the bookmarks bar (its buttons, the overflow arrow and wheel scrolling, where a folder's menu drops), tab sorting against the tab bar on screen, the downloads popover, the shield's popover over a page whose image a test rule list blocks (WebKit's report of the block, the badge on macOS 26, the site switch at the top, a ticked checkbox per blocked item and an allow from one, the Eraser hiding by id, classes and an ancestor's place, Esc, and Restore Hidden), the Settings sections and their controls, the window resizing (General only wider, the Autofill tables sharing a taller window and keeping its height), the title-bar and user-agent settings reaching a window, the Library's rows, that closed windows are released, that every command is in the menu bar with no shortcut used twice, and writes light and dark PNG snapshots to `dev/snapshots` |
 | `make test-acid3` | loads http://acid3.acidtests.org/ in a WKWebView configured as the app's and prints the score and the page's own report (needs the network; not part of `make test`) |
 
@@ -107,8 +104,8 @@ signature that changes with every build costs nothing.
 - **WebKit has no C API on macOS.** The engine is reached through the
   Objective-C `WKWebView` and its delegates; everything that needs no
   object is C.
-- **The control socket** (`src/control.m`) is a Unix socket in the data
-  directory speaking a strict HTTP/1.1 subset (`src/http.c`: one request
+- **The control socket** (`src/control.m`) is a Unix socket in
+  `Hermit OS/run` (a sandbox's data directory) speaking a strict HTTP/1.1 subset (`src/http.c`: one request
   per connection, Content-Length bodies, `Connection: close`), so
   `curl --unix-socket` is the whole client. A Unix socket path is at most
   103 bytes; a data directory too deep for that (a test sandbox) puts the
@@ -155,7 +152,8 @@ signature that changes with every build costs nothing.
   click is told apart from one run by the user's click through
   `WKNavigationAction`'s private `_isUserInitiated`, asked only where it
   answers; without it every such request asks first.
-- **The shield's red badge** is AppKit's `NSItemBadge`, macOS 26 only;
+- **The shield's and the Downloads button's red badges** are AppKit's
+  `NSItemBadge`, macOS 26 only;
   it draws correctly with `UIDesignRequiresCompatibility` set. Earlier
   systems show the count in the tooltip alone.
 - **Content rule lists** are compiled by `WKContentRuleListStore` into
@@ -211,19 +209,16 @@ signature that changes with every build costs nothing.
 - **The fill button's icon** is Vault's menu bar icon, scaled by the build
   from `apps/vault/resources/menu_bar_icon.png` into `vault_icon.png` in
   the bundle: change it there, for both apps.
-- **The Vault plugin** (`make plugin`, `make install-plugin`) is a bundle
-  Vault (`apps/vault`, a fork of MacPass) loads. Vault lists its bundle
-  identifier among its own plugins, so it loads with no Vault setting
-  changed. It needs no Vault to build: it is written to MacPass's plugin
-  API, whose classes are declared in `vault_plugin/vault_api.h` and
-  found in the running app, and checked before use, so a Vault that changed
-  leaves it idle with a line in the log. Written against MacPass 0.8.2,
-  the version Vault carries on. It recognises Browser by
-  bundle identifier and signing certificate, so build and install both with
-  the same `CODESIGN_IDENTITY`, and again after changing it; signed ad hoc
-  it stays idle, since anyone can claim an identifier. `HERMIT_VAULT_SOCKET`
-  moves the socket at both ends for tests; `tests/features/vault_test.m`
-  puts a stand-in for the plugin there, so it needs no Vault.
+- **Filling from Vault.** Vault (`apps/vault`) serves the entries itself
+  (`apps/vault/src/browser_fill.m`) over the protocol in
+  `lib/vault_fill/src/vault_protocol.h`, which both apps include. It
+  recognises Browser by bundle identifier (read from `src/identity.h` by
+  Vault's Makefile) and signing certificate, so build and install both
+  with the same `CODESIGN_IDENTITY`, and again after changing it; signed
+  ad hoc, Vault serves no one, since anyone can claim an identifier.
+  `HERMIT_VAULT_SOCKET` moves the socket at both ends for tests;
+  `tests/features/vault_test.m` puts a stand-in for Vault there, so it
+  needs no Vault.
 - **Card numbers never touch the database.** `autofill.m` keeps them as
   generic-password items in the login Keychain (service
   `io.camb.hermit.browser.card`, account = the card's row id,

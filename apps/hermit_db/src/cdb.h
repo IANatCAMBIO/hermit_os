@@ -7,6 +7,10 @@
  * integrity check, one backup pass, the backup policy, and the words
  * the window puts to a moment and a verdict.
  *
+ * It looks after two files: the shared database, and the Vault database, a
+ * KeePass file the user points it at.  What they have in common is here
+ * and takes a cdb_which; what only a KeePass file needs is vault_file.h.
+ *
  * The file itself — its schema, location, connections, the copy and its
  * verification — is the shared module's (shared_db.h, compiled in from
  * ../../lib/shared_data); this is the daemon's use of it.  Nothing here writes
@@ -25,6 +29,13 @@
 #include <sys/types.h>
 
 #include "shared_db.h"
+
+/* Which database a fact or a pass is about. */
+typedef enum {
+    cdb_shared = 0,                  /* Notes, Tasks and Browser's, SQLite  */
+    cdb_vault,                       /* Vault's, a KeePass file             */
+    cdb_which_count
+} cdb_which;
 
 /* ── Opening ─────────────────────────────────────────────────────────────── */
 
@@ -104,10 +115,17 @@ char *cdb_file_sha256(const char *path);
  * when there is nothing to say; `when` is 0 before any check.
  */
 typedef struct {
+    bool     sealed;                 /* the contents are encrypted: a pass
+                                        vouches for the structure alone    */
     bool     ok;                     /* the checks ran AND passed           */
     bool     ran;                    /* the checks executed                 */
     int64_t  when;                   /* unix time of the pass, 0 = never    */
     char    *detail;                 /* the findings, or why it did not run */
+    int64_t  proved_at;              /* sealed: when Vault, which has the key,
+                                        found these very contents sound; 0:
+                                        it has not                          */
+    int64_t  outdated_at;            /* sealed, proved_at 0: when it last did
+                                        for this file, since changed; or 0  */
 } cdb_health;
 
 /*
@@ -140,8 +158,12 @@ void cdb_health_clear(cdb_health *health);
  *   health   — the verdict, or NULL when no check has been made
  *   checking — a check is running now (shown over the previous verdict)
  *   now      — unix time to judge "today" against
- *   summary  — receives "Healthy — checked 13:24 today", "Problems found —
- *              …", "Check did not complete — …", "Checking…" or "Not checked"
+ *   summary  — receives "Healthy — checked 13:24 today"; for a sealed
+ *              file "Contents verified — 13:24 today" when Vault proved
+ *              them, "Structure intact — changed since verified" when it
+ *              proved earlier ones, else "Structure intact — checked …";
+ *              "Problems found — …", "Check did
+ *              not complete — …", "Checking…" or "Not checked"
  *   detail   — receives the tooltip: the findings when there are any,
  *              else what the verdict means
  *
@@ -167,15 +189,55 @@ typedef enum {
  * or its due-check-and-claim for the poll, which backs up only when the
  * policy in the file says one is due and no other process holds the claim.
  *
+ * Two things go with it.  A backup of the shared database is followed by an
+ * archive of the apps' own small files (Notes' and Tasks' settings,
+ * Browser's open tabs, downloads list and plugins), as many kept.  A pass
+ * over the Vault database, one due or not, brings its fixed-name copy up to
+ * date (vault_copy_update) unless automatic backups are off.
+ *
  * Inputs:
- *   path     — the database file
+ *   which    — the database to back up
+ *   path     — the shared database file, which holds the policy
+ *   vault    — the Vault database file (unused for cdb_shared)
  *   periodic — the poll (shared_db_backup_if_due) rather than Back Up Now
  *   message  — receives the one-line outcome to show; NULL when there is
- *              nothing to say (a poll that found nothing due)
+ *              nothing to say (a poll that found nothing due, or a Vault
+ *              database the same as its newest backup)
  *
  * Output: what happened.
  */
-cdb_backup_result cdb_backup_run(const char *path, bool periodic, char **message);
+cdb_backup_result cdb_backup_run(cdb_which which, const char *path, const char *vault,
+                                 bool periodic, char **message);
+
+/*
+ * cdb_other_holders — which processes besides this one have the shared
+ * database open.
+ *
+ * Inputs:
+ *   path — the database
+ *
+ * Output: their names, "" for none; NULL when that cannot be told.
+ */
+char *cdb_other_holders(const char *path);
+
+/* What a file chosen for a restore is a backup of. */
+typedef enum {
+    cdb_kind_none,                   /* nothing this app backs up           */
+    cdb_kind_shared,
+    cdb_kind_vault,
+    cdb_kind_files                   /* the apps' files (app_files.h)       */
+} cdb_backup_kind;
+
+/*
+ * cdb_kind_of_backup — tell by its first bytes, whatever folder it is in
+ * (an archive also by its name).
+ *
+ * Inputs:
+ *   path — the file
+ *
+ * Output: the kind; cdb_kind_none also when it cannot be read.
+ */
+cdb_backup_kind cdb_kind_of_backup(const char *path);
 
 /*
  * cdb_restore — make `backup` the database at `path`: the module's
@@ -198,17 +260,44 @@ cdb_backup_result cdb_backup_run(const char *path, bool periodic, char **message
 int cdb_restore(const char *path, const char *backup, char **message);
 
 /*
- * cdb_policy_value — one backup-policy integer as the module applies it
+ * cdb_restore_guard — a restore's question (shared_db_restore_guard): does
+ * any process have the database open, or, for the Vault database, is a
+ * KeePass app running at all?  Such an app holds an unlocked copy in
+ * memory with the file closed, and would write it over the restored one.
+ *
+ * Inputs:
+ *   path — the database file
+ *   ctx  — the cdb_which, by address
+ *   err  — receives who has it open, or why that cannot be told
+ *
+ * Output: 0 when nobody does, -1 otherwise.
+ */
+int cdb_restore_guard(const char *path, void *ctx, char **err);
+
+/*
+ * cdb_policy_value — one integer of the backup policy both databases share, as the module applies it
  * (shared_backup_policy_get: the stored value or its default, held to its
  * range), so the window shows exactly what the backups obey.
  *
  * Inputs:
  *   db  — an open connection
- *   key — a SHARED_SETTING_BACKUP_* integer key
+ *   key — SHARED_SETTING_BACKUP_ENABLED, _INTERVAL_MIN or _KEEP
  *
  * Output: the value (the module's default when it cannot be read).
  */
 int64_t cdb_policy_value(shared_db *db, const char *key);
+
+/*
+ * cdb_backup_time — a moment a database's own backup passes recorded.
+ *
+ * Inputs:
+ *   db    — an open connection
+ *   which — the database
+ *   key   — SHARED_SETTING_BACKUP_LAST_AT, _SAME_AT or _CLAIM_AT
+ *
+ * Output: unix seconds, 0 when there is none.
+ */
+int64_t cdb_backup_time(shared_db *db, cdb_which which, const char *key);
 
 /*
  * cdb_policy_store — write one backup-policy integer to shared_settings,
@@ -223,6 +312,21 @@ int64_t cdb_policy_value(shared_db *db, const char *key);
  * Output: 0 on success, -1 on failure.
  */
 int cdb_policy_store(shared_db *db, const char *key, int64_t value, char **err);
+
+/*
+ * cdb_last_backup_words — when the last backup was made, whether the file
+ * has been found unchanged since, and why the last pass failed.  A Vault
+ * database chosen again may match a backup made before it was forgotten:
+ * "Already backed up; unchanged as of …".
+ *
+ * Inputs:
+ *   db    — an open connection
+ *   which — the database
+ *   now   — the current unix time
+ *
+ * Output: "Last backup 13:24 today" and the like, one or two lines (free it).
+ */
+char *cdb_last_backup_words(shared_db *db, cdb_which which, int64_t now);
 
 /*
  * cdb_path_inside — is `dir` the folder `other`, or inside it?  The test
@@ -240,9 +344,11 @@ bool cdb_path_inside(const char *dir, const char *other);
 
 /* ── Who has the file open, and what a crash leaves ──────────────────────── */
 
-/* One process holding the database file (or its -wal / -shm) open. */
+/* One process with a database: the file (or its -wal / -shm) open, or a
+ * KeePass app running, which may have the Vault database unlocked.        */
 typedef struct {
     pid_t pid;
+    bool  holds;                     /* it has the file open                */
     char  name[64];                  /* the process name (proc_name)        */
 } cdb_peer;
 
@@ -255,14 +361,32 @@ typedef struct {
  * one that crashed — so this list is the whole truth about who is
  * connected now.
  *
+ * A KeePass app reads its file, closes it and keeps the unlocked copy in
+ * memory, so for the Vault database the KeePass apps that are running are
+ * listed too, with `holds` false: whether one has THIS file unlocked
+ * cannot be seen from outside.
+ *
  * Inputs:
+ *   which — the database
  *   path  — the database file
  *   out   — receives a malloc'd array (free it), NULL when empty
  *   count — receives how many
  *
  * Output: 0 on success, -1 when the processes could not be listed.
  */
-int cdb_peers_read(const char *path, cdb_peer **out, size_t *count);
+int cdb_peers_read(cdb_which which, const char *path, cdb_peer **out, size_t *count);
+
+/*
+ * cdb_peers_words — that list as the window says it.
+ *
+ * Inputs:
+ *   peers, count — cdb_peers_read's answer
+ *
+ * Output: "Open in Notes (pid 812), this app", then on a line of its own
+ *         the KeePass apps that are running; "No process has the database
+ *         open" when there are neither.  Free it.
+ */
+char *cdb_peers_words(const cdb_peer *peers, size_t count);
 
 /* What a crashed or interrupted process can leave behind. */
 typedef struct {
@@ -280,12 +404,14 @@ typedef struct {
  * expires), and unfinished backup folders (swept once an hour old).
  *
  * Inputs:
- *   db   — an open connection (for the claim)
- *   path — the database file
- *   now  — the current unix time (passed in so it can be tested)
- *   out  — receives the findings
+ *   db    — an open connection (for the claim)
+ *   which — the database (a KeePass file has no write-ahead log)
+ *   path  — the database file
+ *   now   — the current unix time (passed in so it can be tested)
+ *   out   — receives the findings
  */
-void cdb_leftovers_read(shared_db *db, const char *path, int64_t now, cdb_leftovers *out);
+void cdb_leftovers_read(shared_db *db, cdb_which which, const char *path, int64_t now,
+                        cdb_leftovers *out);
 
 /*
  * cdb_leftovers_words — the leftovers as the window says them, one line
@@ -297,12 +423,31 @@ void cdb_leftovers_read(shared_db *db, const char *path, int64_t now, cdb_leftov
  *   backing_up — this process has a backup pass running now
  *   now        — the current unix time
  *
- * Output: the text (free it); the "nothing left behind" line when there
- *         is nothing.
+ * Output: the text (free it); "" when there is nothing.
  */
 char *cdb_leftovers_words(const cdb_leftovers *left, bool backing_up, int64_t now);
 
 /* ── Words ───────────────────────────────────────────────────────────────── */
+
+/*
+ * cdb_words — printf into a new string.
+ *
+ * Inputs:
+ *   fmt — the format and its arguments
+ *
+ * Output: the string, or NULL when memory runs out.
+ */
+char *cdb_words(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
+/*
+ * cdb_take_message — move a message into the caller's slot, or free it when
+ * the caller did not ask for one.
+ *
+ * Inputs:
+ *   slot    — the caller's optional out-param
+ *   message — the malloc'd message, or NULL
+ */
+void cdb_take_message(char **slot, char *message);
 
 /*
  * cdb_stamp — a moment in as few words as carry it: "13:24 today" on the

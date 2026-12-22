@@ -1,4 +1,4 @@
-# Tasks — Makefile.  See BUILD.md for the full reference.
+# Tasks — Makefile.  See docs/BUILD.md for the full reference.
 #
 #   make          build the app bundle
 #   make run      launch it against the sandbox data in dev/data
@@ -17,10 +17,9 @@ APP_NAME      = Tasks
 APP           = Tasks
 BUNDLE_ID     = io.camb.hermit.tasks
 # Folder under ~/Library/Application Support holding the database, the ini
-# and the Google client file; also names the keychain item of the Google
-# sign-in.  Renaming it moves none of them: move the folder by hand (and
-# sign in to Google again) when it changes.
-DATA_DIR_NAME = Tasks
+# and the attachments.  Renaming it moves none of them: move the folder by
+# hand when it changes.
+DATA_DIR_NAME = Hermit OS/tasks
 
 BUNDLE   = $(APP).app
 CONTENTS = $(BUNDLE)/Contents
@@ -35,7 +34,7 @@ VERSION := $(strip $(shell cat VERSION))
 # ── Sandbox data ─────────────────────────────────────────────────────────
 # `make run`, `make seed`, `make test` and `make ui-check` ALWAYS point the
 # app at these directories through TASKS_DATA_DIR (src/task_paths.h) — the
-# ini, attachments and the Google client file — and at a shared database
+# ini and attachments — and at a shared database
 # file inside them through HERMIT_SHARED_DB (shared_db.h), so no
 # development run ever uses the per-user data directory or the per-user
 # shared database.  dev/ is gitignored.
@@ -304,6 +303,7 @@ install: all
 	    pkill -KILL -xf "$(INSTALLED_BIN)" 2>/dev/null; \
 	    echo "Stopped the running $(APP_NAME)"; \
 	fi; \
+	sh "$(HERMIT_ROOT)/tools/migrate/one_folder.sh" Tasks && \
 	rm -rf "$(INSTALL_DIR)/$(BUNDLE)" && \
 	cp -R $(BUNDLE) "$(INSTALL_DIR)/$(BUNDLE)" && \
 	echo "Installed to $(INSTALL_DIR)/$(BUNDLE)" && \

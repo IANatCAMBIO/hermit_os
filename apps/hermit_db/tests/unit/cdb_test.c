@@ -260,15 +260,15 @@ test_backup(const char *path)
     shared_db_close(db);
 
     char *message = NULL;
-    cdb_backup_result r = cdb_backup_run(path, true, &message);
+    cdb_backup_result r = cdb_backup_run(cdb_shared, path, NULL, true, &message);
     check(r == cdb_backup_made && starts_with(message, "Backed up to " SHARED_DB_BACKUP_PREFIX),
           "backup: the first poll finds a backup due and makes it");
     check(message != NULL && strstr(message, "Z.db") != NULL, "backup: its name carries the time in UTC");
     free(message);
     message = NULL;
-    r = cdb_backup_run(path, true, &message);
+    r = cdb_backup_run(cdb_shared, path, NULL, true, &message);
     check(r == cdb_backup_none && message == NULL, "backup: the next poll finds nothing due and says nothing");
-    r = cdb_backup_run(path, false, &message);
+    r = cdb_backup_run(cdb_shared, path, NULL, false, &message);
     check(r == cdb_backup_made, "backup: Back Up Now backs up regardless");
     free(message);
     message = NULL;
@@ -277,13 +277,13 @@ test_backup(const char *path)
     db = cdb_open(path, NULL, NULL);
     check(cdb_policy_store(db, SHARED_SETTING_BACKUP_KEEP, 1, NULL) == 0, "policy: keep 1 is stored");
     shared_db_close(db);
-    r = cdb_backup_run(path, false, &message);
+    r = cdb_backup_run(cdb_shared, path, NULL, false, &message);
     check(r == cdb_backup_made && count_backups(dir) == 1, "backup: retention leaves the newest one");
     free(message);
     message = NULL;
     free(dir);
 
-    r = cdb_backup_run("/nonexistent/shared_data.db", false, &message);
+    r = cdb_backup_run(cdb_shared, "/nonexistent/shared_data.db", NULL, false, &message);
     check(r == cdb_backup_failed && starts_with(message, "Backup failed: "), "backup: a missing file fails with a reason");
     free(message);
 }
@@ -308,7 +308,7 @@ test_policy(const char *path)
           "policy: a value past the range reads back held to it");
     check(cdb_policy_store(db, SHARED_SETTING_BACKUP_ENABLED, 0, NULL) == 0 &&
           cdb_policy_value(db, SHARED_SETTING_BACKUP_ENABLED) == 0, "policy: the switch is stored");
-    check(cdb_policy_value(db, SHARED_SETTING_BACKUP_LAST_AT) > 0, "policy: the last backup's time is there");
+    check(cdb_backup_time(db, cdb_shared, SHARED_SETTING_BACKUP_LAST_AT) > 0, "policy: the last backup's time is there");
     shared_db_close(db);
 }
 
@@ -346,12 +346,20 @@ test_peers(const char *path)
     shared_db *db    = cdb_open(path, NULL, NULL);
     cdb_peer  *peers = NULL;
     size_t     count = 0;
-    check(cdb_peers_read(path, &peers, &count) == 0 && has_pid(peers, count, getpid()),
+    check(cdb_peers_read(cdb_shared, path, &peers, &count) == 0 && has_pid(peers, count, getpid()),
           "peers: this process is listed while its connection is open");
     check(count >= 1 && peers[0].name[0] != '\0', "peers: with its name");
     free(peers);
     shared_db_close(db);
-    check(cdb_peers_read(path, &peers, &count) == 0 && !has_pid(peers, count, getpid()),
+    cdb_peer vault = { .pid = 812, .holds = false, .name = "Vault" };
+    char    *words = cdb_peers_words(&vault, 1);
+    check(strcmp(words, "Running, and may have it unlocked: Vault (pid 812)") == 0,
+          "peers words: a running KeePass app is what is said, not that nobody has the file open");
+    free(words);
+    words = cdb_peers_words(NULL, 0);
+    check(strcmp(words, "No process has the database open") == 0, "peers words: nobody");
+    free(words);
+    check(cdb_peers_read(cdb_shared, path, &peers, &count) == 0 && !has_pid(peers, count, getpid()),
           "peers: and not once the connection is closed");
     free(peers);
 }
@@ -371,15 +379,15 @@ test_leftovers(const char *path)
     int64_t       now = (int64_t)time(NULL);
     cdb_leftovers left;
     sqlite3_exec(shared_db_handle(db), "PRAGMA wal_checkpoint(TRUNCATE)", NULL, NULL, NULL);
-    cdb_leftovers_read(db, path, now, &left);
+    cdb_leftovers_read(db, cdb_shared, path, now, &left);
     check(left.wal_bytes == 0 && left.claim_at == 0 && left.unfinished_backups == 0,
           "leftovers: a checkpointed file with no claim has none");
     char *text = cdb_leftovers_words(&left, false, now);
-    check(strncmp(text, "Nothing left behind", 19) == 0, "leftovers words: and says so");
+    check(text[0] == '\0', "leftovers words: and nothing is said");
     free(text);
 
     sqlite3_exec(shared_db_handle(db), "INSERT INTO tasks (title) VALUES ('x')", NULL, NULL, NULL);
-    cdb_leftovers_read(db, path, now, &left);
+    cdb_leftovers_read(db, cdb_shared, path, now, &left);
     check(left.wal_bytes > 0, "leftovers: a write leaves log content until the next checkpoint");
     text = cdb_leftovers_words(&left, false, now);
     check(strstr(text, "write-ahead log holds") != NULL, "leftovers words: the log content is named");
@@ -388,7 +396,7 @@ test_leftovers(const char *path)
     char claim[32];
     snprintf(claim, sizeof claim, "%lld", (long long)(now - 60));
     shared_settings_set(db, SHARED_SETTING_BACKUP_CLAIM_AT, claim, NULL);
-    cdb_leftovers_read(db, path, now, &left);
+    cdb_leftovers_read(db, cdb_shared, path, now, &left);
     check(left.claim_at == now - 60 && left.claim_live, "leftovers: a minute-old claim is live");
     text = cdb_leftovers_words(&left, false, now);
     check(strstr(text, "A backup claim from") != NULL && strstr(text, "expires after") != NULL,
@@ -397,7 +405,7 @@ test_leftovers(const char *path)
     text = cdb_leftovers_words(&left, true, now);
     check(strstr(text, "backup claim") == NULL, "leftovers words: not while this process's own pass runs");
     free(text);
-    cdb_leftovers_read(db, path, now + SHARED_BACKUP_CLAIM_LEASE_SEC, &left);
+    cdb_leftovers_read(db, cdb_shared, path, now + SHARED_BACKUP_CLAIM_LEASE_SEC, &left);
     check(!left.claim_live, "leftovers: a claim older than the lease has expired");
     text = cdb_leftovers_words(&left, false, now + SHARED_BACKUP_CLAIM_LEASE_SEC);
     check(strstr(text, "An expired backup claim") != NULL, "leftovers words: and is said to be ignored");
@@ -408,7 +416,7 @@ test_leftovers(const char *path)
     char  unfinished[1100];
     snprintf(unfinished, sizeof unfinished, "%s/" SHARED_DB_BACKUP_TMP_PREFIX "abc123", dir);
     mkdir(unfinished, 0700);
-    cdb_leftovers_read(db, path, now, &left);
+    cdb_leftovers_read(db, cdb_shared, path, now, &left);
     check(left.unfinished_backups == 1, "leftovers: an unfinished backup folder is counted");
     text = cdb_leftovers_words(&left, false, now);
     check(strstr(text, "1 unfinished backup folder left") != NULL, "leftovers words: and named");

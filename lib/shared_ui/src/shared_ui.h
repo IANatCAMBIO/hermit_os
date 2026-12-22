@@ -197,11 +197,13 @@ typedef NS_ENUM(NSInteger, SharedPickKind) {
  *   prompt    — the accept button's title, e.g. @"Open"
  *   types     — content types to allow (e.g. @[UTTypeImage]); nil = any
  *   start_dir — the folder to open in; nil = where the user last was
+ *   name      — the file name a save panel suggests; nil = none (open
+ *               panels ignore it)
  *   done      — called on the main thread, once, when the panel closes,
  *               with the chosen path, or nil when it was cancelled
  */
 void shared_ui_pick_path(SharedPickKind kind, NSString *message, NSString *prompt,
-                         NSArray<UTType *> *types, NSString *start_dir,
+                         NSArray<UTType *> *types, NSString *start_dir, NSString *name,
                          void (^done)(NSString *path));
 
 /* ── Windows ────────────────────────────────────────────────────────────── */
@@ -301,6 +303,23 @@ NSSplitViewItem *shared_ui_pane_item(NSView *view, CGFloat min_width);
  * Output: the label.
  */
 NSTextField *shared_ui_status_label(NSView *bar, NSLayoutYAxisAnchor *middle, NSTextAlignment alignment);
+
+/*
+ * shared_ui_status_show — THE way to put a message in a status label:
+ * shown at once at full strength, cutting short any fade an earlier
+ * message had under way.  A passing message (fade YES) is held for
+ * shared_look_status_hold, then faded out over shared_look_status_fade and
+ * cleared, unless a newer one has replaced it meanwhile; a steady one
+ * (fade NO) stays until the next.  A label that has faded is left clear
+ * at full opacity, so whatever is written next shows.
+ *
+ * Inputs:
+ *   label   — the label, from shared_ui_status_label (any other label
+ *             is only set: it has nowhere to keep the fade's turn)
+ *   message — the text; nil or empty clears
+ *   fade    — YES to fade it out after its hold
+ */
+void shared_ui_status_show(NSTextField *label, NSString *message, BOOL fade);
 
 /*
  * shared_ui_use_ui_font — give everything under a view the apps' text

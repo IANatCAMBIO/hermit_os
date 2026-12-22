@@ -16,7 +16,7 @@
  * an outline (its headings, text, links and controls, each control with
  * a reference, @N) or as its main text, acted on by reference or CSS
  * selector, pictured, and asked anything in JavaScript.  The routes are
- * listed in USER_GUIDE.md and the skill (skill/SKILL.md); the handlers in
+ * listed in docs/USER_GUIDE.md and the skill (skill/SKILL.md); the handlers in
  * control.m are the one source.
  *
  * Requests are read and answered on a background queue; every handler
@@ -27,12 +27,42 @@
 
 @class browser_context;
 
-/* The socket's name in the data directory.                                  */
-#define BROWSER_CONTROL_SOCKET "control.sock"
+/* The socket's name in browser_run_dir().                                   */
+#define BROWSER_CONTROL_SOCKET "browser.sock"
 
 /* The name the console script posts the page's console lines under (the
  * window keeps them: browser_window.h console_entries).                     */
 extern NSString *const browser_console_handler;
+
+/* Posted on the main thread when the session log (browser_control
+ * session_log) gains a request or is cleared from view; the object is the
+ * controller.                                                               */
+extern NSNotificationName const browser_control_log_changed;
+
+/*
+ * browser_control_entry — one request automation made, as the session log
+ * keeps it: when it arrived, who sent it (the client identity a tab's
+ * banner shows), what it asked, the tab it named (0 for none) and the
+ * status it was answered with.
+ */
+@interface browser_control_entry : NSObject
+@property (nonatomic, readonly) NSDate    *time;
+@property (nonatomic, readonly) NSString  *agent;
+@property (nonatomic, readonly) NSString  *method;
+@property (nonatomic, readonly) NSString  *path;
+@property (nonatomic, readonly) NSUInteger tab_id;
+@property (nonatomic, readonly) NSInteger  status;
+
+/*
+ * log_line — the entry as one line of a .log file: an ISO 8601 time with
+ * milliseconds and zone, the agent, the request, the status and the tab.
+ *
+ * Output:
+ *   e.g. "2026-12-22T09:48:06.123-05:00 Claude Code c544c7d9 (claude, pid
+ *   47526): GET /tabs/3/outline -> 200 (tab 3)", no newline.
+ */
+- (NSString *)log_line;
+@end
 
 @interface browser_control : NSObject
 
@@ -67,6 +97,29 @@ extern NSString *const browser_console_handler;
 
 /* Listening now.                                                            */
 @property (nonatomic, readonly) BOOL listening;
+
+/* Every request answered since launch, oldest first: what Export Log
+ * writes.  Kept in memory only, for this session.                          */
+@property (nonatomic, readonly) NSArray<browser_control_entry *> *session_log;
+
+/* The part of session_log the Automation popover shows: what came after
+ * its last Clear, oldest first.                                             */
+@property (nonatomic, readonly) NSArray<browser_control_entry *> *shown_log;
+
+/*
+ * clear_shown_log — the popover's Clear: shown_log empties, session_log
+ * keeps everything for Export.  Posts browser_control_log_changed.
+ */
+- (void)clear_shown_log;
+
+/*
+ * log_text — session_log as the text of a .log file: a line per request
+ * (browser_control_entry log_line), oldest first.
+ *
+ * Output:
+ *   the text, ending with a newline; empty with no requests.
+ */
+- (NSString *)log_text;
 
 /*
  * user_scripts — the scripts every tab installs while automation is on

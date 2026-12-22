@@ -372,7 +372,7 @@ run_export(NotesLibrary *lib, OnExportFormat format, NSArray<NSNumber *> *ids)
     shared_ui_pick_path(SharedPickFolder,
                     format == ON_EXPORT_HTML ? @"Choose Export Folder for HTML"
                                              : @"Choose Export Folder for Markdown",
-                    @"Export", nil, nil, ^(NSString *path) {
+                    @"Export", nil, nil, nil, ^(NSString *path) {
         if (path) on_library_export(lib, format, ids, path);
     });
 }

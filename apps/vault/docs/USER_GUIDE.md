@@ -1,6 +1,6 @@
 # Vault — User Guide
 
-The full reference for Vault. See [README.md](README.md) to install it and
+The full reference for Vault. See [README.md](../README.md) to install it and
 [BUILD.md](BUILD.md) to build it.
 
 - [Databases](#databases)
@@ -113,6 +113,17 @@ database with no password yet asks you to set one before it locks. Vault
 also locks every open database by itself after the idle time set in
 Preferences ▸ Security, and, as chosen there, when the Mac sleeps (on by
 default), the screen sleeps or you log out.
+
+**Saves are checked.** After each save Vault reads the file back from
+disk and opens it again, in the background; if it does not open, Vault says
+so while the database is still in memory, so it can be saved elsewhere.
+The key is held for that check, about as long as an unlock takes, even if
+you lock meanwhile, and quitting waits up to four seconds for it. What
+Vault finds, then and at each unlock, goes with the file's SHA-256 into
+the database the Hermit OS apps share, where [Hermit OS
+Database Manager](../../hermit_db/README.md) learns whether the file and its
+backups are sound. No password, key or content is recorded. Only KDBX 4
+files are recorded; upgrade an older one to have it covered.
 
 **Remember key files.** Preferences ▸ Security ▸ Remember Keyfile for
 Databases fills in a database's key file the next time it is opened. The
@@ -279,11 +290,18 @@ damaged by MacPass 0.4.
 
 ## Filling Browser
 
-Hermit OS [Browser](../browser/README.md) fills sign-in forms and
-one-time codes from Vault through its plugin, installed by
-`make install-plugin` in `apps/browser`. With Vault running and the
-database unlocked, entries whose URL matches the site appear under the
-sign-in field. Browser's guide has the details.
+Hermit OS [Browser](../../browser/README.md) fills sign-in forms and
+one-time codes from Vault: Vault serves them itself, with nothing to
+install. With Vault running and the database unlocked, a click on the
+chest beside a sign-in field offers the entries whose URL matches the
+site. Browser's guide has the details.
+
+Vault answers only Browser, recognised by its bundle identifier and its
+signing certificate, which must be the one Vault is signed with: install
+both apps with the same `CODESIGN_IDENTITY` ([BUILD.md](BUILD.md)).
+Signed ad hoc, Vault answers no one. It hands out an entry only for the
+site asked about, only while the database is unlocked, never changes the
+database and never logs a value.
 
 ## Plugins
 
@@ -297,7 +315,7 @@ A plugin has full access to your open databases. By default Vault loads
 only plugins with a valid code signature that its built-in plugin list
 marks as compatible with this version: **Load unsecure Plugins** and
 **Force loading of incompatible Plugins** relax that. The list knows
-Browser's plugin and MacPass's AutotypeURL and MacPassHTTP; it is never
+MacPass's AutotypeURL and MacPassHTTP; it is never
 downloaded, so a plugin it does not know loads only with **Force loading
 of incompatible Plugins** on.
 
@@ -408,6 +426,7 @@ Plugins' list grows when you make the window taller.
 | Databases | wherever you save them |
 | Preferences | `~/Library/Preferences/io.camb.hermit.vault.plist` (`defaults read io.camb.hermit.vault`) |
 | Plugins | `~/Library/Application Support/Vault` |
+| Browser's socket, while Vault runs | `~/Library/Application Support/Hermit OS/run/vault.sock`, mode 0600 |
 | Quick Look copies | a temporary folder, deleted when the preview closes |
 
 Vault keeps no passwords outside the database: no keychain items, no
@@ -458,8 +477,8 @@ Vault is MacPass 0.8.2 with these changes:
   window into it and Vault leaves the Dock while no window is open.
 - A treasure chest for its icon and its databases' icons, in place of
   MacPass's padlock, and a key for `.keyx` key files, which it also opens.
-- Browser's plugin is in Vault's plugin list, so it loads with no hidden
-  setting. Vault never contacts macpass.app: there is no Browse Available
+- Fills Browser's sign-in forms itself (`src/browser_fill.m`), with no
+  plugin. Vault never contacts macpass.app: there is no Browse Available
   Plugins and no download of MacPass's plugin list, and no question about
   it at launch.
 - Fixes: the private-window setting for opening URLs now works (it has no

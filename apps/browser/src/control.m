@@ -14,12 +14,14 @@
 #include "identity.h"
 
 #include <errno.h>
+#include <libproc.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 
 NSString *const browser_console_handler = @"browser_console";
+NSNotificationName const browser_control_log_changed = @"browser_control_log_changed";
 
 /* The answer to one request: a status, a Content-Type and the body.         */
 typedef void (^control_reply)(NSInteger status, NSString *type, NSData *body);
@@ -41,16 +43,52 @@ static NSString *const type_html = @"text/html; charset=utf-8";
 @property (nonatomic, strong) browser_window *tab;
 @property (nonatomic, assign) int64_t row_id;
 @property (nonatomic, copy)   NSString *op;
+@property (nonatomic, copy)   NSString *agent;    /* who sent it, as a tab's automation notice names it (client_identity) */
+@property (nonatomic, strong) NSDate   *time;     /* when it arrived                                                     */
 @end
 
 @implementation control_request
+@end
+
+@interface browser_control_entry ()
+@property (nonatomic, strong) NSDate    *time;
+@property (nonatomic, copy)   NSString  *agent;
+@property (nonatomic, copy)   NSString  *method;
+@property (nonatomic, copy)   NSString  *path;
+@property (nonatomic, assign) NSUInteger tab_id;
+@property (nonatomic, assign) NSInteger  status;
+@end
+
+@implementation browser_control_entry
+
+/*
+ * log_line — see control.h.
+ */
+- (NSString *)
+log_line
+{
+    static NSISO8601DateFormatter *format;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        format = [[NSISO8601DateFormatter alloc] init];
+        format.formatOptions = NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithFractionalSeconds;
+        format.timeZone      = NSTimeZone.localTimeZone;
+    });
+    NSString *tab = self.tab_id > 0 ? [NSString stringWithFormat:@" (tab %lu)", (unsigned long)self.tab_id] : @"";
+    return [NSString stringWithFormat:@"%@ %@: %@ %@ -> %ld%@", [format stringFromDate:self.time], self.agent,
+            self.method, self.path, (long)self.status, tab];
+}
+
 @end
 
 @interface browser_control ()
 @property (nonatomic, weak)   browser_context *context;
 @property (nonatomic, strong) dispatch_source_t source;     /* the listening socket's readability */
 @property (nonatomic, copy)   NSString *socket_path;
+@property (nonatomic, strong) NSMutableArray<browser_control_entry *> *log;   /* session_log */
+@property (nonatomic, assign) NSUInteger shown_from;   /* log's first index shown_log has: Clear moves it to the end */
 - (void)serve:(int)client;
+- (void)note_request:(control_request *)req status:(NSInteger)status;
 - (void)route:(control_request *)req then:(control_reply)done;
 @end
 
@@ -921,7 +959,8 @@ reply_store_error(control_reply done, char *err)
  * later.  The table at the end maps routes to them.                        */
 
 /*
- * h_status — GET /: the app, its version and process, how many tabs.
+ * h_status — GET /: the app, its version and process, how many tabs, and
+ * who the caller is taken to be (the name its tabs' notices show).
  */
 static void
 h_status(browser_control *c, control_request *req, control_reply done)
@@ -932,6 +971,7 @@ h_status(browser_control *c, control_request *req, control_reply done)
         @"pid":     @(getpid()),
         @"tabs":    @([browser_window all_windows].count),
         @"socket":  c.socket_path,
+        @"agent":   req.agent,
     });
 }
 
@@ -997,6 +1037,8 @@ h_open(browser_control *c, control_request *req, control_reply done)
     } else {
         tab = [browser_window open_window_with_context:context private:param_bool(req, @"private", NO)];
     }
+    tab.automation_agent = req.agent;
+    req.tab = tab;                       /* the session log names the tab it opened */
     navigate(tab, req, done);
 }
 
@@ -1723,6 +1765,110 @@ query_dict(const char *query)
     return out;
 }
 
+/*
+ * pass_through — the programs a request passes through on its way from
+ * the agent (the HTTP client, the shells and wrappers that ran it):
+ * client_process looks past them to the program that started them.
+ *
+ * Inputs:
+ *   name — a process's name
+ *
+ * Output:
+ *   YES for one of them.
+ */
+static BOOL
+pass_through(const char *name)
+{
+    static const char *const names[] = {
+        "curl", "wget", "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh",
+        "env", "xargs", "timeout", "nohup", "nice", "login",
+    };
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+        if (strcmp(name, names[i]) == 0) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+/*
+ * client_process — the program behind a connection, found by the kernel
+ * rather than taken from the client's word: the peer's process
+ * (LOCAL_PEERPID), then its parents, up to the first that is not
+ * pass_through — for Claude Code's curl, the claude process whose shell
+ * ran it.  The pid lets the user check it in Activity Monitor or ps.
+ *
+ * Inputs:
+ *   client — the accepted connection, its peer still connected
+ *
+ * Output:
+ *   "name, pid N", the last process looked at when every one passes
+ *   through, or nil when the peer cannot be read.
+ */
+static NSString *
+client_process(int client)
+{
+    pid_t     pid = 0;
+    socklen_t len = sizeof pid;
+    if (getsockopt(client, SOL_LOCAL, LOCAL_PEERPID, &pid, &len) != 0 || pid <= 0) {
+        return nil;
+    }
+    NSString *found = nil;
+    for (int depth = 0; pid > 1 && depth < browser_look_control_ancestry; depth++) {
+        struct proc_bsdinfo info;
+        if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != (int)sizeof info) {
+            break;
+        }
+        char name[sizeof info.pbi_name + 1];
+        const char *source = info.pbi_name[0] != '\0' ? info.pbi_name : info.pbi_comm;
+        size_t      cap    = info.pbi_name[0] != '\0' ? sizeof info.pbi_name : sizeof info.pbi_comm;
+        size_t      n      = strnlen(source, cap);
+        memcpy(name, source, n);
+        name[n] = '\0';
+        found = [NSString stringWithFormat:@"%@, pid %d", browser_string(name), (int)pid];
+        if (!pass_through(name)) {
+            break;
+        }
+        pid = (pid_t)info.pbi_ppid;
+    }
+    return found;
+}
+
+/*
+ * client_identity — who sent a request, for the automation notice
+ * (browser_window.h automation_agent): the name the client gave in its
+ * X-Agent header (Claude Code's skill sends "Claude Code" and its session),
+ * its control characters dropped and its length capped, then, in
+ * brackets, the program client_process found.  The name is the client's
+ * claim; the program and pid are not.
+ *
+ * Inputs:
+ *   declared — the X-Agent header's value, or NULL
+ *   process  — client_process's answer, or nil
+ *
+ * Output:
+ *   e.g. "Claude Code c544c7d9 (claude, pid 47526)"; "an unnamed program"
+ *   when neither is known.
+ */
+static NSString *
+client_identity(const char *declared, NSString *process)
+{
+    NSString *name = [[browser_string(declared) componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet]
+                      componentsJoinedByString:@""];
+    name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if (name.length > (NSUInteger)browser_look_control_agent_max) {
+        NSRange whole = [name rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, (NSUInteger)browser_look_control_agent_max)];
+        name = [[name substringToIndex:MIN(whole.length, name.length)] stringByAppendingString:@"…"];
+    }
+    if (name.length > 0 && process != nil) {
+        return [NSString stringWithFormat:@"%@ (%@)", name, process];
+    }
+    if (name.length > 0) {
+        return [NSString stringWithFormat:@"%@ (process unknown)", name];
+    }
+    return process ?: @"an unnamed program";
+}
+
 @implementation browser_control
 
 /*
@@ -1735,7 +1881,7 @@ init_with_context:(browser_context *)context
         return nil;
     }
     _context = context;
-    char *dir = browser_data_dir();
+    char *dir = browser_run_dir();
     NSString *path = dir != NULL ? [browser_string(dir) stringByAppendingPathComponent:@BROWSER_CONTROL_SOCKET] : @"";
     if (strlen(path.fileSystemRepresentation) >= sizeof ((struct sockaddr_un *)NULL)->sun_path) {
         /* A Unix socket's path is at most 103 bytes.  A data directory too
@@ -1744,6 +1890,7 @@ init_with_context:(browser_context *)context
         path = [NSTemporaryDirectory() stringByAppendingFormat:@"%@-%lx.sock", @BROWSER_BUNDLE_ID, (unsigned long)[path hash]];
     }
     _socket_path = path;
+    _log         = [NSMutableArray array];
     free(dir);
     return self;
 }
@@ -1806,6 +1953,69 @@ setEnabled:(BOOL)enabled
         [self stop];
     }
     browser_store_touched();
+}
+
+/*
+ * session_log — see control.h.
+ */
+- (NSArray<browser_control_entry *> *)
+session_log
+{
+    return [self.log copy];
+}
+
+/*
+ * shown_log — see control.h.
+ */
+- (NSArray<browser_control_entry *> *)
+shown_log
+{
+    return [self.log subarrayWithRange:NSMakeRange(self.shown_from, self.log.count - self.shown_from)];
+}
+
+/*
+ * clear_shown_log — see control.h.
+ */
+- (void)
+clear_shown_log
+{
+    self.shown_from = self.log.count;
+    [NSNotificationCenter.defaultCenter postNotificationName:browser_control_log_changed object:self];
+}
+
+/*
+ * log_text — see control.h.
+ */
+- (NSString *)
+log_text
+{
+    NSMutableString *text = [NSMutableString string];
+    for (browser_control_entry *entry in self.log) {
+        [text appendFormat:@"%@\n", [entry log_line]];
+    }
+    return text;
+}
+
+/*
+ * note_request:status: — add an answered request to the session log.  On
+ * the main thread, as every reply is made.
+ *
+ * Inputs:
+ *   req    — the request
+ *   status — the status it was answered with
+ */
+- (void)
+note_request:(control_request *)req status:(NSInteger)status
+{
+    browser_control_entry *entry = [[browser_control_entry alloc] init];
+    entry.time   = req.time;
+    entry.agent  = req.agent;
+    entry.method = req.method;
+    entry.path   = req.path;
+    entry.tab_id = req.tab.tab_id;
+    entry.status = status;
+    [self.log addObject:entry];
+    [NSNotificationCenter.defaultCenter postNotificationName:browser_control_log_changed object:self];
 }
 
 /*
@@ -1906,6 +2116,7 @@ serve:(int)client
     setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
     __weak browser_control *weak_self = self;
     dispatch_async(io_queue(), ^{
+        NSString            *process = client_process(client);   /* while the peer is surely connected */
         NSMutableData       *buf = [NSMutableData data];
         browser_http_request parsed;
         char                 chunk[16384];
@@ -1931,6 +2142,8 @@ serve:(int)client
         req.method = browser_string(parsed.method);
         req.path   = browser_string(parsed.path);
         req.query  = query_dict(parsed.query);
+        req.agent  = client_identity(parsed.agent, process);
+        req.time   = [NSDate date];
         NSString *bad = nil;
         if (parsed.body_len > 0) {
             NSError *error = nil;
@@ -1953,6 +2166,7 @@ serve:(int)client
                     return;
                 }
                 sent = YES;
+                [weak_self note_request:req status:status];
                 dispatch_async(io_queue(), ^{
                     send_response(client, status, type, body);
                 });
@@ -1971,7 +2185,10 @@ serve:(int)client
  * route:then: — find the request's handler and run it.  A path no route
  * has is 404; one whose routes take other methods, 405; a /tabs/{id}
  * route names a tab that must be open, else 404.  A tab's status bar
- * shows what automation asked of it.
+ * shows what automation asked of it, and the automation notice naming
+ * the agent (automation_agent) from then on.  A route that is no tab's
+ * (cookies, history, bookmarks, the tab list) is shown instead as a
+ * passing message, with the agent, in the front window's status bar.
  *
  * Inputs:
  *   req  — the request
@@ -1999,7 +2216,11 @@ route:(control_request *)req then:(control_reply)done
                 reply_error(done, 404, [NSString stringWithFormat:@"no tab %lld", id_value]);
                 return;
             }
+            req.tab.automation_agent = req.agent;
             [req.tab show_status:[NSString stringWithFormat:@"Automation: %@ %@", req.method, req.path]];
+        } else {
+            [[browser_window front_window] show_passing_status:[NSString stringWithFormat:@"Automation: %@ %@ — %@",
+                                                                req.method, req.path, req.agent]];
         }
         if (self.context == nil) {
             reply_error(done, 500, @"the app is shutting down");

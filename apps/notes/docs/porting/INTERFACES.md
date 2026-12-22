@@ -52,7 +52,7 @@ ownership · 10 data and test data · 11 code style · 12 verification ·
    `NOTES_DATA_DIR=$PWD/dev/data HERMIT_SHARED_DB=$PWD/dev/data/shared_data.db Notes.app/Contents/MacOS/Notes`
    (its log's first `[launch]` line names the database it opened — look
    at it).  Without them this build uses the real per-user files: its
-   settings in `~/Library/Application Support/Notes/` and the database it
+   settings in `~/Library/Application Support/Hermit OS/notes/` and the database it
    shares with Tasks in `~/Library/Application Support/Hermit OS/` — the
    owner's live data (`../../lib/shared_data/PLAN.md`, hard rules).
 3. **`document.c`, `bnbf.c`, `db.c` are not yours to change**, nor
@@ -527,7 +527,7 @@ its inputs as locals, and never reads `self.…` off the main thread.
 ## 10. Data and test data
 
 - **One data directory** (`config.h`): `$NOTES_DATA_DIR`, else
-  `~/Library/Application Support/Notes/`.  It holds `notes.ini` and the app
+  `~/Library/Application Support/Hermit OS/notes/`.  It holds `notes.ini` and the app
   lock `notes.lock` (held by the running app from launch to quit, so a
   second copy on the same data directory quits before it opens the
   database; `make seed` takes it too).  Nothing is resolved from

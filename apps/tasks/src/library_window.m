@@ -65,11 +65,6 @@ static NSString * const search_tooltip       =
 /* YES while a Compact toggle's slide and resize are running; a second
  * toggle is ignored until they finish. */
 @property (nonatomic, assign) BOOL compact_animating;
-/* Bumped by every status message, so only the latest one's timer fades it. */
-@property (nonatomic, assign) NSUInteger status_message_id;
-/* Timer that fires after shared_look_status_hold to begin the fade; at most
- * one at a time (invalidated when the next message arrives). */
-@property (nonatomic, strong) NSTimer *status_timer;
 /* Subscriptions to the app's four events; 0 once dropped. */
 @property (nonatomic, assign) guint listen_changed;
 @property (nonatomic, assign) guint listen_tasks;
@@ -82,7 +77,6 @@ static NSString * const search_tooltip       =
 
 /* Declared here because the C listeners below call it before its
  * definition; documented where it is defined. */
-- (void)show_status_message:(NSString *)message;
 - (void)update_window_title;
 - (NSSize)content_min_size;
 @end
@@ -173,7 +167,8 @@ on_app_notes(TaskApp *app, gpointer data)
 }
 
 /*
- * on_app_status — a one-line event message for the status bar.
+ * on_app_status — a one-line event message for the status bar, held and
+ * then faded out (shared_ui_status_show).
  *
  * Inputs:
  *   app     — the application context (unused)
@@ -183,7 +178,7 @@ on_app_notes(TaskApp *app, gpointer data)
 static void
 on_app_status(TaskApp *app, const gchar *message, gpointer data)
 {
-    [(__bridge TasksLibraryWindow *)data show_status_message:tasks_string(message)];
+    shared_ui_status_show(((__bridge TasksLibraryWindow *)data).status_right, tasks_string(message), YES);
 }
 
 /* ── Compact mode's plate ────────────────────────────────────────────── */
@@ -929,63 +924,6 @@ full_refresh
     tasks_editor_refresh_all();
 }
 
-/*
- * set_status_alpha:over:then: — set the event message's opacity through its
- * animator.  EVERY change goes this way, even an instant one: a new value
- * set through the animator replaces a fade in progress, where a plain
- * assignment would be drawn over by the fade's remaining frames.
- *
- * Inputs:
- *   alpha    — 1 to show the message, 0 to hide it
- *   duration — seconds the change takes; 0 for at once
- *   done     — called when the change has finished or been replaced; may
- *              be nil
- */
-- (void)
-set_status_alpha:(CGFloat)alpha over:(NSTimeInterval)duration then:(void (^)(void))done
-{
-    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
-        context.duration = duration;
-        self.status_right.animator.alphaValue = alpha;
-    } completionHandler:done];
-}
-
-/*
- * show_status_message: — put an event message in the status bar, hold it
- * for shared_look_status_hold, then fade it out over shared_look_status_fade
- * and clear it.  A newer message replaces it at once, at full strength,
- * whatever stage this one had reached.
- *
- * Inputs:
- *   message — the message
- */
-- (void)
-show_status_message:(NSString *)message
-{
-    /* Cancel the outstanding hold timer, releasing its captured state. */
-    [self.status_timer invalidate];
-    self.status_timer = nil;
-
-    self.status_message_id++;
-    self.status_right.stringValue = message;
-    [self set_status_alpha:1.0 over:0.0 then:nil];
-
-    NSUInteger message_id = self.status_message_id;
-    __weak TasksLibraryWindow *ws = self;
-    self.status_timer = [NSTimer scheduledTimerWithTimeInterval:shared_look_status_hold
-                                                        repeats:NO
-                                                          block:^(NSTimer *t) {
-        TasksLibraryWindow *s = ws;
-        if (!s || s.status_message_id != message_id) return;
-        s.status_timer = nil;
-        [s set_status_alpha:0.0 over:shared_look_status_fade then:^{
-            TasksLibraryWindow *faded = ws;
-            if (!faded || faded.status_message_id != message_id) return;
-            faded.status_right.stringValue = @"";
-        }];
-    }];
-}
-
 /* ── Task context menu ───────────────────────────────────────────────── */
 
 /*
@@ -1727,9 +1665,6 @@ shut_down
     task_app_unlisten(self.app, self.listen_notes);
     task_app_unlisten(self.app, self.listen_status);
     self.listen_changed = self.listen_tasks = self.listen_notes = self.listen_status = 0;
-    self.status_message_id++;       /* a pending status fade finds nothing to do */
-    [self.status_timer invalidate];
-    self.status_timer = nil;
 
     [self.task_list cancel_drag];
     [self.kanban cancel_drag];

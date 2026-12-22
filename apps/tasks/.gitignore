@@ -16,8 +16,3 @@ dev/
 # Agent worktrees live INSIDE the repo, so `git add` turns one into a
 # phantom submodule.  Ignore the parent so it cannot happen.
 .claude/worktrees/
-
-# A Google OAuth client the retired Google sync used: per-developer files
-# that may still sit in a checkout, never to be committed.
-client_credentials.mk
-client_secret*.json

@@ -10,12 +10,13 @@
 
 #include <stddef.h>
 
-/* A parsed request.  method and path are malloc'd; query is malloc'd or
- * NULL; body points into the buffer parsed.                                 */
+/* A parsed request.  method and path are malloc'd; query and agent are
+ * malloc'd or NULL; body points into the buffer parsed.                     */
 typedef struct {
     char       *method;     /* as sent, e.g. "GET"                            */
     char       *path;       /* percent-decoded, without the query             */
     char       *query;      /* the raw text after '?', or NULL                */
+    char       *agent;      /* the X-Agent header: who the client says it is, or NULL */
     const char *body;       /* body_len bytes, into the parsed buffer         */
     size_t      body_len;
 } browser_http_request;

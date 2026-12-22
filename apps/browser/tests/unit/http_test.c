@@ -41,6 +41,14 @@ main(void)
     free(x);
     browser_http_request_free(&req);
 
+    const char *named = "GET / HTTP/1.1\r\nHost: browser\r\nx-agent:  Claude Code 1a2b \r\n\r\n";
+    check(browser_http_parse(named, strlen(named), &req) == 1, "parse: a request with X-Agent");
+    check_str(req.agent, "Claude Code 1a2b", "parse: X-Agent's value, any case, trimmed");
+    browser_http_request_free(&req);
+    const char *plain = "GET / HTTP/1.1\r\nX-Agent:\r\n\r\n";
+    check(browser_http_parse(plain, strlen(plain), &req) == 1 && req.agent == NULL, "parse: an empty X-Agent is none");
+    browser_http_request_free(&req);
+
     const char *junk = "hello there\r\n\r\n";
     check(browser_http_parse(junk, strlen(junk), &req) == -1, "parse: not HTTP");
     const char *lower = "get / HTTP/1.1\r\n\r\n";

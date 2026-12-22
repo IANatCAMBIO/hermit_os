@@ -1,6 +1,6 @@
 /*
  * vault_test — filling from Vault, through a real browser window and a
- * stand-in for the plugin: a thread answering vault_protocol.h on a
+ * stand-in for Vault: a thread answering vault_protocol.h on a
  * scratch socket.  Which fields get a fill button, that Vault is asked
  * nothing until one is clicked, that a click fills that field alone, from
  * a menu when there are several entries, and that a script's click does
@@ -48,7 +48,7 @@ keep_menu(NSMenu *self, SEL cmd, NSMenuItem *item, NSPoint at, NSView *view)
 }
 
 /*
- * serve — the stand-in plugin: answer every client of a listening socket,
+ * serve — the stand-in for Vault: answer every client of a listening socket,
  * for the life of the program.
  *
  * Inputs:

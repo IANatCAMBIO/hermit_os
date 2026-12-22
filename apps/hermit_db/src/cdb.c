@@ -3,14 +3,19 @@
  * =========================================================================== */
 
 #include "cdb.h"
+#include "app_files.h"
+#include "vault_file.h"
+#include "vault_proof.h"
 
 #include <CommonCrypto/CommonDigest.h>
 #include <dirent.h>
 #include <libproc.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include <sys/param.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -31,19 +36,28 @@ static const char * const month_names[12] = {
                          "both passed against this file."
 #define DETAIL_SILENT    "The check gave no further detail."
 #define DETAIL_UNCHECKED "Nothing has verified this database yet.  Press Update."
-#define DETAIL_CHECKING  "PRAGMA integrity_check is running on a worker thread; " \
-                         "the verdict lands here."
+#define DETAIL_PROVED    "The file is complete, and Vault opened exactly these bytes with your " \
+                         "key and found every block of the contents sound: %s."
+#define DETAIL_OUTDATED  "The file is complete, but it has changed since Vault last verified its " \
+                         "contents: %s.  Another device or app may have saved it.  Unlock it in " \
+                         "Vault to verify it as it is now."
+#define DETAIL_CHECKING  "The check is running; the verdict lands here."
+
+/* The names of the running KeePass apps cdb_peers_read looks for: Vault,
+ * and the others that open the same file.                                  */
+static const char * const keepass_apps[] = { "Vault", "MacPass", "KeePassXC", "Strongbox" };
+
+/* The prefix of the keys that record each database's backup passes. */
+static const char * const key_prefixes[cdb_which_count] = { "", SHARED_VAULT_KEY_PREFIX };
+
+/* Bytes enough for a prefix and any backup setting's key. */
+#define KEY_MAX 64
 
 /*
- * take_message — move a message into the caller's slot, or free it when
- * the caller did not ask for one.
- *
- * Inputs:
- *   slot    — the caller's optional out-param
- *   message — the malloc'd message, or NULL
+ * cdb_take_message — see cdb.h.
  */
-static void
-take_message(char **slot, char *message)
+void
+cdb_take_message(char **slot, char *message)
 {
     if (slot != NULL) {
         *slot = message;
@@ -53,18 +67,10 @@ take_message(char **slot, char *message)
 }
 
 /*
- * words — printf into a new string.
- *
- * Inputs:
- *   fmt — the format and its arguments
- *
- * Output: the string, or NULL when memory runs out.
+ * cdb_words — see cdb.h.
  */
-static char *
-words(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
-
-static char *
-words(const char *fmt, ...)
+char *
+cdb_words(const char *fmt, ...)
 {
     va_list ap;
     char   *out = NULL;
@@ -109,7 +115,7 @@ cdb_totals_read(shared_db *db, cdb_totals *out, char **err)
     memset(out, 0, sizeof *out);
     if (sqlite3_prepare_v2(handle, sql, -1, &stmt, NULL) != SQLITE_OK ||
         sqlite3_step(stmt) != SQLITE_ROW) {
-        take_message(err, words("cannot count: %s", sqlite3_errmsg(handle)));
+        cdb_take_message(err, cdb_words("cannot count: %s", sqlite3_errmsg(handle)));
         sqlite3_finalize(stmt);
         return -1;
     }
@@ -155,10 +161,8 @@ cdb_file_sha256(const char *path)
     }
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];
     CC_SHA256_Final(digest, &ctx);
-    char *hex = malloc(2 * CC_SHA256_DIGEST_LENGTH + 1);
-    for (size_t i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
-        snprintf(hex + 2 * i, 3, "%02x", digest[i]);
-    }
+    char *hex = malloc(VAULT_PROOF_HEX_SIZE);
+    vault_proof_hex(digest, hex);
     return hex;
 }
 
@@ -182,7 +186,7 @@ cdb_health_check_file(const char *path, cdb_health *out)
         out->detail = detail;
         detail      = NULL;
     } else if (rc < 0) {
-        out->detail = words("cannot check %s: %s", path, err != NULL ? err : "unknown error");
+        out->detail = cdb_words("cannot check %s: %s", path, err != NULL ? err : "unknown error");
     }
     free(detail);
     free(err);
@@ -215,11 +219,22 @@ cdb_health_words(const cdb_health *health, bool checking, int64_t now,
         *detail  = strdup(DETAIL_UNCHECKED);
         return 0;
     }
-    const char *lead  = health->ok  ? "Healthy \xe2\x80\x94 checked"
+    if (health->ok && (health->proved_at > 0 || health->outdated_at > 0)) {
+        bool  proved = health->proved_at > 0;
+        char *at     = cdb_stamp(proved ? health->proved_at : health->outdated_at, now);
+        *summary = proved ? cdb_words("Contents verified \xe2\x80\x94 %s", at)
+                          : strdup("Structure intact \xe2\x80\x94 changed since verified");
+        *detail  = cdb_words(proved ? DETAIL_PROVED : DETAIL_OUTDATED, at);
+        free(at);
+        return 1;
+    }
+    const char *pass  = health->sealed ? "Structure intact \xe2\x80\x94 checked"
+                                       : "Healthy \xe2\x80\x94 checked";
+    const char *lead  = health->ok  ? pass
                       : health->ran ? "Problems found \xe2\x80\x94"
                                     : "Check did not complete \xe2\x80\x94";
     char       *stamp = cdb_stamp(health->when, now);
-    *summary = words("%s %s", lead, stamp);
+    *summary = cdb_words("%s %s", lead, stamp);
     free(stamp);
     /* A failed check with no words must not borrow the sentence that says
      * both checks passed.                                                  */
@@ -235,86 +250,188 @@ cdb_health_words(const cdb_health *health, bool checking, int64_t now,
  * cdb_backup_run — see cdb.h.
  */
 cdb_backup_result
-cdb_backup_run(const char *path, bool periodic, char **message)
+cdb_backup_run(cdb_which which, const char *path, const char *vault, bool periodic,
+               char **message)
 {
     char      *why = NULL;           /* why the connection did not open     */
     shared_db *db  = shared_db_open_existing(path, &why);
     if (db == NULL) {
-        take_message(message, words("Backup failed: %s", why != NULL ? why : "unknown error"));
+        cdb_take_message(message, cdb_words("Backup failed: %s", why != NULL ? why : "unknown error"));
         free(why);
         return cdb_backup_failed;
     }
     char *out = NULL;                /* the new backup's path               */
     char *err = NULL;                /* the module's message                */
-    int   rc  = periodic
-                ? shared_db_backup_if_due(db, time(NULL), &out, &err)
-                : (shared_db_backup(db, &out, &err) == 0 ? 1 : -1);
+    int   rc;                        /* 1 made, 0 none needed, -1 failed    */
+    int   copy = 0;                  /* vault_copy_update's answer          */
+    if (which == cdb_vault) {
+        vault_series vs;
+        vault_series_init(&vs, vault);
+        rc = periodic
+             ? shared_series_backup_if_due(db, &vs.series, time(NULL), &out, &err)
+             : (shared_series_backup(db, &vs.series, &out, &err) == 0 ? 1 : -1);
+        if (rc >= 0 && cdb_policy_value(db, SHARED_SETTING_BACKUP_ENABLED) != 0) {
+            copy = vault_copy_update(db, vault, &err);
+        }
+    } else {
+        rc = periodic
+             ? shared_db_backup_if_due(db, time(NULL), &out, &err)
+             : (shared_db_backup(db, &out, &err) == 0 ? 1 : -1);
+        if (rc > 0 && app_files_backup(db, path, &err) != 0) {
+            rc = -1;
+        }
+    }
+    if (copy != 0) {                 /* the window shows it, and that it was mended */
+        shared_settings_set(db, SHARED_VAULT_KEY_PREFIX SHARED_SETTING_BACKUP_LAST_ERROR, copy < 0 ? err : NULL, NULL);
+    }
     shared_db_close(db);
 
     cdb_backup_result result;
     char             *text = NULL;
-    if (rc > 0) {
+    if (copy < 0) {
+        result = cdb_backup_made_with_problem;
+        text   = cdb_words("The backups are fine, but %s", err != NULL ? err : "the fixed-name copy failed");
+    } else if (rc > 0) {
         const char *slash = out != NULL ? strrchr(out, '/') : NULL;
         result = cdb_backup_made;
-        text   = words("Backed up to %s", slash != NULL ? slash + 1 : "?");
+        text   = cdb_words("Backed up to %s", slash != NULL ? slash + 1 : "?");
     } else if (rc < 0 && out != NULL) {
         /* The copy was made and verified; what came after it (pruning the
          * oldest backups) failed — the module's message says both.        */
         result = cdb_backup_made_with_problem;
-        text   = words("Backup made with a problem: %s", err != NULL ? err : "unknown error");
+        text   = cdb_words("Backup made with a problem: %s", err != NULL ? err : "unknown error");
     } else if (rc < 0) {
         result = cdb_backup_failed;
-        text   = words("Backup failed: %s", err != NULL ? err : "unknown error");
+        text   = cdb_words("Backup failed: %s", err != NULL ? err : "unknown error");
     } else {
         result = cdb_backup_none;
     }
     free(out);
     free(err);
-    take_message(message, text);
+    cdb_take_message(message, text);
     return result;
 }
 
 /*
- * restore_guard — shared_db_restore's question: does any process have
- * the database open?  Asked before anything is done, and again after the
- * slow part, just before the file is moved, so an app started meanwhile
- * is caught.
+ * peer_names — the peers of one kind, "Notes (pid 812), this app".
  *
  * Inputs:
- *   path — the database file
- *   ctx  — unused
- *   err  — receives who has it open, or why that cannot be told
+ *   peers, count — cdb_peers_read's answer
+ *   holds        — which kind: those with the file open, or the others
  *
- * Output: 0 when nobody has it open, -1 otherwise.
+ * Output: the names (free it), empty when there are none.
  */
-static int
-restore_guard(const char *path, void *ctx, char **err)
+static char *
+peer_names(const cdb_peer *peers, size_t count, bool holds)
 {
-    (void)ctx;
+    char *names = strdup("");
+    for (size_t i = 0; i < count; i++) {
+        if (peers[i].holds != holds) {
+            continue;
+        }
+        const char *comma = names[0] != '\0' ? ", " : "";
+        char       *more  = peers[i].pid == getpid()
+            ? cdb_words("%s%sthis app", names, comma)
+            : cdb_words("%s%s%s (pid %d)", names, comma, peers[i].name, (int)peers[i].pid);
+        free(names);
+        names = more;
+    }
+    return names;
+}
+
+/*
+ * cdb_peers_words — see cdb.h.
+ */
+char *
+cdb_peers_words(const cdb_peer *peers, size_t count)
+{
+    char *open    = peer_names(peers, count, true);
+    char *running = peer_names(peers, count, false);
+    char *text    = running[0] == '\0' && open[0] == '\0'
+        ? strdup("No process has the database open")
+        : cdb_words("%s%s%s%s%s", open[0] != '\0' ? "Open in " : "", open,
+                    open[0] != '\0' && running[0] != '\0' ? "\n" : "",
+                    running[0] != '\0' ? "Running, and may have it unlocked: " : "", running);
+    free(open);
+    free(running);
+    return text;
+}
+
+/*
+ * cdb_restore_guard — see cdb.h.
+ */
+int
+cdb_restore_guard(const char *path, void *ctx, char **err)
+{
     cdb_peer *peers = NULL;
     size_t    count = 0;
-    if (cdb_peers_read(path, &peers, &count) != 0) {
-        *err = words("cannot tell which apps have the database open, so it was not replaced");
+    if (cdb_peers_read(*(const cdb_which *)ctx, path, &peers, &count) != 0) {
+        *err = cdb_words("cannot tell which apps have the database open, so it was not replaced");
         return -1;
     }
     if (count == 0) {
         return 0;
     }
-    char  *names = NULL;
-    size_t len   = 0;
-    FILE  *f     = open_memstream(&names, &len);
-    for (size_t i = 0; f != NULL && i < count; i++) {
-        fprintf(f, "%s%s (pid %d)", i == 0 ? "" : ", ",
-                peers[i].pid == getpid() ? "this app" : peers[i].name, (int)peers[i].pid);
-    }
-    if (f != NULL) {
-        fclose(f);
-    }
-    *err = words("the database is open in %s: quit %s and restore again",
-                 names != NULL ? names : "another app", count == 1 ? "it" : "them");
-    free(names);
+    char *open    = peer_names(peers, count, true);
+    char *running = peer_names(peers, count, false);
+    *err = open[0] != '\0'
+        ? cdb_words("the database is open in %s%s%s: quit %s and restore again", open,
+                    running[0] != '\0' ? ", " : "", running, count == 1 ? "it" : "them")
+        : cdb_words("%s may have the database unlocked and would save over the restored one: "
+                    "quit %s and restore again", running, count == 1 ? "it" : "them");
+    free(open);
+    free(running);
     free(peers);
     return -1;
+}
+
+/*
+ * cdb_other_holders — see cdb.h.
+ */
+char *
+cdb_other_holders(const char *path)
+{
+    cdb_peer *peers = NULL;
+    size_t    count = 0;
+    size_t    others = 0;
+    if (cdb_peers_read(cdb_shared, path, &peers, &count) != 0) {
+        return NULL;
+    }
+    for (size_t i = 0; i < count; i++) {
+        if (peers[i].pid != getpid()) {
+            peers[others++] = peers[i];
+        }
+    }
+    char *names = peer_names(peers, others, true);
+    free(peers);
+    return names;
+}
+
+/*
+ * cdb_kind_of_backup — see cdb.h.
+ */
+cdb_backup_kind
+cdb_kind_of_backup(const char *path)
+{
+    static const char    sqlite[]  = "SQLite format 3";
+    static const uint8_t keepass[] = { 0x03, 0xD9, 0xA2, 0x9A };
+    static const uint8_t gzip[]    = { 0x1F, 0x8B };
+    const char *name = strrchr(path, '/') != NULL ? strrchr(path, '/') + 1 : path;
+    char        head[sizeof sqlite] = "";
+    FILE       *f = fopen(path, "rb");
+    if (f == NULL) {
+        return cdb_kind_none;
+    }
+    size_t got = fread(head, 1, sizeof head, f);
+    fclose(f);
+    if (got == sizeof head && memcmp(head, sqlite, sizeof sqlite) == 0) {
+        return cdb_kind_shared;
+    }
+    if (got >= sizeof keepass && memcmp(head, keepass, sizeof keepass) == 0) {
+        return cdb_kind_vault;
+    }
+    return got >= sizeof gzip && memcmp(head, gzip, sizeof gzip) == 0
+           && strncmp(name, APP_FILES_PREFIX, strlen(APP_FILES_PREFIX)) == 0 ? cdb_kind_files : cdb_kind_none;
 }
 
 /*
@@ -326,16 +443,17 @@ cdb_restore(const char *path, const char *backup, char **message)
     char *safety = NULL;             /* the backup of the file replaced     */
     char *aside  = NULL;             /* where the file replaced went        */
     char *err    = NULL;             /* the module's message                */
-    int   rc     = shared_db_restore(path, backup, restore_guard, NULL, &safety, &aside, &err);
+    cdb_which which = cdb_shared;    /* for the guard                       */
+    int   rc     = shared_db_restore(path, backup, cdb_restore_guard, &which, &safety, &aside, &err);
     const char *name = strrchr(backup, '/') != NULL ? strrchr(backup, '/') + 1 : backup;
     if (rc == 0) {
-        take_message(message, safety != NULL
-            ? words("Restored %s; the database it replaced is in %s and backed up as %s",
+        cdb_take_message(message, safety != NULL
+            ? cdb_words("Restored %s; the database it replaced is in %s and backed up as %s",
                     name, aside, strrchr(safety, '/') + 1)
-            : words("Restored %s; the database it replaced is in %s (it could not be backed up)",
+            : cdb_words("Restored %s; the database it replaced is in %s (it could not be backed up)",
                     name, aside));
     } else {
-        take_message(message, words("Restore failed: %s", err != NULL ? err : "unknown error"));
+        cdb_take_message(message, cdb_words("Restore failed: %s", err != NULL ? err : "unknown error"));
     }
     free(safety);
     free(aside);
@@ -355,6 +473,19 @@ cdb_policy_value(shared_db *db, const char *key)
 }
 
 /*
+ * cdb_backup_time — see cdb.h.
+ */
+int64_t
+cdb_backup_time(shared_db *db, cdb_which which, const char *key)
+{
+    char    full[KEY_MAX];
+    int64_t value = 0;
+    snprintf(full, sizeof full, "%s%s", key_prefixes[which], key);
+    shared_settings_get_int(db, full, 0, &value, NULL);
+    return value;
+}
+
+/*
  * cdb_policy_store — see cdb.h.
  */
 int
@@ -363,6 +494,34 @@ cdb_policy_store(shared_db *db, const char *key, int64_t value, char **err)
     char text[32];                   /* the value as shared_settings holds it */
     snprintf(text, sizeof text, "%lld", (long long)value);
     return shared_settings_set(db, key, text, err);
+}
+
+/*
+ * cdb_last_backup_words — see cdb.h.
+ */
+char *
+cdb_last_backup_words(shared_db *db, cdb_which which, int64_t now)
+{
+    char    key[KEY_MAX];
+    int64_t made = cdb_backup_time(db, which, SHARED_SETTING_BACKUP_LAST_AT);
+    int64_t same = cdb_backup_time(db, which, SHARED_SETTING_BACKUP_SAME_AT);
+    char   *why  = NULL;             /* why the last pass failed, if it did */
+    snprintf(key, sizeof key, "%s%s", key_prefixes[which], SHARED_SETTING_BACKUP_LAST_ERROR);
+    shared_settings_get(db, key, &why, NULL);
+
+    char *made_at = cdb_stamp(made, now);
+    char *same_at = cdb_stamp(same, now);
+    bool  failed  = why != NULL && why[0] != '\0';
+    char *text    = cdb_words("%s%s%s%s%s%s",
+                              made > 0 ? "Last backup " : same > 0 ? "Already backed up" : "No backup made yet",
+                              made > 0 ? made_at : "",
+                              same > made ? "; unchanged as of " : "", same > made ? same_at : "",
+                              failed ? "\n\xe2\x9a\xa0 The last backup pass reported: " : "",
+                              failed ? why : "");
+    free(made_at);
+    free(same_at);
+    free(why);
+    return text;
 }
 
 /*
@@ -471,10 +630,35 @@ pid_holds(pid_t pid, const char *path)
 }
 
 /*
+ * is_keepass_app — whether a process of this user is one of keepass_apps.
+ *
+ * Inputs:
+ *   pid — the process
+ *
+ * Output: true when it is.
+ */
+static bool
+is_keepass_app(pid_t pid)
+{
+    struct proc_bsdinfo info;
+    char                name[2 * MAXCOMLEN + 1];
+    if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != (int)sizeof info ||
+        info.pbi_uid != getuid() || proc_name(pid, name, sizeof name) <= 0) {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof keepass_apps / sizeof *keepass_apps; i++) {
+        if (strcmp(name, keepass_apps[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/*
  * cdb_peers_read — see cdb.h.
  */
 int
-cdb_peers_read(const char *path, cdb_peer **out, size_t *count)
+cdb_peers_read(cdb_which which, const char *path, cdb_peer **out, size_t *count)
 {
     *out   = NULL;
     *count = 0;
@@ -496,11 +680,13 @@ cdb_peers_read(const char *path, cdb_peer **out, size_t *count)
     cdb_peer *peers = NULL;
     size_t    found = 0;
     for (int i = 0; i < n; i++) {
-        if (pids[i] <= 0 || !pid_holds(pids[i], real)) {
+        bool holds = pids[i] > 0 && pid_holds(pids[i], real);
+        if (!holds && (which != cdb_vault || pids[i] <= 0 || !is_keepass_app(pids[i]))) {
             continue;
         }
         peers = realloc(peers, (found + 1) * sizeof *peers);
-        peers[found].pid = pids[i];
+        peers[found].pid   = pids[i];
+        peers[found].holds = holds;
         if (proc_name(pids[i], peers[found].name, sizeof peers[found].name) <= 0) {
             snprintf(peers[found].name, sizeof peers[found].name, "pid %d", (int)pids[i]);
         }
@@ -516,16 +702,17 @@ cdb_peers_read(const char *path, cdb_peer **out, size_t *count)
  * cdb_leftovers_read — see cdb.h.
  */
 void
-cdb_leftovers_read(shared_db *db, const char *path, int64_t now, cdb_leftovers *out)
+cdb_leftovers_read(shared_db *db, cdb_which which, const char *path, int64_t now,
+                   cdb_leftovers *out)
 {
     memset(out, 0, sizeof *out);
-    char *wal = words("%s-wal", path);
-    out->wal_bytes = cdb_file_size(wal);
-    if (out->wal_bytes < 0) {
-        out->wal_bytes = 0;
+    if (which == cdb_shared) {
+        char   *wal   = cdb_words("%s-wal", path);
+        int64_t bytes = cdb_file_size(wal);
+        out->wal_bytes = bytes > 0 ? bytes : 0;
+        free(wal);
     }
-    free(wal);
-    out->claim_at   = cdb_policy_value(db, SHARED_SETTING_BACKUP_CLAIM_AT);
+    out->claim_at   = cdb_backup_time(db, which, SHARED_SETTING_BACKUP_CLAIM_AT);
     out->claim_live = out->claim_at > 0 && out->claim_at <= now &&
                       now - out->claim_at < SHARED_BACKUP_CLAIM_LEASE_SEC;
     char *dir = shared_db_backup_dir(db, NULL);
@@ -550,9 +737,9 @@ cdb_leftovers_words(const cdb_leftovers *left, bool backing_up, int64_t now)
 {
     char *text = strdup("");
     if (left->wal_bytes > 0) {
-        char *line = words("The write-ahead log holds %lld KB not yet folded into the file; the next "
+        char *line = cdb_words("The write-ahead log holds %lld KB not yet folded into the file; the next "
                            "writer folds it in.", (long long)((left->wal_bytes + 1023) / 1024));
-        char *both = words("%s%s", text, line);
+        char *both = cdb_words("%s%s", text, line);
         free(text);
         free(line);
         text = both;
@@ -560,30 +747,25 @@ cdb_leftovers_words(const cdb_leftovers *left, bool backing_up, int64_t now)
     if (left->claim_at > 0 && !backing_up) {
         char *stamp = cdb_stamp(left->claim_at, now);
         char *line  = left->claim_live
-            ? words("%sA backup claim from %s is held by no pass here: another process's, or one "
+            ? cdb_words("%sA backup claim from %s is held by no pass here: another process's, or one "
                     "that crashed; it expires after %d minutes.", text[0] ? "\n" : "", stamp,
                     SHARED_BACKUP_CLAIM_LEASE_SEC / 60)
-            : words("%sAn expired backup claim from %s, left by a pass that never finished; the "
+            : cdb_words("%sAn expired backup claim from %s, left by a pass that never finished; the "
                     "next poll ignores it.", text[0] ? "\n" : "", stamp);
-        char *both = words("%s%s", text, line);
+        char *both = cdb_words("%s%s", text, line);
         free(stamp);
         free(text);
         free(line);
         text = both;
     }
     if (left->unfinished_backups > 0) {
-        char *line = words("%s%d unfinished backup folder%s left in the backup folder, swept once an hour old.",
+        char *line = cdb_words("%s%d unfinished backup folder%s left in the backup folder, swept once an hour old.",
                            text[0] ? "\n" : "", left->unfinished_backups,
                            left->unfinished_backups == 1 ? "" : "s");
-        char *both = words("%s%s", text, line);
+        char *both = cdb_words("%s%s", text, line);
         free(text);
         free(line);
         text = both;
-    }
-    if (text[0] == '\0') {
-        free(text);
-        text = strdup("Nothing left behind: a crashed app's connection dies with it, its files closed "
-                      "and its locks released by macOS.");
     }
     return text;
 }
@@ -606,7 +788,7 @@ cdb_stamp(int64_t when, int64_t now)
     bool today = localtime_r(&now_t, &now_tm) != NULL &&
                  when_tm.tm_year == now_tm.tm_year &&
                  when_tm.tm_yday == now_tm.tm_yday;
-    return today ? words("%02d:%02d today", when_tm.tm_hour, when_tm.tm_min)
-                 : words("%s %d at %02d:%02d", month_names[when_tm.tm_mon],
+    return today ? cdb_words("%02d:%02d today", when_tm.tm_hour, when_tm.tm_min)
+                 : cdb_words("%s %d at %02d:%02d", month_names[when_tm.tm_mon],
                          when_tm.tm_mday, when_tm.tm_hour, when_tm.tm_min);
 }

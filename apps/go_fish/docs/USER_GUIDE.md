@@ -28,7 +28,7 @@ message after each. Grant them in **System Settings → Privacy & Security**:
 
 If you launch before granting permissions, the binary will exit and
 write the failure to its attempt counter at
-`~/Library/Application Support/go_fish/attempts.txt`. The next two
+`~/Library/Application Support/Hermit OS/go_fish/attempts.txt`. The next two
 launches add a 1 s and 2 s sleep before retrying; after a 3rd failed
 preflight, the binary exits *cleanly* (`exit 0`) and resets the counter —
 so when launched as a Login Item, a missing permission re-prompts at most
@@ -261,7 +261,7 @@ populates), via the `LSSharedFileList` session list. Contract:
 - **Launches once at login.** Unlike the old LaunchAgent, a Login Item is
   not auto-restarted if it crashes. A permission-prompt guard still
   applies: the binary tracks attempts in
-  `~/Library/Application Support/go_fish/attempts.txt`, sleeping 0 s, 1 s,
+  `~/Library/Application Support/Hermit OS/go_fish/attempts.txt`, sleeping 0 s, 1 s,
   then 2 s before consecutive permission preflights, and after the 3rd
   failure exits with `0` and resets the counter — so a missing permission
   can't re-prompt on every login.

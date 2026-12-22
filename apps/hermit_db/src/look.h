@@ -26,8 +26,10 @@ static const double cdb_look_peer_scan_s = 5.0;
 
 /* ── The window (db_window.h) ─────────────────────────────────────────────── */
 
-static const double cdb_look_text_w       = 340.0;  /* wrapped text: the backup folder line  */
-static const double cdb_look_path_w       = 220.0;  /* the database path, wrapped in the plate */
+static const double cdb_look_window_w     = 432.0;  /* the content, whichever database it shows */
+static const double cdb_look_text_w       = 380.0;  /* wrapped text: window_w less the margins and indent */
+static const double cdb_look_path_w       = 220.0;  /* the path and the format, wrapped in the plate */
+static const double cdb_look_switch_gap   = 14.0;   /* under the switch between the databases */
 static const double cdb_look_indent       = 12.0;   /* a section's controls under its heading */
 static const double cdb_look_margin       = 20.0;   /* the column's left and right margins   */
 static const double cdb_look_margin_top   = 16.0;

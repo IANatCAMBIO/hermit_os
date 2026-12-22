@@ -34,7 +34,7 @@ Read with it:
    `make test`, `make ui-check` set `TASKS_DATA_DIR` to a directory under
    `dev/` (gitignored) and `HERMIT_SHARED_DB` to a database file inside it.
    Never run the binary by hand without BOTH set: a plain launch uses
-   `~/Library/Application Support/Tasks/` and the shared database Notes
+   `~/Library/Application Support/Hermit OS/tasks/` and the shared database Notes
    uses too (`~/Library/Application Support/Hermit OS/`), which are the
    installed apps' real data.  The rules of the shared database
    (`../../lib/shared_data/PLAN.md`) apply as well.
@@ -86,7 +86,7 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
 
 | Module | What it is |
 |---|---|
-| `task_paths` | the data directory for the ini, attachments and Google client file (`$TASKS_DATA_DIR`, else `~/Library/Application Support/Tasks`) and the fence round the live data |
+| `task_paths` | the data directory for the ini and attachments (`$TASKS_DATA_DIR`, else `~/Library/Application Support/Hermit OS/tasks`) and the fence round the live data |
 | `task_config` | the settings: `<data dir>/tasks.ini`, one registry of keys and defaults |
 | `task_app` | `TaskApp` (the open database + the event bus) and the outside-change watch |
 | `task_loop` | timers, main-queue hand-back, background work, on libdispatch |

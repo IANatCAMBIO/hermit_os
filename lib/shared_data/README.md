@@ -76,7 +76,7 @@ another folder to a `backups` folder beside itself.  The backup policy
 lives in the file's `shared_settings` table, so both apps follow one policy
 and a due backup runs once, in whichever app is running (a ten-minute
 lease, `backup_claim_at`).  Backups are ON by default: hourly, keeping the
-newest 48 (two days).
+newest 2.
 
 Backup files are named `shared_data-YYYYMMDD-HHMMSSZ.db` — the time in
 **UTC**, so names sort chronologically across daylight-saving changes —
@@ -90,6 +90,17 @@ placeholder); one older than an hour is removed by the next backup.
 removing old backups then failed) and releases the claim;
 `backup_last_error` records the last failure, including a pruning failure
 after a good copy.
+
+**A second series.** `shared_series_*` runs the same pass for another
+file: Hermit OS Database Manager backs up the Vault database (a KeePass
+file, never part of this one) with it.  That file's path is the
+`vault_path` setting.  There is one policy, the keys above, for every
+series, and one cadence: a backup of the shared database makes the others
+due.  What a series' own passes record is under the same keys after its
+prefix (`vault_backup_last_at`, …).  A periodic pass that finds it identical to its
+newest backup makes no copy and records `vault_backup_same_at`. A series
+may say which backups it knows to be good (`good`); pruning never deletes
+the newest of those.
 
 ## Restoring a backup
 
@@ -107,7 +118,8 @@ libproc), so the usual refusal comes before anything is done.  Then:
    damaged file may not copy (step 6 keeps it anyway);
 4. the backup settings (`backup_enabled`, `backup_dir`,
    `backup_interval_min`, `backup_keep`, `backup_last_at`) are carried from
-   the live file into the copy, and `backup_claim_at` and
+   the live file into the copy, with `vault_path` and the Vault
+   database's own backup settings, and `backup_claim_at` and
    `backup_last_error` dropped: they say where and when backups are made
    now, not then;
 5. the copy is verified, then `guard` is asked again, in case an app was

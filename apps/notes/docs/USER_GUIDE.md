@@ -1,6 +1,6 @@
 # Notes — User Guide
 
-The full reference for Notes. See [README.md](README.md) to install it and
+The full reference for Notes. See [README.md](../README.md) to install it and
 [BUILD.md](BUILD.md) to build it.
 
 - [Tags](#tags)
@@ -211,8 +211,8 @@ and deleted with the line that showed it.
 | The shared database (default) | `~/Library/Application Support/Hermit OS/shared_data.db` |
 | Which file both apps open, when not the default | `~/Library/Application Support/Hermit OS/location` (one line: the path) |
 | Backups (default; Hermit OS Database Manager's) | `~/Library/Application Support/Hermit OS/backups/` |
-| Notes' settings | `~/Library/Application Support/Notes/notes.ini` |
-| App lock (one running copy per data folder) | `~/Library/Application Support/Notes/notes.lock` |
+| Notes' settings | `~/Library/Application Support/Hermit OS/notes/notes.ini` |
+| App lock (one running copy per data folder) | `~/Library/Application Support/Hermit OS/notes/notes.lock` |
 
 The database must be on a local disk, outside iCloud Drive, Dropbox and
 other synced folders (the app refuses such a file). Notes only **opens**
@@ -248,7 +248,7 @@ make ui-check # the UI test alone; window snapshots in dev/snapshots
 ```
 
 See [BUILD.md](BUILD.md) for the build and
-[docs/porting/INTERFACES.md](docs/porting/INTERFACES.md) for how the code is
+[docs/porting/INTERFACES.md](porting/INTERFACES.md) for how the code is
 organised. The GTK sources this port is written from are in git at the
 last GTK commit, `51ec5a4`.
 

@@ -44,6 +44,8 @@
 #import "MPPlugin.h"
 #import "MPEntryContextMenuDelegate.h"
 #import "MPAutotypeDoctor.h"
+#import "browser_fill.h"
+#import "contents_proof.h"
 #import "keepass_file_types.h"
 #import "vault_menu_bar.h"
 #import "vault_ui.h"
@@ -63,6 +65,9 @@ static NSString *const about_quote =
     @"\u201cKeep it secret. Keep it safe.\u201d \u2014 Gandalf, The Fellowship of the Ring";
 static const CGFloat about_icon_size = 128.0;
 static NSString *const build_date_key = @"VaultBuildDate";
+
+/* How long quitting may wait, in seconds, for a database just saved to be read back. */
+static const NSTimeInterval quit_proof_limit = 4.0;
 
 typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
   MPAppStartupStateNone = 0,
@@ -223,6 +228,17 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
 }
 
 /*
+ * applicationWillTerminate: — a database saved by quitting is still being
+ * read back (contents_proof.h): give that time to end.
+ *
+ * Inputs:
+ *   notification — unused
+ */
+- (void)applicationWillTerminate:(NSNotification *)notification {
+  contents_proof_finish(quit_proof_limit);
+}
+
+/*
  * open_key_file: — a key file opened from Finder: choose it on the unlock
  * screen of the frontmost locked database, or, with none on screen, say
  * what the file is for. It is never read as a database.
@@ -276,6 +292,7 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
   [MPAutotypeDaemon defaultDaemon];
   [MPPluginHost sharedHost];
   [self.menu_bar start];
+  browser_fill_start();
   self.startupState |= MPAppStartupStateFinishedLaunch;
   // Here we just opt-in for allowing our bar to be customized throughout the app.
   NSApplication.sharedApplication.automaticCustomizeTouchBarMenuItemEnabled = YES;

@@ -81,6 +81,44 @@ browser_http_decode(char *text, int plus_space)
 }
 
 /*
+ * find_header — one header's value, its surrounding blanks trimmed.
+ *
+ * Inputs:
+ *   headers   — the header lines (after the request line)
+ *   end       — where they end
+ *   name      — the header's name with its colon, lower case ("content-length:")
+ *   value_len — out: the value's length, when found
+ *
+ * Output:
+ *   the value, pointing into headers, or NULL when the header is absent.
+ */
+static const char *
+find_header(const char *headers, const char *end, const char *name, size_t *value_len)
+{
+    size_t name_len = strlen(name);
+    for (const char *line = headers; line < end; ) {
+        const char *eol = memchr(line, '\n', (size_t)(end - line));
+        if (eol == NULL) {
+            eol = end;
+        }
+        if ((size_t)(eol - line) >= name_len && strncasecmp(line, name, name_len) == 0) {
+            const char *value = line + name_len;
+            const char *stop  = eol;
+            while (value < stop && isspace((unsigned char)*value)) {
+                value++;
+            }
+            while (stop > value && isspace((unsigned char)stop[-1])) {
+                stop--;
+            }
+            *value_len = (size_t)(stop - value);
+            return value;
+        }
+        line = eol + 1;
+    }
+    return NULL;
+}
+
+/*
  * content_length — the Content-Length header's value.
  *
  * Inputs:
@@ -93,26 +131,16 @@ browser_http_decode(char *text, int plus_space)
 static long
 content_length(const char *headers, const char *end)
 {
-    static const char name[] = "content-length:";
-    for (const char *line = headers; line < end; ) {
-        const char *eol = memchr(line, '\n', (size_t)(end - line));
-        if (eol == NULL) {
-            eol = end;
-        }
-        if ((size_t)(eol - line) > sizeof name - 1 && strncasecmp(line, name, sizeof name - 1) == 0) {
-            const char *value = line + sizeof name - 1;
-            while (value < eol && isspace((unsigned char)*value)) {
-                value++;
-            }
-            if (value == eol || !isdigit((unsigned char)*value)) {
-                return -1;
-            }
-            long n = strtol(value, NULL, 10);
-            return n < 0 ? -1 : n;
-        }
-        line = eol + 1;
+    size_t      len   = 0;
+    const char *value = find_header(headers, end, "content-length:", &len);
+    if (value == NULL) {
+        return 0;
     }
-    return 0;
+    if (len == 0 || !isdigit((unsigned char)*value)) {
+        return -1;
+    }
+    long n = strtol(value, NULL, 10);
+    return n < 0 ? -1 : n;
 }
 
 /* browser_http_parse — see http.h.                                         */
@@ -150,7 +178,11 @@ browser_http_parse(const char *buf, size_t len, browser_http_request *req)
     const char *q = memchr(target, '?', (size_t)(sp2 - target));
     req->path  = strndup(target, (size_t)((q != NULL ? q : sp2) - target));
     req->query = q != NULL ? strndup(q + 1, (size_t)(sp2 - q - 1)) : NULL;
-    if (req->method == NULL || req->path == NULL || (q != NULL && req->query == NULL)) {
+    size_t      agent_len = 0;
+    const char *agent     = find_header(line_end + 1, buf + head_len, "x-agent:", &agent_len);
+    req->agent = agent != NULL && agent_len > 0 ? strndup(agent, agent_len) : NULL;
+    if (req->method == NULL || req->path == NULL || (q != NULL && req->query == NULL) ||
+        (agent != NULL && agent_len > 0 && req->agent == NULL)) {
         browser_http_request_free(req);
         return -1;
     }
@@ -167,6 +199,7 @@ browser_http_request_free(browser_http_request *req)
     free(req->method);
     free(req->path);
     free(req->query);
+    free(req->agent);
     memset(req, 0, sizeof *req);
 }
 

@@ -7,11 +7,8 @@
 #import "ui_util.h"
 
 #include "vault_protocol.h"
-#include "shared_db.h"
 
 #include <ctype.h>
-#include <sys/socket.h>
-#include <sys/un.h>
 #include <unistd.h>
 
 /* ── The page script ────────────────────────────────────────────────────── */
@@ -247,7 +244,7 @@ static NSString *const hide_script = @"window.__browser_vault_show && window.__b
 /* ── Talking to Vault ───────────────────────────────────────────────────── */
 
 /*
- * exchange — send one request to the plugin and read its answer
+ * exchange — send one request to Vault and read its answer
  * (vault_protocol.h).  Blocks for up to VAULT_TIMEOUT_S: never on the
  * main thread.
  *
@@ -261,19 +258,16 @@ static NSString *const hide_script = @"window.__browser_vault_show && window.__b
 static NSDictionary *
 exchange(NSDictionary *request, NSString **error)
 {
-    const char *given = getenv(VAULT_SOCKET_ENV);
-    NSString   *path  = given != NULL ? @(given)
-                        : [NSString pathWithComponents:@[NSHomeDirectory(), @SHARED_DB_DIR_RELATIVE, @VAULT_SOCKET_DIR, @VAULT_SOCKET_NAME]];
-    struct sockaddr_un address = { .sun_family = AF_UNIX };
-    struct timeval     limit   = { .tv_sec = VAULT_TIMEOUT_S };
-    int                on      = 1;
-    int                fd      = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd < 0 || strlcpy(address.sun_path, path.fileSystemRepresentation, sizeof address.sun_path) >= sizeof address.sun_path
+    struct sockaddr_un address;
+    struct timeval     limit = { .tv_sec = VAULT_TIMEOUT_S };
+    int                on    = 1;
+    int                fd    = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0 || vault_socket_address(NSHomeDirectory().fileSystemRepresentation, &address) != 0
         || connect(fd, (struct sockaddr *)&address, sizeof address) != 0) {
         if (fd >= 0) {
             close(fd);
         }
-        *error = @"Vault is not running, or its Browser plugin is not installed";
+        *error = @"Vault is not running";
         return nil;
     }
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
@@ -281,7 +275,7 @@ exchange(NSDictionary *request, NSString **error)
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
 
     /* A request is far smaller than the socket's buffer: one write takes
-     * it whole.  The plugin hangs up on a caller it does not trust, so a
+     * it whole.  Vault hangs up on a caller it does not trust, so a
      * failed write is left for the read to report. */
     NSData *sent = [NSJSONSerialization dataWithJSONObject:request options:0 error:NULL];
     (void)write(fd, sent.bytes, sent.length);
@@ -299,7 +293,7 @@ exchange(NSDictionary *request, NSString **error)
         return nil;
     }
     if (received.length == 0) {
-        *error = @"Vault’s plugin does not recognise this copy of Browser: build and install both together";
+        *error = @"Vault does not recognise this copy of Browser: build and install both with the same signing certificate";
         return nil;
     }
     NSDictionary *answer = [NSJSONSerialization JSONObjectWithData:received options:0 error:NULL];

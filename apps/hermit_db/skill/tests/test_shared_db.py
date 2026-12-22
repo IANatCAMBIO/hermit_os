@@ -285,8 +285,10 @@ class Transactions(unittest.TestCase):
         keep = shared_db.SETTING_BACKUP_KEEP
         self.assertEqual(shared_db.backup_policy_get(conn, keep),
                          shared_db.BACKUP_KEEP_DEFAULT)
-        for stored, want in (("0", 1), ("9999", 500), (" 7", 7), ("7 ", 48),
-                             ("x", 48), ("1_0", 48), ("+3", 3)):
+        default = shared_db.BACKUP_KEEP_DEFAULT
+        for stored, want in (("0", 1), ("9999", 500), (" 7", 7),
+                             ("7 ", default), ("x", default),
+                             ("1_0", default), ("+3", 3)):
             with shared_db.write_txn(conn):
                 conn.execute("INSERT OR REPLACE INTO shared_settings "
                              "VALUES (?, ?)", (keep, stored))

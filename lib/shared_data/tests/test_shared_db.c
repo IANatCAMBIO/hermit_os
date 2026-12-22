@@ -2192,7 +2192,8 @@ test_backup_crash(void)
     CHECK(shared_db_backup(db, NULL, NULL) == 0, "backup after it went stale");
     CHECK(count_prefixed(dir, SHARED_DB_BACKUP_TMP_PREFIX) == 0,
           "the stale leftover was removed");
-    CHECK(count_backups(dir) == 3, "three good backups");
+    CHECK(count_backups(dir) == SHARED_BACKUP_KEEP_DEFAULT,
+          "of three good backups, as many as are kept");
     shared_db_close(db);
     free(dir);
     free(path);
