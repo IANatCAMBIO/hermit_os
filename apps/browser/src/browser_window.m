@@ -309,40 +309,114 @@ static NSString *const observed_keys[] = {
 
 /* Where WebKit's next new web view for this page goes
  * (createWebViewWithConfiguration:): a page's own window.open and a link
- * with a target open a tab in front; the link menu's two items say.       */
+ * with a target open a tab in front; the context menu's items say.      */
 typedef enum {
     browser_link_open_default,   /* a tab, in front */
     browser_link_open_tab,       /* Open Link in New Tab: a tab, behind */
-    browser_link_open_window,    /* Open Link in New Window: a window of its own */
+    browser_link_open_window,    /* Open Link / Image / Frame / Video in New Window: a window of its own */
 } browser_link_open;
 
 /*
- * browser_web_view — the tab's WKWebView, with Open Link in New Tab added
- * to a link's context menu.  WebKit does not say which link the menu is
- * for, so both "Open Link in New …" items replay WebKit's own Open Link in
- * New Window action (its target and action, sent from its own item, which
- * is how WebKit tells its items apart): WebKit then asks the UI delegate
- * for a new web view, and link_open, set first, says where it goes.
+ * browser_web_search — what the web view's UI delegate (the browser_window)
+ * offers its context menu: the search engine's name for the Search With
+ * item's title, and the search itself.
  */
-/* WebKit's identifier for that item: _WKMenuItemIdentifierOpenLinkInNewWindow
- * in WKMenuItemIdentifiersPrivate.h, not public on macOS; its value read
- * from WebKit at run time (macOS 26).  Should it change, the menu simply
- * goes without the new item.                                              */
-static NSString *const webkit_open_link_in_window = @"WKMenuItemIdentifierOpenLinkInNewWindow";
+@protocol browser_web_search
+/*
+ * search_engine_name — the engine Settings picked, as the menu names it.
+ *
+ * Output:
+ *   the engine's name, or the custom query URL's host.
+ */
+- (NSString *)
+search_engine_name;
 
+/*
+ * search_web_for: — search for some words in a new tab in front.
+ *
+ * Inputs:
+ *   text — the words (the page's selection)
+ */
+- (void)
+search_web_for:(NSString *)text;
+@end
+
+/* WebKit's identifiers for the context-menu items this view takes over:
+ * the _WKMenuItemIdentifier… constants of WKMenuItemIdentifiersPrivate.h,
+ * not public on macOS; their values read from WebKit at run time
+ * (macOS 26).  Should one change, that item keeps WebKit's behaviour.    */
+static NSString *const webkit_open_link_in_window  = @"WKMenuItemIdentifierOpenLinkInNewWindow";
+static NSString *const webkit_open_image_in_window = @"WKMenuItemIdentifierOpenImageInNewWindow";
+static NSString *const webkit_open_frame_in_window = @"WKMenuItemIdentifierOpenFrameInNewWindow";
+static NSString *const webkit_open_media_in_window = @"WKMenuItemIdentifierOpenMediaInNewWindow";
+static NSString *const webkit_search_web           = @"WKMenuItemIdentifierSearchWeb";
+
+/*
+ * webkit_menu_route — one context-menu item rerouted through
+ * browser_web_view's open_in: the item shown, WebKit's item whose action
+ * it replays (the same one, but for the added Open Link in New Tab), that
+ * item's own target and action, and where the new page goes.
+ */
+@interface webkit_menu_route : NSObject
+@property (nonatomic, strong) NSMenuItem        *shown;
+@property (nonatomic, strong) NSMenuItem        *webkit_item;
+@property (nonatomic, strong) id                 target;
+@property (nonatomic, assign) SEL                action;
+@property (nonatomic, assign) browser_link_open  open;
+@end
+
+@implementation webkit_menu_route
+@end
+
+/*
+ * browser_web_view — the tab's WKWebView, with its context menu made to
+ * act inside this browser:
+ *   - Open Link in New Tab is added to a link's menu.  WebKit does not say
+ *     which link the menu is for, so it, like Open Link / Image / Frame /
+ *     Video in New Window, replays WebKit's own action (its target and
+ *     action, sent from its own item, which is how WebKit tells its items
+ *     apart): WebKit then asks the UI delegate for a new web view, and
+ *     link_open, set first, says where it goes — WebKit's items alone
+ *     would open a tab, whatever they are called.
+ *   - Search With searches with the engine Settings picked, in a tab.
+ *     WebKit's item calls the system's Search With service, which Safari
+ *     provides, so it opened the search in Safari.
+ */
 @interface browser_web_view : WKWebView
 @property (nonatomic, assign) browser_link_open link_open;
-@property (nonatomic, strong) NSMenuItem *webkit_window_item;   /* WebKit's Open Link in New Window, while its menu is up */
-@property (nonatomic, strong) id          webkit_target;        /* ... and the target and action WebKit gave it */
-@property (nonatomic, assign) SEL         webkit_action;
+@property (nonatomic, strong) NSMutableArray<webkit_menu_route *> *routes;   /* while a context menu is up */
 @end
 
 @implementation browser_web_view
 
 /*
- * willOpenMenu:withEvent: — a context menu is about to open: on a link,
- * put Open Link in New Tab before WebKit's Open Link in New Window, and
- * route both through open_link: so each can say where the page goes.
+ * route_item:shown:open: — send a menu item through open_in:, keeping what
+ * WebKit gave it so open_in: can replay it.
+ *
+ * Inputs:
+ *   webkit_item — WebKit's item, whose action is replayed
+ *   shown       — the item shown: webkit_item itself, or one added
+ *   open        — where the new page goes
+ */
+- (void)
+route_item:(NSMenuItem *)webkit_item shown:(NSMenuItem *)shown open:(browser_link_open)open
+{
+    webkit_menu_route *route = [[webkit_menu_route alloc] init];
+    route.shown       = shown;
+    route.webkit_item = webkit_item;
+    route.target      = webkit_item.target;
+    route.action      = webkit_item.action;
+    route.open        = open;
+    [self.routes addObject:route];
+    shown.target = self;
+    shown.action = @selector(open_in:);
+}
+
+/*
+ * willOpenMenu:withEvent: — a context menu is about to open: put Open Link
+ * in New Tab before WebKit's Open Link in New Window, route every
+ * "… in New Window" item through open_in:, and make Search With this
+ * browser's.
  *
  * Inputs:
  *   menu  — WebKit's menu for what was clicked
@@ -352,48 +426,79 @@ static NSString *const webkit_open_link_in_window = @"WKMenuItemIdentifierOpenLi
 willOpenMenu:(NSMenu *)menu withEvent:(NSEvent *)event
 {
     [super willOpenMenu:menu withEvent:event];
-    self.link_open          = browser_link_open_default;
-    self.webkit_window_item = nil;
-    NSInteger index = [menu.itemArray indexOfObjectPassingTest:^BOOL(NSMenuItem *item, NSUInteger i, BOOL *stop) {
-        return [item.identifier isEqualToString:webkit_open_link_in_window];
-    }];
-    if (index == NSNotFound) {
-        return;
+    self.link_open = browser_link_open_default;
+    self.routes    = [NSMutableArray array];
+    NSArray<NSString *> *window_items = @[ webkit_open_link_in_window, webkit_open_image_in_window,
+                                           webkit_open_frame_in_window, webkit_open_media_in_window ];
+    for (NSMenuItem *item in [menu.itemArray copy]) {
+        if ([item.identifier isEqualToString:webkit_open_link_in_window]) {
+            NSMenuItem *tab_item = [[NSMenuItem alloc] initWithTitle:@"Open Link in New Tab" action:NULL keyEquivalent:@""];
+            [menu insertItem:tab_item atIndex:[menu indexOfItem:item]];
+            [self route_item:item shown:tab_item open:browser_link_open_tab];
+        }
+        if ([window_items containsObject:item.identifier]) {
+            [self route_item:item shown:item open:browser_link_open_window];
+        } else if ([item.identifier isEqualToString:webkit_search_web]) {
+            id<browser_web_search> owner = (id<browser_web_search>)self.UIDelegate;
+            item.title  = [NSString stringWithFormat:@"Search with %@", [owner search_engine_name]];
+            item.target = self;
+            item.action = @selector(search_selection:);
+        }
     }
-    NSMenuItem *window_item = menu.itemArray[(NSUInteger)index];
-    self.webkit_window_item = window_item;
-    self.webkit_target      = window_item.target;
-    self.webkit_action      = window_item.action;
-    window_item.target = self;
-    window_item.action = @selector(open_link:);
-    NSMenuItem *tab_item = [[NSMenuItem alloc] initWithTitle:@"Open Link in New Tab" action:@selector(open_link:) keyEquivalent:@""];
-    tab_item.target = self;
-    [menu insertItem:tab_item atIndex:index];
 }
 
 /*
- * open_link: — Open Link in New Tab or in New Window: note which, then
- * run WebKit's own action for the link.
+ * open_in: — a rerouted item was chosen: note where the page goes, then
+ * run WebKit's own action for it, from WebKit's own item.
  *
  * Inputs:
  *   sender — the menu item chosen
  */
 - (void)
-open_link:(NSMenuItem *)sender
+open_in:(NSMenuItem *)sender
 {
-    NSMenuItem *window_item = self.webkit_window_item;
-    self.link_open = sender == window_item ? browser_link_open_window : browser_link_open_tab;
-    window_item.target = self.webkit_target;
-    window_item.action = self.webkit_action;
-    [NSApp sendAction:self.webkit_action to:self.webkit_target from:window_item];
-    self.webkit_window_item = nil;
-    self.webkit_target      = nil;
+    for (webkit_menu_route *route in self.routes) {
+        if (route.shown == sender) {
+            self.link_open           = route.open;
+            route.webkit_item.target = route.target;
+            route.webkit_item.action = route.action;
+            [NSApp sendAction:route.action to:route.target from:route.webkit_item];
+            break;
+        }
+    }
+    self.routes = nil;
+}
+
+/*
+ * search_selection: — Search With: the page's selection (text fields
+ * included, which a script's getSelection does not see), searched for by
+ * the UI delegate.
+ *
+ * Inputs:
+ *   sender — the menu item
+ */
+- (void)
+search_selection:(NSMenuItem *)sender
+{
+    /* WKWebView answers the Services menu (NSServicesMenuRequestor)
+     * without declaring it in its public header. */
+    id<NSServicesMenuRequestor> requestor = (id<NSServicesMenuRequestor>)self;
+    if (![requestor respondsToSelector:@selector(writeSelectionToPasteboard:types:)]) {
+        return;
+    }
+    NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
+    NSString     *text  = [requestor writeSelectionToPasteboard:board types:@[ NSPasteboardTypeString ]]
+                          ? [board stringForType:NSPasteboardTypeString] : nil;
+    [board releaseGlobally];
+    if (text.length > 0) {
+        [(id<browser_web_search>)self.UIDelegate search_web_for:text];
+    }
 }
 
 @end
 
 @interface browser_window () <NSWindowDelegate, NSToolbarDelegate, NSSearchFieldDelegate, NSMenuDelegate,
-                              WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate>
+                              WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, browser_web_search>
 @property (nonatomic, strong) browser_context *context;
 @property (nonatomic, strong) WKWebView *web_view;
 @property (nonatomic, assign) BOOL is_private;
@@ -1422,17 +1527,73 @@ load_url:(NSURL *)url
 - (void)
 load_input:(NSString *)text
 {
-    char *engine_id = browser_store_setting(self.context.store, BROWSER_SETTING_SEARCH, BROWSER_SEARCH_DEFAULT);
-    char *custom    = browser_store_setting(self.context.store, BROWSER_SETTING_SEARCH_CUSTOM, "");
-    char *url       = browser_url_from_input(text.UTF8String, browser_search_url(engine_id, custom));
+    NSURL *url = [self url_for_text:text search:NO];
+    if (url != nil) {
+        [self load_url:url];
+    }
+}
+
+/*
+ * url_for_text:search: — the URL for some text under the search engine
+ * Settings picked: what the address bar makes of it (url_input.h), or,
+ * with search, always the search for it.
+ *
+ * Inputs:
+ *   text   — the text
+ *   search — YES to search even for text that looks like an address
+ *
+ * Output:
+ *   the URL, or nil for blank text.
+ */
+- (NSURL *)
+url_for_text:(NSString *)text search:(BOOL)search
+{
+    char *engine_id  = browser_store_setting(self.context.store, BROWSER_SETTING_SEARCH, BROWSER_SEARCH_DEFAULT);
+    char *custom     = browser_store_setting(self.context.store, BROWSER_SETTING_SEARCH_CUSTOM, "");
+    const char *query = browser_search_url(engine_id, custom);
+    char *url = search ? browser_search_from_text(text.UTF8String, query)
+                       : browser_url_from_input(text.UTF8String, query);
     free(engine_id);
     free(custom);
-    if (url != NULL) {
-        NSURL *parsed = [NSURL URLWithString:browser_string(url)]
-                     ?: [NSURL URLWithString:[browser_string(url) stringByAddingPercentEncodingWithAllowedCharacters:
-                                              NSCharacterSet.URLQueryAllowedCharacterSet]];
-        [self load_url:parsed];
-        free(url);
+    if (url == NULL) {
+        return nil;
+    }
+    NSURL *parsed = [NSURL URLWithString:browser_string(url)]
+                 ?: [NSURL URLWithString:[browser_string(url) stringByAddingPercentEncodingWithAllowedCharacters:
+                                          NSCharacterSet.URLQueryAllowedCharacterSet]];
+    free(url);
+    return parsed;
+}
+
+/*
+ * search_engine_name — see browser_web_search above.
+ */
+- (NSString *)
+search_engine_name
+{
+    char *engine_id = browser_store_setting(self.context.store, BROWSER_SETTING_SEARCH, BROWSER_SEARCH_DEFAULT);
+    const browser_search_engine *engine = browser_search_engine_find(engine_id);
+    free(engine_id);
+    if (engine->url != NULL) {
+        return browser_string(engine->name);
+    }
+    char *custom = browser_store_setting(self.context.store, BROWSER_SETTING_SEARCH_CUSTOM, "");
+    char *host   = browser_url_host(browser_search_url(BROWSER_SEARCH_CUSTOM, custom));
+    free(custom);
+    NSString *name = host != NULL ? browser_string(host) : @"the Web";
+    free(host);
+    return name;
+}
+
+/*
+ * search_web_for: — see browser_web_search above.
+ */
+- (void)
+search_web_for:(NSString *)text
+{
+    NSURL *url = [self url_for_text:text search:YES];
+    if (url != nil) {
+        [self open_tab_with_url:url in_front:YES];
     }
 }
 
@@ -2723,9 +2884,10 @@ download:(WKDownload *)download didFailWithError:(NSError *)error resumeData:(NS
 /*
  * webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:
  * — a page (or a link with target) wants a new window: a new tab in front,
- * built on the configuration WebKit hands over; from the link menu, Open
- * Link in New Tab opens it behind (as a ⌘-click does) and Open Link in New
- * Window in a window of its own (browser_web_view); both count as a click.
+ * built on the configuration WebKit hands over; from the context menu,
+ * Open Link in New Tab opens it behind (as a ⌘-click does) and Open Link /
+ * Image / Frame / Video in New Window in a window of its own
+ * (browser_web_view); all count as a click.
  * A pop-up no click asked for opens
  * only where the site may open pop-ups (BROWSER_PERMISSION_POPUPS); else
  * the status bar says it was blocked.  Whether a click asked is WebKit's
@@ -2748,7 +2910,7 @@ webView:(WKWebView *)view createWebViewWithConfiguration:(WKWebViewConfiguration
     browser_link_open link_open = ((browser_web_view *)view).link_open;
     ((browser_web_view *)view).link_open = browser_link_open_default;
     /* WebKit does not count a context-menu choice as a click, but the
-     * link menu's items are one: link_open is set only by them. */
+     * context menu's items are one: link_open is set only by them. */
     BOOL clicked = link_open != browser_link_open_default
                    || ![action respondsToSelector:NSSelectorFromString(@"_isUserInitiated")]
                    || [[action valueForKey:@"_isUserInitiated"] boolValue];

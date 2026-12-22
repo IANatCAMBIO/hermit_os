@@ -27,8 +27,11 @@ windows of their own or merged back with the Window menu. A link opened
 with ⌘-click opens behind the current tab; ⇧⌘-click opens in front.
 A link's right-click menu has **Open Link in New Tab**, which opens it
 behind the current tab as ⌘-click does, and Open Link in New Window,
-which gives it a window of its own. Pages that open their own windows
-(`window.open`, `target="_blank"`) get a new tab.
+which gives it a window of its own; Open Image, Open Frame and Open Video
+in New Window do the same. On selected text, **Search with …** searches
+for it, word for word, in a new tab in front, with the engine chosen in
+Settings ▸ General (the item is named for it). Pages that open their own
+windows (`window.open`, `target="_blank"`) get a new tab.
 
 **Links to other apps** (`mailto:`, `tel:`, `zoommtg:`, `msteams:` and
 any other address an app on the Mac handles) go to that app. A link you

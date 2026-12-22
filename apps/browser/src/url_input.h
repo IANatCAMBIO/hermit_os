@@ -85,6 +85,23 @@ const char *browser_search_url(const char *id, const char *custom);
 char *browser_url_from_input(const char *text, const char *search_url);
 
 /*
+ * browser_search_from_text — the search for some words, whatever they look
+ * like: `search_url` with every BROWSER_SEARCH_QUERY replaced by the words,
+ * percent-encoded.  The context menu's Search With item uses it, so a
+ * selected "example.com" is searched for rather than visited.  Surrounding
+ * whitespace is ignored.
+ *
+ * Inputs:
+ *   text       — the words
+ *   search_url — the query URL (browser_search_url)
+ *
+ * Output:
+ *   malloc'd URL, or NULL for empty text, a search_url without
+ *   BROWSER_SEARCH_QUERY (or allocation failure).
+ */
+char *browser_search_from_text(const char *text, const char *search_url);
+
+/*
  * browser_url_host — the host of a URL, lower case, without a port or
  * credentials: what the per-site table is keyed by.
  *

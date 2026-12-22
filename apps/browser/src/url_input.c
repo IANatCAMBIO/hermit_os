@@ -234,6 +234,24 @@ browser_url_from_input(const char *text, const char *search_url)
         free(trimmed);
         return url;
     }
+    char *url = browser_search_from_text(trimmed, search_url);
+    free(trimmed);
+    return url;
+}
+
+/* browser_search_from_text — see url_input.h.                               */
+char *
+browser_search_from_text(const char *text, const char *search_url)
+{
+    size_t len = strlen(text);
+    text = browser_trim(text, &len);
+    if (len == 0) {
+        return NULL;
+    }
+    char *trimmed = strndup(text, len);
+    if (trimmed == NULL) {
+        return NULL;
+    }
     char *query = percent_encode(trimmed);
     free(trimmed);
     char *url = query != NULL ? fill_query(search_url, query) : NULL;

@@ -58,6 +58,10 @@ main(void)
     check_str(url, "https://a.example/x+y/x+y", "input: every {query} filled");
     free(url);
     check(browser_url_from_input("words", "https://no-tag.example/") == NULL, "input: no {query} is nothing");
+    url = browser_search_from_text("  example.com  ", mine);
+    check_str(url, "https://search.example/find?s=example.com&lang=en", "search: a host is searched for, not visited");
+    free(url);
+    check(browser_search_from_text(" \t", mine) == NULL, "search: blank is nothing");
 
     expect_url("https://example.com/a?b=c", "https://example.com/a?b=c");
     expect_url("  http://example.com  ", "http://example.com");
