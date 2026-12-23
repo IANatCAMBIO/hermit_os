@@ -17,41 +17,54 @@ and uninstalling; [BUILD.md](BUILD.md) covers building.
 
 ## The window
 
-- **Dropzone mode**: a 200x200 window. Drop one or more `.app`
-  bundles on it and a confirmation alert lists them ("Are you sure you want to
-  delete: ...?"). OK moves them to the Trash, Cancel does nothing.
-- **List mode** (default; View > List Mode, ⌘L): the window becomes a resizable list of
-  the apps in `~/Applications` and `/Applications`, including those in
-  subfolders (Apple's `com.apple.*` apps
-  and AppCleaner itself are hidden, and refused when dropped). Each row has the app icon and a trash
-  button that starts the same confirmation as a drop. Rows can be
-  multi-selected (⌘/⇧-click); right-click a row for "Delete App", or with
-  several selected "Delete Selected Apps". The chosen mode is
-  remembered between launches.
+The toolbar has Delete, Scan for Orphan Files and, at the right, the switch
+between the window's two forms. The one you leave it in is remembered.
+
+- **The list** (default): the apps in `~/Applications` and `/Applications`,
+  including those in subfolders, in a resizable window. Apple's `com.apple.*`
+  apps and AppCleaner itself are left out, and refused when dropped. The trash
+  button on a row deletes that app; Delete in the toolbar, **File > Delete App**
+  (⌘⌫) or a right click deletes the selected ones (⌘- or ⇧-click for several).
+  The list is read again when you come back to AppCleaner, and keeps your
+  selection.
+- **The dropzone** (View > Show Dropzone, ⌘L): a small window to drop one or
+  more `.app` bundles on.
+
+Either way AppCleaner first looks for the apps' files, which the window's title
+says, and then shows them for review. One thing is scanned or deleted at a time.
 
 ## The review panel
 
-Before deleting, the GUI scans for auxiliary files and the confirmation panel
-lists the bundle and every matched file on its own row with a checkbox, size
-and full path. The bundle and the files that are certainly the app's (its exact
-name or its whole bundle ID) start ticked. A partial match, a company or team ID
-match, and a name another installed app has too start unticked, because they may
-be another app's. Only the ticked files are moved (OK is disabled when none are).
-In Enhanced and Deep modes a yellow banner says so. Files carrying another
-installed app's bundle ID, macOS's own (`com.apple.*`) and the `Hermit OS` folder,
-which holds the data of all the Hermit OS apps, are never listed. The panel can be
-resized (the list grows with it) so long paths show in full; its width is
-remembered. The scan level is set in View > Match Sensitivity: Strict (exact
-names; the CLI's default), Enhanced (partial names) or Deep (also company and
-team ID; slower). Enhanced is the default in the GUI. These are the same three
-levels as the CLI's `--sensitivity`, and the choice is remembered between
-launches. OK moves the ticked files to the Trash.
+The panel lists each app's bundle and every matched file on its own row with a
+checkbox, size and full path. The bundle and the files that are certainly the
+app's (its exact name or its whole bundle ID) start ticked. A partial match, a
+company or team ID match, and a name another installed app has too start
+unticked, because they may be another app's. Files carrying another installed
+app's bundle ID, macOS's own (`com.apple.*`) and the `Hermit OS` folder, which
+holds the data of all the Hermit OS apps, are never listed.
+
+**Move to Trash** moves the ticked files, and is disabled while there are none.
+Return, Escape and the close box are all Cancel. The panel can be resized (the
+list grows with it) so long paths show in full; its width is remembered.
+
+If one of the apps is open, AppCleaner asks to quit it first: an open app goes
+on writing its files. One that does not quit within ten seconds, because it is
+asking whether to save something, stops the deletion before anything is moved.
+Launch agents and daemons among the files are unloaded before they are moved,
+so that they do not run on until you log out. Quitting AppCleaner during a
+deletion waits for it to finish.
+
+How far the search goes is set in **Settings > Matching**: Strict (exact names;
+the command's default), Enhanced (partial names; the app's default) or Deep
+(also company and team ID; slower). They are the same three levels as the
+command's `--sensitivity`. With Enhanced and Deep a yellow banner says that
+unrelated files may be listed.
 
 ## Stub apps
 
 Some Macs are managed by software (an MDM or a self-service tool) that puts
 back any required app it finds missing, so a deleted app soon reappears.
-Ticking **Leave a stub .app** at the bottom left of the confirmation panel
+Ticking **Leave a stub .app** at the bottom left of the review panel
 stops that: once an app is in the Trash, an empty placeholder app with the
 same name, bundle ID and version takes its place, so the management software
 finds it still installed. The stub opens no windows and does nothing when
@@ -68,7 +81,7 @@ stubs. The command line does the same with `remove --execute --stub`, or
 
 ## Scan for Orphan Files
 
-**AppCleaner > Scan for Orphan Files (⇧⌘S)** works from the other end: instead
+**File > Scan for Orphan Files (⇧⌘S)** works from the other end: instead
 of the files one app owns, it looks for the files *no* installed app owns —
 what dragging an app to the Trash leaves behind. It reads the same places the
 uninstaller scans (Application Support, Caches, Preferences, Containers, Group
@@ -80,7 +93,8 @@ LaunchDaemons, PrivilegedHelperTools, Logs, package receipts), the top level of
 (`~/.name`, `~/.config`, `~/.cache`, `~/.local/share`, `~/.local/state`). The
 standard macOS folders in both Library directories are skipped by name.
 
-A progress sheet shows where it has reached and can be cancelled. The result
+A progress panel shows where it has reached; Cancel, or closing it, stops the
+scan. The result
 opens in the same window the uninstaller uses: a **bold heading per app**, with
 the size, when it was last changed and how sure the match is, and under it
 every file on its own row with a checkbox, its size and its full path. Bold
@@ -109,14 +123,16 @@ Two things come back:
 - **A note**, shown in small type under that group's files: which app the
   files came from and whether removing them is safe.
 
-This runs on every scan and takes a few minutes for a few hundred groups; the
-progress sheet says so, and **Cancel** stops it. Worth knowing:
+This runs on every scan unless you turn it off in **Settings > Orphans**, and
+takes a few minutes for a few hundred groups; the progress panel counts them,
+and **Cancel** stops it. Worth knowing:
 
 - Claude Code must be installed and signed in. AppCleaner looks in the usual
   places (`~/.claude/local`, `~/.local/bin`, Homebrew, MacPorts) and then asks
   your login shell, because a launched app inherits almost no `PATH`.
 - **The file paths are sent to Claude**, which means off your Mac. The paths
-  only; nothing in the files is read.
+  only; nothing in the files is read. With the review turned off nothing
+  leaves the Mac.
 - AppCleaner clears Claude Code's own session variables (`CLAUDECODE`,
   `CLAUDE_CODE_*`) before running it. Without that, an AppCleaner started from
   a terminal that is itself inside a Claude Code session passes them on, the
@@ -153,7 +169,7 @@ progress sheet says so, and **Cancel** stops it. Worth knowing:
   status, everything each printed, and what `claude auth status` reported. The
   fallback attempt's own debug output goes to `claude-debug.log` beside it.
   Claude Code redacts tokens from that output, so neither file holds a secret.
-  Each run replaces the previous report, and the alert names the path.
+  Each run replaces the previous report, and the message names the path.
 - It is a second opinion, not an oracle. It reads filenames, not files, and a
   group it never reached keeps the scan's own finding.
 
@@ -211,7 +227,7 @@ user. AppCleaner first moves every item to the Trash as you; the protected ones
 are then moved together after one macOS administrator-password prompt ("AppCleaner
 wants to make changes"), into your Trash and handed back to you so the Trash
 empties normally. Finder is not involved, so Finder's Put Back is not recorded
-for items moved this way. If something still cannot be moved, an alert says why
+for items moved this way. If something still cannot be moved, a message says why
 and lists it; the usual causes are a cancelled password prompt or *App
 Management* (System Settings > Privacy & Security), which has a button that
 opens that pane. macOS offers no way to ask whether App Management is on, so
@@ -222,7 +238,9 @@ it is explained when a move fails rather than checked at launch.
 | Shortcut | Action |
 |---|---|
 | ⇧⌘S | Scan for Orphan Files… |
-| ⌘L | List Mode on or off (off is the dropzone) |
+| ⌘⌫ | Delete the selected apps |
+| ⌘L | Show the dropzone, or the list |
+| ⌘, | Settings |
 | ⌘M | Minimize |
 | ⌘W | Close |
 | ⌘H, ⌥⌘H | Hide AppCleaner, Hide Others |
@@ -315,10 +333,10 @@ that app's. Links are listed as links and never followed.
 
 ## Settings and files
 
-The app has no Settings window: what it remembers is the mode, the match
-sensitivity, the widths of its two review panels and the last choice of
-"Leave a stub .app", in the preferences
-domain `io.camb.hermit.appcleaner`. To go back to the defaults, quit it and
+Settings has two sections, Matching (how far the search for an app's files
+goes) and Orphans (whether Claude Code reviews a scan). Those, the window's
+form, the widths of the two review panels and the last choice of "Leave a stub
+.app" are kept in the preferences domain `io.camb.hermit.appcleaner`. To go back to the defaults, quit it and
 run:
 
 ```sh

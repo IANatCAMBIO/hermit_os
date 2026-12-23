@@ -1,0 +1,235 @@
+/*
+ * subprocess.m — running another program and collecting what it prints.
+ */
+#import "subprocess.h"
+
+#include <fcntl.h>
+#include <signal.h>
+
+/* A program told to stop has this long before it is killed, in seconds. */
+static const NSTimeInterval stop_grace = 3.0;
+
+/*
+ * subprocess_environment — this process's environment with Claude Code's
+ * own session variables taken out.
+ *
+ * AppCleaner may itself have been started from inside a Claude Code session —
+ * from a terminal running one, or by that session — in which case it inherits
+ * CLAUDECODE, CLAUDE_CODE_SESSION_ID, the messaging socket and the rest. A
+ * claude launched with those set takes itself for a nested child of that
+ * session and will not use the signed-in account: it answers "Not logged in"
+ * however well signed in the user is. Clearing them makes the subprocess an
+ * ordinary top-level run whatever launched AppCleaner.
+ *
+ * An ANTHROPIC_* variable that is set but empty goes too, for the reason
+ * given at that test. One with a value is the user's own API configuration
+ * and is passed through untouched.
+ *
+ * Output:
+ *   the environment to give a subprocess.
+ */
+static NSDictionary<NSString *, NSString *> *
+subprocess_environment(void)
+{
+    NSMutableDictionary<NSString *, NSString *> *environment =
+        [NSProcessInfo.processInfo.environment mutableCopy];
+
+    BOOL stripped = NO;
+
+    for (NSString *name in environment.allKeys) {
+        if ([name isEqualToString:@"CLAUDECODE"] || [name isEqualToString:@"CLAUDE_PID"] ||
+            [name hasPrefix:@"CLAUDE_CODE_"]) {
+            [environment removeObjectForKey:name];
+            stripped = YES;
+            continue;
+        }
+        /*
+         * An ANTHROPIC_* variable set to nothing is worse than absent. Claude
+         * Code takes the presence of ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN
+         * as "use an API key", stops consulting the keychain, then finds no
+         * key to use and reports "Not logged in" with authMethod "none" --
+         * measured, not guessed: an empty value reproduces that exactly,
+         * while a wrong-but-present key reports "api_key" instead. An empty
+         * value cannot be a usable setting for any of them, so it goes.
+         */
+        if ([name hasPrefix:@"ANTHROPIC_"] &&
+            [environment[name] stringByTrimmingCharactersInSet:
+                NSCharacterSet.whitespaceAndNewlineCharacterSet].length == 0) {
+            [environment removeObjectForKey:name];
+            stripped = YES;
+        }
+    }
+    /*
+     * With nothing to take out, nothing is put in: nil leaves the subprocess
+     * to inherit the environment as it stands. Handing NSTask a dictionary
+     * replaces the environment wholesale with this process's idea of it,
+     * which is not always the whole of what a child would otherwise have
+     * had — not a difference worth risking when there is nothing to strip.
+     */
+    return stripped ? environment : nil;
+}
+
+/*
+ * stop_task — ask a program to end, and kill it if it does not. Blocks for up
+ * to stop_grace.
+ *
+ * Inputs:
+ *   task — the running program
+ */
+static void
+stop_task(NSTask *task)
+{
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:stop_grace];
+
+    [task terminate];
+    while (task.isRunning && deadline.timeIntervalSinceNow > 0) {
+        [NSThread sleepForTimeInterval:0.1];
+    }
+    if (task.isRunning) {
+        kill(task.processIdentifier, SIGKILL);
+    }
+}
+
+/*
+ * subprocess_run — run a program, feed it input, and collect what it prints.
+ *
+ * Inputs:
+ *   launch_path — the executable
+ *   args        — its arguments
+ *   input       — written to its standard input, which is then closed; may be nil
+ *   timeout     — seconds before the program is killed
+ *   should_stop — polled while it runs; return YES to kill it early. May be nil
+ *   errors      — set to whatever it wrote to standard error; may be NULL
+ *   timed_out   — set to YES if the timeout killed it; may be NULL
+ *   status      — set to its exit status, or -1 if it was killed or could not
+ *                 be started; may be NULL
+ * Output:
+ *   its standard output, or nil if it could not be started. Blocks until the
+ *   program exits, so call it off the main thread.
+ */
+NSString *
+subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString *input,
+            NSTimeInterval timeout, BOOL (^should_stop)(void), NSString **errors, BOOL *timed_out,
+            int *status)
+{
+    NSTask *task = [[NSTask alloc] init];
+    NSPipe *output = [NSPipe pipe];
+    NSPipe *problems = [NSPipe pipe];
+    NSPipe *feed = [NSPipe pipe];
+    NSError *error = nil;
+    dispatch_group_t collecting = dispatch_group_create();
+    __block NSData *problem_data = nil;
+    __block BOOL killed = NO;
+    NSData *data;
+
+    task.executableURL = [NSURL fileURLWithPath:launch_path];
+    task.arguments = args;
+    NSDictionary<NSString *, NSString *> *environment = subprocess_environment();
+
+    if (environment != nil) {
+        task.environment = environment;
+    }
+    task.standardOutput = output;
+    task.standardError = problems;
+    task.standardInput = feed;
+    if (![task launchAndReturnError:&error]) {
+        if (errors != NULL) {
+            *errors = error.localizedDescription;
+        }
+        if (status != NULL) {
+            *status = -1;
+        }
+        return nil;
+    }
+    /*
+     * Standard error is drained on its own queue: left unread it fills its
+     * pipe and stops the program, which would look like a hang.
+     */
+    dispatch_group_async(collecting, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        problem_data = [problems.fileHandleForReading readDataToEndOfFile];
+    });
+    /*
+     * A watchdog on its own queue, so neither a program that never answers nor
+     * one the user has stopped waiting for can hold everything open. It is a
+     * poll rather than a single timer because Cancel has to take effect while
+     * the program is still running, not once it finishes.
+     */
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:timeout];
+
+        while (task.isRunning) {
+            BOOL late = deadline.timeIntervalSinceNow <= 0;
+
+            if (late || (should_stop != nil && should_stop())) {
+                killed = late;
+                stop_task(task);
+                return;
+            }
+            [NSThread sleepForTimeInterval:0.25];
+        }
+    });
+    /*
+     * The input goes out on its own queue. A pipe holds only so much, so a
+     * prompt bigger than that would block here until the program drained it,
+     * while the program could be blocked writing output nobody is reading
+     * yet — a deadlock that only shows up once the prompt grows. A program
+     * that exits without reading it all must be an error here, not a SIGPIPE
+     * that ends this app.
+     */
+    fcntl(feed.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1);
+    dispatch_group_async(collecting, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        if (input != nil) {
+            [feed.fileHandleForWriting writeData:[input dataUsingEncoding:NSUTF8StringEncoding] error:NULL];
+        }
+        [feed.fileHandleForWriting closeAndReturnError:NULL];
+    });
+    data = [output.fileHandleForReading readDataToEndOfFile];
+    dispatch_group_wait(collecting, DISPATCH_TIME_FOREVER);
+    [task waitUntilExit];
+
+    if (errors != NULL) {
+        *errors = [[[NSString alloc] initWithData:problem_data ?: [NSData data]
+                                         encoding:NSUTF8StringEncoding]
+                      stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    }
+    if (timed_out != NULL) {
+        *timed_out = killed;
+    }
+    if (status != NULL) {
+        *status = killed ? -1 : task.terminationStatus;
+    }
+    return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+}
+
+/*
+ * subprocess_quote — quote a string as one single-quoted shell word.
+ *
+ * Inputs:
+ *   text — any string
+ * Output:
+ *   the quoted word, with embedded single quotes escaped.
+ */
+NSString *
+subprocess_quote(NSString *text)
+{
+    return [NSString stringWithFormat:@"'%@'", [text stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"]];
+}
+
+/*
+ * subprocess_arguments — quote a list of words into one shell argument list.
+ *
+ * Inputs:
+ *   words — the words, each quoted as a single shell word
+ * Output:
+ *   the words quoted and separated by spaces; "" for an empty list.
+ */
+NSString *
+subprocess_arguments(NSArray<NSString *> *words)
+{
+    NSMutableArray<NSString *> *quoted = [NSMutableArray arrayWithCapacity:words.count];
+
+    for (NSString *word in words) {
+        [quoted addObject:subprocess_quote(word)];
+    }
+    return [quoted componentsJoinedByString:@" "];
+}

@@ -4,3 +4,6 @@ build/
 
 # macOS metadata
 .DS_Store
+
+# The tests' home folders and snapshots
+dev/

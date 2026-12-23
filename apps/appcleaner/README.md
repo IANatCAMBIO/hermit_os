@@ -33,7 +33,7 @@ quit first and reopened afterwards.
 | `make run` | build, then launch |
 | `make install` | build, then install the app to `~/Applications` (`INSTALL_DIR=/Applications` for every user) |
 | `sudo make install-cli` | install the `appcleaner` command to `/usr/local/bin` |
-| `make test` | release checks: a warning-free build, then the unit tests |
+| `make test` | release checks: a warning-free build, then the unit, feature and interface tests |
 | `make clean` | remove the build products and the bundle |
 
 See [BUILD.md](docs/BUILD.md) for the toolchain, dependencies and test targets.
@@ -42,10 +42,10 @@ See [BUILD.md](docs/BUILD.md) for the toolchain, dependencies and test targets.
 
 Launch from `~/Applications`, or `make run`. The window lists your apps; the
 trash button on a row shows everything that would go, and nothing moves until
-you press OK. AppCleaner changes no system settings.
+you press Move to Trash. AppCleaner changes no system settings.
 
 **App Management.** macOS may stop AppCleaner from moving other apps. If a
-move fails, the alert has a button that opens System Settings ▸ Privacy &
+move fails, the message has a button that opens System Settings ▸ Privacy &
 Security ▸ App Management, where you turn AppCleaner on. Items owned by root
 bring up macOS's administrator-password prompt instead.
 
@@ -55,8 +55,8 @@ one it uses an ad-hoc signature, which macOS ties to a single build: the
 permission has to be given again after each install.
 
 **Claude Code.** Scan for Orphan Files sends the paths it finds, never the
-files' contents, to Claude for review. Without Claude Code the scan still
-works, unreviewed.
+files' contents, to Claude for review. Turn that off in Settings ▸ Orphans;
+without Claude Code the scan still works, unreviewed.
 
 ## Uninstalling
 
@@ -93,7 +93,8 @@ Files it moved to the Trash stay there until you empty it.
 - **A second opinion from Claude Code** on each orphan group: which app it
   came from, and whether it is really abandoned. Groups still in use are
   dropped from the results.
-- **Goes to the Trash**, so a mistake made in the app can be put back.
+- **Goes to the Trash**, so a mistake made in the app can be put back. An app
+  that is open is quit first, if you agree, and its launch agents are unloaded.
 - **Leaves a stub .app** if you ask, so management software that reinstalls
   missing apps finds the app still there.
 - **Three levels of matching**, from exact names to company and team ID.

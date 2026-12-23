@@ -21,7 +21,7 @@ No external libraries. All runtime dependencies are macOS built-ins:
 | `codesign` | Read team identifier (sensitivity=3 only); sign `AppCleaner.app` (Apple Development identity if present, else ad hoc) |
 | `sips`, `iconutil` | Build `build/app_icon.icns` from `resources/app_icon.png` (`make`); turn `resources/stub_icon.png` into a stub's icon (CLI) |
 | `plutil` | Stamp the version and build date into `Info.plist`; lint it in `make test-build` |
-| `claude` | Claude Code, run with `-p` to review every orphan scan before its results are shown, and `auth status` to tell a missing sign-in from a refused one when that fails. Optional: without it a scan still completes, unfiltered and without notes, and says why |
+| `claude` | Claude Code, run with `-p` to review an orphan scan before its results are shown (unless turned off), and `auth status` to tell a missing sign-in from a refused one when that fails. Optional: without it a scan still completes, unfiltered and without notes, and says why |
 
 The GUI additionally links the Cocoa framework (macOS 14+, Xcode Command Line
 Tools provide the SDK) and is compiled as Objective-C with ARC.
@@ -42,9 +42,11 @@ None of the test targets is a dependency of `all`, `run` or `install`: run
 `make test` when cutting a release, not on every build.
 
 ```sh
-make test        # test-build, then test-unit
-make test-build  # clean rebuild with no warnings, plutil -lint, codesign --verify
-make test-unit   # the orphan scanner and its string helpers; the stub placeholder
+make test           # all of the below
+make test-build     # clean rebuild with no warnings, plutil -lint, codesign --verify
+make test-unit      # the orphan scanner and its string helpers; the stub placeholder
+make test-features  # deletion plans, reading Claude's answers, running other programs
+make test-ui        # the windows, built in-process; snapshots in dev/snapshots
 ```
 
 `test-unit` builds `tests/unit/orphan_test.c` against the engine objects and runs
@@ -57,23 +59,41 @@ It then builds and runs `tests/unit/stub_test.c`, which makes stubs in a
 scratch directory of its own (one with the shipped `resources/stub_icon.png`,
 so it runs sips and iconutil) and removes it afterwards.
 
-There are no `test-features` or `test-ui` targets yet: the interface is still
-driven by hand.
+`test-features` and `test-ui` get a scratch home folder each under `dev/test`,
+with made-up apps in it. No test moves anything to the Trash, because macOS
+would use your real one: the move itself, the administrator prompt, quitting an
+open app and a real Claude Code review are tried by hand.
 
 ## Source layout
 
 ```
 src/
-  main.c    command dispatch and option parsing
-  apps.c/h  app discovery (Spotlight) and lookup
-  scan.c/h  leftover file scanning, name tokens and fingerprint matching
-  orphan.c/h  the reverse scan: files no installed app owns, grouped by app
-              (linked into AppCleaner.app and the tests, not into the CLI)
-  clean.c/h recursive deletion with dry-run support
-  gui.m     AppCleaner.app: dropzone / list window, review panel, leftover
-            scan, delete
-  disk.c/h  disk usage analysis (du, caches, logs)
-  util.c/h  string helpers, path expansion, size formatting
+  The engine, in C, shared by the app, the command and the tests:
+  apps.c/h      app discovery (Spotlight) and lookup
+  scan.c/h      leftover file scanning, name tokens and fingerprint matching
+  orphan.c/h    the reverse scan: files no installed app owns, grouped by app
+                (not in the command)
+  stub.c/h      the inert placeholder app
+  clean.c/h     recursive deletion with dry-run support
+  util.c/h      string helpers, path expansion, running a tool
+
+  The command alone:
+  tool.c        command dispatch and option parsing
+  disk.c/h      disk usage analysis (du, caches, logs)
+
+  The app, in Objective-C, on lib/shared_ui:
+  main.m, app_delegate   launch, menus, and the table of commands
+  identity.h, look.h     names; sizes
+  app_prefs              the user defaults
+  cleaner_window         the window, and both jobs from the scan to the report
+  app_cell, drop_view    a row of the list; the dropzone
+  settings_window        Settings
+  app_inventory          the listed apps, and everything installed
+  delete_plan            what a deletion would remove
+  review_panel           the panel that asks
+  orphan_search          the orphan scan and its review, with scan_progress's panel
+  claude_review          one request to Claude Code
+  subprocess, trash      running a program; moving to the Trash, as you or as root
 resources/
   Info.plist    bundle metadata copied into AppCleaner.app (version and build date stamped by make)
   app_icon.png  the app icon, 1024 px; packed into build/app_icon.icns by
@@ -83,6 +103,8 @@ resources/
 tests/
   unit/orphan_test.c  checks for orphan.c and the helpers it uses
   unit/stub_test.c    checks for stub.c: identity, the bundle, the stub marker
+  features/plan_test.m  plans, Claude's answers, subprocess.m
+  ui/ui_check.m       the windows
 VERSION         the bundle version; edit it to change it
 build/          objects, the appcleaner tool, the icon and test binaries (generated)
 ```
