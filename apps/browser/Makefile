@@ -25,7 +25,7 @@ IDENT       = BROWSER
 # SQLite, MacPorts' build.
 PKGS        = sqlite3
 FRAMEWORKS  = Cocoa WebKit UniformTypeIdentifiers Security Network CoreFoundation
-SHARED_UI   = shared_ui shared_tool_panel shared_commands shared_settings
+SHARED_UI   = shared_ui shared_menus shared_tool_panel shared_commands shared_settings
 # How Browser asks Vault for sign-ins: lib/vault_fill's header, which Vault
 # includes too.
 VAULT_FILL_DIR ?= $(HERMIT_ROOT)/lib/vault_fill

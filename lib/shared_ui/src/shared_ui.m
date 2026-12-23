@@ -654,36 +654,47 @@ activation_is_key(NSEvent *event)
     return c == '\r' || c == NSEnterCharacter;
 }
 
+@interface SharedTable ()
+/* What each fitted column needs to show its content whole, from the last
+ * fit (shared_ui_fit_columns), by the column's identifier.                  */
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *needed_widths;
+@end
+
 @implementation SharedTable
 
 /*
- * viewDidMoveToSuperview — in a scroll view, watch the clip view's bounds:
- * a pane resized under a table wider than it places the fill column
+ * viewDidMoveToSuperview — in a scroll view, watch the clip view's frame
+ * (a resize does not count as a change of its bounds): a pane resized under a table wider than it places the fill column
  * again.
  */
 - (void)
 viewDidMoveToSuperview
 {
     [super viewDidMoveToSuperview];
-    [NSNotificationCenter.defaultCenter removeObserver:self name:NSViewBoundsDidChangeNotification object:nil];
+    if (self.needed_widths == nil) self.needed_widths = [NSMutableDictionary dictionary];
+    [NSNotificationCenter.defaultCenter removeObserver:self name:NSViewFrameDidChangeNotification object:nil];
     if ([self.superview isKindOfClass:NSClipView.class]) {
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(clip_changed:)
-                                                   name:NSViewBoundsDidChangeNotification
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(clip_resized:)
+                                                   name:NSViewFrameDidChangeNotification
                                                  object:self.superview];
     }
 }
 
 /*
- * clip_changed: — the clip view scrolled or was resized: a table now wider
- * than the pane is fitted to it again.
+ * clip_resized: — the pane was resized: the fitted columns get the width
+ * they need back, as far as there is room (place_fill_column).
  *
  * Inputs:
  *   note — the notification (unused)
  */
 - (void)
-clip_changed:(NSNotification *)note
+clip_resized:(NSNotification *)note
 {
-    if (NSWidth(self.frame) > NSWidth(self.superview.bounds) + 0.5) shared_ui_place_fill_column(self);
+    for (NSTableColumn *column in self.tableColumns) {
+        CGFloat needed = self.needed_widths[column.identifier].doubleValue;
+        if (column.width < needed) column.width = needed;
+    }
+    shared_ui_place_fill_column(self);
 }
 
 /*
@@ -853,6 +864,7 @@ fit_columns(NSTableView *table, BOOL full, NSString *(^text)(NSTableColumn *colu
         if (c.hidden || c.resizingMask == NSTableColumnNoResizing ||
             (c.resizingMask & NSTableColumnAutoresizingMask)) continue;
         CGFloat w = shared_ui_fitted_width(table, c, text);
+        if ([table isKindOfClass:SharedTable.class]) ((SharedTable *)table).needed_widths[c.identifier] = @(w);
         if (full || w > c.width) c.width = w;
     }
     place_fill_column(table, room);
@@ -1215,6 +1227,24 @@ shared_ui_label_name(NSString *label)
 {
     NSRange gap = [label rangeOfString:@"  "];
     return gap.location == NSNotFound ? label : [label substringFromIndex:NSMaxRange(gap)];
+}
+
+/* ── Windows ────────────────────────────────────────────────────────────── */
+
+/*
+ * shared_ui_place_window — a window back where it was.
+ * Inputs are documented in shared_ui.h.
+ */
+void
+shared_ui_place_window(NSWindow *window, const char *x, const char *y)
+{
+    if (x == NULL || y == NULL) {
+        [window center];
+        return;
+    }
+    NSRect frame = window.frame;
+    frame.origin = NSMakePoint(atoi(x), atoi(y));
+    [window setFrame:[window constrainFrameRect:frame toScreen:window.screen] display:NO];
 }
 
 /* ── The About panel ────────────────────────────────────────────────────── */

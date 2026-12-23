@@ -45,8 +45,8 @@ brings it).
 
 ## Tests
 
-`tests/loop_test.c` and `tests/socket_test.c` cover the timers and the
-sockets; everything else is in `tests/test_shared_db.c`.  Every file it creates is under
+`tests/loop_test.c`, `tests/socket_test.c` and `tests/terms_test.c` cover
+the timers, the sockets and the search terms; everything else is in `tests/test_shared_db.c`.  Every file it creates is under
 `dev/test/` (gitignored); it refuses to run unless `SHARED_DB_TEST_DIR`
 and `HERMIT_SHARED_DB` point into a `dev/test` directory, and it never
 touches the real `~/Library` (path resolution and the location check are

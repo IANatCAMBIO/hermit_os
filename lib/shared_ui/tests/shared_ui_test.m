@@ -15,6 +15,7 @@
 
 #include "test_check.h"
 #import "shared_favorites.h"
+#import "shared_menus.h"
 #include "shared_order.h"
 
 #include <stdlib.h>
@@ -362,6 +363,22 @@ main(void)
         mouse(NSEventTypeLeftMouseUp, bar_window, past);
         [row[0] mouseDown:mouse(NSEventTypeLeftMouseDown, bar_window, from)];
         check([saved isEqualToString:@"2,1,-1"], "favorites bar: a drag gives the new order to save");
+
+        /* The menu bar's standard parts. */
+        NSMenu *menu_bar = [[NSMenu alloc] init];
+        shared_menu_add_app_items(shared_menu_add(menu_bar, @"App"), @"App");
+        shared_menu_add_edit_items(shared_menu_add(menu_bar, @"Edit"));
+        shared_menu_add_window_menu(menu_bar, @[shared_menu_item(@"Own", @selector(own:), @"", 0)]);
+        NSMutableArray<NSString *> *said = [NSMutableArray array];
+        for (NSMenuItem *menu in menu_bar.itemArray) {
+            for (NSMenuItem *item in menu.submenu.itemArray) [said addObject:item.separatorItem ? @"-" : item.title];
+        }
+        check([[said componentsJoinedByString:@"|"] isEqualToString:
+                  @"Services|-|Hide App|Hide Others|Show All|-|Quit App|"
+                  @"Undo|Redo|-|Cut|Copy|Paste|Delete|Select All|"
+                  @"Minimize|Zoom|-|Own|-|Bring All to Front"] &&
+              NSApp.windowsMenu == menu_bar.itemArray[2].submenu && NSApp.servicesMenu != nil,
+              "menus: the app menu's end, the Edit items and the Window menu, the app's items inside");
 
         /* The table: Return with a selection sends the double action. */
         SharedTable *table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];

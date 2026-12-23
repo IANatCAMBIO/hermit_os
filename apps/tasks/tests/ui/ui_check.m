@@ -832,8 +832,8 @@ check_compact(TaskApp *app, NSString *dir)
 
         [window update];        /* what AppKit does after every event */
         NSArray<NSView *> *buttons = find_view(content, plate_class).subviews.firstObject.subviews;
-        check(buttons.count == 2 && ((NSButton *)buttons[0]).enabled &&
-              !((NSButton *)buttons[1]).enabled,
+        check(buttons.count == 3 && ((NSButton *)buttons[1]).enabled &&
+              !((NSButton *)buttons[2]).enabled,
               "compact: New Task is live and Delete Task is not, with nothing selected");
 
         check(snapshot(window, dir, @"library-compact"), "snapshot: library, Compact");
@@ -1403,7 +1403,7 @@ check_sidebar(TaskApp *app, NSString *dir)
         task_ptr_array_free_tags(all);
         [library full_refresh];
         check(favorites().count == 0 &&
-              find_text(bar, @"No favorites yet \u2014 right-click a tag in the sidebar and choose Add to Favorites") != nil,
+              find_text(bar, @"No favorites yet \u2014 right-click a tag or a view in the sidebar and choose Add to Favorites") != nil,
               "favorites: with none, the bar says how to make one");
         for (NSNumber *id in were) task_db_tag_set_favorite(app->db, id.longLongValue, TRUE);
         [library full_refresh];
@@ -2540,7 +2540,8 @@ check_tags(TaskApp *app, NSString *dir)
         check([[editor tokenField:field shouldAddObjects:@[@"UI CHECK TAG"] atIndex:3] count] == 0,
               "tags: a tag the task carries is not added twice");
         check(snapshot(editor_win, dir, @"editor-tags"), "tags: snapshot, the editor's tag field");
-        check(find_text(editor_win.contentView, @"Completed") == nil &&
+        NSTextField *done_line = [(NSObject *)editor valueForKey:@"completed_label"];
+        check(done_line.hiddenOrHasHiddenAncestor &&
               find_button(editor_win.contentView, @"Favorite") == nil,
               "editor: no completion line for a task never completed, and no Favorite box");
 
@@ -2551,8 +2552,7 @@ check_tags(TaskApp *app, NSString *dir)
         task_db_task_set_status(app->db, tagged, TASK_STATUS_DONE);
         tasks_editor_refresh_all();
         check_spin(0.2);
-        NSTextField *done_line = find_text(editor_win.contentView, @"Completed ");
-        check(done_line != nil && !done_line.hidden && NSHeight(editor_win.frame) == open_h,
+        check(!done_line.hiddenOrHasHiddenAncestor && [done_line.stringValue hasPrefix:@"Completed "] && NSHeight(editor_win.frame) == open_h,
               "editor: a Done task shows when it was completed, beside the priority flag");
         check(snapshot(editor_win, dir, @"editor-completed"), "editor: snapshot, a completed task");
         task_db_task_set_status(app->db, tagged, TASK_STATUS_NEW);

@@ -354,15 +354,7 @@ place_window
 {
     gchar *x = task_config_get(TASK_CFG_WIN_X);
     gchar *y = task_config_get(TASK_CFG_WIN_Y);
-
-    if (x != NULL && y != NULL) {
-        NSRect frame = self.window.frame;
-        frame.origin = NSMakePoint(atoi(x), atoi(y));
-        [self.window setFrame:[self.window constrainFrameRect:frame toScreen:self.window.screen]
-                      display:NO];
-    } else {
-        [self.window center];
-    }
+    shared_ui_place_window(self.window, x, y);
     g_free(x);
     g_free(y);
 }

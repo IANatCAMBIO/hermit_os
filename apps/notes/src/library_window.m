@@ -102,13 +102,10 @@ init_with_library:(NotesLibrary *)lib
     gint w = (gint)on_look_library_w, h = (gint)on_look_library_h;
     on_app_config_get_size(win_w_key, win_h_key, &w, &h);
     [win setContentSize:NSMakeSize(w, h)];
-    if (on_app_config_get(win_x_key) != NULL) {
-        NSRect frame = win.frame;
-        frame.origin = NSMakePoint(on_app_config_get_int(win_x_key, 0), on_app_config_get_int(win_y_key, 0));
-        [win setFrame:[win constrainFrameRect:frame toScreen:win.screen] display:NO];
-    } else {
-        [win center];
-    }
+    gchar *x = on_app_config_get(win_x_key), *y = on_app_config_get(win_y_key);
+    shared_ui_place_window(win, x, y);
+    g_free(x);
+    g_free(y);
 
     self = [super initWithWindow:win];
     if (!self) return nil;

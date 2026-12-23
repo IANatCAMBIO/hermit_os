@@ -29,6 +29,9 @@ exists once and the apps cannot drift apart:
   tooltip); menu items, toolbar items and bar buttons are made from it,
   and modules run and validate commands through handler tables
   (`shared_command_run`, `shared_command_validate`, `SharedCommandState`).
+- `src/shared_menus.[hm]` — the standard parts of every app's menu bar: the
+  end of the app menu (Services, Hide, Quit), the Edit items, Enter Full
+  Screen and the Window menu.
 - `src/shared_settings.[hm]` — `shared_settings_window`, THE Settings
   window of every Hermit OS app (Browser, Files, Notes, Tasks, go_fish,
   Vault): a row of sections under the title, each a full-colour tile icon

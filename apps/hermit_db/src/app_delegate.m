@@ -7,6 +7,7 @@
 
 #import <ServiceManagement/ServiceManagement.h>
 
+#import "shared_menus.h"
 #import "shared_ui.h"
 
 #include "identity.h"
@@ -145,29 +146,15 @@ build_menu_bar
 {
     NSMenu *bar = [[NSMenu alloc] initWithTitle:@""];
 
-    NSMenuItem *app_item = [bar addItemWithTitle:@CDB_APP_NAME action:nil keyEquivalent:@""];
-    NSMenu     *app_menu = [[NSMenu alloc] initWithTitle:@CDB_APP_NAME];
-    [[app_menu addItemWithTitle:@"About " @CDB_APP_NAME action:@selector(show_about:) keyEquivalent:@""]
-        setTarget:self];
+    NSMenu *app_menu = shared_menu_add(bar, @CDB_APP_NAME);
+    [app_menu addItemWithTitle:@"About " @CDB_APP_NAME action:@selector(show_about:) keyEquivalent:@""].target = self;
     [app_menu addItem:NSMenuItem.separatorItem];
-    [app_menu addItemWithTitle:@"Quit " @CDB_APP_NAME action:@selector(terminate:) keyEquivalent:@"q"];
-    app_item.submenu = app_menu;
+    shared_menu_add_app_items(app_menu, @CDB_APP_NAME);
 
-    NSMenuItem *edit_item = [bar addItemWithTitle:@"Edit" action:nil keyEquivalent:@""];
-    NSMenu     *edit_menu = [[NSMenu alloc] initWithTitle:@"Edit"];
-    [edit_menu addItemWithTitle:@"Undo" action:@selector(undo:) keyEquivalent:@"z"];
-    [edit_menu addItemWithTitle:@"Redo" action:@selector(redo:) keyEquivalent:@"Z"];
-    [edit_menu addItem:NSMenuItem.separatorItem];
-    [edit_menu addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
-    [edit_menu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
-    [edit_menu addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
-    [edit_menu addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
-    edit_item.submenu = edit_menu;
-
-    NSMenuItem *window_item = [bar addItemWithTitle:@"Window" action:nil keyEquivalent:@""];
-    NSMenu     *window_menu = [[NSMenu alloc] initWithTitle:@"Window"];
-    [window_menu addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
-    window_item.submenu = window_menu;
+    shared_menu_add_edit_items(shared_menu_add(bar, @"Edit"));
+    shared_menu_add_window_menu(bar, @[
+        shared_menu_item(@"Close", @selector(performClose:), @"w", NSEventModifierFlagCommand),
+    ]);
 
     NSApp.mainMenu = bar;
 }

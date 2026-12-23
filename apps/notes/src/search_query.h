@@ -5,21 +5,12 @@
  * (search_job.h) on behalf of the search window, so every search
  * understands exactly the same syntax.
  *
- * Literal mode (the default) splits the query into TERMS:
- *
- *   cats dogs        both "cats" AND "dogs" appear somewhere in the note
- *   "black cat"      the whole phrase, spaces and all
- *   -cats            notes that do NOT contain "cats"
- *   -"black cat"     notes that do NOT contain the phrase
- *   cats -dogs       "cats", but only where "dogs" is absent
+ * Literal mode (the default) splits the query into the TERMS of
+ * shared_terms.h, the language Tasks' search box has too: words and
+ * "phrases" that must all be there, and -excluded ones that must not.
  *
  * A term matches when it appears in the note's TITLE or its plain text.
- * All positive terms must match and no negative term may; a query of
- * nothing but negatives therefore selects every note that avoids them.
- * A '-' with whitespace after it, and a quote character with nothing
- * inside it, are ordinary text.  An unclosed quote runs to the end of
- * the query.  Curly quotes (“ ”) count as quotes, since macOS input
- * methods and pasted prose produce them.
+ * A query of nothing but exclusions selects every note that avoids them.
  *
  * Regex mode has no term syntax at all: the query IS the pattern, matched
  * against the title and the body whole, so the operator characters keep

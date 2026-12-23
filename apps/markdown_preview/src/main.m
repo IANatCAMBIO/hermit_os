@@ -3,44 +3,11 @@
 
 #import "font_pref.h"
 #import "preview_window.h"
+#import "shared_menus.h"
 
 @interface markdown_preview_app : NSObject <NSApplicationDelegate, NSFontChanging>
 @property (nonatomic) NSMutableArray<markdown_preview_window *> *windows;
 @end
-
-/*
- * add_menu_item — append an item to a menu.
- *
- * Inputs:
- *   menu   — menu to append to
- *   title  — item title
- *   action — selector sent down the responder chain (nil target)
- *   key    — key equivalent (⌘ plus this key), or @"" for none
- */
-static void
-add_menu_item(NSMenu *menu, NSString *title, SEL action, NSString *key)
-{
-    [menu addItemWithTitle:title action:action keyEquivalent:key];
-}
-
-/*
- * add_submenu — create a titled top-level menu in the main menu bar.
- *
- * Inputs:
- *   bar   — the main menu
- *   title — title of the new menu
- *
- * Output:
- *   The new, empty menu, already attached to the bar.
- */
-static NSMenu *
-add_submenu(NSMenu *bar, NSString *title)
-{
-    NSMenuItem *holder = [bar addItemWithTitle:title action:nil keyEquivalent:@""];
-    NSMenu *menu = [[NSMenu alloc] initWithTitle:title];
-    holder.submenu = menu;
-    return menu;
-}
 
 /*
  * build_main_menu — install the menu bar: app, File, Edit (copy and select
@@ -54,32 +21,27 @@ build_main_menu(void)
 {
     NSMenu *bar = [[NSMenu alloc] init];
 
-    NSMenu *app_menu = add_submenu(bar, @"Markdown Preview");
-    add_menu_item(app_menu, @"About Markdown Preview", @selector(orderFrontStandardAboutPanel:), @"");
+    NSMenu *app_menu = shared_menu_add(bar, @"Markdown Preview");
+    [app_menu addItemWithTitle:@"About Markdown Preview" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
     [app_menu addItem:[NSMenuItem separatorItem]];
-    add_menu_item(app_menu, @"Hide Markdown Preview", @selector(hide:), @"h");
-    [app_menu addItem:[NSMenuItem separatorItem]];
-    add_menu_item(app_menu, @"Quit Markdown Preview", @selector(terminate:), @"q");
+    shared_menu_add_app_items(app_menu, @"Markdown Preview");
 
-    NSMenu *file_menu = add_submenu(bar, @"File");
-    add_menu_item(file_menu, @"Open…", @selector(open_document:), @"o");
-    add_menu_item(file_menu, @"Close", @selector(performClose:), @"w");
+    NSMenu *file_menu = shared_menu_add(bar, @"File");
+    [file_menu addItemWithTitle:@"Open…" action:@selector(open_document:) keyEquivalent:@"o"];
+    [file_menu addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
 
-    NSMenu *edit_menu = add_submenu(bar, @"Edit");
-    add_menu_item(edit_menu, @"Copy", @selector(copy:), @"c");
-    add_menu_item(edit_menu, @"Select All", @selector(selectAll:), @"a");
+    NSMenu *edit_menu = shared_menu_add(bar, @"Edit");
+    [edit_menu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+    [edit_menu addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
 
-    NSMenu *view_menu = add_submenu(bar, @"View");
-    add_menu_item(view_menu, @"Reload", @selector(reload:), @"r");
+    NSMenu *view_menu = shared_menu_add(bar, @"View");
+    [view_menu addItemWithTitle:@"Reload" action:@selector(reload:) keyEquivalent:@"r"];
     [view_menu addItem:[NSMenuItem separatorItem]];
-    add_menu_item(view_menu, @"Font…", @selector(show_fonts:), @"t");
-    add_menu_item(view_menu, @"Use Default Font", @selector(reset_font:), @"");
+    [view_menu addItemWithTitle:@"Font…" action:@selector(show_fonts:) keyEquivalent:@"t"];
+    [view_menu addItemWithTitle:@"Use Default Font" action:@selector(reset_font:) keyEquivalent:@""];
 
-    NSMenu *window_menu = add_submenu(bar, @"Window");
-    add_menu_item(window_menu, @"Minimize", @selector(performMiniaturize:), @"m");
-
+    shared_menu_add_window_menu(bar, nil);
     NSApp.mainMenu = bar;
-    NSApp.windowsMenu = window_menu;
 }
 
 @implementation markdown_preview_app

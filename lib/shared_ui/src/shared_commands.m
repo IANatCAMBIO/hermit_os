@@ -122,6 +122,21 @@ shared_command_menu_item(NSString *ident, id param)
     return item;
 }
 
+NSString *const shared_command_rule = @"-";
+
+/*
+ * shared_command_add_items — a run of commands in a menu.
+ * Inputs are documented in shared_commands.h.
+ */
+void
+shared_command_add_items(NSMenu *menu, NSArray<NSString *> *idents)
+{
+    for (NSString *ident in idents) {
+        [menu addItem:[ident isEqualToString:shared_command_rule] ? NSMenuItem.separatorItem
+                                                                  : shared_command_menu_item(ident, nil)];
+    }
+}
+
 /*
  * shared_command_toolbar_item — see shared_commands.h.
  */

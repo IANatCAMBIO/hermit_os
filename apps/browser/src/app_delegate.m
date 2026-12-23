@@ -12,6 +12,7 @@
 #import "session.h"
 #import "settings_window.h"
 #import "shared_look.h"
+#import "shared_menus.h"
 #import "shared_tool_panel.h"
 
 #include "browser_paths.h"
@@ -701,55 +702,6 @@ app_commands(size_t *n)
 
 /* ── Menu bar ───────────────────────────────────────────────────────────── */
 
-/* Shorthand for the standard items' modifier masks, as in commands.m.      */
-enum {
-    cmd       = NSEventModifierFlagCommand,
-    cmd_shift = NSEventModifierFlagCommand | NSEventModifierFlagShift,
-    cmd_ctrl  = NSEventModifierFlagCommand | NSEventModifierFlagControl,
-    cmd_opt   = NSEventModifierFlagCommand | NSEventModifierFlagOption,
-};
-
-/*
- * standard_item — a menu item for one of AppKit's own actions, sent down
- * the responder chain.
- *
- * Inputs:
- *   title  — the title
- *   action — AppKit's selector
- *   key    — key equivalent, @"" for none
- *   mods   — the full modifier mask
- *
- * Output:
- *   a new item with a nil target.
- */
-static NSMenuItem *
-standard_item(NSString *title, SEL action, NSString *key, NSEventModifierFlags mods)
-{
-    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:key];
-    item.keyEquivalentModifierMask = mods;
-    return item;
-}
-
-/*
- * add_menu — append a titled menu to the menu bar.
- *
- * Inputs:
- *   bar   — the menu bar
- *   title — the menu's title
- *
- * Output:
- *   the new, empty menu.
- */
-static NSMenu *
-add_menu(NSMenu *bar, NSString *title)
-{
-    NSMenuItem *holder = [[NSMenuItem alloc] init];
-    NSMenu *menu       = [[NSMenu alloc] initWithTitle:title];
-    holder.submenu = menu;
-    [bar addItem:holder];
-    return menu;
-}
-
 /*
  * menuNeedsUpdate: — the Bookmarks or History menu is opening: list what
  * the database has now, below its fixed items.
@@ -816,141 +768,87 @@ menuHasKeyEquivalent:(NSMenu *)menu forEvent:(NSEvent *)event target:(id *)targe
 build_menu_bar
 {
     NSMenu *bar = [[NSMenu alloc] init];
-    NSMenuItem *(^command)(NSString *) = ^NSMenuItem *(NSString *ident) {
-        return shared_command_menu_item(ident, nil);
-    };
 
     /* ── App menu ── */
-    NSMenu *app_menu = add_menu(bar, @BROWSER_APP_NAME);
-    [app_menu addItem:command(@"about")];
-    [app_menu addItem:NSMenuItem.separatorItem];
-    [app_menu addItem:command(@"settings")];
-    [app_menu addItem:NSMenuItem.separatorItem];
-    NSMenuItem *services = [[NSMenuItem alloc] initWithTitle:@"Services" action:NULL keyEquivalent:@""];
-    services.submenu     = [[NSMenu alloc] initWithTitle:@"Services"];
-    NSApp.servicesMenu   = services.submenu;
-    [app_menu addItem:services];
-    [app_menu addItem:NSMenuItem.separatorItem];
-    [app_menu addItem:standard_item(@"Hide " @BROWSER_APP_NAME, @selector(hide:), @"h", cmd)];
-    [app_menu addItem:standard_item(@"Hide Others", @selector(hideOtherApplications:), @"h", cmd_opt)];
-    [app_menu addItem:standard_item(@"Show All", @selector(unhideAllApplications:), @"", cmd)];
-    [app_menu addItem:NSMenuItem.separatorItem];
-    [app_menu addItem:standard_item(@"Quit " @BROWSER_APP_NAME, @selector(terminate:), @"q", cmd)];
+    NSMenu *app_menu = shared_menu_add(bar, @BROWSER_APP_NAME);
+    shared_command_add_items(app_menu, @[
+        @"about", shared_command_rule, @"settings", shared_command_rule,
+    ]);
+    shared_menu_add_app_items(app_menu, @BROWSER_APP_NAME);
 
     /* ── File ── */
-    NSMenu *file_menu = add_menu(bar, @"File");
-    [file_menu addItem:command(@"new-tab")];
-    [file_menu addItem:command(@"new-window")];
-    [file_menu addItem:command(@"new-private-window")];
-    [file_menu addItem:NSMenuItem.separatorItem];
-    [file_menu addItem:command(@"open-location")];
-    [file_menu addItem:command(@"open-file")];
-    [file_menu addItem:NSMenuItem.separatorItem];
-    [file_menu addItem:command(@"import-firefox")];
-    [file_menu addItem:NSMenuItem.separatorItem];
-    [file_menu addItem:command(@"close-tab")];
-    [file_menu addItem:standard_item(@"Close Window", @selector(performClose:), @"w", cmd_shift)];
-    [file_menu addItem:NSMenuItem.separatorItem];
-    [file_menu addItem:command(@"save-page")];
-    [file_menu addItem:command(@"print")];
+    NSMenu *file_menu = shared_menu_add(bar, @"File");
+    shared_command_add_items(file_menu, @[
+        @"new-tab", @"new-window", @"new-private-window", shared_command_rule, @"open-location",
+        @"open-file", shared_command_rule, @"import-firefox", shared_command_rule, @"close-tab",
+    ]);
+    [file_menu addItem:shared_menu_item(@"Close Window", @selector(performClose:), @"w", NSEventModifierFlagCommand | NSEventModifierFlagShift)];
+    shared_command_add_items(file_menu, @[shared_command_rule, @"save-page", @"print"]);
 
     /* ── Edit ── */
-    NSMenu *edit_menu = add_menu(bar, @"Edit");
-    [edit_menu addItem:standard_item(@"Undo", @selector(undo:), @"z", cmd)];
-    [edit_menu addItem:standard_item(@"Redo", @selector(redo:), @"z", cmd_shift)];
-    [edit_menu addItem:NSMenuItem.separatorItem];
-    [edit_menu addItem:standard_item(@"Cut", @selector(cut:), @"x", cmd)];
-    [edit_menu addItem:standard_item(@"Copy", @selector(copy:), @"c", cmd)];
-    [edit_menu addItem:standard_item(@"Paste", @selector(paste:), @"v", cmd)];
-    [edit_menu addItem:standard_item(@"Delete", @selector(delete:), @"", cmd)];
-    [edit_menu addItem:standard_item(@"Select All", @selector(selectAll:), @"a", cmd)];
-    [edit_menu addItem:NSMenuItem.separatorItem];
-    [edit_menu addItem:command(@"find")];
-    [edit_menu addItem:command(@"find-next")];
-    [edit_menu addItem:command(@"find-previous")];
-    [edit_menu addItem:NSMenuItem.separatorItem];
-    [edit_menu addItem:command(@"copy-url")];
-    [edit_menu addItem:command(@"delete-item")];
-    [edit_menu addItem:NSMenuItem.separatorItem];
-    [edit_menu addItem:command(@"fill-address")];
-    [edit_menu addItem:command(@"fill-card")];
-    [edit_menu addItem:command(@"fill-vault")];
+    NSMenu *edit_menu = shared_menu_add(bar, @"Edit");
+    shared_menu_add_edit_items(edit_menu);
+    shared_command_add_items(edit_menu, @[
+        shared_command_rule, @"find", @"find-next", @"find-previous", shared_command_rule,
+        @"copy-url", @"delete-item", shared_command_rule, @"fill-address", @"fill-card",
+        @"fill-vault",
+    ]);
 
     /* ── View ── */
-    NSMenu *view_menu = add_menu(bar, @"View");
-    [view_menu addItem:command(@"reload")];
-    [view_menu addItem:command(@"stop")];
-    [view_menu addItem:NSMenuItem.separatorItem];
-    [view_menu addItem:command(@"zoom-in")];
-    [view_menu addItem:command(@"zoom-out")];
-    [view_menu addItem:command(@"zoom-actual")];
-    [view_menu addItem:NSMenuItem.separatorItem];
-    [view_menu addItem:command(@"reader-mode")];
-    [view_menu addItem:command(@"view-source")];
-    [view_menu addItem:NSMenuItem.separatorItem];
-    [view_menu addItem:command(@"toggle-bookmarks-bar")];
-    [view_menu addItem:standard_item(@"Show Tab Bar", @selector(toggleTabBar:), @"", 0)];
-    [view_menu addItem:standard_item(@"Show All Tabs", @selector(toggleTabOverview:), @"\\", cmd_shift)];
-    [view_menu addItem:standard_item(@"Enter Full Screen", @selector(toggleFullScreen:), @"f", cmd_ctrl)];
+    NSMenu *view_menu = shared_menu_add(bar, @"View");
+    shared_command_add_items(view_menu, @[
+        @"reload", @"stop", shared_command_rule, @"zoom-in", @"zoom-out", @"zoom-actual",
+        shared_command_rule, @"reader-mode", @"view-source", shared_command_rule,
+        @"toggle-bookmarks-bar",
+    ]);
+    [view_menu addItem:shared_menu_item(@"Show Tab Bar", @selector(toggleTabBar:), @"", 0)];
+    [view_menu addItem:shared_menu_item(@"Show All Tabs", @selector(toggleTabOverview:), @"\\", NSEventModifierFlagCommand | NSEventModifierFlagShift)];
+    shared_menu_add_full_screen(view_menu);
 
     /* ── History ── the fixed items, then the recent pages (menuNeedsUpdate:). */
-    NSMenu *history_menu = add_menu(bar, @"History");
+    NSMenu *history_menu = shared_menu_add(bar, @"History");
     history_menu.identifier = @"history";
     history_menu.delegate   = self;
-    [history_menu addItem:command(@"back")];
-    [history_menu addItem:command(@"forward")];
-    [history_menu addItem:command(@"home")];
-    [history_menu addItem:NSMenuItem.separatorItem];
-    [history_menu addItem:command(@"show-history")];
-    [history_menu addItem:command(@"clear-history")];
+    shared_command_add_items(history_menu, @[
+        @"back", @"forward", @"home", shared_command_rule, @"show-history", @"clear-history",
+    ]);
     NSMenuItem *history_mark = NSMenuItem.separatorItem;
     history_mark.tag = 1;
     [history_menu addItem:history_mark];
 
     /* ── Bookmarks ── */
-    NSMenu *bookmarks_menu = add_menu(bar, @"Bookmarks");
+    NSMenu *bookmarks_menu = shared_menu_add(bar, @"Bookmarks");
     bookmarks_menu.identifier = @"bookmarks";
     bookmarks_menu.delegate   = self;
-    [bookmarks_menu addItem:command(@"bookmark-page")];
-    [bookmarks_menu addItem:command(@"show-bookmarks")];
-    [bookmarks_menu addItem:command(@"edit-item")];
-    [bookmarks_menu addItem:command(@"new-folder")];
+    shared_command_add_items(bookmarks_menu, @[
+        @"bookmark-page", @"show-bookmarks", @"edit-item", @"new-folder",
+    ]);
     NSMenuItem *bookmarks_mark = NSMenuItem.separatorItem;
     bookmarks_mark.tag = 1;
     [bookmarks_menu addItem:bookmarks_mark];
 
     /* ── Tools ── */
-    NSMenu *tools_menu = add_menu(bar, @"Tools");
-    [tools_menu addItem:command(@"content-blocker")];
-    [tools_menu addItem:command(@"toggle-site-adblock")];
-    [tools_menu addItem:command(@"update-filters")];
-    [tools_menu addItem:NSMenuItem.separatorItem];
-    [tools_menu addItem:command(@"reload-plugins")];
-    [tools_menu addItem:command(@"open-plugins-folder")];
-    [tools_menu addItem:NSMenuItem.separatorItem];
-    [tools_menu addItem:command(@"show-automation")];
-    [tools_menu addItem:NSMenuItem.separatorItem];
-    [tools_menu addItem:command(@"show-downloads")];
+    NSMenu *tools_menu = shared_menu_add(bar, @"Tools");
+    shared_command_add_items(tools_menu, @[
+        @"content-blocker", @"toggle-site-adblock", @"update-filters", shared_command_rule,
+        @"reload-plugins", @"open-plugins-folder", shared_command_rule, @"show-automation",
+        shared_command_rule, @"show-downloads",
+    ]);
 
-    /* ── Window ── AppKit lists the open windows below these.                */
-    NSMenu *window_menu = add_menu(bar, @"Window");
-    [window_menu addItem:standard_item(@"Minimize", @selector(performMiniaturize:), @"m", cmd)];
-    [window_menu addItem:standard_item(@"Zoom", @selector(performZoom:), @"", cmd)];
-    [window_menu addItem:NSMenuItem.separatorItem];
-    [window_menu addItem:command(@"show-library")];
-    [window_menu addItem:NSMenuItem.separatorItem];
-    [window_menu addItem:command(@"next-tab")];
-    [window_menu addItem:command(@"previous-tab")];
-    [window_menu addItem:command(@"sort-tabs")];
-    [window_menu addItem:standard_item(@"Move Tab to New Window", @selector(moveTabToNewWindow:), @"", 0)];
-    [window_menu addItem:standard_item(@"Merge All Windows", @selector(mergeAllWindows:), @"", 0)];
-    [window_menu addItem:NSMenuItem.separatorItem];
-    [window_menu addItem:standard_item(@"Bring All to Front", @selector(arrangeInFront:), @"", cmd)];
-    NSApp.windowsMenu = window_menu;
+    /* ── Window ── */
+    shared_menu_add_window_menu(bar, @[
+        shared_command_menu_item(@"show-library", nil),
+        NSMenuItem.separatorItem,
+        shared_command_menu_item(@"next-tab", nil),
+        shared_command_menu_item(@"previous-tab", nil),
+        shared_command_menu_item(@"sort-tabs", nil),
+        shared_menu_item(@"Move Tab to New Window", @selector(moveTabToNewWindow:), @"", 0),
+        shared_menu_item(@"Merge All Windows", @selector(mergeAllWindows:), @"", 0),
+    ]);
 
     /* ── Help ── */
-    NSMenu *help_menu = add_menu(bar, @"Help");
-    [help_menu addItem:command(@"help")];
+    NSMenu *help_menu = shared_menu_add(bar, @"Help");
+    shared_command_add_items(help_menu, @[@"help"]);
     NSApp.helpMenu = help_menu;
 
     NSApp.mainMenu = bar;

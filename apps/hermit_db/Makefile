@@ -26,7 +26,7 @@ IDENT       = CDB
 # SQLite, MacPorts' build.
 PKGS        = sqlite3
 FRAMEWORKS  = Cocoa ServiceManagement UniformTypeIdentifiers CoreFoundation
-SHARED_UI   = shared_ui shared_tool_panel
+SHARED_UI   = shared_ui shared_menus shared_tool_panel
 VAULT_PROOF_DIR ?= $(HERMIT_ROOT)/lib/vault_proof
 DEFS        = -DCDB_VERSION='"$(VERSION)"' -I $(VAULT_PROOF_DIR)/src
 # The agent skill goes in with the app.

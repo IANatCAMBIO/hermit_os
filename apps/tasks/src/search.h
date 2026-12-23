@@ -10,21 +10,8 @@
  * is the only thing it could do: the task pane lists top-level tasks, and
  * a subtask has no row of its own to select.
  *
- * THE QUERY LANGUAGE
- * ------------------
- * Whitespace separates TERMS, and every term must be satisfied — terms
- * AND together, they do not OR.  Two operators:
- *
- *   "quoted phrase"   the whole phrase, spaces included, as one term.
- *                     An unterminated quote runs to the end of the query,
- *                     so a phrase still filters sensibly while it is being
- *                     typed.
- *   -word             EXCLUDE: no task containing `word` anywhere in the
- *                     searched text.  `-"quoted phrase"` excludes a phrase.
- *
- * The '-' is an operator only at the START of a term, so "well-known"
- * searches for the hyphen literally, and a leading one can be searched for
- * by quoting it ("-5 degrees").
+ * THE QUERY LANGUAGE is Notes' too: shared_terms.h.  Terms AND together,
+ * "quotes" hold a phrase, -word excludes.
  *
  * Matching is CASE-INSENSITIVE and Unicode-aware (g_utf8_casefold, not
  * ASCII tolower), so an accented or non-Latin query matches the way the
@@ -32,7 +19,7 @@
  * wanted later it belongs here, behind this same parse-once API.
  *
  * A query of nothing but whitespace, or one whose every term is empty
- * (a bare '-', an empty ""), parses to NULL — "no filter at all" rather
+ * (an empty ""), parses to NULL — "no filter at all" rather
  * than "a filter that matches everything".  That makes the caller's "is a
  * search active?" test a NULL check and nothing more.
  * =========================================================================== */

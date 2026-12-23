@@ -1,6 +1,7 @@
 #import "app_delegate.h"
 #import "commands.h"
 #import "shared_hotkey.h"
+#import "shared_menus.h"
 #import "editor_window.h"
 #import "library_window.h"
 #import "settings_window.h"
@@ -364,58 +365,6 @@ show_help
 
 /* ── Menu bar ────────────────────────────────────────────────────────── */
 
-/* Shorthand for the standard items' modifier masks, as in commands.m. */
-enum {
-    cmd       = NSEventModifierFlagCommand,
-    cmd_shift = NSEventModifierFlagCommand | NSEventModifierFlagShift,
-    cmd_ctrl  = NSEventModifierFlagCommand | NSEventModifierFlagControl,
-    cmd_opt   = NSEventModifierFlagCommand | NSEventModifierFlagOption,
-};
-
-/*
- * standard_item — a menu item for one of AppKit's own actions (Quit, Close,
- * Copy, ...), sent down the responder chain.
- *
- * Inputs:
- *   title  — menu item title
- *   action — AppKit's selector
- *   key    — key equivalent character, @"" for none
- *   mods   — the shortcut's modifiers, the full mask (as the command
- *            table's and Notes' make_item)
- *
- * Output:
- *   new NSMenuItem with a nil target.
- */
-static NSMenuItem *
-standard_item(NSString *title, SEL action, NSString *key, NSEventModifierFlags mods)
-{
-    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:key];
-
-    item.keyEquivalentModifierMask = mods;
-    return item;
-}
-
-/*
- * add_menu — append a titled menu to the menu bar.
- *
- * Inputs:
- *   bar   — the menu bar
- *   title — the menu's title
- *
- * Output:
- *   the new, empty menu.
- */
-static NSMenu *
-add_menu(NSMenu *bar, NSString *title)
-{
-    NSMenuItem *holder = [[NSMenuItem alloc] init];
-    NSMenu *menu       = [[NSMenu alloc] initWithTitle:title];
-
-    holder.submenu = menu;
-    [bar addItem:holder];
-    return menu;
-}
-
 /*
  * destinations_item: — an "Add Tag" item for the main menu: its submenu is
  * left empty here and filled each time it opens (menuNeedsUpdate:), so it
@@ -496,60 +445,30 @@ menuHasKeyEquivalent:(NSMenu *)menu
 build_menu_bar
 {
     NSMenu *bar = [[NSMenu alloc] init];
-    NSMenuItem *(^command)(NSString *) = ^NSMenuItem *(NSString *ident) {
-        return shared_command_menu_item(ident, nil);
-    };
 
     /* ── App menu ── */
-    NSMenu *app_menu = add_menu(bar, @TASKS_APP_NAME);
-    [app_menu addItem:command(@"about")];
-    [app_menu addItem:NSMenuItem.separatorItem];
-    [app_menu addItem:command(@"settings")];
-    [app_menu addItem:NSMenuItem.separatorItem];
-    NSMenuItem *services = [[NSMenuItem alloc] initWithTitle:@"Services" action:NULL keyEquivalent:@""];
-    services.submenu     = [[NSMenu alloc] initWithTitle:@"Services"];
-    NSApp.servicesMenu   = services.submenu;
-    [app_menu addItem:services];
-    [app_menu addItem:NSMenuItem.separatorItem];
-    [app_menu addItem:standard_item(@"Hide " @TASKS_APP_NAME, @selector(hide:), @"h", cmd)];
-    [app_menu addItem:standard_item(@"Hide Others", @selector(hideOtherApplications:), @"h",
-                                    cmd_opt)];
-    [app_menu addItem:standard_item(@"Show All", @selector(unhideAllApplications:), @"", cmd)];
-    [app_menu addItem:NSMenuItem.separatorItem];
-    [app_menu addItem:standard_item(@"Quit " @TASKS_APP_NAME, @selector(terminate:), @"q", cmd)];
+    NSMenu *app_menu = shared_menu_add(bar, @TASKS_APP_NAME);
+    shared_command_add_items(app_menu, @[
+        @"about", shared_command_rule, @"settings", shared_command_rule,
+    ]);
+    shared_menu_add_app_items(app_menu, @TASKS_APP_NAME);
 
     /* ── File menu ── what is created, then the selected task, then the
      * selected tag. */
-    NSMenu *file_menu = add_menu(bar, @"File");
-    [file_menu addItem:command(@"new-task")];
-    [file_menu addItem:command(@"quick-task")];
-    [file_menu addItem:NSMenuItem.separatorItem];
-    [file_menu addItem:command(@"task-info")];
-    [file_menu addItem:command(@"delete-task")];
-    [file_menu addItem:command(@"clear-completed")];
-    [file_menu addItem:NSMenuItem.separatorItem];
-    [file_menu addItem:command(@"edit-tag")];
-    [file_menu addItem:command(@"add-favorite")];
-    [file_menu addItem:command(@"remove-favorite")];
-    [file_menu addItem:command(@"clear-tag")];
-    [file_menu addItem:NSMenuItem.separatorItem];
-    [file_menu addItem:standard_item(@"Close Window", @selector(performClose:), @"w", cmd)];
+    NSMenu *file_menu = shared_menu_add(bar, @"File");
+    shared_command_add_items(file_menu, @[
+        @"new-task", @"quick-task", shared_command_rule, @"task-info", @"delete-task",
+        @"clear-completed", shared_command_rule, @"edit-tag", @"add-favorite", @"remove-favorite",
+        @"clear-tag", shared_command_rule,
+    ]);
+    [file_menu addItem:shared_menu_item(@"Close Window", @selector(performClose:), @"w", NSEventModifierFlagCommand)];
 
     /* ── Edit menu ── the standard items, then what changes the selected
      * tasks.  Both directions of each flag are offered: the selection may
      * hold tasks in either state. */
-    NSMenu *edit_menu = add_menu(bar, @"Edit");
-    [edit_menu addItem:standard_item(@"Undo", @selector(undo:), @"z", cmd)];
-    [edit_menu addItem:standard_item(@"Redo", @selector(redo:), @"z", cmd_shift)];
-    [edit_menu addItem:NSMenuItem.separatorItem];
-    [edit_menu addItem:standard_item(@"Cut", @selector(cut:), @"x", cmd)];
-    [edit_menu addItem:standard_item(@"Copy", @selector(copy:), @"c", cmd)];
-    [edit_menu addItem:standard_item(@"Paste", @selector(paste:), @"v", cmd)];
-    [edit_menu addItem:standard_item(@"Delete", @selector(delete:), @"", cmd)];
-    [edit_menu addItem:standard_item(@"Select All", @selector(selectAll:), @"a", cmd)];
-    [edit_menu addItem:NSMenuItem.separatorItem];
-    [edit_menu addItem:command(@"find")];
-    [edit_menu addItem:NSMenuItem.separatorItem];
+    NSMenu *edit_menu = shared_menu_add(bar, @"Edit");
+    shared_menu_add_edit_items(edit_menu);
+    shared_command_add_items(edit_menu, @[shared_command_rule, @"find", shared_command_rule]);
     for (NSString *flag in @[@"mark-done", @"set-priority"]) {
         [edit_menu addItem:tasks_command_flag_item(flag, YES, TASKS_FLAG_ONE)];
         [edit_menu addItem:tasks_command_flag_item(flag, NO, TASKS_FLAG_ONE)];
@@ -558,41 +477,24 @@ build_menu_bar
     [edit_menu addItem:[self destinations_item:@"add-tag"]];
 
     /* ── View menu ── what the task pane shows, then how the window looks. */
-    NSMenu *view_menu = add_menu(bar, @"View");
-    [view_menu addItem:command(@"toggle-completed")];
-    [view_menu addItem:command(@"toggle-subtasks")];
-    NSMenuItem *columns = [[NSMenuItem alloc] initWithTitle:@"Columns" action:NULL keyEquivalent:@""];
-    columns.submenu     = [[NSMenu alloc] initWithTitle:@"Columns"];
-    [columns.submenu addItem:command(@"column-done")];
-    [columns.submenu addItem:command(@"column-tags")];
-    [columns.submenu addItem:command(@"column-status")];
-    [columns.submenu addItem:command(@"column-due")];
-    [columns.submenu addItem:command(@"column-schedule")];
-    [columns.submenu addItem:command(@"column-completed")];
-    [columns.submenu addItem:command(@"column-created")];
-    [view_menu addItem:columns];
-    [view_menu addItem:NSMenuItem.separatorItem];
-    [view_menu addItem:command(@"toggle-sidebar")];
-    [view_menu addItem:command(@"toggle-favorites-bar")];
-    [view_menu addItem:command(@"toggle-compact")];
-    [view_menu addItem:command(@"toggle-pane")];
-    [view_menu addItem:command(@"toggle-day-planner")];
-    [view_menu addItem:NSMenuItem.separatorItem];
-    [view_menu addItem:standard_item(@"Enter Full Screen", @selector(toggleFullScreen:), @"f",
-                                     cmd_ctrl)];
+    NSMenu *view_menu = shared_menu_add(bar, @"View");
+    shared_command_add_items(view_menu, @[@"toggle-completed", @"toggle-subtasks"]);
+    NSMenu *columns = shared_menu_add(view_menu, @"Columns");
+    shared_command_add_items(columns, @[
+        @"column-done", @"column-tags", @"column-status", @"column-due", @"column-schedule",
+        @"column-completed", @"column-created",
+    ]);
+    shared_command_add_items(view_menu, @[
+        shared_command_rule, @"toggle-sidebar", @"toggle-favorites-bar", @"toggle-compact",
+        @"toggle-pane", @"toggle-day-planner", shared_command_rule,
+    ]);
+    shared_menu_add_full_screen(view_menu);
 
-    /* ── Window menu ── AppKit lists the open windows (the library window,
-     * the task editors, Settings) below these and keeps the list current. */
-    NSMenu *window_menu = add_menu(bar, @"Window");
-    [window_menu addItem:standard_item(@"Minimize", @selector(performMiniaturize:), @"m", cmd)];
-    [window_menu addItem:standard_item(@"Zoom", @selector(performZoom:), @"", cmd)];
-    [window_menu addItem:NSMenuItem.separatorItem];
-    [window_menu addItem:standard_item(@"Bring All to Front", @selector(arrangeInFront:), @"", cmd)];
-    NSApp.windowsMenu = window_menu;
+    shared_menu_add_window_menu(bar, nil);
 
     /* ── Help menu ── AppKit adds the menu-search field above the item. */
-    NSMenu *help_menu = add_menu(bar, @"Help");
-    [help_menu addItem:command(@"help")];
+    NSMenu *help_menu = shared_menu_add(bar, @"Help");
+    shared_command_add_items(help_menu, @[@"help"]);
     NSApp.helpMenu = help_menu;
 
     NSApp.mainMenu = bar;

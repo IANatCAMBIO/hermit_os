@@ -6,17 +6,13 @@
  * and match folds ONE haystack per task and runs every term over it with
  * strstr.  Both halves fold exactly once, which is the whole reason the
  * parsed query is a type rather than a string passed around.
- *
- * The scanner walks BYTES for its three delimiters — space, '"', '-' —
- * and characters for everything else.  That is safe rather than sloppy:
- * a UTF-8 continuation byte is always >= 0x80 and so can never be mistaken
- * for an ASCII delimiter.  Whitespace still goes through g_unichar_isspace,
- * because a query pasted from a document can carry a non-breaking or figure
- * space and those must split terms like any other blank.
  * =========================================================================== */
 
 #include "search.h"
 
+#include "shared_terms.h"
+
+#include <stdlib.h>
 #include <string.h>
 
 /* One term of a query: a needle plus whether its presence disqualifies a
@@ -47,53 +43,12 @@ task_search_parse(const gchar *query)
     GArray *terms = g_array_new(FALSE, FALSE, sizeof(SearchTerm));
     g_array_set_clear_func(terms, term_clear);
 
-    const gchar *p = query;          /* scan position                       */
-    while (*p != '\0') {
-        /* Skip the run of whitespace before the next term.                 */
-        while (*p != '\0' && g_unichar_isspace(g_utf8_get_char(p)))
-            p = g_utf8_next_char(p);
-        if (*p == '\0')
-            break;
-
-        /* '-' is the exclude operator only HERE, at the term's first byte;
-         * anywhere else it is an ordinary character (see search.h).        */
-        gboolean negated = FALSE;    /* this term excludes rather than
-                                      * requires                            */
-        if (*p == '-') {
-            negated = TRUE;
-            p++;
-        }
-
-        /* Collect the term.  A '"' toggles phrase mode and is itself
-         * dropped, so quotes may open and close anywhere in the term;
-         * while phrase mode is on, whitespace is part of the needle.  An
-         * unterminated quote simply runs to the end of the query, which is
-         * what makes a phrase filter sensibly as it is being typed.        */
-        GString *raw = g_string_new(NULL);
-        gboolean quoted = FALSE;     /* inside a "…" phrase                 */
-        while (*p != '\0') {
-            if (*p == '"') {
-                quoted = !quoted;
-                p++;
-                continue;
-            }
-            if (!quoted && g_unichar_isspace(g_utf8_get_char(p)))
-                break;
-            const gchar *next = g_utf8_next_char(p);
-            g_string_append_len(raw, p, next - p);
-            p = next;
-        }
-
-        /* A term that came out empty — a bare '-', an empty "" — is not a
-         * filter anybody could have meant, so it is dropped rather than
-         * kept as a needle that matches every task.                        */
-        if (raw->len > 0) {
-            SearchTerm term;
-            term.text    = g_utf8_casefold(raw->str, raw->len);
-            term.negated = negated;
-            g_array_append_val(terms, term);
-        }
-        g_string_free(raw, TRUE);
+    bool  negated;
+    char *text;
+    while ((text = shared_terms_next(&query, &negated)) != NULL) {
+        SearchTerm term = { g_utf8_casefold(text, -1), negated };
+        g_array_append_val(terms, term);
+        free(text);
     }
 
     /* No usable term means no filter at all — see search.h.                */

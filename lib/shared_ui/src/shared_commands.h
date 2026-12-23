@@ -167,6 +167,19 @@ NSString *shared_command_tooltip(NSString *ident);
  */
 NSMenuItem *shared_command_menu_item(NSString *ident, id param);
 
+/* A separator in shared_command_add_items' list.                          */
+extern NSString *const shared_command_rule;
+
+/*
+ * shared_command_add_items — append commands to a menu.
+ *
+ * Inputs:
+ *   menu   — the menu
+ *   idents — the commands' identifiers in order, shared_command_rule for a
+ *            separator
+ */
+void shared_command_add_items(NSMenu *menu, NSArray<NSString *> *idents);
+
 /*
  * shared_command_toolbar_item — a toolbar item for a command: its glyph
  * (an SF Symbol template, sized by the toolbar), its title as label and

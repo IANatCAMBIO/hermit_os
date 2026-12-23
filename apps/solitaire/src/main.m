@@ -6,6 +6,7 @@
 
 #import "board_view.h"
 #import "high_scores.h"
+#import "shared_menus.h"
 
 @interface SolitaireAppDelegate : NSObject <NSApplicationDelegate>
 @end
@@ -13,26 +14,8 @@
 static const CGFloat status_bar_height = 22.0;
 
 /*
- * add_item — append a menu item.
- *
- * Inputs:
- *   menu   — menu to append to
- *   title  — item title
- *   action — selector sent down the responder chain
- *   key    — key equivalent ("" for none)
- *
- * Output:
- *   none.
- */
-static void
-add_item(NSMenu *menu, NSString *title, SEL action, NSString *key)
-{
-    [menu addItem:[[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:key]];
-}
-
-/*
- * build_menu_bar — the app menu (About, Hide, Quit) and the Game menu
- * (New Game, Undo, Draw Three / Draw One).
+ * build_menu_bar — the app menu, the Game menu (New Game, Undo, Draw Three /
+ * Draw One, Close) and the Window menu.
  *
  * Output:
  *   the main menu.
@@ -41,28 +24,22 @@ static NSMenu *
 build_menu_bar(void)
 {
     NSMenu *bar = [[NSMenu alloc] init];
-    NSMenu *app = [[NSMenu alloc] initWithTitle:@"Solitaire"];
-    NSMenu *game = [[NSMenu alloc] initWithTitle:@"Game"];
 
-    add_item(app, @"About Solitaire", @selector(show_about:), @"");
-    [app addItem:[NSMenuItem separatorItem]];
-    add_item(app, @"Hide Solitaire", @selector(hide:), @"h");
-    add_item(app, @"Quit Solitaire", @selector(terminate:), @"q");
+    NSMenu *app = shared_menu_add(bar, @"Solitaire");
+    [app addItemWithTitle:@"About Solitaire" action:@selector(show_about:) keyEquivalent:@""];
+    [app addItem:NSMenuItem.separatorItem];
+    shared_menu_add_app_items(app, @"Solitaire");
 
-    add_item(game, @"New Game", @selector(new_game:), @"n");
-    add_item(game, @"Undo", @selector(undo:), @"z");
-    [game addItem:[NSMenuItem separatorItem]];
-    add_item(game, @"Draw Three", @selector(draw_three:), @"3");
-    add_item(game, @"Draw One", @selector(draw_one:), @"1");
-    [game addItem:[NSMenuItem separatorItem]];
-    add_item(game, @"Close", @selector(performClose:), @"w");
+    NSMenu *game = shared_menu_add(bar, @"Game");
+    [game addItemWithTitle:@"New Game" action:@selector(new_game:) keyEquivalent:@"n"];
+    [game addItemWithTitle:@"Undo" action:@selector(undo:) keyEquivalent:@"z"];
+    [game addItem:NSMenuItem.separatorItem];
+    [game addItemWithTitle:@"Draw Three" action:@selector(draw_three:) keyEquivalent:@"3"];
+    [game addItemWithTitle:@"Draw One" action:@selector(draw_one:) keyEquivalent:@"1"];
+    [game addItem:NSMenuItem.separatorItem];
+    [game addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
 
-    for (NSMenu *menu in @[ app, game ]) {
-        NSMenuItem *holder = [[NSMenuItem alloc] init];
-
-        holder.submenu = menu;
-        [bar addItem:holder];
-    }
+    shared_menu_add_window_menu(bar, nil);
     return bar;
 }
 

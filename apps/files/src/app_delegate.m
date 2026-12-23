@@ -1,4 +1,5 @@
 #import "app_delegate.h"
+#import "shared_menus.h"
 #import "shared_ui.h"
 #import "shared_tool_panel.h"
 #import "main_window.h"
@@ -630,7 +631,7 @@ show_default_apps:(id)sender
 /* ── Menu bar ────────────────────────────────────────────────────────────── */
 
 /*
- * make_item:action:key:mod: — convenience factory for NSMenuItems.
+ * make_item — a menu item whose shortcut has ⌘ (shared_menu_item).
  *
  * Inputs:
  *   title  — menu item title
@@ -643,11 +644,7 @@ show_default_apps:(id)sender
 static NSMenuItem *
 make_item(NSString *title, SEL action, NSString *key, NSEventModifierFlags mod)
 {
-    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title
-                                                  action:action
-                                           keyEquivalent:key];
-    item.keyEquivalentModifierMask = NSEventModifierFlagCommand | mod;
-    return item;
+    return shared_menu_item(title, action, key, NSEventModifierFlagCommand | mod);
 }
 
 /*
@@ -848,8 +845,7 @@ build_menu_bar
     NSMenu *bar = [[NSMenu alloc] init];
 
     /* ── App menu ── */
-    NSMenuItem *app_mi = [[NSMenuItem alloc] init];
-    NSMenu *app_menu   = [[NSMenu alloc] initWithTitle:@"Files"];
+    NSMenu *app_menu = shared_menu_add(bar, @"Files");
     NSMenuItem *about = make_item(@"About Files", @selector(show_about:), @"", 0);
     about.target = self;
     [app_menu addItem:about];
@@ -862,13 +858,10 @@ build_menu_bar
     default_apps.target = self;
     [app_menu addItem:default_apps];
     [app_menu addItem:NSMenuItem.separatorItem];
-    [app_menu addItem:make_item(@"Quit Files", @selector(terminate:), @"q", 0)];
-    app_mi.submenu = app_menu;
-    [bar addItem:app_mi];
+    shared_menu_add_app_items(app_menu, @"Files");
 
     /* ── File menu ── */
-    NSMenuItem *file_mi = [[NSMenuItem alloc] init];
-    NSMenu *file_menu   = [[NSMenu alloc] initWithTitle:@"File"];
+    NSMenu *file_menu = shared_menu_add(bar, @"File");
     NSMenuItem *new_window = make_item(@"New Window", @selector(new_window_action:), @"n", 0);
     new_window.target = self;
     [file_menu addItem:new_window];
@@ -891,31 +884,18 @@ build_menu_bar
     [file_menu addItem:make_item(@"Close Window",
                                  @selector(performClose:),
                                  @"w", 0)];
-    file_mi.submenu = file_menu;
-    [bar addItem:file_mi];
 
     /* ── Edit menu ── */
-    NSMenuItem *edit_mi = [[NSMenuItem alloc] init];
-    NSMenu *edit_menu   = [[NSMenu alloc] initWithTitle:@"Edit"];
-    [edit_menu addItem:make_item(@"Undo",       @selector(undo:),   @"z", 0)];
-    [edit_menu addItem:make_item(@"Redo",       @selector(redo:),   @"z",
-                                 NSEventModifierFlagShift)];
-    [edit_menu addItem:NSMenuItem.separatorItem];
-    [edit_menu addItem:make_item(@"Cut",        @selector(cut:),    @"x", 0)];
-    [edit_menu addItem:make_item(@"Copy",       @selector(copy:),   @"c", 0)];
-    [edit_menu addItem:make_item(@"Paste",      @selector(paste:),  @"v", 0)];
-    [edit_menu addItem:make_item(@"Select All", @selector(selectAll:), @"a", 0)];
+    NSMenu *edit_menu = shared_menu_add(bar, @"Edit");
+    shared_menu_add_edit_items(edit_menu);
     [edit_menu addItem:NSMenuItem.separatorItem];
     [edit_menu addItem:make_item(@"Find…", @selector(find_action:), @"f", 0)];
     [edit_menu addItem:NSMenuItem.separatorItem];
     [edit_menu addItem:make_item(@"Move to Trash",
                                  @selector(move_to_trash_action:), @"\x08", 0)];
-    edit_mi.submenu = edit_menu;
-    [bar addItem:edit_mi];
 
     /* ── View menu ── */
-    NSMenuItem *view_mi = [[NSMenuItem alloc] init];
-    NSMenu *view_menu   = [[NSMenu alloc] initWithTitle:@"View"];
+    NSMenu *view_menu = shared_menu_add(bar, @"View");
     [view_menu addItemWithTitle:@"Show Toolbar"
                          action:@selector(toggleToolbarShown:)
                   keyEquivalent:@""];
@@ -936,12 +916,9 @@ build_menu_bar
             [view_menu addItem:make_pref_item(pref[0], pref[1], self)];
         }
     }
-    view_mi.submenu = view_menu;
-    [bar addItem:view_mi];
 
     /* ── Go menu ── */
-    NSMenuItem *go_mi = [[NSMenuItem alloc] init];
-    NSMenu *go_menu   = [[NSMenu alloc] initWithTitle:@"Go"];
+    NSMenu *go_menu = shared_menu_add(bar, @"Go");
     [go_menu addItem:make_item(@"Back",
                                @selector(go_back_action:),      @"[", 0)];
     [go_menu addItem:make_item(@"Forward",
@@ -962,15 +939,13 @@ build_menu_bar
     go_menu.delegate    = self;  /* Bookmarks section: menuNeedsUpdate: */
     self.go_menu        = go_menu;
     self.go_fixed_count = go_menu.numberOfItems;
-    go_mi.submenu = go_menu;
-    [bar addItem:go_mi];
 
     /* ── Mounts menu ── */
-    NSMenuItem *mounts_mi   = [[NSMenuItem alloc] init];
-    NSMenu     *mounts_menu = [[NSMenu alloc] initWithTitle:@"Mounts"];
+    NSMenu *mounts_menu = shared_menu_add(bar, @"Mounts");
     mounts_menu.delegate    = self;  /* rebuilt on open: menuNeedsUpdate: */
-    mounts_mi.submenu       = mounts_menu;
-    [bar addItem:mounts_mi];
+
+    /* ── Window menu ── */
+    shared_menu_add_window_menu(bar, nil);
 
     NSApp.mainMenu = bar;
 }

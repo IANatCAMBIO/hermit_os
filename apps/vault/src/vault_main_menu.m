@@ -7,6 +7,7 @@
 #import "vault_main_menu.h"
 #import "vault_ui.h"
 #import "MPAppDelegate.h"
+#import "shared_menus.h"
 
 #define MENU_STRING(key, english) VAULT_UI_STRING(@"MainMenu", key, english)
 
@@ -91,29 +92,9 @@ open_recent:(NSMenuItem *)sender
 static NSMenuItem *
 item(NSString *title, SEL action, NSString *key, NSEventModifierFlags mods, id target)
 {
-    NSMenuItem *menu_item = [[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:key];
-    menu_item.keyEquivalentModifierMask = mods;
-    menu_item.target = target;
+    NSMenuItem *menu_item = shared_menu_item(title, action, key, mods);
+    menu_item.target      = target;
     return menu_item;
-}
-
-/*
- * submenu — add a menu to a menu, as the submenu of a new item.
- *
- * Inputs:
- *   parent — the menu to add it to
- *   title  — the submenu's (and its item's) title
- *
- * Output: the new, empty submenu.
- */
-static NSMenu *
-submenu(NSMenu *parent, NSString *title)
-{
-    NSMenuItem *holder = [[NSMenuItem alloc] initWithTitle:title action:NULL keyEquivalent:@""];
-    NSMenu *menu = [[NSMenu alloc] initWithTitle:title];
-    holder.submenu = menu;
-    [parent addItem:holder];
-    return menu;
 }
 
 void
@@ -125,14 +106,14 @@ vault_install_main_menu(MPAppDelegate *delegate)
 
     /* App menu. The MainMenu table's titles here name MacPass, so these
      * are built from the app's name instead. */
-    NSMenu *app_menu = submenu(bar, app_name);
+    NSMenu *app_menu = shared_menu_add(bar, app_name);
     [app_menu addItem:item([NSString stringWithFormat:@"About %@", app_name],
                            @selector(show_about:), @"", 0, delegate)];
     [app_menu addItem:NSMenuItem.separatorItem];
     [app_menu addItem:item(MENU_STRING(@"129.title", @"Preferences…"),
                            @selector(showPreferences:), @",", cmd, delegate)];
     [app_menu addItem:NSMenuItem.separatorItem];
-    NSMenu *services = submenu(app_menu, MENU_STRING(@"131.title", @"Services"));
+    NSMenu *services = shared_menu_add(app_menu, MENU_STRING(@"131.title", @"Services"));
     NSApp.servicesMenu = services;
     [app_menu addItem:NSMenuItem.separatorItem];
     [app_menu addItem:item([NSString stringWithFormat:@"Hide %@", app_name],
@@ -146,12 +127,12 @@ vault_install_main_menu(MPAppDelegate *delegate)
                            @selector(terminate:), @"q", cmd, NSApp)];
 
     /* File menu. */
-    NSMenu *file_menu = submenu(bar, MENU_STRING(@"81.title", @"File"));
+    NSMenu *file_menu = shared_menu_add(bar, MENU_STRING(@"81.title", @"File"));
     delegate.fileNewMenuItem = item(MENU_STRING(@"82.title", @"New Database"),
                                     @selector(newDocument:), @"n", cmd_option, nil);
     [file_menu addItem:delegate.fileNewMenuItem];
     [file_menu addItem:item(MENU_STRING(@"72.title", @"Open…"), @selector(openDocument:), @"o", cmd, nil)];
-    NSMenu *recent = submenu(file_menu, MENU_STRING(@"125.title", @"Open Recent"));
+    NSMenu *recent = shared_menu_add(file_menu, MENU_STRING(@"125.title", @"Open Recent"));
     recent_delegate = [[vault_recent_menu alloc] init];
     recent.delegate = recent_delegate;
     [file_menu addItem:NSMenuItem.separatorItem];
@@ -176,10 +157,10 @@ vault_install_main_menu(MPAppDelegate *delegate)
     [file_menu addItem:NSMenuItem.separatorItem];
     [file_menu addItem:item(MENU_STRING(@"zvE-0h-UxI.title", @"Merge With…"),
                             @selector(mergeWithOther:), @"", 0, nil)];
-    NSMenu *import_menu = submenu(file_menu, MENU_STRING(@"4q9-u1-pcm.title", @"Import From"));
+    NSMenu *import_menu = shared_menu_add(file_menu, MENU_STRING(@"4q9-u1-pcm.title", @"Import From"));
     [import_menu addItem:item(MENU_STRING(@"rW0-r1-QYL.title", @"XML…"),
                                       @selector(importFromXML:), @"", 0, nil)];
-    NSMenu *export_menu = submenu(file_menu, MENU_STRING(@"p8h-Fg-h1O.title", @"Export To"));
+    NSMenu *export_menu = shared_menu_add(file_menu, MENU_STRING(@"p8h-Fg-h1O.title", @"Export To"));
     [export_menu addItem:item(MENU_STRING(@"1259.title", @"XML…"),
                                       @selector(exportAsXML:), @"", 0, nil)];
     [file_menu addItem:NSMenuItem.separatorItem];
@@ -190,7 +171,7 @@ vault_install_main_menu(MPAppDelegate *delegate)
 
     /* Edit menu: AppKit's own selectors, sent up the responder chain, so
      * they work in every text field. Delete's key is Backspace (0x08). */
-    NSMenu *edit_menu = submenu(bar, MENU_STRING(@"205.title", @"Edit"));
+    NSMenu *edit_menu = shared_menu_add(bar, MENU_STRING(@"205.title", @"Edit"));
     [edit_menu addItem:item(MENU_STRING(@"207.title", @"Undo"), @selector(undo:), @"z", cmd, nil)];
     [edit_menu addItem:item(MENU_STRING(@"215.title", @"Redo"), @selector(redo:), @"Z", cmd_shift, nil)];
     [edit_menu addItem:NSMenuItem.separatorItem];
@@ -205,10 +186,10 @@ vault_install_main_menu(MPAppDelegate *delegate)
     [edit_menu addItem:find];
 
     /* Item menu: the delegate fills it in -menu_bar_installed. */
-    delegate.itemMenu = submenu(bar, MENU_STRING(@"Ttt-tR-emo.title", @"Item"));
+    delegate.itemMenu = shared_menu_add(bar, MENU_STRING(@"Ttt-tR-emo.title", @"Item"));
 
     /* View menu. */
-    NSMenu *view_menu = submenu(bar, MENU_STRING(@"296.title", @"View"));
+    NSMenu *view_menu = shared_menu_add(bar, MENU_STRING(@"296.title", @"View"));
     [view_menu addItem:item(MENU_STRING(@"1181.title", @"Toggle Inspector"),
                             @selector(toggleInspector:), @"i", cmd, nil)];
     [view_menu addItem:NSMenuItem.separatorItem];
@@ -223,7 +204,7 @@ vault_install_main_menu(MPAppDelegate *delegate)
                             @selector(toggleToolbarShown:), @"t", cmd_option, nil)];
 
     /* Window menu. */
-    NSMenu *window_menu = submenu(bar, MENU_STRING(@"24.title", @"Window"));
+    NSMenu *window_menu = shared_menu_add(bar, MENU_STRING(@"24.title", @"Window"));
     [window_menu addItem:item(MENU_STRING(@"23.title", @"Minimize"),
                               @selector(minimize_window:), @"m", cmd, delegate.menu_bar)];
     [window_menu addItem:item(MENU_STRING(@"239.title", @"Zoom"), @selector(performZoom:), @"", 0, nil)];
@@ -238,7 +219,7 @@ vault_install_main_menu(MPAppDelegate *delegate)
     NSApp.windowsMenu = window_menu;
 
     /* Help menu. */
-    NSMenu *help_menu = submenu(bar, MENU_STRING(@"491.title", @"Help"));
+    NSMenu *help_menu = shared_menu_add(bar, MENU_STRING(@"491.title", @"Help"));
     [help_menu addItem:item([NSString stringWithFormat:@"%@ Help", app_name],
                             @selector(showHelp:), @"?", cmd, delegate)];
     NSApp.helpMenu = help_menu;

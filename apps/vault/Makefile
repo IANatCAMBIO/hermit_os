@@ -16,7 +16,7 @@ APP_NAME       = Vault
 BUILD_DATE_KEY = VaultBuildDate
 FRAMEWORKS     = Cocoa Carbon Quartz Security CoreImage UniformTypeIdentifiers \
                  UserNotifications ScreenCaptureKit
-SHARED_UI      = shared_ui shared_tool_panel shared_settings
+SHARED_UI      = shared_ui shared_menus shared_tool_panel shared_settings
 SIGN_FLAGS     = --options runtime --entitlements resources/vault.entitlements
 # What Vault proves about its database (src/contents_proof.m) goes into the
 # shared database, for Hermit OS Database Manager, through lib/vault_proof,

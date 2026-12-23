@@ -192,8 +192,8 @@ that join one already open) and `src/shared_tags.h` (the tags Notes and
 Tasks share). `src/shared_config.h` is the settings file each of the two
 keeps; `src/shared_loop.h` gives plain C timers and background work, 
 `src/shared_lock.h` is the lock that allows one running copy, and
-`src/shared_socket.h` the Unix sockets Browser and Vault talk over. These
-four do not touch the database.
+`src/shared_socket.h` the Unix sockets Browser and Vault talk over;
+`src/shared_terms.h` splits a search into its terms. These five do not touch the database.
 
 ## The agent skill
 

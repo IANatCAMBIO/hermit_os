@@ -388,9 +388,9 @@ void shared_ui_reload_keeping_selection(NSTableView *table, NSArray *before, NSA
  * selection sends its doubleAction, as a double-click does, so a row that
  * stands for something opens on both.  The action reads which rows it
  * applies to with shared_ui_activated_rows.  A table with a fill column
- * (shared_ui_fit_columns) stays as wide as its pane: when the pane gets
- * narrower under a wider table, the fill column is placed again
- * (shared_ui_place_fill_column).  Everything else is NSTableView's own.
+ * (shared_ui_fit_columns) stays as wide as its pane as that is resized:
+ * the fitted columns give way in a narrow pane and get their width back in
+ * a wider one (shared_ui_place_fill_column).  Everything else is NSTableView's own.
  */
 @interface SharedTable : NSTableView
 @property (nonatomic, readonly) BOOL by_key;   /* YES while Return/Enter sends */
@@ -627,6 +627,18 @@ NSString *shared_ui_tag_label(NSString *emoji, NSString *name);
  * Output: the name.
  */
 NSString *shared_ui_label_name(NSString *label);
+
+/* ── Windows ────────────────────────────────────────────────────────────── */
+
+/*
+ * shared_ui_place_window — put a window where the app last had it, kept on a
+ * screen, or in the middle.
+ *
+ * Inputs:
+ *   window — the window, at its size
+ *   x, y   — its saved origin as the app's settings hold it, or NULL
+ */
+void shared_ui_place_window(NSWindow *window, const char *x, const char *y);
 
 /* ── The About panel ────────────────────────────────────────────────────── */
 

@@ -9,6 +9,7 @@
 #import "search_window.h"
 #import "settings_window.h"
 #import "shared_hotkey.h"
+#import "shared_menus.h"
 #import "ui_util.h"
 
 #include "action_sync.h"
@@ -22,8 +23,6 @@ static NSString * const about_motto =
     @"Remember kids, the only difference between science and just screwing "
     @"around, is writing it down!\n— Adam Savage";
 
-/* A separator in the menu layouts below. */
-static NSString * const menu_rule = @"-";
 
 @interface NotesAppDelegate () <NSUserInterfaceValidations, NSMenuDelegate>
 @property (nonatomic, strong) NotesLibrary *lib;
@@ -384,42 +383,6 @@ show_help:(id)sender
 /* ── Menu bar ────────────────────────────────────────────────────────────── */
 
 /*
- * make_item — a menu item that sends a standard AppKit action up the
- * responder chain.
- *
- * Inputs:
- *   title  — the item's title
- *   action — the selector
- *   key    — key equivalent; @"" for none
- *   mods   — the shortcut's modifiers
- *
- * Output: the item.
- */
-static NSMenuItem *
-make_item(NSString *title, SEL action, NSString *key, NSEventModifierFlags mods)
-{
-    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:key];
-    item.keyEquivalentModifierMask = mods;
-    return item;
-}
-
-/*
- * add_commands — append command items (commands.h) to a menu.
- *
- * Inputs:
- *   menu   — the menu
- *   idents — command identifiers in order; menu_rule for a separator
- */
-static void
-add_commands(NSMenu *menu, NSArray<NSString *> *idents)
-{
-    for (NSString *ident in idents) {
-        [menu addItem:[ident isEqualToString:menu_rule] ? NSMenuItem.separatorItem
-                                                        : shared_command_menu_item(ident, nil)];
-    }
-}
-
-/*
  * tag_menu_item — the File menu's "Add Tag" item: its submenu is left
  * empty here and filled each time it opens (menuNeedsUpdate:), so it
  * always lists the tags there are now.  The submenu carries the command's
@@ -434,31 +397,12 @@ static NSMenuItem *
 tag_menu_item(NotesAppDelegate *delegate)
 {
     const shared_command_t *command = shared_command_find(@"add-tag");
-    NSMenuItem *holder = make_item(command->title, NULL, @"", 0);
+    NSMenuItem *holder = shared_menu_item(command->title, NULL, @"", 0);
     NSMenu     *menu   = [[NSMenu alloc] initWithTitle:command->title];
     menu.identifier = command->ident;
     menu.delegate   = delegate;
     holder.submenu  = menu;
     return holder;
-}
-
-/*
- * add_menu — append a titled top-level menu to the menu bar.
- *
- * Inputs:
- *   bar   — the menu bar
- *   title — the menu's title
- *
- * Output: the new, empty menu.
- */
-static NSMenu *
-add_menu(NSMenu *bar, NSString *title)
-{
-    NSMenuItem *holder = [[NSMenuItem alloc] init];
-    NSMenu     *menu   = [[NSMenu alloc] initWithTitle:title];
-    holder.submenu     = menu;
-    [bar addItem:holder];
-    return menu;
 }
 
 /*
@@ -475,85 +419,63 @@ build_menu_bar
     NSMenu *bar = [[NSMenu alloc] init];
 
     /* ── App menu ── */
-    NSMenu *app_menu = add_menu(bar, @ON_APP_NAME);
-    add_commands(app_menu, @[@"about", menu_rule, @"preferences", menu_rule]);
-    NSMenuItem *services = make_item(@"Services", NULL, @"", 0);
-    services.submenu     = [[NSMenu alloc] initWithTitle:@"Services"];
-    NSApp.servicesMenu   = services.submenu;
-    [app_menu addItem:services];
-    [app_menu addItem:NSMenuItem.separatorItem];
-    [app_menu addItem:make_item(@"Hide " ON_APP_NAME, @selector(hide:), @"h", cmd)];
-    [app_menu addItem:make_item(@"Hide Others", @selector(hideOtherApplications:), @"h",
-                                cmd | NSEventModifierFlagOption)];
-    [app_menu addItem:make_item(@"Show All", @selector(unhideAllApplications:), @"", 0)];
-    [app_menu addItem:NSMenuItem.separatorItem];
-    [app_menu addItem:make_item(@"Quit " ON_APP_NAME, @selector(terminate:), @"q", cmd)];
+    NSMenu *app_menu = shared_menu_add(bar, @ON_APP_NAME);
+    shared_command_add_items(app_menu, @[@"about", shared_command_rule, @"preferences", shared_command_rule]);
+    shared_menu_add_app_items(app_menu, @ON_APP_NAME);
 
     /* ── File menu ── */
-    NSMenu *file_menu = add_menu(bar, @"File");
-    add_commands(file_menu, @[
-        @"new-note", menu_rule,
-        @"export-html", @"export-md", @"note-export-html", @"note-export-md", menu_rule,
-        @"edit-tag", @"add-favorite", @"remove-favorite", @"clear-tag", menu_rule,
+    NSMenu *file_menu = shared_menu_add(bar, @"File");
+    shared_command_add_items(file_menu, @[
+        @"new-note", shared_command_rule,
+        @"export-html", @"export-md", @"note-export-html", @"note-export-md", shared_command_rule,
+        @"edit-tag", @"add-favorite", @"remove-favorite", @"clear-tag", shared_command_rule,
     ]);
     [file_menu addItem:tag_menu_item(self)];
-    add_commands(file_menu, @[
-        menu_rule,
+    shared_command_add_items(file_menu, @[
+        shared_command_rule,
         @"delete-note", @"note-restore", @"empty-trash",
-        menu_rule,
+        shared_command_rule,
     ]);
-    [file_menu addItem:make_item(@"Close Window", @selector(performClose:), @"w", cmd)];
+    [file_menu addItem:shared_menu_item(@"Close Window", @selector(performClose:), @"w", cmd)];
 
     /* ── Edit menu ── */
-    NSMenu *edit_menu = add_menu(bar, @"Edit");
-    [edit_menu addItem:make_item(@"Undo", @selector(undo:), @"z", cmd)];
-    [edit_menu addItem:make_item(@"Redo", @selector(redo:), @"z", cmd | NSEventModifierFlagShift)];
+    NSMenu *edit_menu = shared_menu_add(bar, @"Edit");
+    shared_menu_add_edit_items(edit_menu);
     [edit_menu addItem:NSMenuItem.separatorItem];
-    [edit_menu addItem:make_item(@"Cut", @selector(cut:), @"x", cmd)];
-    [edit_menu addItem:make_item(@"Copy", @selector(copy:), @"c", cmd)];
-    [edit_menu addItem:make_item(@"Paste", @selector(paste:), @"v", cmd)];
-    [edit_menu addItem:make_item(@"Select All", @selector(selectAll:), @"a", cmd)];
-    [edit_menu addItem:NSMenuItem.separatorItem];
-    NSMenuItem *find = make_item(@"Find", NULL, @"", 0);
-    find.submenu     = [[NSMenu alloc] initWithTitle:@"Find"];
-    add_commands(find.submenu, @[
-        @"find", @"find-next", @"find-previous", @"find-selection", menu_rule, @"search",
+    shared_command_add_items(shared_menu_add(edit_menu, @"Find"), @[
+        @"find", @"find-next", @"find-previous", @"find-selection", shared_command_rule, @"search",
     ]);
-    [edit_menu addItem:find];
 
     /* ── Format menu ── */
-    NSMenu *format_menu = add_menu(bar, @"Format");
-    add_commands(format_menu, @[
-        @"inline-bold", @"inline-italic", @"inline-underline", @"inline-strike", menu_rule,
-        @"para-h1", @"para-h2", @"para-body", menu_rule,
-        @"para-bullet", @"para-number", @"para-check", @"para-code", menu_rule,
+    NSMenu *format_menu = shared_menu_add(bar, @"Format");
+    shared_command_add_items(format_menu, @[
+        @"inline-bold", @"inline-italic", @"inline-underline", @"inline-strike", shared_command_rule,
+        @"para-h1", @"para-h2", @"para-body", shared_command_rule,
+        @"para-bullet", @"para-number", @"para-check", @"para-code", shared_command_rule,
     ]);
-    NSMenuItem *insert = make_item(@"Insert", NULL, @"", 0);
-    insert.submenu     = [[NSMenu alloc] initWithTitle:@"Insert"];
-    add_commands(insert.submenu, @[@"insert-image", @"insert-table", @"insert-emoji", @"insert-date"]);
-    [format_menu addItem:insert];
+    shared_command_add_items(shared_menu_add(format_menu, @"Insert"), @[
+        @"insert-image", @"insert-table", @"insert-emoji", @"insert-date",
+    ]);
 
     /* ── View menu ── */
-    NSMenu *view_menu = add_menu(bar, @"View");
-    add_commands(view_menu, @[
-        @"view-list", @"view-grid", menu_rule,
-        @"toggle-sidebar", @"toggle-favorites", @"toggle-day-planner", @"toggle-done", menu_rule,
-        @"media", @"previous-meeting", menu_rule,
+    NSMenu *view_menu = shared_menu_add(bar, @"View");
+    shared_command_add_items(view_menu, @[
+        @"view-list", @"view-grid", shared_command_rule,
+        @"toggle-sidebar", @"toggle-favorites", @"toggle-day-planner", @"toggle-done", shared_command_rule,
+        @"media", @"previous-meeting", shared_command_rule,
     ]);
-    [view_menu addItem:make_item(@"Enter Full Screen", @selector(toggleFullScreen:), @"f",
-                                 cmd | NSEventModifierFlagControl)];
+    shared_menu_add_full_screen(view_menu);
 
     /* ── Window menu ── */
-    NSMenu *window_menu = add_menu(bar, @"Window");
-    [window_menu addItem:make_item(@"Minimize", @selector(performMiniaturize:), @"m", cmd)];
-    [window_menu addItem:make_item(@"Zoom", @selector(performZoom:), @"", 0)];
-    add_commands(window_menu, @[menu_rule, @"keep-on-top", menu_rule, @"show-library", menu_rule]);
-    [window_menu addItem:make_item(@"Bring All to Front", @selector(arrangeInFront:), @"", 0)];
-    NSApp.windowsMenu = window_menu;
+    shared_menu_add_window_menu(bar, @[
+        shared_command_menu_item(@"keep-on-top", nil),
+        NSMenuItem.separatorItem,
+        shared_command_menu_item(@"show-library", nil),
+    ]);
 
     /* ── Help menu ── */
-    NSMenu *help_menu = add_menu(bar, @"Help");
-    NSMenuItem *help  = make_item(@ON_APP_NAME @" Help", @selector(show_help:), @"?", cmd);
+    NSMenu *help_menu = shared_menu_add(bar, @"Help");
+    NSMenuItem *help  = shared_menu_item(@ON_APP_NAME @" Help", @selector(show_help:), @"?", cmd);
     help.target       = self;
     [help_menu addItem:help];
     NSApp.helpMenu = help_menu;

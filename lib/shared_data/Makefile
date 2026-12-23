@@ -36,7 +36,7 @@ override TEST_DIR = $(CURDIR)/dev/test
 LIB       = build/libshared_db.a
 LIB_OBJS  = $(patsubst src/%.c,build/%.o,$(wildcard src/*.c))
 TEST_BIN  = build/test_shared_db
-SMALL_TESTS = build/loop_test build/socket_test
+SMALL_TESTS = build/loop_test build/socket_test build/terms_test
 
 .PHONY: all test run install clean
 
