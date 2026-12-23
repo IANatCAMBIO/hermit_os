@@ -15,7 +15,7 @@
  *   ┌─────────────────────────────────────────────────────────────────┐
  *   │ toolbar: Sidebar │ New  Delete │ Completed  Pane  Planner  search │
  *   ├─────────────────────────────────────────────────────────────────┤
- *   │ Favorites bar (TasksFavoritesBar): favorite tags, full width     │
+ *   │ Favorites bar (favorites_bar.h): favorite tags, full width       │
  *   ├──────────┬────────────────────────────────────────────┬─────────┤
  *   │ sidebar  │ task pane: the task list OR the Kanban board│  day    │
  *   │ (Tasks-  │ (TasksTaskList / TasksKanban, one visible)  │ planner │

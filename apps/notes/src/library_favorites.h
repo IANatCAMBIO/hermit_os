@@ -5,7 +5,7 @@
 /*
  * library_favorites — the library's Favorites bar: a strip across the whole
  * window under the toolbar (the sidebar and the notes start below it) with
- * one button per favorite row of the sidebar (SharedFavoriteButton) —
+ * one button per favorite row of the sidebar (shared_favorites.h) —
  * a tag a note outside the Trash carries that is a favorite in Notes
  * (tags.favorite_notes), and the fixed views the user put there
  * (on_library_sb_fav_rows: All Notes, Pinned Notes, Action Items; the

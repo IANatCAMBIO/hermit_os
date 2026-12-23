@@ -226,7 +226,8 @@ src/
   (shared_ui) shared_hotkey.[hm]  the system-wide shortcut, shared with Notes
   row_text.[hm]        the renderer of a task row's text
   sidebar.[hm]         sidebar: the views and every tag, Edit Tag
-  favorites_bar.[hm]   Favorites bar: the favorite tags
+  favorites_bar.[hm]   what the Favorites bar shows and does (the bar:
+                       shared_favorites.h)
   task_list.[hm]       task list          (stub)
   kanban.[hm]          Kanban board       (stub)
   day_planner.[hm]     the day planner's Tasks side: the day's sessions and

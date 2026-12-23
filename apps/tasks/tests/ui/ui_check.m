@@ -793,7 +793,7 @@ check_compact(TaskApp *app, NSString *dir)
         check(content_is(window, TASK_CFG_WIN_W, TASK_CFG_WIN_H),
               "geometry: the window opens at its saved content size");
         check(find_view(content, TasksSidebar.class).hiddenOrHasHiddenAncestor &&
-              !find_view(content, TasksFavoritesBar.class).hiddenOrHasHiddenAncestor,
+              !find_view(content, shared_favorites_bar.class).hiddenOrHasHiddenAncestor,
               "geometry: ... with the sidebar hidden when it was left hidden, the bar shown");
         check(window.toolbar.visible && find_view(content, plate_class).hidden,
               "compact: full mode shows the toolbar and no floating controls");
@@ -812,7 +812,7 @@ check_compact(TaskApp *app, NSString *dir)
         check(task_config_get_bool(TASK_CFG_COMPACT) && !window.toolbar.visible,
               "compact: entering hides the toolbar");
         check(find_view(content, TasksSidebar.class).hiddenOrHasHiddenAncestor &&
-              find_view(content, TasksFavoritesBar.class).hiddenOrHasHiddenAncestor,
+              find_view(content, shared_favorites_bar.class).hiddenOrHasHiddenAncestor,
               "compact: ... and the sidebar and the Favorites bar");
         check(!find_view(content, plate_class).hiddenOrHasHiddenAncestor,
               "compact: ... and shows the floating controls");
@@ -872,7 +872,7 @@ check_compact(TaskApp *app, NSString *dir)
               find_view(content, plate_class).hidden,
               "compact: leaving shows the toolbar and hides the floating controls");
         check(!find_view(content, TasksSidebar.class).hiddenOrHasHiddenAncestor &&
-              !find_view(content, TasksFavoritesBar.class).hiddenOrHasHiddenAncestor &&
+              !find_view(content, shared_favorites_bar.class).hiddenOrHasHiddenAncestor &&
               task_config_get_bool(TASK_CFG_SIDEBAR_VISIBLE),
               "compact: ... and brings the sidebar and the bar back, and records it");
         check(content_is(window, TASK_CFG_COMPACT_PRE_W, TASK_CFG_COMPACT_PRE_H),
@@ -1145,8 +1145,8 @@ check_sidebar(TaskApp *app, NSString *dir)
         check_spin(0.2);
 
         TasksSidebar      *sidebar = (TasksSidebar *)find_view(window.contentView, TasksSidebar.class);
-        TasksFavoritesBar *bar     = (TasksFavoritesBar *)find_view(window.contentView,
-                                                                    TasksFavoritesBar.class);
+        shared_favorites_bar *bar     = (shared_favorites_bar *)find_view(window.contentView,
+                                                                    shared_favorites_bar.class);
         NSTableView       *table   = (NSTableView *)find_view(sidebar, NSTableView.class);
         weak_sidebar = sidebar;
         check(sidebar != nil && bar != nil && table != nil,

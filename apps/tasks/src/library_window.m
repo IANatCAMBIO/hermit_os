@@ -49,7 +49,7 @@ static NSString * const search_tooltip       =
 @property (nonatomic, strong) NSSplitViewController *split;      /* sidebar | pane | planner */
 @property (nonatomic, strong) NSSplitViewItem   *sidebar_item;
 @property (nonatomic, strong) NSSplitViewItem   *planner_item;
-@property (nonatomic, strong) TasksFavoritesBar *favorites_bar;
+@property (nonatomic, strong) shared_favorites_bar *favorites_bar;
 @property (nonatomic, strong) NSLayoutConstraint *favorites_height; /* 0 while hidden */
 @property (nonatomic, strong) TasksTaskList *task_list;
 @property (nonatomic, strong) TasksKanban *kanban;
@@ -421,7 +421,7 @@ build_layout
     NSView *content = self.window.contentView;
 
     self.sidebar       = [[TasksSidebar alloc] init_with_library:self];
-    self.favorites_bar = [[TasksFavoritesBar alloc] init_with_library:self];
+    self.favorites_bar = tasks_favorites_new(self);
     self.task_list     = [[TasksTaskList alloc] init_with_library:self];
     _command_tables[0].table = shell_commands(&_command_tables[0].n);
     _command_tables[0].target = self;
@@ -865,7 +865,7 @@ select:(task_sel_t)selection
         [self.kanban view_changed];
         [self update_window_title];
         [self.sidebar update_selection];
-        [self.favorites_bar update_selection];
+        tasks_favorites_update_selection(self.favorites_bar, self);
     }
     [self refresh_tasks];
 }
@@ -908,7 +908,7 @@ refresh_sidebar
     self.shown_tags = rows;
 
     [self.sidebar reload];
-    [self.favorites_bar reload];
+    tasks_favorites_reload(self.favorites_bar, self);
 }
 
 /*
@@ -1691,7 +1691,7 @@ shut_down
     tasks_editor_close_all();
 
     [self.sidebar shut_down];
-    [self.favorites_bar shut_down];
+    self.favorites_bar.chosen = nil;
     [self.task_list shut_down];
     [self.kanban shut_down];
     [self.day_planner shut_down];

@@ -1,55 +1,48 @@
 #import <Cocoa/Cocoa.h>
-#import "commands.h"
-#include "task_pane.h"
+#import "shared_favorites.h"
 
 @class TasksLibraryWindow;
 
 /*
- * TasksFavoritesBar — a 28 pt horizontal scrolling strip across the whole
- * window, under the toolbar (the sidebar and the tasks start below it),
- * with one button per FAVORITE view (TASK_CFG_FAVORITE_VIEWS) and tag
- * (shared_tag.favorite; SharedFavoriteButton) in the order the user dragged
- * them into (TASK_CFG_FAVORITES_ORDER), new favorites at the end: views,
- * then tags by name.  Clicking a button selects its view or tag through
- * [library select:]; the button of the selected one is lit.  Dragging a
- * button along the bar reorders it.  A right-click on a button offers Edit
+ * favorites_bar — the Favorites bar (shared_favorites.h) as Tasks fills it:
+ * one button per FAVORITE view (TASK_CFG_FAVORITE_VIEWS) and tag
+ * (shared_tag.favorite) in the order the user dragged them into
+ * (TASK_CFG_FAVORITES_ORDER), new favorites at the end: views, then tags by
+ * name.  Clicking a button selects its view or tag through
+ * [library select:]; the selected one's is lit.  A right-click offers Edit
  * Tag… (a tag's emoji, the "edit-tag" command) and Remove from Favorites.
- * With no favorite the bar says how to make one.
  *
- * It does NOT own the selection — that lives on the window
- * (TasksLibraryWindow selection) — nor the tags: they are the sidebar's
- * (sidebar.h) and the database's.
+ * It owns neither the selection, which lives on the window, nor the tags,
+ * which are the database's.
  */
-@interface TasksFavoritesBar : NSView
 
 /*
- * init_with_library: — build the bar.
+ * tasks_favorites_new — build the bar, empty.
  *
  * Inputs:
  *   library — the window hosting it; held weakly
  *
  * Output:
- *   the view; the window owns it.
+ *   the bar; the window owns it, places it and sets its height.
  */
-- (instancetype)init_with_library:(TasksLibraryWindow *)library NS_DESIGNATED_INITIALIZER;
-- (instancetype)initWithFrame:(NSRect)frame NS_UNAVAILABLE;
-- (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
+shared_favorites_bar *tasks_favorites_new(TasksLibraryWindow *library);
 
 /*
- * reload — rebuild the buttons from the database and reflect the window's
- * current selection.
+ * tasks_favorites_reload — rebuild the buttons from the settings and the
+ * database.
+ *
+ * Inputs:
+ *   bar     — the bar
+ *   library — its window
  */
-- (void)reload;
+void tasks_favorites_reload(shared_favorites_bar *bar, TasksLibraryWindow *library);
 
 /*
- * update_selection — reflect the window's current selection without
- * rebuilding the buttons.
+ * tasks_favorites_update_selection — light the selected row's button, the
+ * buttons as they are.
+ *
+ * Inputs:
+ *   bar     — the bar
+ *   library — its window
  */
-- (void)update_selection;
-
-/*
- * shut_down — the window is closing: stop responding.  Idempotent.
- */
-- (void)shut_down;
-
-@end
+void tasks_favorites_update_selection(shared_favorites_bar *bar, TasksLibraryWindow *library);

@@ -14,6 +14,7 @@
 #import "shared_tool_panel.h"
 
 #include "test_check.h"
+#import "shared_favorites.h"
 #include "shared_order.h"
 
 #include <stdlib.h>
@@ -44,7 +45,7 @@ clicked:(id)sender
 
 /*
  * mouse — a left-button event over a point of a window, queued for the
- * window's tracking loop (SharedFavoriteButton reads its drags and the
+ * window's tracking loop (shared_favorite_button reads its drags and the
  * release from the queue).
  *
  * Inputs:
@@ -289,12 +290,12 @@ main(void)
                                                            styleMask:NSWindowStyleMaskBorderless
                                                              backing:NSBackingStoreBuffered defer:NO];
         NSView *strip = bar_window.contentView;
-        SharedFavoriteButton *alpha = [[SharedFavoriteButton alloc] init_with_title:@"Alpha" tag_id:1];
-        SharedFavoriteButton *beta  = [[SharedFavoriteButton alloc] init_with_title:@"Beta" tag_id:2];
-        SharedFavoriteButton *gamma = [[SharedFavoriteButton alloc] init_with_title:@"A rather long tag name"
+        shared_favorite_button *alpha = [[shared_favorite_button alloc] init_with_title:@"Alpha" tag_id:1];
+        shared_favorite_button *beta  = [[shared_favorite_button alloc] init_with_title:@"Beta" tag_id:2];
+        shared_favorite_button *gamma = [[shared_favorite_button alloc] init_with_title:@"A rather long tag name"
                                                                              tag_id:3];
         for (NSView *v in @[alpha, beta, gamma]) [strip addSubview:v];
-        CGFloat row_w = shared_ui_place_favorites(@[alpha, beta, gamma], NO);
+        CGFloat row_w = shared_place_favorites(@[alpha, beta, gamma], NO);
         check(alpha.tag_id == 1 && NSWidth(alpha.frame) == shared_look_favorite_btn_min_w &&
               NSWidth(gamma.frame) > shared_look_favorite_btn_min_w,
               "a favorite button is at least the least width, wider for a long title");
@@ -304,9 +305,9 @@ main(void)
               row_w == NSMaxX(gamma.frame) + shared_look_favorites_pad &&
               NSMidY(alpha.frame) == shared_look_favorites_bar_h / 2.0,
               "placed in a row from the left, a gap apart, centred");
-        __block NSArray<SharedFavoriteButton *> *got = nil;
+        __block NSArray<shared_favorite_button *> *got = nil;
         TestClicks *clicks = [[TestClicks alloc] init];
-        alpha.reordered = ^(NSArray<SharedFavoriteButton *> *row) { got = row; };
+        alpha.reordered = ^(NSArray<shared_favorite_button *> *row) { got = row; };
         alpha.target    = clicks;
         alpha.action    = @selector(clicked:);
         NSPoint from = NSMakePoint(NSMidX(alpha.frame), NSMidY(alpha.frame));
@@ -333,6 +334,34 @@ main(void)
         });
         [alpha mouseDown:mouse(NSEventTypeLeftMouseDown, bar_window, from)];
         check(got == nil && clicks.count == 1, "a reload of the strip during a press ends it");
+
+        /* The bar: the saved order, the lit button, what a click and a drag
+         * tell the app, and its hint. */
+        shared_favorites_bar *bar = [[shared_favorites_bar alloc] initWithFrame:NSMakeRect(0, 0, 400, shared_look_favorites_bar_h + 1)];
+        NSView *bar_strip = ((NSScrollView *)bar.subviews[0]).documentView;
+        __block int64_t   chosen = 0;
+        __block NSString *saved  = nil;
+        bar.chosen    = ^(int64_t ident) { chosen = ident; };
+        bar.reordered = ^(const char *order) { saved = @(order); };
+        bar_window.contentView = bar;
+        [bar layoutSubtreeIfNeeded];
+        check(!bar.subviews[1].hidden, "favorites bar: with none, it says how to make one");
+        [bar show_titles:@[@"One", @"Two", @"All"] idents:@[@1, @2, @-1] order:"-1,2"];
+        bar.selected = 2;
+        [bar layoutSubtreeIfNeeded];
+        NSArray<shared_favorite_button *> *row = (NSArray<shared_favorite_button *> *)bar_strip.subviews.copy;
+        check(bar.subviews[1].hidden && row.count == 3 && row[0].tag_id == -1 && row[1].tag_id == 2 && row[2].tag_id == 1 &&
+              NSWidth(bar_strip.frame) == 400, "favorites bar: the saved order, one it does not name last");
+        check(row[1].state == NSControlStateValueOn && row[0].state == NSControlStateValueOff, "favorites bar: the selected row's button is lit");
+        [row[0] performClick:nil];
+        check(chosen == -1 && row[0].state == NSControlStateValueOff && row[1].state == NSControlStateValueOn,
+              "favorites bar: a click tells the app; the light stays with the selection");
+        from = [bar_strip convertPoint:NSMakePoint(NSMidX(row[0].frame), NSMidY(row[0].frame)) toView:nil];
+        past = [bar_strip convertPoint:NSMakePoint(NSMaxX(row[2].frame), NSMidY(row[0].frame)) toView:nil];
+        mouse(NSEventTypeLeftMouseDragged, bar_window, past);
+        mouse(NSEventTypeLeftMouseUp, bar_window, past);
+        [row[0] mouseDown:mouse(NSEventTypeLeftMouseDown, bar_window, from)];
+        check([saved isEqualToString:@"2,1,-1"], "favorites bar: a drag gives the new order to save");
 
         /* The table: Return with a selection sends the double action. */
         SharedTable *table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
