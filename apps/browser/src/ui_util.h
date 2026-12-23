@@ -100,6 +100,21 @@ NSString *browser_installed_safari_version(void);
 @property (nonatomic, assign) BOOL speculation_rules;
 
 /*
+ * redirect_guard — the Settings ▸ Content Blocking switch that has Browser
+ * ask before a page the blocker stopped something on sends the tab to
+ * another site without a click; on by default.  Writing it posts
+ * browser_store_changed_note.
+ */
+@property (nonatomic, assign) BOOL redirect_guard;
+
+/*
+ * redirect_sites — the answers remembered for it: a site's host to YES (it
+ * may send the tab elsewhere) or NO.  Writing it posts
+ * browser_store_changed_note; an empty one forgets them all.
+ */
+@property (nonatomic, copy) NSDictionary<NSString *, NSNumber *> *redirect_sites;
+
+/*
  * toolbar_buttons — the Settings ▸ Toolbar choice: the identifiers of the
  * buttons every window's toolbar shows, in browser_toolbar_buttons' order;
  * unset, the buttons that table shows by default.  Writing it posts

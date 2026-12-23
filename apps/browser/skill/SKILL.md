@@ -83,7 +83,7 @@ b http://browser/                                      # {"app":"Browser","tabs"
 | `GET /tabs/ID/screenshot` | `ref` or `selector` for one element, `scale` (1) | image/png of the visible page or the element |
 | `GET /tabs/ID/fetch?url=` | | the resource's bytes with its Content-Type, fetched by the page with its cookies |
 | `GET /tabs/ID/console` | `clear=1` | the page's console lines and errors since its load (main frame only; lines written before automation was switched on are not there) |
-| `GET /tabs/ID/dialog` · `POST /tabs/ID/dialog` | `accept`, `text` (prompt), `user`, `password` (HTTP auth), `remember` (permission) | the pending alert/confirm/prompt/auth/permission (camera, microphone, screen) · answers it |
+| `GET /tabs/ID/dialog` · `POST /tabs/ID/dialog` | `accept`, `text` (prompt), `user`, `password` (HTTP auth), `remember` (permission, redirect) | the pending alert/confirm/prompt/auth/permission (camera, microphone, screen)/redirect (the page would leave for the site `to`) · answers it |
 | `GET /cookies` | `domain`, `name` | cookies of the default store (`/tabs/ID/cookies`: the tab's store, which differs for private windows) |
 | `POST /cookies` | `name`, `value`, `domain`, `path`, `expires` (unix s), `secure`, `http_only`, `same_site` | the cookie set |
 | `DELETE /cookies` | `domain` and/or `name` (one required) | `{deleted: n}` |

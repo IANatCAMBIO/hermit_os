@@ -288,9 +288,9 @@
 - (void)clear_console;
 
 /* The dialog the page has up, waiting for an answer, or nil: {"kind":
- * "alert" | "confirm" | "prompt" | "auth" | "permission", "message",
+ * "alert" | "confirm" | "prompt" | "auth" | "permission" | "redirect", "message",
  * "host", and for a prompt "default", for auth "realm", for a permission
- * (camera, microphone, screen) "device"}.                                   */
+ * (camera, microphone, screen) "device", for a redirect "to", the host.}   */
 @property (nonatomic, readonly) NSDictionary<NSString *, id> *pending_dialog;
 
 /*
@@ -300,7 +300,7 @@
  * Inputs:
  *   answer — {"accept": bool (OK / Sign In, else Cancel), "text" (a
  *            prompt's answer), "user" and "password" (auth), "remember"
- *            (a permission: store the answer as the site's own)}
+ *            (a permission or a redirect: store the answer as the site's own)}
  *
  * Output:
  *   YES when a dialog was answered, NO when none was pending.

@@ -642,6 +642,8 @@ search_selection:(NSMenuItem *)sender
 @property (nonatomic, assign) NSInteger click_closed_event;     /* that click's event number                                 */
 @property (nonatomic, strong) browser_page_report *page_report;
 @property (nonatomic, assign) BOOL reload_on_blocker;   /* reload_when_blocker_ready is pending */
+@property (nonatomic, copy)   void (^redirect_waiting)(BOOL allow);  /* the redirect the question up is about */
+@property (nonatomic, assign) BOOL redirect_refused;    /* the user kept this page: it is not asked about again */
 @property (nonatomic, assign) BOOL asking_open;         /* ask_to_open: has its question up      */
 @property (nonatomic, copy)   NSDictionary<NSString *, id> *deferred_entry;   /* restored, loads when first selected (restore_session_entry:now:) */
 
@@ -732,6 +734,9 @@ userContentController:(WKUserContentController *)controller didReceiveScriptMess
 @end
 
 static const shared_command_handler_t *window_commands(size_t *n);
+
+/* Stops every timer of a page (ask_redirect:decide:).                       */
+static NSString *const stop_timers_js = @"for (let id = setTimeout(() => {}, 0); id > 0; id--) { clearTimeout(id); }";
 
 @implementation browser_window
 
@@ -2579,8 +2584,9 @@ host_of(NSURL *url)
  * a ⌘-click or a link to a new window opens a tab; a scheme the web view
  * cannot show (mailto:, tel:, an app's) goes to the system, after a
  * question when the page asked without a click (ask_to_open:from:); the native
- * plugins may block or redirect; a main-frame load gets the blocker's
- * rules for its host first.
+ * plugins may block or redirect; a page with ads sending the tab to another
+ * site by itself is asked about (is_unasked_redirect:); a main-frame load
+ * gets the blocker's rules for its host first.
  *
  * Inputs:
  *   view    — the web view (unused)
@@ -2634,13 +2640,125 @@ webView:(WKWebView *)view decidePolicyForNavigationAction:(WKNavigationAction *)
         }
         return;
     }
-    if (this_page) {
-        /* The rules must be in place before the load; the page shown is
-         * still the old one until didCommitNavigation:. */
-        self.coming_host = host_of(url);
-        [self apply_adblock_for_host:self.coming_host];
+    void (^proceed)(void) = ^{
+        if (this_page) {
+            /* The rules must be in place before the load; the page shown is
+             * still the old one until didCommitNavigation:. */
+            self.coming_host = host_of(url);
+            [self apply_adblock_for_host:self.coming_host];
+            BOOL may_stay = action.shouldPerformDownload
+                            || (url.fragment != nil && [self.coming_host isEqualToString:self.current_host]);
+            if (self.redirect_refused && !may_stay) {
+                /* WebKit drops a load when the page shown tries to leave
+                 * again, so one that keeps trying would hold the user: its
+                 * timers stop.  A download or a #fragment stays on the page. */
+                [self.web_view evaluateJavaScript:stop_timers_js inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld
+                                completionHandler:nil];
+            }
+        }
+        decide(action.shouldPerformDownload ? WKNavigationActionPolicyDownload : WKNavigationActionPolicyAllow);
+    };
+    if (![self is_unasked_redirect:action]) {
+        proceed();
+        return;
     }
-    decide(action.shouldPerformDownload ? WKNavigationActionPolicyDownload : WKNavigationActionPolicyAllow);
+    [self ask_redirect:host_of(url) decide:^(BOOL allow) {
+        if (allow) {
+            proceed();
+        } else {
+            decide(WKNavigationActionPolicyCancel);
+        }
+    }];
+}
+
+/*
+ * is_unasked_redirect: — is a page with ads sending the tab to another site
+ * by itself?  Advertising code written into a page does, and no rule list
+ * can stop it.  Only a page the blocker stopped something on is suspected,
+ * so a link shortener or a plain sign-in page passes; so do a server's
+ * redirect, a submitted form, Browser's own loads, and whatever the user's
+ * click or key began.
+ *
+ * Inputs:
+ *   action — the navigation
+ *
+ * Output:
+ *   YES when the user is to be asked (ask_redirect:decide:).
+ */
+- (BOOL)
+is_unasked_redirect:(WKNavigationAction *)action
+{
+    NSString *to = host_of(action.request.URL);
+    if (!action.targetFrame.isMainFrame || action.navigationType != WKNavigationTypeOther
+        || self.page_report.blocked == 0 || self.current_host.length == 0 || to.length == 0) {
+        return NO;
+    }
+    /* Private (WKNavigationActionPrivate.h); without them nobody can tell,
+     * and nothing is asked. */
+    for (NSString *key in @[@"_isUserInitiated", @"_isRedirect", @"_mainFrameNavigation"]) {
+        if (![action respondsToSelector:NSSelectorFromString(key)]) {
+            return NO;
+        }
+    }
+    /* A load Browser began (an address typed, a bookmark) is the pending one
+     * already; one the page began is not pending until it starts. */
+    WKNavigation *navigation = [action valueForKey:@"_mainFrameNavigation"];
+    if (navigation == nil || navigation == self.pending_navigation
+        || [[action valueForKey:@"_isUserInitiated"] boolValue] || [[action valueForKey:@"_isRedirect"] boolValue]) {
+        return NO;
+    }
+    return !browser_vault_same_site(self.current_host, to) && self.context.redirect_guard;
+}
+
+/*
+ * ask_redirect:decide: — may this page send the tab to another site?  The
+ * answer remembered for the page's site, else a question.  A page kept is
+ * not asked about again, however often it tries.
+ *
+ * Inputs:
+ *   to     — the other site's host
+ *   decide — called once with YES to go there, NO to stay
+ */
+- (void)
+ask_redirect:(NSString *)to decide:(void (^)(BOOL allow))decide
+{
+    NSString *host   = self.current_host;
+    NSNumber *answer = self.context.redirect_sites[host];
+    if (answer.boolValue) {
+        decide(YES);
+        return;
+    }
+    if (self.redirect_waiting != nil && [self.dialog[@"to"] isEqualToString:to]) {
+        /* A page that tries again while the question is up: WebKit has
+         * dropped the older try, so the answer goes to this one. */
+        self.redirect_waiting(NO);
+        self.redirect_waiting = decide;
+        return;
+    }
+    if (answer != nil || self.redirect_refused || self.dialog != nil) {
+        self.redirect_refused = self.redirect_refused || answer != nil;
+        [self show_status:[NSString stringWithFormat:@"Kept this page from sending you to %@", to]];
+        decide(NO);
+        return;
+    }
+    NSString *message = @"You did not click anything. Pages with ads do this to show you an advertisement, "
+                        @"but a sign-in or a payment can work this way too.";
+    self.redirect_waiting = decide;
+    /* self is held until the answer: WebKit's handler must be called. */
+    [self ask_site:host dialog:@{ @"kind": @"redirect", @"message": message, @"host": host, @"to": to }
+          headline:[NSString stringWithFormat:@"%@ wants to send you to %@", host, to]
+            symbol:@"arrow.uturn.right" buttons:@[[NSString stringWithFormat:@"Go to %@", to], @"Stay Here"] remember:NO
+            answer:^(BOOL allow, BOOL keep) {
+        void (^waiting)(BOOL) = self.redirect_waiting;
+        self.redirect_waiting = nil;
+        self.redirect_refused = !allow && [self.current_host isEqualToString:host];     /* the user may have moved on */
+        if (keep) {
+            NSMutableDictionary<NSString *, NSNumber *> *sites = [self.context.redirect_sites mutableCopy];
+            sites[host] = @(allow);
+            self.context.redirect_sites = sites;
+        }
+        waiting(allow);
+    }];
 }
 
 /*
@@ -2703,6 +2821,7 @@ webView:(WKWebView *)view didCommitNavigation:(WKNavigation *)navigation
     self.reader_on = NO;
     [self clear_console];
     [self.page_report reset];
+    self.redirect_refused = NO;
 }
 
 /*
@@ -3386,6 +3505,38 @@ webView:(WKWebView *)view runJavaScriptTextInputPanelWithPrompt:(NSString *)prom
 }
 
 /*
+ * ask_site:dialog:headline:symbol:buttons:remember:answer: — a question
+ * about what a site may do, with "Remember for <site>" under it (not in a
+ * private window, nor for a page without a host).
+ *
+ * Inputs:
+ *   host     — the site, lower case, may be empty
+ *   dialog   — show_dialog:'s record; its message is the panel's text
+ *   headline — the panel's headline
+ *   symbol   — its symbol
+ *   buttons  — the accepting button, then the refusing one
+ *   remember — whether "Remember" starts ticked
+ *   answer   — called once: accepted or not, and whether to remember it
+ */
+- (void)
+ask_site:(NSString *)host dialog:(NSDictionary<NSString *, id> *)dialog headline:(NSString *)headline
+    symbol:(NSString *)symbol buttons:(NSArray<NSString *> *)buttons remember:(BOOL)remember
+    answer:(void (^)(BOOL accept, BOOL remember))answer
+{
+    BOOL      keep = !self.is_private && host.length > 0;
+    NSButton *box  = [NSButton checkboxWithTitle:[NSString stringWithFormat:@"Remember for %@", host] target:nil action:nil];
+    box.state = remember ? NSControlStateValueOn : NSControlStateValueOff;
+    box.translatesAutoresizingMaskIntoConstraints = NO;
+    NSView *note = shared_ui_note(dialog[@"message"], browser_look_settings_field_w);
+    [self show_dialog:dialog headline:headline subtitle:@"" symbol:symbol
+              content:keep ? shared_ui_vstack(@[note, box], shared_look_settings_row_gap) : note buttons:buttons focus:nil
+              collect:^NSDictionary<NSString *, id> *{ return @{ @"remember": @(box.state == NSControlStateValueOn) }; }
+               answer:^(NSDictionary<NSString *, id> *given) {
+        answer([given[@"accept"] boolValue], keep && [given[@"remember"] boolValue]);
+    }];
+}
+
+/*
  * ask_permissions:host:what:symbol:decide: — may a site use something?
  * Its answers in the store first (its own, else the default for every
  * site): any deny refuses, all allow grants; otherwise a tool panel asks,
@@ -3418,20 +3569,12 @@ ask_permissions:(NSArray<NSNumber *> *)asked host:(NSString *)host what:(NSStrin
     }
     NSString *site    = host.length > 0 ? host : @"the page";
     NSString *message = [NSString stringWithFormat:@"Allow %@ to use your %@?", site, what];
-    BOOL      keep    = !self.is_private && host.length > 0;
-    NSButton *remember = [NSButton checkboxWithTitle:[NSString stringWithFormat:@"Remember for %@", site] target:nil action:nil];
-    remember.state = NSControlStateValueOn;
-    remember.translatesAutoresizingMaskIntoConstraints = NO;
-    NSView *note    = shared_ui_note(message, browser_look_settings_field_w);
-    NSView *content = keep ? shared_ui_vstack(@[note, remember], shared_look_settings_row_gap) : note;
     browser_store *store = self.context.store;
-    [self show_dialog:@{ @"kind": @"permission", @"message": message, @"host": host, @"device": what }
-             headline:[NSString stringWithFormat:@"%@ wants your %@", host.length > 0 ? host : @"The page", what]
-             subtitle:@"" symbol:symbol content:content buttons:@[@"Allow", @"Don't Allow"] focus:nil
-              collect:^NSDictionary<NSString *, id> *{ return @{ @"remember": @(remember.state == NSControlStateValueOn) }; }
-               answer:^(NSDictionary<NSString *, id> *answer) {
-        BOOL allow = [answer[@"accept"] boolValue];
-        if (keep && [answer[@"remember"] boolValue]) {
+    [self ask_site:host dialog:@{ @"kind": @"permission", @"message": message, @"host": host, @"device": what }
+          headline:[NSString stringWithFormat:@"%@ wants your %@", host.length > 0 ? host : @"The page", what]
+            symbol:symbol buttons:@[@"Allow", @"Don't Allow"] remember:YES
+            answer:^(BOOL allow, BOOL keep) {
+        if (keep) {
             for (NSNumber *p in asked) {
                 browser_store_site_set_permission(store, host.UTF8String, (browser_permission)p.intValue,
                                                   allow ? SHARED_DB_SITE_ALLOW : SHARED_DB_SITE_DENY, NULL);

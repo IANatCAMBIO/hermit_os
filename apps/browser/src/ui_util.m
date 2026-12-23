@@ -202,6 +202,56 @@ setSpeculation_rules:(BOOL)on
 }
 
 /*
+ * redirect_guard — see ui_util.h.
+ */
+- (BOOL)
+redirect_guard
+{
+    return [self switch_on:BROWSER_SETTING_REDIRECTS fallback:YES];
+}
+
+/*
+ * setRedirect_guard: — see ui_util.h.
+ */
+- (void)
+setRedirect_guard:(BOOL)on
+{
+    [self set_switch:BROWSER_SETTING_REDIRECTS on:on];
+}
+
+/*
+ * redirect_sites — see ui_util.h.
+ */
+- (NSDictionary<NSString *, NSNumber *> *)
+redirect_sites
+{
+    char *value = browser_store_setting(self.store, BROWSER_SETTING_REDIRECT_SITES, "");
+    NSMutableDictionary<NSString *, NSNumber *> *sites = [NSMutableDictionary dictionary];
+    for (NSString *entry in [browser_string(value) componentsSeparatedByString:@","]) {
+        if (entry.length > 1) {
+            sites[[entry substringFromIndex:1]] = @([entry hasPrefix:@"+"]);
+        }
+    }
+    free(value);
+    return sites;
+}
+
+/*
+ * setRedirect_sites: — see ui_util.h.
+ */
+- (void)
+setRedirect_sites:(NSDictionary<NSString *, NSNumber *> *)sites
+{
+    NSMutableArray<NSString *> *entries = [NSMutableArray array];
+    for (NSString *host in [sites.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+        [entries addObject:[sites[host].boolValue ? @"+" : @"-" stringByAppendingString:host]];
+    }
+    browser_store_set_setting(self.store, BROWSER_SETTING_REDIRECT_SITES,
+                              entries.count > 0 ? [entries componentsJoinedByString:@","].UTF8String : NULL, NULL);
+    browser_store_touched();
+}
+
+/*
  * toolbar_buttons — see ui_util.h.  Identifiers the table no longer has
  * are dropped.
  */

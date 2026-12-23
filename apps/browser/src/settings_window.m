@@ -64,6 +64,8 @@ static const settings_section sections[] = {
 @property (nonatomic, strong) NSPopUpButton *agent_popup;   /* whom sites see */
 @property (nonatomic, strong) NSTextField *agent_field;     /* the custom User-Agent string */
 @property (nonatomic, strong) NSButton *adblock_switch;
+@property (nonatomic, strong) NSButton *redirect_switch;      /* ask before a page with ads leaves for another site */
+@property (nonatomic, strong) NSButton *redirect_forget;      /* the answers remembered for it */
 @property (nonatomic, strong) NSButton *lists_check_switch;   /* look for newer lists at launch */
 @property (nonatomic, strong) NSButton *lists_auto_switch;    /* ... and install them without asking */
 @property (nonatomic, strong) SharedTable *lists_table;
@@ -285,6 +287,10 @@ blocking_rows
     CGFloat content_w = shared_settings_text_w();
     self.adblock_switch = [NSButton checkboxWithTitle:@"Block ads and trackers" target:self action:@selector(adblock_changed:)];
     self.adblock_switch.translatesAutoresizingMaskIntoConstraints = NO;
+    self.redirect_switch = [NSButton checkboxWithTitle:@"Ask before a page with ads sends you to another site"
+                                                target:self action:@selector(redirect_changed:)];
+    self.redirect_switch.translatesAutoresizingMaskIntoConstraints = NO;
+    self.redirect_forget = browser_small_button(@"Forget Remembered Sites", self, @selector(forget_redirects:));
     self.lists_table = browser_settings_table(self, YES, @[col_name, @"Filter list", col_status, @"Status", col_updated, @"Updated"]);
     self.remove_list_button = browser_small_button(@"Remove", self, @selector(remove_list:));
     NSStackView *list_buttons = [NSStackView stackViewWithViews:@[
@@ -302,6 +308,8 @@ blocking_rows
         shared_ui_note(@"uBlock Origin’s default filter lists, converted to WebKit content rules and applied "
                        @"in WebKit’s network process before a request is made. "
                        @"Allow a site’s ads from the toolbar’s shield.", content_w),
+        self.redirect_switch,
+        shared_ui_indented(self.redirect_forget, shared_look_settings_indent),
         self.lists_table.enclosingScrollView,
         list_buttons,
         self.lists_check_switch,
@@ -472,6 +480,8 @@ refresh:(NSNotification *)note
         [self refresh_agent];
         self.url_title_switch.state = self.context.url_in_title ? NSControlStateValueOn : NSControlStateValueOff;
         self.back_cache_switch.state = self.context.back_cache ? NSControlStateValueOn : NSControlStateValueOff;
+        self.redirect_switch.state    = self.context.redirect_guard ? NSControlStateValueOn : NSControlStateValueOff;
+        self.redirect_forget.enabled  = self.context.redirect_sites.count > 0;
         self.connect_switch.state     = self.context.connect_early ? NSControlStateValueOn : NSControlStateValueOff;
         self.prefetch_switch.state    = self.context.link_prefetch ? NSControlStateValueOn : NSControlStateValueOff;
         self.speculation_switch.state = self.context.speculation_rules ? NSControlStateValueOn : NSControlStateValueOff;
@@ -706,6 +716,30 @@ engine_url_changed:(id)sender
 adblock_changed:(id)sender
 {
     [self.context.adblock set_enabled:self.adblock_switch.state == NSControlStateValueOn];
+}
+
+/*
+ * redirect_changed: — ask about a page that leaves by itself, or not.
+ *
+ * Inputs:
+ *   sender — the checkbox
+ */
+- (void)
+redirect_changed:(NSButton *)sender
+{
+    self.context.redirect_guard = sender.state == NSControlStateValueOn;
+}
+
+/*
+ * forget_redirects: — every site is asked about again.
+ *
+ * Inputs:
+ *   sender — the button (unused)
+ */
+- (void)
+forget_redirects:(id)sender
+{
+    self.context.redirect_sites = @{};
 }
 
 /*

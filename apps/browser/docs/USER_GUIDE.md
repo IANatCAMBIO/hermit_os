@@ -447,6 +447,16 @@ reloaded with the lists removed from that tab.
 The allowed items and hidden elements are kept in the shared database's
 settings, as `browser_site_allowed` and `browser_site_hidden`.
 
+**Pages that leave by themselves.** Advertising code written into a page
+can send the tab to another site, and no filter list can stop that. When a
+page the blocker stopped something on tries it without a click, Browser
+asks: Go, or Stay Here, which holds until the page is left. "Remember for
+<site>" keeps the answer; Forget Remembered Sites, in Settings ▸ Content
+Blocking, drops them all, and "Ask before a page with ads sends you to
+another site" there turns the question off. Moves within a site, a
+server's own redirects, submitted forms and anything your click started
+are never asked about.
+
 **Lists.** Settings ▸ Content Blocking lists the available filter lists,
 with uBlock's default set on:
 
@@ -611,7 +621,8 @@ height you gave it until Browser quits:
   drops from its own button when it has one. The address field and the ⋯
   menu cannot be removed. Restore Default goes back to the default set;
   a change applies to every open window at once.
-- **Content Blocking** — the on/off switch, the list table with its
+- **Content Blocking** — the on/off switch, the question about
+  [pages that leave by themselves](#content-blocking), the list table with its
   checkboxes, Add List…, Remove (custom lists only), Update Now, and the
   two [update settings](#content-blocking) (check when Browser opens;
   update without asking).

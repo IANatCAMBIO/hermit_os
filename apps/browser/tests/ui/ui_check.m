@@ -1614,6 +1614,17 @@ main(int argc, const char *argv[])
             }
             check(!context.connect_early && !context.link_prefetch && !context.speculation_rules, "settings: and off again");
 
+            NSButton *redirect_box = [settings valueForKey:@"redirect_switch"], *forget = [settings valueForKey:@"redirect_forget"];
+            check(redirect_box.state == NSControlStateValueOn && !forget.enabled, "settings: pages that leave by themselves are asked about, none remembered");
+            context.redirect_sites = @{ @"a.example": @YES };
+            check_spin(0.2);
+            check(forget.enabled, "settings: a remembered site can be forgotten");
+            [forget performClick:nil];
+            check(context.redirect_sites.count == 0 && !forget.enabled, "settings: and is");
+            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[3]];
+            check_spin(0.3);
+            check(snapshot(settings.window, dir, @"settings-blocking"), "snapshot: settings, Content Blocking");
+
             NSView *autofill_tab = tabs[5];
             [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:autofill_tab];
             check_spin(0.3);

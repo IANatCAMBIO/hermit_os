@@ -172,6 +172,13 @@ be put into any app.
   click is told apart from one run by the user's click through
   `WKNavigationAction`'s private `_isUserInitiated`, asked only where it
   answers; without it every such request asks first.
+- **A page with ads leaving for another site by itself** is told from the
+  user's own move by `WKNavigationAction`'s private `_isUserInitiated`,
+  `_isRedirect` and `_mainFrameNavigation` (a load Browser began is its
+  `pending_navigation`); where any is missing nothing is asked. WebKit
+  drops the user's load when the page shown tries to leave again, even if
+  that try is refused, so a page the user kept has its timers stopped when
+  they go elsewhere.
 - **The shield's and the Downloads button's red badges** are AppKit's
   `NSItemBadge`, macOS 26 only;
   it draws correctly with `UIDesignRequiresCompatibility` set. Earlier
