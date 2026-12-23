@@ -13,7 +13,7 @@
  * window exists and after it has gone.
  *
  * MAIN THREAD ONLY.  A background job hands its result to the main thread
- * with task_loop_main_async before it touches the TaskApp.
+ * with shared_main_async before it touches the TaskApp.
  */
 
 #ifndef TASK_APP_H
@@ -37,7 +37,7 @@
  *                    the editors' "From note" lines — is re-read.
  *   status_l       — listeners for a one-line event message.
  *   listener_next  — the next subscription id.
- *   watch_timer    — the outside-change watch's task_loop timer id, or 0
+ *   watch_timer    — the outside-change watch's shared_loop timer id, or 0
  *                    (task_app_watch_start).
  */
 typedef struct TaskApp {

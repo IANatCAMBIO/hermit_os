@@ -24,8 +24,8 @@
  *
  * Main thread only.  A worker's `run` is called on the main thread and
  * is expected to spawn its own thread with its own SQLite connection —
- * this schedules passes, it does not run them.  The timers are task_loop
- * timers (task_loop.h), so they fire under the Cocoa run loop.
+ * this schedules passes, it does not run them.  The timers are shared_loop
+ * timers (shared_loop.h), so they fire under the Cocoa run loop.
  * =========================================================================== */
 
 #ifndef TASK_WORKER_H
@@ -74,7 +74,7 @@ typedef enum {
  *                      lands on a still-running pass is skipped.  Every
  *                      run() also guards internally; this only avoids the
  *                      pointless call.  May be NULL.
- *   timer            — where to keep the task_loop timer id (0 = none).
+ *   timer            — where to keep the shared_loop timer id (0 = none).
  *                      Borrowed, and owned by whoever declared it.
  *   run              — start one pass (main thread).
  *   ready            — may a pass run right now?  NULL means always.

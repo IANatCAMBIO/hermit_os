@@ -7,13 +7,12 @@
 #include "action_sync.h"
 #include "identity.h"
 #include "serialize.h"
+#include "shared_lock.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/file.h>
 #include <unistd.h>
 
 /* How often, and how far apart, a busy app lock is tried again before
@@ -26,31 +25,6 @@
 static int app_lock_fd = -1;
 
 /*
- * lock_try — try to take the app lock once, without waiting.
- *
- * Output: the locked descriptor (closing it releases the lock), or -1 with
- *         errno set: EWOULDBLOCK when another process holds it, anything
- *         else when the lock could not be tried at all.
- */
-static int
-lock_try(void)
-{
-    char *path = on_paths_data_file(ON_LOCK_FILENAME);
-    int   fd   = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    free(path);
-    if (fd < 0) {
-        return -1;
-    }
-    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
-        int err = errno;
-        close(fd);
-        errno = err;
-        return -1;
-    }
-    return fd;
-}
-
-/*
  * on_app_lock_take — see app_lifecycle.h.
  */
 on_app_lock_result_t
@@ -59,18 +33,21 @@ on_app_lock_take(void)
     if (app_lock_fd >= 0) {
         return on_app_lock_held;
     }
-    int lock = -1;
+    char *path = on_paths_data_file(ON_LOCK_FILENAME);
+    int   lock = -1;
     for (int i = 0; i < LOCK_TRIES && lock < 0; i++) {
-        lock = lock_try();
+        lock = shared_lock_take(path);
         if (lock < 0 && errno != EWOULDBLOCK) {
             fprintf(stderr, "notes: cannot take the app lock: %s\n",
                     strerror(errno));
+            free(path);
             return on_app_lock_failed;
         }
         if (lock < 0) {
             usleep(LOCK_RETRY_US);
         }
     }
+    free(path);
     if (lock < 0) {
         return on_app_lock_busy;
     }
@@ -139,7 +116,7 @@ on_app_shutdown(OnApp *app)
     if (app->flush_editors != NULL && !app->flush_editors(app)) {
         return FALSE;
     }
-    on_timer_remove(app->sync_timer);
+    shared_timer_cancel(app->sync_timer);
     app->sync_timer = 0;
     on_db_close(app->db);            /* NULL-safe                            */
     app->db = NULL;

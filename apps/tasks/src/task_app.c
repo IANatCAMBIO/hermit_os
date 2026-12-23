@@ -1,5 +1,5 @@
 #include "task_app.h"
-#include "task_loop.h"
+#include "shared_loop.h"
 
 /* One entry per subscription.  `fn` is a TaskAppNotifyFn on the
  * changed/tasks/notes lists and a TaskAppStatusFn on the status list. */
@@ -294,7 +294,7 @@ void
 task_app_watch_start(TaskApp *app)
 {
     task_app_watch_stop(app);
-    app->watch_timer = task_loop_timer_every(SHARED_DB_POLL_SECONDS, watch_tick, app, NULL);
+    app->watch_timer = shared_timer_every(SHARED_DB_POLL_SECONDS, watch_tick, app, NULL);
 }
 
 /*
@@ -305,6 +305,6 @@ void
 task_app_watch_stop(TaskApp *app)
 {
     if (app == NULL) return;
-    task_loop_timer_cancel(app->watch_timer);
+    shared_timer_cancel(app->watch_timer);
     app->watch_timer = 0;
 }

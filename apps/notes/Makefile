@@ -50,7 +50,7 @@ CORE_LIBS    = $(PKG_LIBS) $(addprefix -framework ,$(CORE_FRAMEWORKS))
 CORE_SRCS = src/action_edit.c src/action_sync.c src/app_core.c src/app_lifecycle.c \
             src/bnbf.c src/config.c src/db.c \
             src/document.c src/export.c src/image_io.c \
-            src/main_service.c src/search_job.c src/search_query.c \
+            src/search_job.c src/search_query.c \
             src/serialize.c src/utf_index.c
 # Everything else in src/ is the app: its C (the editor's geometry and
 # editing policy) and its Objective-C.

@@ -12,7 +12,6 @@
 #include "identity.h"
 #include "service.h"
 
-#include <signal.h>
 
 /* The About panel's credits. */
 static NSString * const about_motto = @"The database your apps share, and Vault's, looked after.";
@@ -28,7 +27,6 @@ static const CGFloat about_icon_size = 128.0;
 @property (nonatomic, strong) NSMenu       *item_menu;       /* on a right or ⌃ click */
 @property (nonatomic, strong) cdb_window   *window;
 @property (nonatomic, assign) cdb_service  *service;         /* owned; NULL before start */
-@property (nonatomic, copy)   NSArray<dispatch_source_t> *signal_sources;  /* live for the process */
 @end
 
 /* ── The service's hooks ────────────────────────────────────────────────── */
@@ -82,7 +80,7 @@ hook_problem(cdb_service *service, const char *title, const char *message, void 
 applicationDidFinishLaunching:(NSNotification *)n
 {
     [self build_menu_bar];
-    [self watch_signals];
+    shared_ui_quit_on_signals(nil);
 
     cdb_service_hooks hooks = {
         .state_changed = hook_state_changed,
@@ -172,29 +170,6 @@ build_menu_bar
     window_item.submenu = window_menu;
 
     NSApp.mainMenu = bar;
-}
-
-/*
- * watch_signals — turn SIGTERM (make install, pkill, logout), SIGINT
- * (Ctrl-C on `make run`) and SIGHUP (its terminal closing) into an ordinary
- * Quit, so the service stops in order: a backup pass in flight finishes
- * on its own, the database is closed, the lock released.  The sources
- * live for the whole process.
- */
-- (void)
-watch_signals
-{
-    static const int signals[] = { SIGTERM, SIGINT, SIGHUP };
-    NSMutableArray<dispatch_source_t> *sources = [NSMutableArray array];
-    for (size_t i = 0; i < sizeof signals / sizeof signals[0]; i++) {
-        signal(signals[i], SIG_IGN);     /* the dispatch source sees it instead */
-        dispatch_source_t source = dispatch_source_create(
-            DISPATCH_SOURCE_TYPE_SIGNAL, (uintptr_t)signals[i], 0, dispatch_get_main_queue());
-        dispatch_source_set_event_handler(source, ^{ [NSApp terminate:nil]; });
-        dispatch_resume(source);
-        [sources addObject:source];
-    }
-    self.signal_sources = sources;
 }
 
 /* ── The item ────────────────────────────────────────────────────────────── */

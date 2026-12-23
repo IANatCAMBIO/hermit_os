@@ -1,16 +1,17 @@
 /*
- * loop_test.c — the main-loop service (src/task_loop.h): timers fire on the
+ * loop_test.c — the main-loop service (src/shared_loop.h): timers fire on the
  * main queue, fire the right number of times, stop when cancelled, release
  * their context exactly once, and a background job can hand a result back.
  *
  * The run loop is spun with check_spin, as NSApplication's would run it.
  */
 
-#include "check.h"
-#include "task_loop.h"
+#include "shared_loop.h"
+#include "test_check.h"
 
 #include <pthread.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 /* What one timer's callbacks have seen. */
 typedef struct {
@@ -49,7 +50,7 @@ probe_fire_and_cancel(void *data)
     probe_t *p = data;
 
     p->fired++;
-    task_loop_timer_cancel(p->cancel_id);
+    shared_timer_cancel(p->cancel_id);
 }
 
 /*
@@ -76,7 +77,7 @@ background_work(void *data)
     probe_t *p = data;
 
     p->work_on_main = pthread_main_np() != 0;
-    task_loop_main_async(probe_fire, p);
+    shared_main_async(probe_fire, p);
 }
 
 /*
@@ -87,7 +88,7 @@ static void
 test_once(void)
 {
     probe_t      p  = { 0 };
-    unsigned int id = task_loop_timer_once(0.05, probe_fire, &p, probe_destroy);
+    unsigned int id = shared_timer_once(0.05, probe_fire, &p, probe_destroy);
 
     check(id != 0, "once: returns an id");
     check(p.fired == 0, "once: does not fire synchronously");
@@ -96,7 +97,7 @@ test_once(void)
     check(p.on_main, "once: fires on the main thread");
     check(p.destroyed == 1, "once: context released after firing");
 
-    task_loop_timer_cancel(id);     /* stale id: must be a harmless no-op */
+    shared_timer_cancel(id);     /* stale id: must be a harmless no-op */
     check(p.destroyed == 1, "once: cancelling a fired id does nothing");
 }
 
@@ -107,14 +108,14 @@ static void
 test_cancel(void)
 {
     probe_t      p  = { 0 };
-    unsigned int id = task_loop_timer_once(0.05, probe_fire, &p, probe_destroy);
+    unsigned int id = shared_timer_once(0.05, probe_fire, &p, probe_destroy);
 
-    task_loop_timer_cancel(id);
+    shared_timer_cancel(id);
     check(p.destroyed == 1, "cancel: context released at once");
     check_spin(0.3);
     check(p.fired == 0, "cancel: a cancelled timer never fires");
     check(p.destroyed == 1, "cancel: context released exactly once");
-    task_loop_timer_cancel(0);
+    shared_timer_cancel(0);
     check(p.destroyed == 1, "cancel: id 0 is ignored");
 }
 
@@ -125,7 +126,7 @@ static void
 test_every(void)
 {
     probe_t      p  = { 0 };
-    unsigned int id = task_loop_timer_every(0.05, probe_fire, &p, probe_destroy);
+    unsigned int id = shared_timer_every(0.05, probe_fire, &p, probe_destroy);
 
     check(id != 0, "every: returns an id");
     check_spin(0.5);
@@ -133,14 +134,14 @@ test_every(void)
     check(p.destroyed == 0, "every: context kept while running");
 
     int seen = p.fired;
-    task_loop_timer_cancel(id);
+    shared_timer_cancel(id);
     check_spin(0.3);
     check(p.fired == seen, "every: stops when cancelled");
     check(p.destroyed == 1, "every: context released on cancel");
 
-    check(task_loop_timer_every(0, probe_fire, &p, NULL) == 0,
+    check(shared_timer_every(0, probe_fire, &p, NULL) == 0,
           "every: a zero period is refused");
-    check(task_loop_timer_once(0.01, NULL, &p, NULL) == 0,
+    check(shared_timer_once(0.01, NULL, &p, NULL) == 0,
           "once: a NULL callback is refused");
 }
 
@@ -153,7 +154,7 @@ test_cancel_inside(void)
 {
     probe_t p = { 0 };
 
-    p.cancel_id = task_loop_timer_every(0.05, probe_fire_and_cancel, &p,
+    p.cancel_id = shared_timer_every(0.05, probe_fire_and_cancel, &p,
                                         probe_destroy);
     check_spin(0.4);
     check(p.fired == 1, "cancel inside: no call after cancelling itself");
@@ -167,14 +168,14 @@ static void
 test_ids(void)
 {
     probe_t      p = { 0 };
-    unsigned int a = task_loop_timer_once(10, probe_fire, &p, NULL);
-    unsigned int b = task_loop_timer_once(10, probe_fire, &p, NULL);
+    unsigned int a = shared_timer_once(10, probe_fire, &p, NULL);
+    unsigned int b = shared_timer_once(10, probe_fire, &p, NULL);
 
-    task_loop_timer_cancel(a);
-    unsigned int c = task_loop_timer_once(10, probe_fire, &p, NULL);
+    shared_timer_cancel(a);
+    unsigned int c = shared_timer_once(10, probe_fire, &p, NULL);
     check(a != b && b != c && a != c, "ids: never reused");
-    task_loop_timer_cancel(b);
-    task_loop_timer_cancel(c);
+    shared_timer_cancel(b);
+    shared_timer_cancel(c);
 }
 
 /*
@@ -187,10 +188,36 @@ test_background(void)
     probe_t p = { 0 };
 
     p.work_on_main = true;          /* until the work says otherwise */
-    task_loop_background(background_work, &p);
+    shared_background(background_work, &p);
     for (int i = 0; i < 40 && p.fired == 0; i++) check_spin(0.05);
     check(!p.work_on_main, "background: runs off the main thread");
     check(p.fired == 1 && p.on_main, "background: hands back to the main thread");
+}
+
+/*
+ * record_post — note the order posts run in: each appends its digit.
+ *
+ * Inputs:
+ *   data — the digit
+ */
+static int posts;
+
+static void
+record_post(void *data)
+{
+    posts = posts * 10 + (int)(intptr_t)data;
+}
+
+/*
+ * test_posts — what is handed to the main queue runs later, in order.
+ */
+static void
+test_posts(void)
+{
+    for (intptr_t i = 1; i <= 3; i++) shared_main_async(record_post, (void *)i);
+    check(posts == 0, "posts: none runs inside the call");
+    check_spin(0.1);
+    check(posts == 123, "posts: they run in the order posted");
 }
 
 /*
@@ -208,5 +235,6 @@ main(void)
     test_cancel_inside();
     test_ids();
     test_background();
+    test_posts();
     return check_result();
 }

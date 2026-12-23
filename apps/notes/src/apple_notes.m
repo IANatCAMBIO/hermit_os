@@ -1,7 +1,7 @@
 /*
  * apple_notes.m — see apple_notes.h.
  *
- * Three layers, top to bottom: the sweep (a main_service timer that finds
+ * Three layers, top to bottom: the sweep (a shared_loop timer that finds
  * the notes whose pushed state is stale), the push (one note into its
  * ICNote, through the converter), and the framework (NotesShared reached
  * through dlopen, every class and selector checked once at load).  The
@@ -21,7 +21,7 @@
 #include "db.h"
 #include "identity.h"
 #include "look.h"
-#include "main_service.h"
+#include "shared_loop.h"
 #include "serialize.h"
 #import "editor_window.h"
 
@@ -1074,8 +1074,8 @@ static id                      trash_folder;
 static NSString               *status;
 static void                  (^status_observer)(void);
 static void                  (^progress_observer)(void);
-static on_timer_id_t           sweep_timer;
-static on_timer_id_t           drain_timer;    /* the run's next push; 0 = none */
+static unsigned int           sweep_timer;
+static unsigned int           drain_timer;    /* the run's next push; 0 = none */
 static BOOL                    sweep_wanted;   /* something structural changed */
 static NSMutableSet<NSNumber *> *dirty;        /* notes saved since the last tick */
 static NSMutableArray<NSNumber *> *queue;      /* notes to push, in order    */
@@ -1572,7 +1572,7 @@ static void
 stop_drain(void)
 {
     if (drain_timer != 0) {
-        on_timer_remove(drain_timer);
+        shared_timer_cancel(drain_timer);
         drain_timer = 0;
     }
     if (run_total != 0) {
@@ -1613,7 +1613,7 @@ push_next(void *data)
     }
     run_done++;
     if (queue.count > 0) {
-        drain_timer = on_timer_add(drain_seconds, false, push_next, NULL, NULL);
+        drain_timer = shared_timer_once(drain_seconds, push_next, NULL, NULL);
     } else {
         set_progress(0, 0);
     }
@@ -1669,7 +1669,7 @@ activate(void)
     pushed_count = 0;
     failed_count = 0;
     set_status(@"On. Looking for notes to copy…");
-    sweep_timer = on_timer_add(sweep_seconds, true, tick, NULL, NULL);
+    sweep_timer = shared_timer_every(sweep_seconds, tick, NULL, NULL);
     tick(NULL);
 }
 
@@ -1681,7 +1681,7 @@ static void
 deactivate(void)
 {
     if (sweep_timer != 0) {
-        on_timer_remove(sweep_timer);
+        shared_timer_cancel(sweep_timer);
         sweep_timer = 0;
     }
     stop_drain();
@@ -1742,7 +1742,7 @@ void
 on_apple_notes_stop(void)
 {
     if (sweep_timer != 0) {
-        on_timer_remove(sweep_timer);
+        shared_timer_cancel(sweep_timer);
         sweep_timer = 0;
     }
     stop_drain();

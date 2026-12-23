@@ -67,7 +67,7 @@ ownership · 10 data and test data · 11 code style · 12 verification ·
    plain C; you will still *call* GLib-typed core functions (`gchar *`,
    `GList *`, `g_free`) — that is fine, adding GLib containers or main-loop
    calls to UI code is not.  **Nothing pumps a GLib main loop**: `g_idle_add`,
-   `g_timeout_add`, `g_thread` hand-backs never fire.  Use `main_service.h`.
+   `g_timeout_add`, `g_thread` hand-backs never fire.  Use `shared_loop.h` (lib/shared_data).
 6. Work on branch `main` (the GTK build is on `gtk4` in the archived `IANatCAMBIO/Notes` repository); the code lives in the Hermit OS monorepo, remote `origin` `IANatCAMBIO/hermit_os` — push only when asked, and only as IANatCAMBIO.
 
 ---------------------------------------------------------------------------
@@ -81,7 +81,6 @@ src/                 flat; one module = one .h + one .c or .m
   document.[ch] bnbf.[ch]   the block model and its blob format   (carried)
   db.[ch] serialize.[ch] export.[ch] search_query.[ch]   (carried)
   config.[ch]               the data-directory policy + notes.ini
-  main_service.[ch]         main-thread posts, timers, workers (GCD)
   image_io.[ch]             the one decoded image type: CGImageRef
   file_icon.[hm]            the system icon of an attached file, as a CGImage
   app_core.[ch]             OnApp: state, preferences, the hooks
@@ -138,7 +137,7 @@ File…):
 |---|---|
 | `app.h` (GTK types in `OnApp`) | `app_core.h`: `OnApp` = db, preference fields, the sync timer, **hooks** |
 | `on_app_config_init(argv0)`, ini beside the binary, `notes.ini.defaults` | `config.h`: `on_app_config_init()`, one data directory; no defaults file — defaults are the table in `app_core.c` |
-| `g_idle_add` / `g_timeout_add` / `g_thread_new` | `main_service.h`: `on_main_post`, `on_timer_add` / `on_timer_remove`, `on_worker_run` |
+| `g_idle_add` / `g_timeout_add` / `g_thread_new` | `shared_loop.h` (lib/shared_data): `shared_main_async`, `on_timer_add` / `shared_timer_cancel`, `shared_background` |
 | `GdkPixbuf`, `on_png_decode_capped`, `on_image_png_bytes`, `on_png_probe_size`, `gdk_pixbuf_new_from_file` | `image_io.h`: `on_image_decode_capped` → `CGImageRef` (+1), `on_image_png_encode`, `on_image_probe_size`, `on_image_file_to_png`; `on_note_image_nth_png` gives one image's PNG bytes |
 | `on_editor_action_set_done/due/text` (editor_window.c) | `action_edit.h`: `on_action_edit_set_done/due` = the task field, then the pull of its note (`action_sync.h`) |
 | the search worker inside search_window.c, `OnSearchScope` | `search_job.h`: `on_search_job_start` / `_cancel`, `OnSearchScope` |
@@ -193,7 +192,7 @@ one package.
 | Header | State of the `.c`/`.m` | Owner | Used by |
 |---|---|---|---|
 | `identity.h` | real | A | everyone |
-| `app_core.h`, `app_lifecycle.h`, `config.h`, `main_service.h`, `image_io.h`, `action_edit.h`, `search_job.h`, `utf_index.h` | real, tested | A | everyone |
+| `app_core.h`, `app_lifecycle.h`, `config.h`, `shared_loop.h` (lib/shared_data), `image_io.h`, `action_edit.h`, `search_job.h`, `utf_index.h` | real, tested | A | everyone |
 | `look.h` | real (constants) | A; add entries for your package | everyone |
 | `ui_util.h` | real | A | everyone |
 | `commands.h` | real (the table; dispatch is `shared_commands.h`) | E owns the table | everyone |
@@ -380,23 +379,23 @@ proposal for the owner; changing one is editing one row of the table.
   database the user moved aside (a restore, a rollback) is never replaced
   by an empty one.  Capture the path and everything else the
   worker needs as locals on the main thread before starting it.
-- **Workers**: `on_worker_run(fn, data)` (concurrent, utility QoS, one
+- **Workers**: `shared_background(fn, data)` (concurrent, utility QoS, one
   autorelease pool per job).  From Objective-C you may equally use
   `dispatch_async` to a global queue — wrap the body in `@autoreleasepool`.
-- **Back to the main thread**: `on_main_post(fn, data)` or
+- **Back to the main thread**: `shared_main_async(fn, data)` or
   `dispatch_async(dispatch_get_main_queue(), …)`.  UI, `OnApp`, the config
   and `app->db` are touched on the main thread only.
 - **Every async result needs a staleness check** — a cancelled flag
   (`search_job.h`), a generation counter, or a weak reference that has gone
   nil.  A job that may be abandoned frees itself in its own hand-back.
-- **Timers**: `on_timer_add` (C callback) or `NSTimer`.  A timer that must
+- **Timers**: `shared_timer_once`/`_every` (C callback) or `NSTimer`.  A timer that must
   tick during menu tracking or a drag goes in `NSRunLoopCommonModes`.  A
   `dispatch_after` per event is not a debounce — re-arm one timer.
 - **No synchronous long work on the main thread**: search already runs
   on a worker; thumbnails and the media scan
   must too (decode with `on_ui_thumbnail` on a worker).
 - The development seeder (`tools/dev_seed.c`) runs no run loop: nothing it
-  calls may rely on `on_main_post` or a timer.
+  calls may rely on `shared_main_async` or a timer.
 
 ---------------------------------------------------------------------------
 
@@ -491,7 +490,7 @@ singletons never remove theirs — do not copy that into per-window objects.
 
 **Timers and dispatch sources.**  An `on_timer` callback gets an unretained
 pointer (`(__bridge void *)self`); that is safe only because the owner calls
-`on_timer_remove` in `windowWillClose:` — do so.  A repeating `NSTimer`
+`shared_timer_cancel` in `windowWillClose:` — do so.  A repeating `NSTimer`
 retains its target: invalidate it at teardown.  A dispatch source owns its
 context and releases it in its cancel handler; cancel, then release.
 
@@ -518,7 +517,7 @@ exceptions:
   `g_bytes_unref`.  A `gchar *` shown in the UI: `NSString *s = @(c);
   g_free(c);`.
 
-**Background work** runs inside an autorelease pool (`on_worker_run`
+**Background work** runs inside an autorelease pool (`shared_background`
 provides one; with raw GCD write `@autoreleasepool { }` yourself), captures
 its inputs as locals, and never reads `self.…` off the main thread.
 
@@ -699,7 +698,7 @@ make ui-check                         # the UI test alone; snapshots in dev/snap
 |---|---|---|
 | 2: hooks `close_editors(ids,n)`, `close_all_editors`, `editors_settings_changed(what)` | `flush_editors` is the only hook; `on_editor_close_notes`, `on_editor_close_all`, `on_editor_settings_changed()` are plain functions in editor_window.h | only the core needs a hook; UI modules may call the editor module directly.  One "settings changed" replaces five `*_all` refreshers |
 | 2: `open_note(app, id, reveal_kind, ord, search_term)` | hook is `open_note(app, id)`; the full form is `on_editor_window_open` | the hook's callers only ever open plainly |
-| 3: `on_timer_add(seconds, repeating, fn, data)` | plus a `destroy` callback | a timer may own its payload |
+| 3: `shared_timer_once`/`_every(seconds, fn, data, destroy)` | plus a `destroy` callback | a timer may own its payload |
 | 4: `on_note_view_insert_image` takes PNG bytes; `render` returns the neutral image | insert takes PNG bytes; the viewer's `image_handler` returns an `NSImage` | no CF ownership crosses a block; `on_note_view_image` (C function) still returns a borrowed `CGImageRef` |
 | 5: `on_doc_layout_new(doc, font spec)`, `image(L, block, inline_ord)` | `font_size` (double); all geometry in `double`; `on_doc_layout_invalidate_all` dropped; `set_hits` takes an array + count | CoreText is fractional; `set_style`/`set_width` already invalidate everything; no GLib container in a new header |
 | 6: `text_layout_ct.m` | `text_layout.c` | CoreText is a C API; plain C is the owner's preference where it fits |

@@ -242,6 +242,36 @@ shared_ui_image_view(NSImage *image, CGFloat width, CGFloat height)
 /* ── Dialogs ────────────────────────────────────────────────────────────── */
 
 /*
+ * swallow_signal — a signal handler that does nothing: the dispatch source
+ * sees the signal.  Not SIG_IGN, which the programs the app starts would
+ * inherit.
+ *
+ * Inputs:
+ *   number — the signal (unused)
+ */
+static void
+swallow_signal(int number)
+{
+    (void)number;
+}
+
+/* shared_ui_quit_on_signals — see shared_ui.h.                             */
+void
+shared_ui_quit_on_signals(void (^quit)(void))
+{
+    static const int signals[] = { SIGTERM, SIGINT, SIGHUP };
+    static dispatch_source_t sources[sizeof signals / sizeof signals[0]];
+
+    for (size_t i = 0; i < sizeof signals / sizeof signals[0]; i++) {
+        signal(signals[i], swallow_signal);
+        sources[i] = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, (uintptr_t)signals[i], 0,
+                                            dispatch_get_main_queue());
+        dispatch_source_set_event_handler(sources[i], quit != nil ? quit : ^{ [NSApp terminate:nil]; });
+        dispatch_resume(sources[i]);
+    }
+}
+
+/*
  * shared_ui_notice — an OK tool panel.
  * Inputs are documented in shared_ui.h.
  */

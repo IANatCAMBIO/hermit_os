@@ -137,6 +137,19 @@ NSImage *shared_ui_app_icon(NSString *resource, CGFloat size);
  */
 NSImageView *shared_ui_image_view(NSImage *image, CGFloat width, CGFloat height);
 
+/* ── Quitting ───────────────────────────────────────────────────────────── */
+
+/*
+ * shared_ui_quit_on_signals — make SIGTERM (make install, kill), SIGINT
+ * (Ctrl-C on `make run`) and SIGHUP (its terminal closing) an orderly quit
+ * on the main thread instead of instant death, which would lose unsaved
+ * edits.  Once, at launch; for the life of the process.
+ *
+ * Inputs:
+ *   quit — what to do; nil = an ordinary Quit ([NSApp terminate:])
+ */
+void shared_ui_quit_on_signals(void (^quit)(void));
+
 /* ── Dialogs ────────────────────────────────────────────────────────────── */
 
 /*

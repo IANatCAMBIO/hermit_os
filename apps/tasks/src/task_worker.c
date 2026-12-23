@@ -4,7 +4,7 @@
 
 #include "task_worker.h"
 #include "task_config.h"
-#include "task_loop.h"
+#include "shared_loop.h"
 
 static GSList *workers = NULL;       /* const TaskWorkerDef*, in order      */
 
@@ -113,7 +113,7 @@ interval_minutes(const TaskWorkerDef *def)
 static void
 worker_disarm(const TaskWorkerDef *def)
 {
-    task_loop_timer_cancel(*def->timer);
+    shared_timer_cancel(*def->timer);
     *def->timer = 0;
 }
 
@@ -137,7 +137,7 @@ task_worker_arm(TaskApp *app, const TaskWorkerDef *def, const gchar *db_path)
         t->app     = app;
         t->def     = def;
         t->db_path = g_strdup(db_path);
-        *def->timer = task_loop_timer_every((double)minutes * 60.0,
+        *def->timer = shared_timer_every((double)minutes * 60.0,
                                             tick_cb, t, tick_free);
         if (*def->timer == 0)
             tick_free(t);            /* never started: nothing owns it      */

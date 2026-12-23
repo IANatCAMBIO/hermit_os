@@ -35,7 +35,7 @@ data, code style, verification.
   (`action_sync.h`), each one transaction with the note; only the fields
   that changed on Notes' side are pushed (`note_task.seen_*`).
 - No new GLib in new code; nothing pumps a GLib main loop — use
-  `main_service.h`.
+  `shared_loop.h`.
 - Do NOT run `leaks`, `vmmap`, `footprint`, `sample`, `lldb` or
   `screencapture`: developer mode is off on this Mac, so they put an
   authorisation prompt on the owner's screen and hang.  Use `make ui-check`

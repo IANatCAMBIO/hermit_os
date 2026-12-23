@@ -1,4 +1,8 @@
-#include "task_loop.h"
+/*
+ * shared_loop.c — see shared_loop.h.
+ */
+
+#include "shared_loop.h"
 
 #include <dispatch/dispatch.h>
 #include <stdbool.h>
@@ -13,8 +17,8 @@
 typedef struct loop_timer {
     unsigned int       id;
     dispatch_source_t  source;
-    task_loop_fn       fn;
-    task_loop_fn       destroy;
+    shared_loop_fn       fn;
+    shared_loop_fn       destroy;
     void              *user_data;
     bool               repeats;
     bool               firing;      /* fn is on the stack right now       */
@@ -103,8 +107,8 @@ timer_fired(void *context)
  *   the new timer's id, or 0 on failure.
  */
 static unsigned int
-timer_start(double seconds, bool repeats, task_loop_fn fn, void *user_data,
-            task_loop_fn destroy)
+timer_start(double seconds, bool repeats, shared_loop_fn fn, void *user_data,
+            shared_loop_fn destroy)
 {
     loop_timer_t *t = calloc(1, sizeof *t);
     if (t == NULL) return 0;
@@ -125,7 +129,7 @@ timer_start(double seconds, bool repeats, task_loop_fn fn, void *user_data,
 
     /* A little slack lets the system batch wakeups: a tenth of the
      * interval, but never more than a second, so a deadline minutes away
-     * is still met to the second (as a GLib seconds-timer was). */
+     * is still met to the second. */
     uint64_t nsec   = (uint64_t)(seconds * (double)NSEC_PER_SEC);
     uint64_t leeway = nsec / 10 < NSEC_PER_SEC ? nsec / 10 : NSEC_PER_SEC;
     dispatch_source_set_timer(t->source,
@@ -138,12 +142,12 @@ timer_start(double seconds, bool repeats, task_loop_fn fn, void *user_data,
 }
 
 /*
- * task_loop_timer_once — one-shot timer.
- * Inputs/output are documented in task_loop.h.
+ * shared_timer_once — one-shot timer.
+ * Inputs/output are documented in shared_loop.h.
  */
 unsigned int
-task_loop_timer_once(double seconds, task_loop_fn fn, void *user_data,
-                     task_loop_fn destroy)
+shared_timer_once(double seconds, shared_loop_fn fn, void *user_data,
+                     shared_loop_fn destroy)
 {
     if (fn == NULL) return 0;
     return timer_start(seconds < 0 ? 0 : seconds, false, fn, user_data,
@@ -151,23 +155,23 @@ task_loop_timer_once(double seconds, task_loop_fn fn, void *user_data,
 }
 
 /*
- * task_loop_timer_every — repeating timer.
- * Inputs/output are documented in task_loop.h.
+ * shared_timer_every — repeating timer.
+ * Inputs/output are documented in shared_loop.h.
  */
 unsigned int
-task_loop_timer_every(double seconds, task_loop_fn fn, void *user_data,
-                      task_loop_fn destroy)
+shared_timer_every(double seconds, shared_loop_fn fn, void *user_data,
+                      shared_loop_fn destroy)
 {
     if (fn == NULL || !(seconds > 0)) return 0;
     return timer_start(seconds, true, fn, user_data, destroy);
 }
 
 /*
- * task_loop_timer_cancel — stop a timer by id.
- * Inputs are documented in task_loop.h.
+ * shared_timer_cancel — stop a timer by id.
+ * Inputs are documented in shared_loop.h.
  */
 void
-task_loop_timer_cancel(unsigned int id)
+shared_timer_cancel(unsigned int id)
 {
     loop_timer_t *t = id != 0 ? timer_find(id) : NULL;
 
@@ -180,22 +184,42 @@ task_loop_timer_cancel(unsigned int id)
 }
 
 /*
- * task_loop_main_async — queue fn on the main queue.
- * Inputs are documented in task_loop.h.
+ * shared_main_async — queue fn on the main queue.
+ * Inputs are documented in shared_loop.h.
  */
 void
-task_loop_main_async(task_loop_fn fn, void *user_data)
+shared_main_async(shared_loop_fn fn, void *user_data)
 {
     dispatch_async_f(dispatch_get_main_queue(), user_data, fn);
 }
 
 /*
- * task_loop_background — queue fn on a background queue.
- * Inputs are documented in task_loop.h.
+ * make_background_queue — dispatch_once initialiser of the queue
+ * shared_background uses.  An autorelease pool for each job: a worker that
+ * calls into ImageIO or Foundation would otherwise pile up temporaries.
+ *
+ * Inputs:
+ *   context — receives the queue (a dispatch_queue_t *)
+ */
+static void
+make_background_queue(void *context)
+{
+    dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(
+        dispatch_queue_attr_make_with_autorelease_frequency(DISPATCH_QUEUE_CONCURRENT,
+                                                            DISPATCH_AUTORELEASE_FREQUENCY_WORK_ITEM),
+        QOS_CLASS_UTILITY, 0);
+    *(dispatch_queue_t *)context = dispatch_queue_create("io.camb.hermit.background", attr);
+}
+
+/*
+ * shared_background — queue fn on the background queue.
+ * Inputs are documented in shared_loop.h.
  */
 void
-task_loop_background(task_loop_fn fn, void *user_data)
+shared_background(shared_loop_fn fn, void *user_data)
 {
-    dispatch_async_f(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0),
-                     user_data, fn);
+    static dispatch_queue_t queue;   /* made once, lives for the process    */
+    static dispatch_once_t  once;
+    dispatch_once_f(&once, &queue, make_background_queue);
+    dispatch_async_f(queue, user_data, fn);
 }

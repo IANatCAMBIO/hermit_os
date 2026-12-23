@@ -18,7 +18,6 @@
 #include "firefox_import.h"
 #include "identity.h"
 
-#include <signal.h>
 
 /* The About panel's credits: its quote.                                     */
 static NSString *const about_lead =
@@ -36,7 +35,6 @@ static const CGFloat app_icon_size = 128.0;
 @property (nonatomic, strong) browser_settings_window *settings;
 @property (nonatomic, strong) NSTimer *poll;
 @property (nonatomic, strong) browser_session *session;          /* the open tabs on disk, for the next launch */
-@property (nonatomic, strong) dispatch_source_t sigterm_source;
 @property (nonatomic, strong) NSMutableArray<NSURL *> *pending_urls;    /* asked for before launch finished */
 @end
 
@@ -45,21 +43,6 @@ static const shared_command_handler_t *app_commands(size_t *n);
 @implementation browser_app_delegate
 
 /* ── Launch ─────────────────────────────────────────────────────────────── */
-
-/*
- * watch_sigterm — turn SIGTERM (make install, logout, `kill`) into a normal
- * quit, so the database is closed.
- */
-- (void)
-watch_sigterm
-{
-    signal(SIGTERM, SIG_IGN);
-    self.sigterm_source = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
-    dispatch_source_set_event_handler(self.sigterm_source, ^{
-        [NSApp terminate:nil];
-    });
-    dispatch_resume(self.sigterm_source);
-}
 
 /*
  * applicationWillFinishLaunching: — the menu bar and the command table,
@@ -93,7 +76,7 @@ applicationWillFinishLaunching:(NSNotification *)note
 - (void)
 applicationDidFinishLaunching:(NSNotification *)note
 {
-    [self watch_sigterm];
+    shared_ui_quit_on_signals(nil);
     char *err = NULL;
     browser_store *store = browser_store_open(0, &err);
     if (store == NULL) {

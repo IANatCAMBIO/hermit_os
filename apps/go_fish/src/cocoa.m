@@ -37,7 +37,6 @@
 #include <limits.h>
 #include <mach-o/dyld.h>
 #include <os/lock.h>
-#include <signal.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -647,22 +646,12 @@ gf_register_switch_hotkeys(void)
 static void
 gf_install_hotkeys(void)
 {
-    static const int exit_signals[] = { SIGTERM, SIGINT, SIGHUP };
-    static dispatch_source_t exit_sources[GF_COUNT(exit_signals)];
-
     EventTypeSpec pressed = { kEventClassKeyboard, kEventHotKeyPressed };
     InstallApplicationEventHandler(gf_on_hotkey, 1, &pressed, NULL, NULL);
     gf_register_switch_hotkeys();
 
     atexit(gf_restore_system_shortcuts);
-    for (size_t i = 0; i < GF_COUNT(exit_signals); i++) {
-        signal(exit_signals[i], SIG_IGN);
-        exit_sources[i] = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL,
-                                                 (uintptr_t)exit_signals[i], 0,
-                                                 dispatch_get_main_queue());
-        dispatch_source_set_event_handler(exit_sources[i], ^{ exit(0); });
-        dispatch_resume(exit_sources[i]);
-    }
+    shared_ui_quit_on_signals(^{ exit(0); });
 }
 
 // =========================================================================

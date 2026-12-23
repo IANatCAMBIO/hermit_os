@@ -13,7 +13,6 @@
 #import "file_jobs.h"
 #import "util.h"
 #import <ServiceManagement/ServiceManagement.h>
-#include <signal.h>
 
 @interface FilesAppDelegate () <NSMenuDelegate, NSMenuItemValidation>
 @property (nonatomic, strong) NSMutableArray<FilesMainWindow *> *windows;  /* open browser windows */
@@ -22,7 +21,6 @@
 @property (nonatomic, assign) BOOL synced;    /* sync_integrations has run */
 @property (nonatomic, assign) BOOL quit_agreed;      /* quit once the running file jobs end */
 @property (nonatomic, assign) BOOL quit_unless_open; /* the same, but only if no window is open then */
-@property (nonatomic, strong) dispatch_source_t term_source;  /* SIGTERM (watch_sigterm) */
 @property (nonatomic, assign) BOOL fda_asked; /* the launch Full Disk Access prompt was shown */
 @property (nonatomic, strong) NSMenu    *go_menu;           /* its Bookmarks section is rebuilt on open */
 @property (nonatomic, assign) NSInteger  go_fixed_count;    /* items above the Bookmarks section */
@@ -61,36 +59,10 @@ applicationWillFinishLaunching:(NSNotification *)n
                                            selector:@selector(quit_if_done)
                                                name:files_jobs_ended_note
                                              object:nil];
-    [self watch_sigterm];
-}
-
-/*
- * ignore_signal — a handler that does nothing. Unlike SIG_IGN it is not
- * inherited by the tools Files runs, which must still end on SIGTERM.
- *
- * Inputs:
- *   sig — signal number (unused)
- */
-static void
-ignore_signal(int sig)
-{
-    (void)sig;
-}
-
-/*
- * watch_sigterm — on SIGTERM (`make install` replacing the running Files)
- * stop the file jobs, which clean up after themselves, and quit without
- * asking.
- */
-- (void)
-watch_sigterm
-{
-    signal(SIGTERM, ignore_signal);
-    self.term_source = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0,
-                                              dispatch_get_main_queue());
+    /* A signal (`make install` replacing the running Files) quits without
+     * asking. */
     __weak FilesAppDelegate *ws = self;
-    dispatch_source_set_event_handler(self.term_source, ^{ [ws stop_jobs_and_quit]; });
-    dispatch_resume(self.term_source);
+    shared_ui_quit_on_signals(^{ [ws stop_jobs_and_quit]; });
 }
 
 /*

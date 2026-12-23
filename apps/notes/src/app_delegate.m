@@ -16,7 +16,6 @@
 #include "app_lifecycle.h"
 #include "identity.h"
 
-#include <signal.h>
 
 /* The About panel's credits: the app's motto, then two links. */
 static NSString * const about_motto =
@@ -28,7 +27,6 @@ static NSString * const menu_rule = @"-";
 
 @interface NotesAppDelegate () <NSUserInterfaceValidations, NSMenuDelegate>
 @property (nonatomic, strong) NotesLibrary *lib;
-@property (nonatomic, copy) NSArray<dispatch_source_t> *signal_sources;  /* live for the process */
 @end
 
 /*
@@ -139,7 +137,7 @@ applicationDidFinishLaunching:(NSNotification *)n
 {
     on_commands_install();
     [self build_menu_bar];
-    [self watch_signals];
+    shared_ui_quit_on_signals(nil);
 
     /* First of all: is this the one copy for this data folder?  A second
      * copy never opens the database, nor shows a window to type into.     */
@@ -228,32 +226,6 @@ start_hotkey
 }
 
 /* ── Quit ────────────────────────────────────────────────────────────────── */
-
-/*
- * watch_signals — turn SIGTERM (make install, pkill, logout), SIGINT
- * (Ctrl-C on `make run`) and SIGHUP (its terminal closing) into an ordinary
- * Quit, so they go through applicationShouldTerminate: and every editor is
- * flushed.  The default action — instant death — would lose the edits typed
- * since the last autosave.  The sources live for the whole process and are
- * never cancelled.
- */
-- (void)
-watch_signals
-{
-    static const int signals[] = { SIGTERM, SIGINT, SIGHUP };
-    NSMutableArray<dispatch_source_t> *sources = [NSMutableArray array];
-    for (size_t i = 0; i < sizeof signals / sizeof signals[0]; i++) {
-        signal(signals[i], SIG_IGN);     /* the dispatch source sees it instead */
-        dispatch_source_t source = dispatch_source_create(
-            DISPATCH_SOURCE_TYPE_SIGNAL, (uintptr_t)signals[i], 0, dispatch_get_main_queue());
-        dispatch_source_set_event_handler(source, ^{
-            [NSApp terminate:nil];
-        });
-        dispatch_resume(source);
-        [sources addObject:source];
-    }
-    self.signal_sources = sources;
-}
 
 /*
  * applicationShouldTerminate: — THE way out (Quit, the Dock, logout,

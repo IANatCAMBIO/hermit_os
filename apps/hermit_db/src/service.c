@@ -6,15 +6,14 @@
 #include "app_files.h"
 #include "identity.h"
 #include "look.h"
+#include "shared_lock.h"
 #include "vault_file.h"
 
 #include <dispatch/dispatch.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -135,19 +134,11 @@ lock_take(const char *db_path, char **err)
     *name = '\0';
     mkdir(lock, 0700);               /* a failure shows in the open below   */
     *name = '/';
-    int fd = open(lock, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    if (fd < 0) {
-        asprintf(err, "cannot open the lock %s: %s", lock, strerror(errno));
-        free(lock);
-        return -1;
-    }
-    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
-        *err = strdup(errno == EWOULDBLOCK
-                      ? "another copy of " CDB_APP_NAME " is already looking after this database"
-                      : "cannot take the lock");
-        close(fd);
-        free(lock);
-        return -1;
+    int fd = shared_lock_take(lock);
+    if (fd < 0 && errno == EWOULDBLOCK) {
+        *err = strdup("another copy of " CDB_APP_NAME " is already looking after this database");
+    } else if (fd < 0) {
+        asprintf(err, "cannot take the lock %s: %s", lock, strerror(errno));
     }
     free(lock);
     return fd;

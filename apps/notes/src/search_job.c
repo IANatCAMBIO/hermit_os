@@ -9,7 +9,7 @@
 
 #include "search_job.h"
 #include "db.h"
-#include "main_service.h"
+#include "shared_loop.h"
 #include "serialize.h"               /* on_note_text_cached                 */
 
 #include <stdatomic.h>
@@ -58,7 +58,7 @@ search_hit_free(gpointer data)
 }
 
 /*
- * search_finish — the main-thread end of a job (on_main_post): deliver the
+ * search_finish — the main-thread end of a job (shared_main_async): deliver the
  * result unless the job was cancelled, then free the job.  This is the
  * only place a job is freed, so a cancelled job is still released.
  *
@@ -84,7 +84,7 @@ search_finish(void *data)
 }
 
 /*
- * search_worker — the search itself (on_worker_run): a private connection,
+ * search_worker — the search itself (shared_background): a private connection,
  * the candidate notes, the matching.  Finishes by posting search_finish.
  *
  * Inputs:
@@ -99,7 +99,7 @@ search_worker(void *data)
     OnDatabase  *db  = on_db_open_existing(job->db_path, NULL);
     if (db == NULL) {
         job->error = g_strdup("Could not open the database.");
-        on_main_post(search_finish, job);
+        shared_main_async(search_finish, job);
         return;
     }
 
@@ -145,7 +145,7 @@ search_worker(void *data)
     on_db_note_list_free(notes);
     on_db_close(db);
 
-    on_main_post(search_finish, job);
+    shared_main_async(search_finish, job);
 }
 
 /*
@@ -163,7 +163,7 @@ on_search_job_start(const gchar *db_path, OnQuery *query, gint64 tag_id,
     job->done     = done;
     job->data     = data;
     job->hits     = g_ptr_array_new_with_free_func(search_hit_free);
-    on_worker_run(search_worker, job);
+    shared_background(search_worker, job);
     return job;
 }
 

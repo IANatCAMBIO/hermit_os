@@ -18,7 +18,6 @@
 #include "task_worker.h"
 
 #include <glib.h>
-#include <signal.h>
 
 /* The About panel's credits: the app's motto (carried from the GTK build),
  * then two links. */
@@ -57,7 +56,6 @@ static const shared_hotkey_t quick_task_hotkey = {
 /* The one library window.  Owned; nil until the core has started. */
 @property (nonatomic, strong) TasksLibraryWindow *library;
 /* Delivers SIGTERM on the main queue as a normal quit. */
-@property (nonatomic, strong) dispatch_source_t sigterm_source;
 @end
 
 static const shared_command_handler_t *app_commands(size_t *n);
@@ -114,24 +112,6 @@ start_config:(char **)out_path
 }
 
 /*
- * watch_sigterm — turn SIGTERM (make install, logout, `kill`) into a normal
- * quit, so pending edits are saved and the database is closed.  A dispatch
- * source delivers the signal on the main queue; the default action is
- * switched off so the process is not killed first.
- */
-- (void)
-watch_sigterm
-{
-    signal(SIGTERM, SIG_IGN);
-    self.sigterm_source = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0,
-                                                 dispatch_get_main_queue());
-    dispatch_source_set_event_handler(self.sigterm_source, ^{
-        [NSApp terminate:nil];
-    });
-    dispatch_resume(self.sigterm_source);
-}
-
-/*
  * applicationDidFinishLaunching: — start the core and build the menu bar,
  * open the shared database, build the library window, then arm the
  * workers.  The workers are armed AFTER the window exists so that a status
@@ -155,7 +135,7 @@ applicationDidFinishLaunching:(NSNotification *)note
     if (icon) NSApp.applicationIconImage = icon;
     tasks_commands_install();
     [self build_menu_bar];
-    [self watch_sigterm];
+    shared_ui_quit_on_signals(nil);
 
     char     *path       = NULL;
     NSString *config_err = [self start_config:&path];

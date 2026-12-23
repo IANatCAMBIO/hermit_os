@@ -65,7 +65,7 @@ static const char *const win_h_key = "win_h";
                                                                    or notes go to Apple Notes */
 @property (nonatomic, strong) NSTextField *sync_label;        /* "Refreshing Library…", or "Syncing 3
                                                                  of 12 notes to Apple Notes" */
-@property (nonatomic, assign) on_timer_id_t refresh_timer;    /* ends "Refreshing Library…"; 0 = not shown */
+@property (nonatomic, assign) unsigned int refresh_timer;    /* ends "Refreshing Library…"; 0 = not shown */
 @property (nonatomic, strong) NSTextField *status_path;       /* centre: the selection */
 @property (nonatomic, strong) NSTextField *status_event;      /* right: the last event */
 @end
@@ -377,8 +377,8 @@ refresh_ended(void *data)
 - (void)
 show_refreshing
 {
-    on_timer_remove(self.refresh_timer);
-    self.refresh_timer = on_timer_add(on_look_refresh_hold, false, refresh_ended,
+    shared_timer_cancel(self.refresh_timer);
+    self.refresh_timer = shared_timer_once(on_look_refresh_hold, refresh_ended,
                                       (__bridge void *)self, NULL);
     [self update_busy];
     if (!self.window.visible) return;
@@ -572,7 +572,7 @@ windowWillClose:(NSNotification *)note
         on_app_config_set_size(win_w_key, win_h_key, (gint)size.width, (gint)size.height);
         on_app_config_release();
     }
-    on_timer_remove(self.refresh_timer);
+    shared_timer_cancel(self.refresh_timer);
     self.refresh_timer = 0;
     on_apple_notes_observe_progress(nil);
     [self.planner_host shut_down];

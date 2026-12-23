@@ -5,7 +5,7 @@
 #include "cal_sync.h"
 #include "cal_plan.h"
 #include "cal_store.h"
-#include "task_loop.h"
+#include "shared_loop.h"
 
 #include <string.h>
 
@@ -346,8 +346,8 @@ kick_fire(void *data)
 static void
 schedule(void)
 {
-    task_loop_timer_cancel(kick_timer);
-    kick_timer = task_loop_timer_once(kick_delay_s, kick_fire, NULL, NULL);
+    shared_timer_cancel(kick_timer);
+    kick_timer = shared_timer_once(kick_delay_s, kick_fire, NULL, NULL);
 }
 
 /*
@@ -380,7 +380,7 @@ cal_sync_calendar_changed(void)
 void
 cal_sync_settings_changed(void)
 {
-    task_loop_timer_cancel(kick_timer);
+    shared_timer_cancel(kick_timer);
     kick_timer = 0;
     cal_sync_pass();
 }
@@ -423,7 +423,7 @@ cal_sync_init(TaskApp *app, const cal_backend_t *calendar)
 void
 cal_sync_shut_down(void)
 {
-    task_loop_timer_cancel(kick_timer);
+    shared_timer_cancel(kick_timer);
     kick_timer = 0;
     live_app   = NULL;
     g_clear_pointer(&last_calendar, g_free);

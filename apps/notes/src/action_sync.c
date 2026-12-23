@@ -322,7 +322,7 @@ sync_commit_hook(void *data)
     OnApp *app = data;
     if (!app->commit_look_posted) {
         app->commit_look_posted = TRUE;
-        on_main_post(sync_after_commit, app);
+        shared_main_async(sync_after_commit, app);
     }
     return 0;
 }
@@ -355,6 +355,6 @@ on_action_sync_start(OnApp *app)
     sqlite3_commit_hook(app->db->handle, sync_commit_hook, app);
     on_action_sync_run(app, FALSE);
     if (app->sync_timer == 0) {
-        app->sync_timer = on_timer_add(SHARED_DB_POLL_SECONDS, true, sync_tick, app, NULL);
+        app->sync_timer = shared_timer_every(SHARED_DB_POLL_SECONDS, sync_tick, app, NULL);
     }
 }

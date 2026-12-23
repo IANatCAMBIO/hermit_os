@@ -75,7 +75,7 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
   helpers, as their headers say.
 - **Do not add GLib usage in new code.**  New C uses `<stdbool.h>`,
   `<stdint.h>`, `malloc`/`free`; Objective-C uses Foundation.  The new core
-  modules (`task_paths`, `task_loop`, `task_pane`, `task_order`, the row
+  modules (`task_paths`, `shared_loop`, `task_pane`, `task_order`, the row
   description in `task_rows`) already follow this; their strings are freed
   with `free`.
 - Never use GLib's main loop, timers, idles or threads (`g_timeout_add`,
@@ -89,7 +89,7 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
 | `task_paths` | the data directory for the ini and attachments (`$TASKS_DATA_DIR`, else `~/Library/Application Support/Hermit OS/tasks`) and the fence round the live data |
 | `task_config` | the settings: `<data dir>/tasks.ini`, one registry of keys and defaults |
 | `task_app` | `TaskApp` (the open database + the event bus) and the outside-change watch |
-| `task_loop` | timers, main-queue hand-back, background work, on libdispatch |
+| `shared_loop` (lib/shared_data) | timers, main-queue hand-back, background work, on libdispatch |
 | `task_dates` | local-day arithmetic, due-date formats and parsers, `task_due_urgency` |
 | `db` | Tasks' queries over the shared database; the schema, stamps, WAL, path and backups are the shared module's (`shared_db.h`, from `../../lib/shared_data`) |
 | `search` | the search box's query language (unchanged) |
@@ -115,15 +115,15 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
   makes an empty database where the user moved the real one aside.  Its
   commits bump `data_version` for the main connection, so they reach the
   windows through the outside-change watch (§4) like any other app's.
-- Background C work: `task_loop_background(fn, ctx)`; it hands its result back
-  with `task_loop_main_async(fn, ctx)`.  It must copy every setting it needs
+- Background C work: `shared_background(fn, ctx)`; it hands its result back
+  with `shared_main_async(fn, ctx)`.  It must copy every setting it needs
   BEFORE it starts.
 - Objective-C may use GCD and blocks directly (playbook §3.14–3.15): capture
   every input as locals, hop back with
   `dispatch_async(dispatch_get_main_queue(), …)`, guard against stale results
   with a generation counter, and wrap a background block's body in
   `@autoreleasepool`.
-- Timers in the core: `task_loop_timer_once` / `_every` / `_cancel`
+- Timers in the core: `shared_timer_once` / `_every` / `_cancel`
   (ids: 0 = none, never reused, cancelling a dead id is a no-op).  UI timing in
   Objective-C uses `dispatch_after` with a superseding id, as
   `show_status_message:` does in `library_window.m`.
@@ -422,7 +422,7 @@ form a cycle — but the window may have shut down meanwhile: check
   `shut_down`.  Block observers: keep the token, remove it, nil it.
 - An `NSTimer` retains its target; a repeating one must be invalidated in
   `shut_down`.  Prefer `dispatch_after` with a superseding id.
-- A `task_loop` timer or `task_app_listen_*` subscription given
+- A `shared_loop` timer or `task_app_listen_*` subscription given
   `(__bridge void *)self` holds an UNRETAINED pointer.  Cancel / unlisten in
   `shut_down`, before the object can go away (the library window does both).
 - `dealloc` is not teardown.  Every window-scoped object has an idempotent
@@ -691,8 +691,8 @@ screenshots the running app where that permission exists.
 - **§8.5(2) `TaskApp`**: holds no editor registry and no window handle; the
   AppKit layer owns its windows (§9.1).  `lib_of(app)` has no successor: the
   listeners carry the window as context and are removed before it goes.
-- **§8.5(3) Main loop**: `task_loop_timer_once/_every/_cancel`,
-  `task_loop_main_async`, `task_loop_background` — named for the module, with
+- **§8.5(3) Main loop**: `shared_timer_once/_every/_cancel`,
+  `shared_main_async`, `shared_background` — named for the module, with
   integer ids instead of pointers.
 - **§8.5(4) Config**: not shared with the GTK app (own directory); no
   "ini beside the binary", no defaults file.

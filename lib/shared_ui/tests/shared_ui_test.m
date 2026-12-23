@@ -464,6 +464,12 @@ main(void)
               handled, "a command without validate is enabled");
 
         check_planner_day();
+
+        __block int quits = 0;
+        shared_ui_quit_on_signals(^{ quits++; });
+        kill(getpid(), SIGTERM);
+        kill(getpid(), SIGINT);
+        check(check_wait(^bool { return quits == 2; }, 2), "signals ask to quit, and kill nothing");
     }
     return check_result();
 }

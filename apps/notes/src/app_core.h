@@ -29,7 +29,7 @@
 #include "config.h"
 #include "db.h"
 #include "document.h"
-#include "main_service.h"
+#include "shared_loop.h"
 
 /* Semantic version, baked in by the Makefile (-DON_VERSION="x.y.z") from
  * the VERSION file, so the About panel and the bundle agree.                */
@@ -165,7 +165,7 @@ typedef struct OnApp {
     gboolean    apple_notes;          /* copy every note into Apple Notes (apple_notes.h) */
     on_grid_group_t grid_group;
 
-    on_timer_id_t   sync_timer;
+    unsigned int   sync_timer;
     gint64      rev_tasks;
     gint64      rev_notes;
     gboolean    pull_failed;
