@@ -10,7 +10,7 @@
 > `51ec5a4`), the
 > specification the AppKit view is being written from; the AppKit
 > interfaces are `doc_layout.h`, `text_layout.h` and `note_view.h`
-> (see `docs/porting/INTERFACES.md`).  File references such as
+> (see `docs/INTERFACES.md`).  File references such as
 > `GTK4_MIGRATION.md` and `CLAUDE.md` mean the GTK build's `docs/` at
 > that commit.
 

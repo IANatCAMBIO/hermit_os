@@ -62,7 +62,7 @@ $(SMALL_TESTS): build/%_test: tests/%_test.c ../test/test_check.h $(LIB) | build
 build:
 	mkdir -p build
 
-# HERMIT_SHARED_DB points at the sandbox (PLAN.md hard rule 2); the tests
+# HERMIT_SHARED_DB points at the sandbox (docs/PLAN.md hard rule 2); the tests
 # also take their directory from SHARED_DB_TEST_DIR and refuse anything
 # that is not under dev/test.
 test: $(TEST_BIN) $(SMALL_TESTS)

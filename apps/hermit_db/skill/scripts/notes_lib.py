@@ -6,7 +6,7 @@ BEGIN IMMEDIATE transaction per command.
 
 Every content change runs the app's save sequence (notes serialize.c
 on_note_document_save + db.c on_db_note_save_actions, with the seen_*
-baseline of shared_data/PLAN.md "No lost updates"):
+baseline of shared_data/docs/PLAN.md "No lost updates"):
 
   1. load the blob into a document (bnbf.py) — a malformed blob is
      refused, never overwritten;

@@ -6,7 +6,6 @@ The full reference for Tasks. See [README.md](../README.md) to install it and
 - [Tags](#tags)
 - [Recurring tasks](#recurring-tasks)
 - [The day planner and Calendar](#the-day-planner-and-calendar)
-
 - [Reminders](#reminders)
 - [Where the data lives](#where-the-data-lives)
 - [Working with Notes](#working-with-notes)
@@ -14,7 +13,7 @@ The full reference for Tasks. See [README.md](../README.md) to install it and
 - [Backups](#backups)
 - [Configuration](#configuration)
 - [Keyboard shortcuts](#keyboard-shortcuts)
-- [Branches and other documents](#branches-and-other-documents)
+- [Other documents](#other-documents)
 
 ## Tags
 
@@ -243,10 +242,6 @@ Setting `TASKS_DATA_DIR` moves Tasks' folder and `HERMIT_SHARED_DB` names
 the database file; `make run`, `make seed`, `make test` and `make ui-check`
 set both to places under `dev/`.
 
-**This app does not share data with the GTK Tasks app** (the
-`gtk4-testing` branch) and cannot open that app's folder
-(`~/.local/share/tasks`): the database code refuses any path inside it.
-
 ## Working with Notes
 
 Changes Notes (or a script) makes to the tasks appear within a second,
@@ -296,7 +291,6 @@ What a pass takes, and what it leaves:
 | A completed top-level task older than the cutoff | deleted, with its subtasks |
 | A completed **subtask** of a task still being worked on | kept — a family goes whole or not at all |
 | A **recurring** task | kept — it is never completed, only its iterations are; one left Done by another app is completed by Tasks instead |
-
 | A completed task **tagged, pinned or attached** | deleted like any other; its attachments are links, so the files themselves are untouched |
 | A completed task with a **day-planner session** | deleted; the calendar event it made is deleted with it on the next sync pass |
 | A tag whose last task a pass removes | removed with it, as everywhere else in the app |
@@ -351,27 +345,12 @@ Every key and its default is listed in
 | ⌘F | Find — search the selected view |
 | ⌃⌘S | Hide / Show Sidebar |
 | ⇧⌘K | Kanban View / List View |
+| ⇧⌘D | Hide / Show Day Planner |
 | ⌘, | Settings… |
 | ⌘W | Close the window (closing the main window quits) |
 
-## Branches and other documents
-
-| Branch | What it is |
-|---|---|
-| `master` | The AppKit app for macOS. This is the project. |
-| `gtk4-testing` | The original GTK4 app (Linux and macOS), kept as a testing branch: the behavioural reference for the port, and a place to try ideas against the GTK code. It is not the product and does not receive AppKit work. |
-
-The code is plain C for the core (with GLib, to be removed in a later
-phase) and Objective-C written in a C style for the interface. No Xcode
-project, no nibs.
+## Other documents
 
 - [BUILD.md](BUILD.md) — toolchain, dependencies, targets, platform notes.
-- [docs/porting/INTERFACES.md](porting/INTERFACES.md) — the contract for the UI
-  work: frozen headers, ownership rules, the command table, work packages.
-- [docs/porting/GTK_PORTING_MAP.md](porting/GTK_PORTING_MAP.md) — what the GTK
-  app does, feature by feature.
-- [docs/porting/FILES_PLAYBOOK.md](porting/FILES_PLAYBOOK.md) — AppKit
-  conventions and lessons from the Files app.
-- `docs/porting/gtk_reference/` — the GTK sources and documents, kept as the
-  behavioural reference until the port is complete. They describe the GTK
-  app, not this one. The full GTK4 app is on the `gtk4-testing` branch.
+- [INTERFACES.md](INTERFACES.md) — how the code is put together: layers,
+  events, ownership, commands.

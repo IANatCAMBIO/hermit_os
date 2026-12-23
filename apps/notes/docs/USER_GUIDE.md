@@ -248,12 +248,11 @@ make ui-check # the UI test alone; window snapshots in dev/snapshots
 ```
 
 See [BUILD.md](BUILD.md) for the build and
-[docs/porting/INTERFACES.md](porting/INTERFACES.md) for how the code is
-organised. The GTK sources this port is written from are in git at the
-last GTK commit, `51ec5a4`.
+[INTERFACES.md](INTERFACES.md) for how the code is
+organised.
 
 The whole app is native AppKit: the library (sidebar, list, grid and
 Action Items), the note editor with its own layout and rendering,
-Settings, Search, the media browser. The document
-model is the GTK build's; the database is the one shared with Tasks.
+Settings, Search, the media browser. The database is
+the one shared with Tasks.
 There is no command-line tool.

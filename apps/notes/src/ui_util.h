@@ -17,7 +17,7 @@
  * the size it is shown, and the view that shows it is created at that
  * size (shared_ui_image_view).  Here: on_ui_app_icon, the bundled icon at
  * the About size, and on_ui_thumbnail, a note's image decoded capped at
- * its display size.  See docs/porting/INTERFACES.md, "Memory and ownership".
+ * its display size.  See docs/INTERFACES.md, "Memory and ownership".
  *
  * Everything here is main-thread only unless it says otherwise.
  */

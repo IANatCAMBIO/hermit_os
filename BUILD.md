@@ -3,7 +3,7 @@
 Every component is plain C or Objective-C built by a plain Makefile with
 `clang`: no Xcode project, no SwiftUI, no package manager beyond MacPorts.
 The top-level `Makefile` runs the components' own Makefiles in order; each
-component's BUILD.md (an app's `docs/BUILD.md`) has its details (every
+component's `docs/BUILD.md` has its details (every
 target, test layout, platform notes).
 
 ## Toolchain and dependencies
@@ -31,9 +31,13 @@ lib/shared_data/   the shared SQLite database module (schema, location, backups,
 lib/shared_ui/     the shared AppKit interface pieces (tool panel, tables, About panel, ...)
 lib/vault_fill/    what Browser and Vault say when Browser fills from Vault (one header)
 lib/vault_proof/   what Vault proved about its database, for the Database Manager (one header)
-lib/make/          Makefile fragments the apps include (app_icon.mk: the icon recipe)
+lib/make/          Makefile fragments: app.mk (building, signing, installing and checking an app),
+                   tweak.mk (the same for a mod), app_icon.mk (the icon)
+lib/test/          test_check.h, the harness every test program uses
 apps/<app>/        one app each, every one laid out the same way (below)
-mods/              system tweaks (need SIP off and Ammonia); not built into the apps
+mods/<mod>/        one system tweak each (need SIP off and Ammonia), laid out as the apps are
+icons/             the masters of every app's icon, kept for reuse
+docs/              PORTING.md: what moving the suite to another toolkit would take
 tools/migrate/     the one-time camb.io → Hermit OS migration (make migrate), and the move of
                    Notes' and Tasks' files into the Hermit OS folder (their make install)
 tools/git-hooks/   the pre-push hook (make hooks)
@@ -45,7 +49,8 @@ there, and an app leaves out the ones it has no use for:
 ```
 Makefile VERSION README.md   (LICENSE.<project> only for inherited code
                               under another licence)
-src/          the app's own code, flat
+src/          the app's own code, flat; identity.h holds its names (bundle id, data
+              folder), which the Makefile reads too
 resources/    exactly what the bundle ships: Info.plist, app_icon.png (1024 px), ...
 tests/        check.h, unit/, features/, ui/, data/ (fixtures)
 tools/        developer programs and scripts, never shipped

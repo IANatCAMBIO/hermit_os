@@ -36,8 +36,8 @@ xcode-select --install
 sudo port install glib2 sqlite3 pkgconf
 ```
 
-GLib is a phase-one dependency: the core was carried from the GTK app and
-still uses it.  GTK, GDK, Pango and GIO are NOT used or linked.  After
+GLib is used by the core only, and is to be removed.  GTK, GDK, Pango and
+GIO are not used or linked.  After
 installing or upgrading a port, run `make clean && make`.
 
 MacPorts installs `pkg-config` in `/opt/local/bin`; the Makefile finds it
@@ -54,12 +54,10 @@ path.  The Makefile takes it from
 SHARED_DATA_DIR ?= $(HERMIT_ROOT)/lib/shared_data
 ```
 
-so the default layout is the two repositories side by side; point
-`SHARED_DATA_DIR` elsewhere on the command line (`make
-SHARED_DATA_DIR=/path/to/shared_data`).  The build stops with a message when
+which is its folder in this repository; `make
+SHARED_DATA_DIR=/path/to/shared_data` builds against another copy.  The build stops with a message when
 `shared_db.c` is not there.  The module is plain C11 and SQLite, the same
-MacPorts SQLite this app links.  After pulling a new `shared_data`, run
-`make clean && make`.
+MacPorts SQLite this app links.
 
 ### The shared interface module
 
@@ -73,19 +71,15 @@ SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui
 ```
 
 and stops with a message when the directory has no sources.  The module
-is Objective-C against Cocoa only (`shared_ui/README.md`).  After pulling
-a new `shared_ui`, run `make clean && make`.
+is Objective-C against Cocoa only (`shared_ui/README.md`).
 
-Tasks needs `shared_data` at schema version 201: one `tags` table shared
-with Notes (emoji, `favorite_tasks` for Tasks and `favorite_notes` for
-Notes) and `task_tags` are its only organisation.  The module brings a
-version-100 file up to date in place the first time an app opens it
-read-write — a verified backup, then one transaction that turns every
-list, group and Notes folder into a tag — and until then read-only tools
-(the skill's scripts) refuse it.  A 101 or 102 file (an unreleased
-development version) is refused: reseed the sandbox (`make seed`).  A
-file at 200 is refused by a Notes or Tasks built against an older
-`shared_data`, so build and install Notes from the same `shared_data`.
+Notes, Tasks, Browser and the Database Manager must be built from the same
+`shared_data`: the module brings an older database file up to its own
+schema version (`SHARED_DB_SCHEMA_VERSION` in `shared_db.h`) the first time
+an app opens it, after a verified backup, and an app built against an older
+module then refuses the file.  `make install` at the repository's root
+installs them together.  A sandbox file too old to be brought up is
+replaced with `make seed`.
 
 ## Targets
 
@@ -129,10 +123,9 @@ dev/                    sandbox data, test scratch folders, snapshots
 ## Identity and version
 
 The app's name, bundle name, bundle identifier and data-folder name are
-defined once, at the top of the `Makefile` (`APP_NAME`, `APP`, `BUNDLE_ID`,
-`DATA_DIR_NAME`).  They reach the code as `-D` macros and reach `Info.plist`
-through `plutil`; nothing else spells them.  To rename the app, change them
-there and run `make clean && make`.
+defined once, in `src/identity.h`.  The code includes it, and the Makefile
+reads it to name the bundle and stamp `Info.plist`.  To rename the app,
+change them there and run `make clean && make`.
 
 The version is the one line in `VERSION`.  The build time is written to
 `Info.plist` as `HermitBuildDate` and shown in the About panel.
@@ -169,8 +162,8 @@ The programs, all linked against the core only (no AppKit), include:
 
 | Program | Covers |
 |---|---|
-| `core_test` | the GTK app's cases: search, recurrence arithmetic (the calendar step, the next occurrence after a completed iteration), opening the shared database and refusing an old v14 file (GLib `g_test`) |
-| `config_test` | the data-folder policy and override, the fence round the GTK app's data, config defaults and write-through |
+| `core_test` | search, recurrence arithmetic (the calendar step, the next occurrence after a completed iteration), opening the shared database and refusing an old v14 file (GLib `g_test`) |
+| `config_test` | the data-folder policy and override, config defaults and write-through |
 | `shared_test` | the shared database: the column-diff update (two connections change different fields and both survive) and its stamping rules; Notes action items (the Action Items tag the schema gives them, the note lookup, the tombstone, the purge Tasks refuses); the tags Notes shares (a note's tag offered but not shown until a task carries it, its spelling kept, the favorite flags apart, the tag outliving a task while a note carries it); refreshing only on a change to Tasks' data (`change_rev`), never on its own writes; writes failing, and then succeeding, while a second process (this test re-run with `--hold`) holds the write lock past the busy timeout — this test takes about 20 s |
 | `cleanup_test` | the completed-task cleanup: the retention policy and its clamp, the calendar cutoff (a month is a month, a clock change allowed for), what a pass takes and what it must not (open work, a completed subtask of an open task, a task between occurrences of a repeat), a tag going with the last task that carried it, and the Notes action item — tombstoned with its link so Notes keeps the note's text, removed outright only once Notes has let go |
 | `rows_test` | the row description (lines, emphasis, the tags line, a Notes item's plain title) and the pane collection (filters, search, status line, the Favorites view); which tag New Task gives (the selected tag, else the default tag) |
@@ -185,16 +178,17 @@ They work in scratch folders under `dev/test-data` and refuse to run unless
 (`tests/check.h`).  The harness itself (`check`, the exit status, running the main loop) is
 `lib/test/test_check.h`, which every Hermit OS app's tests share.
 
-`make ui-check` is the interface's check; see `docs/porting/INTERFACES.md` §9.7.
+`make ui-check` is the interface's check; see [INTERFACES.md](INTERFACES.md) §9.7.
 
 ## Source layout
 
 ```
 src/
-  task_paths.[ch]      data folder; the fence round the GTK app's data
+  task_paths.[ch]      data folder
   task_config.[ch]     settings (tasks.ini) and the registry of keys
   task_app.[ch]        TaskApp: the database handle, the event bus, the outside-change watch
   task_dates.[ch]      date helpers
+  identity.h           the app's names, once
   db.[ch]              Tasks' queries over the shared database (shared_db.h opens it)
   search.[ch]          search query language
   recur.[ch]           recurring tasks: completing an iteration, the reconcile
@@ -203,11 +197,14 @@ src/
 
   task_view.[ch]       registry of sidebar views
   core_views.[ch]      the three built-in views
-  task_ops.[ch]        clear-completed, creating a task, the default tags
+  task_ops.[ch]        creating a task, the default tags
   task_rows.[ch]       toolkit-neutral description of a task row
   task_pane.[ch]       sidebar selection type (a view or a tag); collects its rows
   task_sidebar.[ch]    the sidebar's selection fallback
   task_order.[ch]      saved manual / Kanban orders
+  task_sort.[ch]       the list's sort orders
+  task_board.[ch]      the Kanban board's rules: lanes, drops, the Done lane
+  task_edit.[ch]       what the editor reads from its fields: dates, times, lengths
   cal_plan.[ch]        the calendar sync's per-task decision
   cal_store.[ch]       the calendar sync's table: a session's binding to its event
   cal_backend.h        the calendar as the sync sees it (EventKit, or a test's fake)
@@ -215,33 +212,32 @@ src/
 
   main.m               entry point
   app_delegate.[hm]    launch, menu bar, About, quit
-  library_window.[hm]  main window: shared state, refresh, commands (skeleton)
+  library_window.[hm]  main window: shared state, refresh, commands
   commands.[hm]        the command table; items, dispatch and validation are
                        shared_commands.h, the handlers sit with their owners
   look.[hm]            sizes, timings, colours
   ui_util.[hm]         icons, image views, the shared table view, dialogs
   cal_eventkit.[hm]    the calendar sync's EventKit backend, the shared calendar
                        settings, the watch on the calendar's changes
-  tool_panel.[hm]      the app's own dialog (never a system alert) and its blue hero strip
-  (shared_ui) shared_hotkey.[hm]  the system-wide shortcut, shared with Notes
+  task_notify.[hm]     the reminders: which tasks are due, and when to say so
+  notify_window.[hm]   the reminder window
   row_text.[hm]        the renderer of a task row's text
   sidebar.[hm]         sidebar: the views and every tag, Edit Tag
   favorites_bar.[hm]   what the Favorites bar shows and does (the bar:
                        shared_favorites.h)
-  task_list.[hm]       task list          (stub)
-  kanban.[hm]          Kanban board       (stub)
+  task_list.[hm]       task list
+  kanban.[hm]          Kanban board
   day_planner.[hm]     the day planner's Tasks side: the day's sessions and
                        events, drops, moves (the panel: shared_day_planner.h)
   tag_field.[hm]       the field tags are typed into, with its list of matches
-  editor_window.[hm]   task editor        (stub)
-  settings_window.[hm] Settings           (stub)
+  editor_window.[hm]   task editor
+  settings_window.[hm] Settings
 tests/
   check.h, fixture.h   the harness the tests share
   unit/*_test.c        core tests (make test-unit)
   ui/ui_check.m        in-process window snapshots and ownership/memory checks (make ui-check)
 tools/
   seed.c               writes the sandbox test database
-  winshot.sh, winlist.swift   screenshot a window of the running app
 resources/             exactly what the bundle ships, plus the Info.plist template:
   Info.plist           the template; the Makefile stamps identity, version, build date
   app_icon.png         the app's icon, 1024 px; lib/make/app_icon.mk packs it into
@@ -250,7 +246,7 @@ resources/             exactly what the bundle ships, plus the Info.plist templa
   chime.wav            the reminder chime (see Credits)
 docs/
   images/screenshot.png   the README's screenshot
-  porting/             the porting documents and the GTK reference sources
+  USER_GUIDE.md, BUILD.md, INTERFACES.md
 ```
 
 Every `src/*.c` is compiled as core and every `src/*.m` as interface, so a
@@ -263,9 +259,8 @@ tunetank.com (the file was `tunetank.com_data-select-safely.wav`).
 
 ## Platform notes
 
-- **macOS only.**  The GTK app's Linux support does not carry over; the GTK4
-  app lives on the `gtk4-testing` branch, which has its own build
-  instructions.
+- **macOS only.**  What moving to another toolkit would take is in
+  [docs/PORTING.md](../../../docs/PORTING.md) at the root of the repository.
 - **The app runs on the macOS it was built on, or later — not yet on 14.**
   The sources are compiled for macOS 14.0 and use no newer API, but the
   binary is linked for the build machine's macOS (`LINK_MACOS` in the

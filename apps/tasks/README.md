@@ -94,15 +94,15 @@ make install CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)"
    Events it already created stay in Calendar; delete them there.
 2. Quit Tasks and delete `~/Applications/Tasks.app`.
 3. Your data is outside the bundle and survives, so Notes goes on using
-   it. To remove it too:
+   it. To remove Tasks' settings too:
 
    ```sh
-   rm -rf ~/Library/Application\ Support/Tasks        # Tasks' own settings
-   rm -rf ~/Library/Application\ Support/Hermit\ OS      # the shared database and backups
+   rm -rf ~/Library/Application\ Support/Hermit\ OS/tasks   # Tasks' own settings
    ```
 
-   Delete `Hermit OS` only if you are removing Notes as well — the notes are
-   in that same file.
+   The tasks themselves are in the shared database, in the `Hermit OS`
+   folder above it.  Delete that folder only if you are removing Notes
+   and Browser as well: their data is in it too.
 
 ## Features
 

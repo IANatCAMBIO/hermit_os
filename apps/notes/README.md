@@ -87,12 +87,6 @@ note is touched. It needs **Full Disk Access** (System Settings → Privacy &
 Security), because Apple Notes keeps its notes in a protected folder; the
 Settings section says so until it is granted.
 
-**It replaces a GTK copy.** This is a separate application from the GTK
-Notes, with its own bundle identifier (`io.camb.hermit.notes`), its own
-settings folder and the database it shares with Tasks; it never reads or
-writes the GTK app's database or settings. But both bundles are called
-`Notes.app`, so `make install` replaces a GTK copy in `~/Applications`.
-
 ## Uninstalling
 
 1. Quit Notes and delete `~/Applications/Notes.app`.

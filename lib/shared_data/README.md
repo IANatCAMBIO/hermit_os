@@ -27,7 +27,7 @@ which is the only place that:
   rebuilds `tasks` and `notes` without their old columns, and commits
   only when the foreign-key and integrity checks pass (the rules:
   `../../apps/hermit_db/skill/reference/SCHEMA.md`, "The migration from 100"; the plan:
-  `PLAN_TAGS.md`); a read-only open (the scripts, checkers) refuses it
+  `docs/PLAN_TAGS.md`); a read-only open (the scripts, checkers) refuses it
   until then;
 - opens connections: WAL, 5 s busy timeout, `synchronous = NORMAL`,
   foreign keys on, local disk only, never inside iCloud Drive /
@@ -50,7 +50,7 @@ which is the only place that:
 It never deletes or truncates the database or its `-wal` / `-shm` files
 and never `VACUUM`s in place.  It renames them in one call only,
 `shared_db_restore`, which moves them into a `pre-restore-…` folder beside
-the file and keeps them there (see Restoring a backup).  `PLAN.md` is the
+the file and keeps them there (see Restoring a backup).  `docs/PLAN.md` is the
 design contract.
 
 ## Where the file lives
@@ -146,7 +146,7 @@ core from `SHARED_DATA_DIR` (default `../../lib/shared_data` from an app's
 folder in the Hermit OS repository).  `make install` only says so.
 
 Prerequisites, to build and test it on its own: Xcode command-line tools
-(clang) and MacPorts `sqlite3` + `pkgconf` (see BUILD.md).
+(clang) and MacPorts `sqlite3` + `pkgconf` (see `docs/BUILD.md`).
 
 ```sh
 make        # build/libshared_db.a and the test binary

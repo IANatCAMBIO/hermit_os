@@ -141,8 +141,8 @@ CODE_FILES = ["skill/scripts/notes_lib.py", "skill/scripts/dbcheck.py",
 DOC_FILES = ["skill/SKILL.md", "skill/README.md", "skill/BUILD.md",
              "skill/reference/SCHEMA.md", "skill/reference/RECIPES.md",
              "skill/reference/FIRST_AID.md", "skill/reference/BNBF.md",
-             "shared_data/README.md", "shared_data/BUILD.md",
-             "shared_data/PLAN.md"]
+             "shared_data/README.md", "shared_data/docs/BUILD.md",
+             "shared_data/docs/PLAN.md"]
 
 
 def read_repo(path):

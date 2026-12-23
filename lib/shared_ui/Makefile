@@ -1,5 +1,5 @@
 # shared_ui — the AppKit elements Notes and Tasks share (compiled into each
-# app from SHARED_UI_DIR; see BUILD.md)
+# app from SHARED_UI_DIR; see docs/BUILD.md)
 #
 #   make          compile every src/*.m to build/ (what the apps do, so a
 #                 mistake shows here first) and build the test binary

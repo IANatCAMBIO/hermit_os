@@ -49,7 +49,7 @@ Rollback point: tag `pre-shared-db` in both app repos (pushed to origin).
    branch only.  Do not touch any file that belongs to another work package.
 4. Notes rules from `apps/notes/CLAUDE.md` still apply (no `leaks`, `vmmap`,
    `sample`, `lldb`, `screencapture`; tool panels not NSAlert; etc.), and
-   Tasks rules from `apps/tasks/docs/porting/INTERFACES.md`.
+   Tasks rules from `apps/tasks/docs/INTERFACES.md`.
 5. Owner's code style (`~/.claude/CLAUDE.md`): plain C, snake_case, K&R
    braces with the function's return type and opening brace on their own
    lines, a comment block on EVERY function (purpose, inputs, output and

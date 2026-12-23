@@ -39,7 +39,8 @@ tweaks) and a vendored copy of the Ammonia tweak loader they run under.
 
 Each app has its own README (what it does, first run, uninstalling), and
 in its `docs/` folder its build notes (BUILD.md) and, for the larger ones,
-a USER_GUIDE.md with the full reference.
+a USER_GUIDE.md with the full reference. [docs/PORTING.md](docs/PORTING.md)
+is what moving the suite to another toolkit would take.
 
 ## Installation
 

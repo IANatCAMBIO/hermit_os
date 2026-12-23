@@ -102,7 +102,7 @@ $(DBTOOL): tests/dbtool.c $(SHARED_LIB)
 	$(CC) $(CFLAGS) $(SQL_CFLAGS) -I$(SHARED_DATA_DIR)/src -o $@ tests/dbtool.c $(SHARED_LIB) $(SQL_LIBS) \
 	    -framework CoreFoundation
 
-# HERMIT_SHARED_DB points into the sandbox (PLAN.md hard rule 2) so a
+# HERMIT_SHARED_DB points into the sandbox (lib/shared_data/docs/PLAN.md hard rule 2) so a
 # script that resolves the default path can only ever find a test file;
 # HOME is NOT relied on (the scripts take the home directory from pwd).
 test: all

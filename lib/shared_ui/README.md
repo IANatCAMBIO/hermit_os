@@ -70,4 +70,4 @@ from `SHARED_UI_DIR` (default `../../lib/shared_ui` from an app's folder in
 the Hermit OS repository), as they compile the shared database module from
 `../../lib/shared_data`.  `make test` runs this module's own tests; the apps'
 UI probes (`make ui-check` in each) exercise the panels and tables on
-screen.  See `BUILD.md`.
+screen.  See `docs/BUILD.md`.

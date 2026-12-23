@@ -1,51 +1,34 @@
-# Notes AppKit — the contract for the UI work packages
+# Notes — how the code is put together
 
-This is what the seven UI engineers (packages B–H) build on.  Package A
-(core and platform) is done: the core compiles and runs with no GTK, the
-app launches as a skeleton, and every UI module exists as a header plus a
-stub.  **You replace your own stub files and nothing else; the app builds,
-runs and passes `make test` at every commit.**
+The rules and the shape of the code, for anyone changing it: hard rules,
+the hooks between the core and the windows, commands and the keyboard map,
+threading, the byte-offset rule, memory and ownership, test data.  What a
+move to another toolkit would take is in
+[docs/PORTING.md](../../../docs/PORTING.md) at the root of the repository.
 
-Read in this order: this file; `porting/GTK_PORTING_MAP.md` (what the GTK
-app does, section by section); `porting/FILES_PLAYBOOK.md` §1, §3, §5 (how
-AppKit code is written here); then the GTK source of what you are
-changing, at the last GTK commit of the archived `IANatCAMBIO/Notes` repository (`git show 51ec5a4:src/<file>` in a clone of it) —
-that code is the behavioural specification.
+**Tags, not folders** (`../../../lib/shared_data/docs/PLAN_TAGS.md`).  Notes
+live in one store, organised by tags shared with Tasks.  A note's tags are
+the #tags of its text, kept on its TAG LINE — block 0, an `ON_BLOCK_TAGS`
+block, the title after it (`BLOCK_MODEL.md`).  Tags given from outside it —
+a drop on a tag — are appended to the tag line as #words,
+`on_note_append_tags` in `action_sync.h`.  New Note's note is
+`on_note_new_from_text(db, NULL, "\n")`: an empty tag line, a title line, an
+empty body line, never a tag, whatever is selected.
 
-**Tags replace folders (2026-10-15, `../../lib/shared_data/PLAN_TAGS.md`).**
-Where the GTK specification has folders, this build has tags shared with
-Tasks: no folder API in `db.h` (notes live in one store; a note's tags
-are the #tags of its text, kept on its TAG LINE — block 0, an
-`ON_BLOCK_TAGS` block, the title after it (`BLOCK_MODEL.md`, BNBF
-version 8; version 9 moved pictures into `note_file` rows); tags given from outside it — a drop on a tag — are appended to the tag line as #words, `on_note_append_tags` in
-`action_sync.h`; New Note's note is `on_note_new_from_text(db, NULL,
-"\n")`: empty tag line, title line, empty body line, never a tag, whatever
-is selected), no folder commands, no AI modes,
-a flat export.  The sidebar (F) lists the views, the tags the notes carry
-and the Trash, as Tasks' does; `library_favorites.[hm]` (the Favorites
-bar) is new, and the editor's status bar lists the note's #tags where the
-GTK one showed its title; Edit Tag lives in
-`library_commands`.  `on_sb_kind_t` and the drag API carry no folders.
-
-Contents: 1 hard rules · 2 layout of the tree · 3 the core you program
-against · 4 frozen headers · 5 packages, ownership, start order · 6 commands
-and the keyboard map · 7 threading · 8 the byte-offset rule · 9 memory and
+Contents: 1 hard rules · 2 layout of the tree · 3 the core and its hooks ·
+4 how the UI modules fit together · 5 adding to it · 6 commands and the
+keyboard map · 7 threading · 8 the byte-offset rule · 9 memory and
 ownership · 10 data and test data · 11 code style · 12 verification ·
-13 deviations from the map's §10.6 · 14 known hazards.
+13 decisions worth knowing · 14 known hazards.
 
 ---------------------------------------------------------------------------
 
 ## 1. Hard rules
 
-1. **Never touch the owner's live data — not even to read it.**  The GTK
-   Notes app is installed and probably running on the real database.  Off
-   limits: `~/Library/Mobile Documents/com~apple~CloudDocs/Notes/`,
-   `~/.local/share/notes/`, `~/.config/notes/`, `~/.cache/notes-*.sock`,
-   the GTK build's `notes` binary, `notes.ini`
-   and `dist/` left at the repo root (ignored; `notes.ini` points at the
-   real notes), and the sibling apps `../tasks`, `../files`
-   (read-only references; never build or run there).
-   Never run a GTK `notes` binary.
+1. **Never touch the owner's live data — not even to read it.**  Off
+   limits: `~/Library/Application Support/Hermit OS/`,
+   `~/Library/Mobile Documents/com~apple~CloudDocs/Notes/`,
+   `~/.local/share/notes/`, `~/.config/notes/`, `~/.cache/notes-*.sock`.
 2. **Every run uses test data.**  `make run`, `make seed`, `make test` set
    `NOTES_DATA_DIR` to a folder under `dev/` and `HERMIT_SHARED_DB` to a
    database file inside it.  If you start the app by hand, set both:
@@ -54,11 +37,10 @@ ownership · 10 data and test data · 11 code style · 12 verification ·
    at it).  Without them this build uses the real per-user files: its
    settings in `~/Library/Application Support/Hermit OS/notes/` and the database it
    shares with Tasks in `~/Library/Application Support/Hermit OS/` — the
-   owner's live data (`../../lib/shared_data/PLAN.md`, hard rules).
-3. **`document.c`, `bnbf.c`, `db.c` are not yours to change**, nor
-   `../../lib/shared_data` (the shared module, in lib/ of this repository).  The document
-   model is the single mutation path of a note (`BLOCK_MODEL.md`).  If you
-   think the model needs a change, raise it.
+   owner's live data (`../../../lib/shared_data/docs/PLAN.md`, hard rules).
+3. **Change `document.c`, `bnbf.c` and `db.c` with care**: the document
+   model is the single mutation path of a note (`BLOCK_MODEL.md`), and
+   existing notes must read back byte for byte.
 4. **The core API's behaviour is pinned** by `tests/unit/core_api_test.c`
    (what the removed command-line tool's golden suite used to cover); it
    must stay green.
@@ -68,7 +50,7 @@ ownership · 10 data and test data · 11 code style · 12 verification ·
    `GList *`, `g_free`) — that is fine, adding GLib containers or main-loop
    calls to UI code is not.  **Nothing pumps a GLib main loop**: `g_idle_add`,
    `g_timeout_add`, `g_thread` hand-backs never fire.  Use `shared_loop.h` (lib/shared_data).
-6. Work on branch `main` (the GTK build is on `gtk4` in the archived `IANatCAMBIO/Notes` repository); the code lives in the Hermit OS monorepo, remote `origin` `IANatCAMBIO/hermit_os` — push only when asked, and only as IANatCAMBIO.
+6. Push only when asked, and only as IANatCAMBIO.
 
 ---------------------------------------------------------------------------
 
@@ -94,16 +76,16 @@ src/                 flat; one module = one .h + one .c or .m
   search_job.[ch]           a search on a worker
   utf_index.[ch]            UTF-8 byte <-> UTF-16 unit offsets
   -- UI (C and Objective-C; the app only) --
-  look.h  paint.[ch]  text_layout.[ch]  doc_layout.[ch]          (B)
-  note_edit.[ch]  note_view.[hm]                                 (C)
-  editor_window.[hm]  image_viewer.[hm]                          (D)
+  look.h  paint.[ch]  text_layout.[ch]  doc_layout.[ch]
+  note_edit.[ch]  note_view.[hm]
+  editor_window.[hm]  image_viewer.[hm]
   main.m  app_delegate.[hm]  commands.[hm]  library_state.[hm]
-  library_window.[hm]  library_commands.[hm]  ui_util.[hm]       (E; A wrote them)
-  library_sidebar.[hm]                                           (F)
-  library_notes.[hm]                                             (G)
+  library_window.[hm]  library_commands.[hm]  ui_util.[hm]
+  library_sidebar.[hm]
+  library_notes.[hm]
   library_planner.[hm]   the day planner's Notes side (the panel is
                          ../../lib/shared_ui's shared_day_planner.[hm])
-  settings_window.[hm] search_window.[hm] media_window.[hm]  (H)
+  settings_window.[hm] search_window.[hm] media_window.[hm]
   apple_notes.[hm]       the one-way copy into one Apple Notes folder
                          (NotesShared through dlopen; a binding map of
                          its own, apple_notes.db, in the data directory)
@@ -114,8 +96,7 @@ tests/               check.h; unit/ (*_test.c, core), features/ and ui/
 tools/               dev_seed.c, seed_dev.sh, bnbf_scan.c, …
 resources/           Info.plist, app_icon.png (built into app_icon.icns,
                      copied into Contents/Resources)
-docs/                BLOCK_MODEL.md, images/; porting/ (this file and the
-                     two research documents)
+docs/                USER_GUIDE.md, BUILD.md, BLOCK_MODEL.md, this file, images/
 dev/                 (gitignored) data/, test/, snapshots/
 ```
 
@@ -125,25 +106,7 @@ built; a file you orphan is still built — delete it).  A `.c` file listed in
 
 ---------------------------------------------------------------------------
 
-## 3. The core you program against
-
-Everything in map §2.3 is still there with the same signatures
-(`document.h`, `db.h`, `serialize.h`, `export.h`, `search_query.h`).
-What changed (and what left for Hermit OS Database Manager, `../hermit_db`: the
-health check, the SHA-256, the backups, creating the file, Open Database
-File…):
-
-| Was (GTK) | Is now |
-|---|---|
-| `app.h` (GTK types in `OnApp`) | `app_core.h`: `OnApp` = db, preference fields, the sync timer, **hooks** |
-| `on_app_config_init(argv0)`, ini beside the binary, `notes.ini.defaults` | `config.h`: `on_app_config_init()`, one data directory; no defaults file — defaults are the table in `app_core.c` |
-| `g_idle_add` / `g_timeout_add` / `g_thread_new` | `shared_loop.h` (lib/shared_data): `shared_main_async`, `on_timer_add` / `shared_timer_cancel`, `shared_background` |
-| `GdkPixbuf`, `on_png_decode_capped`, `on_image_png_bytes`, `on_png_probe_size`, `gdk_pixbuf_new_from_file` | `image_io.h`: `on_image_decode_capped` → `CGImageRef` (+1), `on_image_png_encode`, `on_image_probe_size`, `on_image_file_to_png`; `on_note_image_nth_png` gives one image's PNG bytes |
-| `on_editor_action_set_done/due/text` (editor_window.c) | `action_edit.h`: `on_action_edit_set_done/due` = the task field, then the pull of its note (`action_sync.h`) |
-| the search worker inside search_window.c, `OnSearchScope` | `search_job.h`: `on_search_job_start` / `_cancel`, `OnSearchScope` |
-| main.c's sequence, quit by destroying windows | `app_lifecycle.h`: `on_app_db_path`, `on_app_open_db` (opens, never creates), `on_app_start_services`, `on_app_shutdown` |
-| `on_editor_window_open` called from the notes pane | hook `OnApp.open_note` |
-| `app->editors` hash table, `app->editors == NULL` = headless | the editor registry is private to `editor_window.m`; **headless = every hook NULL** |
+## 3. The core and its hooks
 
 ### The hooks (`OnApp`, `app_core.h`)
 
@@ -182,38 +145,7 @@ must be flushed by this path too.  Never call `exit()` with windows open.
 
 ---------------------------------------------------------------------------
 
-## 4. Frozen headers
-
-"Frozen" means other packages are written against it: do not change a
-signature or a meaning without agreeing it with the packages named.  Adding
-a function is fine.  Headers marked *owner may extend* are internal seams of
-one package.
-
-| Header | State of the `.c`/`.m` | Owner | Used by |
-|---|---|---|---|
-| `identity.h` | real | A | everyone |
-| `app_core.h`, `app_lifecycle.h`, `config.h`, `shared_loop.h` (lib/shared_data), `image_io.h`, `action_edit.h`, `search_job.h`, `utf_index.h` | real, tested | A | everyone |
-| `look.h` | real (constants) | A; add entries for your package | everyone |
-| `ui_util.h` | real | A | everyone |
-| `commands.h` | real (the table; dispatch is `shared_commands.h`) | E owns the table | everyone |
-| `paint.h` | real | B (*owner may extend*) | B |
-| `text_layout.h` | **stub** | B (*owner may extend*; byte-offset rule frozen) | B |
-| `doc_layout.h` | **stub** | B | C |
-| `note_edit.h` | real but minimal | C (*owner may extend*) | C, D |
-| `note_view.h` | **stub** (shows plain text) | C | D |
-| `editor_window.h` | **working stub** (registry, load, autosave, close, flush are real) | D | E, F, G, H |
-| `image_viewer.h` | **stub** (never opens) | D | D, H |
-| `library_state.h` | real | E | E, F, G, H |
-| `library_window.h` | working skeleton | E | E |
-| `library_commands.h` | New Note, the two trash functions real; the rest to write | E | F, G |
-| `library_sidebar.h` | **stub** (shows counts) | F | E, G, H |
-| `library_notes.h` | **stub** (lists titles) | G | E, H |
-| `settings_window.h`, `search_window.h`, `media_window.h` | **stubs** (register nothing) | H | E |
-
-Each header's file comment states its contract and its STATUS; each stub
-`.m` names the GTK file that specifies the behaviour.
-
-### How the UI modules fit together
+## 4. How the UI modules fit together
 
 - **API style.**  A module's public API is C functions named
   `on_<module>_…`, declared in its header.  A class appears in a header only
@@ -224,9 +156,8 @@ Each header's file comment states its contract and its STATUS; each stub
 - **One install per module.**  The app delegate calls, once, in
   `open_database_and_start`: `on_editor_install`, `on_library_window_install`,
   `on_library_commands_install`, `on_library_notes_install`,
-  `on_settings_install`, `on_search_install`, `on_media_install`.  Your install function registers your commands
-  (§6) and sets your hooks.  You never edit another package's file to get
-  wired in.
+  `on_settings_install`, `on_search_install`, `on_media_install`.  A module's install function registers
+  its commands (§6) and sets its hooks.
 - **The library is one shared state object**, `NotesLibrary`
   (`library_state.h`): the sidebar selection (`sel_kind`, `sel_id`,
   `sel_name`), `grid_pref`, `populating`, the window (weak).  It exists from
@@ -237,10 +168,9 @@ Each header's file comment states its contract and its STATUS; each stub
   saved → `on_library_notes_note_saved`; while `populating > 0`, selection
   handlers do nothing.
 - **Rows.**  `NSOutlineView`/`NSTableView` items must be objects, so each
-  data-source owner defines its own small record classes privately (F: the
-  sidebar row; G: the note row and the action row).  Identity is the note id
+  data-source owner defines its own small record classes privately.  Identity is the note id
   / uid / (kind, id) — reselect by identity after every reload.
-- **Drags** between the notes pane (G, source), the sidebar (F, source and
+- **Drags** between the notes pane (a source) and the sidebar (a source and
   the only drop target): `on_library_drag_item` / `on_library_drag_read`
   with pasteboard type `on_pasteboard_type_rows`.  Drop actions call
   `on_library_trash_notes` / `on_library_tag_notes` (library_commands.h),
@@ -255,32 +185,13 @@ Each header's file comment states its contract and its STATUS; each stub
 
 ---------------------------------------------------------------------------
 
-## 5. Packages, file ownership, start order
+## 5. Adding to it
 
-| Pkg | Scope | Files you own (replace / complete) | Specification (the GTK build's src/) | Needs |
-|---|---|---|---|---|
-| **B** Text layout | CoreText backend; doc_layout in neutral form; painter | `text_layout.[ch]`, `doc_layout.[ch]`, `paint.[ch]` | `doc_layout.c` | image_io, look |
-| **C** Note view | the editor view, the lifted editing policy, the probe | `note_view.[hm]`, `note_edit.[ch]`, new `tests/ui_probe_test.m` (+ `tests/ui/*.txt`) | `note_view.c`, `tests/ui_probe.c` | doc_layout.h (stub is enough to start) |
-| **D** Editor window + image viewer | toolbar, find field, status bar, placement, viewer hosting; the viewer | `editor_window.[hm]`, `image_viewer.[hm]` | `editor_window.c`, `image_viewer.c` | note_view.h (stub is enough) |
-| **E** App + library shell + commands | launch/quit, menus, library frame, toolbar, status bar, every command with no view of its own | `main.m`, `app_delegate.[hm]`, `commands.[hm]`, `library_state.[hm]`, `library_window.[hm]`, `library_commands.[hm]` (+ `ui_util` additions) | `main.c`, `library_window.c` 2111–3489, 3651–3749, 5047–5416, 6074–6197 | nothing |
-| **F** Sidebar | a flat table (views, tags, Trash), counts, selection restore, fit-to-content, context menu, drop target | `library_sidebar.[hm]` | `library_window.c` 403–820, 1339–1386, 1702–2109, 2994–3134, 5456–5663 | library_state.h |
-| **G** Notes + Action Items | list + grid with one selection, sorting, column layout, density, thumbnails, note menu, note drag source, one-row update; Action Items list, due-date sheet | `library_notes.[hm]` (+ your own new files, e.g. `library_actions.[hm]`, `library_columns.[hm]`) | `library_window.c` 822–1337, 1406–1700, 3491–3649, 4313–5045, 5665–5849; `list_rows.[ch]` | library_state.h, action_edit.h |
-| **H** Secondary windows | Settings, Search, Media | `settings_window.[hm]`, `search_window.[hm]`, `media_window.[hm]` | `settings_window.c`, `search_window.c`, `media_window.c`, `library_window.c` 3751–4155 | library_state.h, search_job.h, image_viewer.h |
-
-**Start order.**  Everyone can start at once: every dependency exists as a
-header with a stub behind it.  The critical path is **B → C**: the editor is
-not usable until both land, so start them first and keep `doc_layout.h`
-stable.  C can write `note_edit.c` and the input handling against the stub
-layout and switch when B lands.  D works against the stub view (it already
-loads, saves and flushes).  E, F, G work against the working editor stub.  H
-needs D's viewer only for the media window's click-to-enlarge; the rest of H
-is independent.
-
-**Shared files.**  Three files are touched by more than one package, by
-appending only: `look.h` (add your constants, in your section),
-`commands.m` (E owns the table: ask E for a new row; do not edit rows),
-`ui_util.[hm]` (propose additions to E).  `app_delegate.m` is E's; a new
-module's install call is the one line another package may ask E to add.
+- A new command is a row of the table in `commands.m`, registered by the
+  module that carries it out.
+- A new constant goes in `look.h`, in its module's section; a new view
+  helper in `ui_util.[hm]`, or in `lib/shared_ui` when Tasks could use it.
+- A new module's install call goes in the app delegate.
 
 ---------------------------------------------------------------------------
 
@@ -363,7 +274,7 @@ Keys inside the note (arrows, ⌥←/→ word, ⌘←/→ line, ⌘↑/↓ docum
 ⌫, ⌥⌫ word, Tab / ⇧Tab between table cells, Escape) are not in the table:
 the note view gets them through `interpretKeyEvents:` →
 `doCommandBySelector:`, i.e. the system's key bindings, mapped onto
-`OnDocMove` (map §3.4).  Everything marked **changed/moved/new** is a
+`OnDocMove`.  Everything marked **changed/moved/new** is a
 proposal for the owner; changing one is editing one row of the table.
 
 ---------------------------------------------------------------------------
@@ -591,7 +502,7 @@ its inputs as locals, and never reads `self.…` off the main thread.
 - **No dead code**, no commented-out code, no unused functions, no "just in
   case" paths; no near-duplicate helpers — one definition of each constant
   (look.h), struct and helper (ui_util.h).  When something is replaced, the
-  old path goes in the same commit.  A stub you replace is deleted, not
+  old path goes in the same commit.  A replaced function is deleted, not
   kept beside the real thing.
 - ARC Objective-C in a C style: C functions for anything that needs no
   object state; classes only for views, window controllers, the app
@@ -605,10 +516,9 @@ its inputs as locals, and never reads `self.…` off the main thread.
   is clipped and changes its measured width); everywhere else the system
   ring stays.  A toolbar search is an `NSSearchToolbarItem`, never a field
   in a plain item, which makes the toolbar taller than Tasks'.
-- **Mac conventions win over GTK parity**: standard menus and shortcuts,
+- **Mac conventions**: standard menus and shortcuts,
   system colours for chrome, dark mode supported (every colour in look.h
-  has a dark value).  GTK workarounds listed as "drops out" in the map are
-  not ported.
+  has a dark value).
 - **No header bars.**  A window has an ordinary title bar.  The one
   `NSToolbar` is the library's, with `toolbarStyle =
   NSWindowToolbarStyleExpanded` (the title bar above it), as in the Files
@@ -620,7 +530,7 @@ its inputs as locals, and never reads `self.…` off the main thread.
   template images, so they follow light/dark and the disabled look.  The
   symbol names live in the command table (`commands.m`, `icon` column).
 - **No native dialogs.**  Never `NSAlert`, an alert sheet or a custom
-  sheet: every message and question is a tool panel (`shared_tool_panel.h`,  ported from the Files app) — `shared_ui_notice` and `shared_ui_confirm` for
+  sheet: every message and question is a tool panel (`shared_tool_panel.h`) — `shared_ui_notice` and `shared_ui_confirm` for
   the common cases, `SharedToolPanel` directly for anything with controls
   (Edit Tag) or several answers.  Tool panels are not modal: whatever
   must wait for the answer goes in the handler.  The one system panel kept
@@ -684,34 +594,28 @@ make ui-check                         # the UI test alone; snapshots in dev/snap
   VM_ALLOCATE — `MALLOC_SMALL` arenas are also 4096K and mean nothing; this
   app's artwork is 512 px, so the same mistake shows as ~1 MB image regions
   here); `footprint <pid>` before and after exercising the UI.
-- **The editor (B, C)**: the acceptance test is `tests/ui/*.txt` replayed
-  through `on_note_view_feed_key/text/click` by C's probe.
+- **The editor**: the acceptance test is `tests/ui/scripts/*.txt`, replayed
+  through `on_note_view_feed_key/text/click` by `tests/ui/ui_probe_test.m`.
 - Evidence that no live path is opened: `lsof -p <pid>` on the running app
   shows only `dev/…`, the bundle and system files; `tests/config_test.c`
   pins the path policy.
 
 ---------------------------------------------------------------------------
 
-## 13. Deviations from the map's §10.6
+## 13. Decisions worth knowing
 
-| §10.6 item | What was done instead | Why |
-|---|---|---|
-| 2: hooks `close_editors(ids,n)`, `close_all_editors`, `editors_settings_changed(what)` | `flush_editors` is the only hook; `on_editor_close_notes`, `on_editor_close_all`, `on_editor_settings_changed()` are plain functions in editor_window.h | only the core needs a hook; UI modules may call the editor module directly.  One "settings changed" replaces five `*_all` refreshers |
-| 2: `open_note(app, id, reveal_kind, ord, search_term)` | hook is `open_note(app, id)`; the full form is `on_editor_window_open` | the hook's callers only ever open plainly |
-| 3: `shared_timer_once`/`_every(seconds, fn, data, destroy)` | plus a `destroy` callback | a timer may own its payload |
-| 4: `on_note_view_insert_image` takes PNG bytes; `render` returns the neutral image | insert takes the picture's file, read off the main thread; the viewer's `image_handler` returns an `NSImage` | no CF ownership crosses a block; `on_note_view_image` (C function) still returns a borrowed `CGImageRef` |
-| 5: `on_doc_layout_new(doc, font spec)`, `image(L, block, inline_ord)` | `font_size` (double); all geometry in `double`; `on_doc_layout_invalidate_all` dropped; `set_hits` takes an array + count | CoreText is fractional; `set_style`/`set_width` already invalidate everything; no GLib container in a new header |
-| 6: `text_layout_ct.m` | `text_layout.c` | CoreText is a C API; plain C is the owner's preference where it fits |
-| 7: view API with a callbacks struct | C functions + three `copy` handler blocks; `load`, `serialize`, `first_line`, `collect_tags` dropped; `action_strike/due/text` replaced by `begin/end_external_edit` | Files' callback convention; the dropped ones duplicated `on_document_*` calls on `on_note_view_document()`; action edits now live in the core |
-| 8: four open variants, five `*_all` refreshers | one `on_editor_window_open` with reveal + search term; one `on_editor_settings_changed` | no near-duplicates |
-| 9: plain-C row structs, `library_set_selection`, `trash_notes_core` in library_state.h | rows are private record classes of F and G; selection is set by `on_library_sidebar_select`; trash functions are in library_commands.h; `folder_path_cache` left to G | table/outline items must be objects; one module per function |
-| 10: "existing action names as command ids" | kept, except: the `sidebar-hide/show` and `done-hide/show` pairs became `toggle-sidebar` / `toggle-done` with a state function; `inline(s)` / `para(s)` became one id per value; `show-library`, `find-next`, `find-previous`, `find-selection`, `inline-strike` added (the folder commands went with the folders; `edit-tag` was added); `quit` is AppKit's; `insert-emoji` (the editor's Insert menu, as in GTK) opens AppKit's character palette, which inserts through the note view's text input | the two-item device was a GTK workaround; AppKit items carry no parameter |
-| 11: adoption of the bundle-adjacent ini; shared socket hash | none: new identity, new directory | owner's decision: the fork must not be able to reach the GTK build |
-| note_edit.h | minimal: key vocabulary + the blank-note rule | it is package C's internal seam; freezing forty signatures C must then reshape helps nobody |
-
-Also not in the map: `utf_index.h`, `app_lifecycle.h`, `ui_util.h`'s image
-helpers, the `NotesLibrary` singleton accessor `on_library()` (hooks receive
-only the `OnApp`).
+- `flush_editors` is the only hook that closes editors; UI modules call
+  `on_editor_close_notes`, `on_editor_close_all` and
+  `on_editor_settings_changed` in `editor_window.h` directly.
+- No Core Foundation ownership crosses a block: the image viewer's
+  `image_handler` returns an `NSImage`; `on_note_view_image` (a C function)
+  returns a borrowed `CGImageRef`.
+- Layout geometry is `double` (Core Text is fractional), and
+  `text_layout.c` is plain C because Core Text is a C API.
+- Rows of tables are small private record classes of the module that shows
+  them; selection is set by `on_library_sidebar_select`.
+- `insert-emoji` opens AppKit's character palette, which inserts through the
+  note view's text input.
 
 ---------------------------------------------------------------------------
 

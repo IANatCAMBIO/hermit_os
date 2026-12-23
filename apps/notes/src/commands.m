@@ -20,7 +20,7 @@ enum {
  * THE COMMAND TABLE — and the app's keyboard map.  Identifiers are the GTK
  * build's action names where the command existed there.  Shortcuts follow
  * macOS: where a GTK binding collided with a system one (⌘M, ⌘E, ⌘Y) the
- * system meaning won and the command moved; docs/porting/INTERFACES.md lists
+ * system meaning won and the command moved; docs/INTERFACES.md lists
  * every change and the reason.
  */
 static const shared_command_t commands[] = {

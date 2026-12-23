@@ -446,7 +446,7 @@ static const char SCHEMA_SQL[] =
     TAGS_TABLE("tags")
     NOTE_TAGS_TABLE("note_tags", "tags")
     TASK_TAGS_TABLE("task_tags", "tags")
-    /* ---- The link between them (PLAN.md "Schema") ---- */
+    /* ---- The link between them (docs/PLAN.md "Schema") ---- */
     "CREATE TABLE note_task ("
     "  uid          INTEGER PRIMARY KEY,"
     "  task_id      INTEGER NOT NULL UNIQUE REFERENCES tasks(id)"

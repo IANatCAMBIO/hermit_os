@@ -1,35 +1,18 @@
-# Tasks AppKit — interfaces and rules for the UI work packages
+# Tasks — how the code is put together
 
-This is the contract for the six engineers porting the UI.  It describes the
-tree as it stands on branch `appkit` after the foundation work.  Headers in
+The rules and the shape of the code, for anyone changing it.  Headers in
 `src/` carry the full detail of every function; this document says how the
-pieces fit, who owns what, and the rules everyone follows.
-
-Read with it:
-
-- `porting/GTK_PORTING_MAP.md` — what the GTK app does (the parity checklist
-  is §3).  Its file paths now mean `porting/gtk_reference/`.
-- `porting/FILES_PLAYBOOK.md` — house conventions and AppKit lessons (§1, §3,
-  §5 above all).
-- `porting/gtk_reference/` — the GTK sources: the behavioural specification.
-  Not compiled.  Deleted when the port is integrated.  The `.md` files there
-  describe the GTK app and are stale in places (map §8.2); where they and
-  this document disagree, this document wins.
+pieces fit and the rules they all follow.  What a move to another toolkit
+would take is in [docs/PORTING.md](../../../docs/PORTING.md) at the root of
+the repository.
 
 ---
 
 ## 1. Hard rules
 
-1. **Never touch the live data.**  The GTK app's data is in
-   `~/.local/share/tasks/`.  Do not open, read, list or write anything there —
-   not from code, not from a shell, not "just to look".  The code refuses:
-   `task_db_open`, `task_db_open_existing` and the config loader all
-   reject any path inside it (`src/task_paths.h`), whether it gets there
-   as written, through `..`, or through a symbolic link.  Do not weaken or
-   bypass the fence.  The fence knows that directory by its LOCATION only:
-   it cannot recognise a GTK database kept somewhere else.  (The app no
-   longer opens a database the user picks: the file is Hermit OS Database Manager's,
-   §15.)
+1. **Never touch the live data** — not from code, not from a shell, not
+   "just to look": `~/Library/Application Support/Hermit OS/` holds what
+   the installed apps are using.
 2. **Every build, run and test uses the sandbox.**  `make run`, `make seed`,
    `make test`, `make ui-check` set `TASKS_DATA_DIR` to a directory under
    `dev/` (gitignored) and `HERMIT_SHARED_DB` to a database file inside it.
@@ -37,13 +20,10 @@ Read with it:
    `~/Library/Application Support/Hermit OS/tasks/` and the shared database Notes
    uses too (`~/Library/Application Support/Hermit OS/`), which are the
    installed apps' real data.  The rules of the shared database
-   (`../../lib/shared_data/PLAN.md`) apply as well.
+   (`../../../lib/shared_data/docs/PLAN.md`) apply as well.
 3. **All persisted state goes through `task_config`.**  No `NSUserDefaults`,
    no `frameAutosaveName`, no `restorable` windows: they would write outside
    the data directory and escape the sandbox.
-4. **Stay in your files** (§10).  If you need a change in a frozen header or
-   in someone else's file, ask the integrator; do not fork a near-copy.
-5. No remotes, no pushing.  Work on your own branch off `appkit`.
 
 ---
 
@@ -52,9 +32,9 @@ Read with it:
 ```
 src/*.c, *.h      the core: plain C + GLib (no GTK, no AppKit, no Foundation)
 src/*.m, *.h      the AppKit layer: Objective-C, ARC, written in a C style
-tests/*_test.c    core tests (link the core objects only)
+tests/unit/*_test.c  core tests (link the core objects only)
 tools/seed.c      writes the sandbox test database through the core API
-tools/ui_check.m  builds the real windows in-process: snapshots, ownership, memory
+tests/ui/ui_check.m  builds the real windows in-process: snapshots, ownership, memory
 ```
 
 The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
@@ -63,7 +43,7 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
 | Prefix | Meaning |
 |---|---|
 | `task_…`, `Task…` types, `TASK_…` | the core (carried names: `Task`, `TaskApp`, …) |
-| `task_…_t` | NEW core types written for the fork (`task_row_t`, `task_sel_t`) |
+| `task_…_t` | newer core types (`task_row_t`, `task_sel_t`) |
 | `tasks_…` | AppKit-layer C functions (`tasks_string`, `tasks_row_text`); `shared_ui_…` / `shared_look_…` / `Shared…` are the module shared with Notes |
 | `Tasks…` | Objective-C classes, `NS_ENUM` types and their members |
 | `tasks_look_…` | look constants |
@@ -86,7 +66,7 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
 
 | Module | What it is |
 |---|---|
-| `task_paths` | the data directory for the ini and attachments (`$TASKS_DATA_DIR`, else `~/Library/Application Support/Hermit OS/tasks`) and the fence round the live data |
+| `task_paths` | the data directory for the ini and attachments (`$TASKS_DATA_DIR`, else `~/Library/Application Support/Hermit OS/tasks`) |
 | `task_config` | the settings: `<data dir>/tasks.ini`, one registry of keys and defaults |
 | `task_app` | `TaskApp` (the open database + the event bus) and the outside-change watch |
 | `shared_loop` (lib/shared_data) | timers, main-queue hand-back, background work, on libdispatch |
@@ -94,12 +74,15 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
 | `db` | Tasks' queries over the shared database; the schema, stamps, WAL, path and backups are the shared module's (`shared_db.h`, from `../../lib/shared_data`) |
 | `search` | the search box's query language (unchanged) |
 | `recur` | recurrence arithmetic and the deadline-armed pass |
-| `task_worker` | the scheduler the recurrence pass, the cleanup pass and the notifications are registered with (the backup poll moved to Hermit OS Database Manager, 2026-11-17) |
+| `task_worker` | the scheduler the recurrence pass, the cleanup pass and the notifications are registered with |
 | `task_view`, `core_views` | the registry of sidebar views (Favorites, All Tasks, 3-Day Forecast, Action Items) |
-| `task_ops` | clear-completed (a tag's), the default tag (`task_ops_default_tag`) |
+| `task_ops` | creating a task, the default tags |
 | `task_rows` | what a task row SAYS, as toolkit-neutral data |
 | `task_pane` | the sidebar selection type; collects a selection's rows + status line |
 | `task_order` | saved manual and Kanban orders |
+| `task_sort` | the list's sort orders |
+| `task_board` | the Kanban board's rules |
+| `task_edit` | what the editor's fields mean |
 
 ---
 
@@ -118,7 +101,7 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
 - Background C work: `shared_background(fn, ctx)`; it hands its result back
   with `shared_main_async(fn, ctx)`.  It must copy every setting it needs
   BEFORE it starts.
-- Objective-C may use GCD and blocks directly (playbook §3.14–3.15): capture
+- Objective-C may use GCD and blocks directly: capture
   every input as locals, hop back with
   `dispatch_async(dispatch_get_main_queue(), …)`, guard against stale results
   with a generation counter, and wrap a background block's body in
@@ -245,7 +228,7 @@ and drops a gone tag's saved orders (`task_order_drop`).
   returns the attributed string; `tasks_row_text_height(text, width)` measures
   it.  The list uses `TasksRowLayoutWrap`, the cards `TasksRowLayoutTruncate`.
 - **Neither pane formats row text itself.**  If the look of a row must change,
-  change `row_text.m` (shell package) so both panes change together.
+  change `row_text.m` so both panes change together.
 - **Titles go through `task_display_title(task, with_context)` (db.h)** —
   the ONE place the note-context prefix ("<context> - <title>",
   `TASK_CONTEXT_SEPARATOR`) is made.  `Task.context` is the
@@ -490,109 +473,16 @@ stays alive that long so these tools can be pointed at it.
 
 ---
 
-## 10. Work packages and file ownership
+## 10. Adding to it
 
-Each package owns the files listed and replaces its stub `.m`.  Headers are
-frozen: propose changes to the integrator.  Everything under "lift into the
-core" is pure logic in the GTK file that must become plain C in `src/` with a
-test in `tests/` — not be rewritten inside a view.
-
-### WP1 — Shell: library window, menus, shared UI
-
-Owns: `main.m`, `app_delegate.[hm]`, `library_window.[hm]`, `commands.[hm]`,
-`ui_util.[hm]`, `row_text.[hm]`, `look.[hm]`, `Makefile`, `resources/`,
-`README.md`, `BUILD.md`, `tools/ui_check.m`.
-Reference: `main.c`, `app.c` (GTK helpers), `library_window.c`.
-
-The skeleton already has: launch/quit order, the menu bar, the shared state,
-refresh orchestration, command dispatch and validation, the task commands
-(new, delete, info, mark, favourite, priority, move, clear completed), the
-task context menu, toolbar + search field, sidebar show/hide, geometry
-persistence, the teardown order.
-
-Still to do:
-- **Compact mode** (§11) and its floating New/Delete pair.
-- **Open Database File…** and the first-run choice (map D7) — were done,
-  then removed (2026-11-17): the database's location, creation, health
-  check and backups belong to Hermit OS Database Manager (`../hermit_db`); Tasks
-  opens the file `shared_db_path()` names with `task_db_open_existing`
-  and quits with a notice when it is not there.
-- Status message: hold 3 s then FADE over 1 s (the skeleton clears it).
-- Sort-toggle and search interplay already follows the reference; the search
-  field's Return/Escape handling is in place.
-- Dark-mode toolbar icons: the bundled PNGs are dark artwork and nearly
-  vanish on a dark toolbar (see `dev/snapshots/library-list-dark.png`).
-- Window title, minimum sizes, About panel polish, Help menu content.
-
-### WP2 — Sidebar
-
-Owns: `sidebar.[hm]`, `favorites_bar.[hm]`.  Reference: `sidebar.c`.
-Lists and groups are gone (tags replaced them): a source list of the
-views, the non-selectable Tags header and every tag; selection restored
-across reloads (`task_sidebar_pick`); Edit Tag in a tool panel, with the
-emoji slot (`shared_ui_emoji_field`); the Favorites bar of favorite tags; the
-toolbar's sidebar toggle.
-
-### WP3 — Task list
-
-Owns: `task_list.[hm]`.  Reference: `task_list.c`.
-Columns (handle, done checkbox, the tall text cell, Status, Due, Completed),
-variable row heights, stripes, header sorting, column-visibility menu and
-commands, manual-sort drag + `task_order_save`, the checkbox's in-place update,
-double-click / Return to open the editor, right-click selection rule.
-Lift into the core: the five sort comparators (`task_list.c:1210–1267`) over
-`task_row_t`.
-The Due cell's colour is `tasks_due_color(row->due_urgency)`.
-
-### WP4 — Kanban
-
-Owns: `kanban.[hm]`.  Reference: `kanban.c`.
-Lanes (index = `TaskStatus`), cards drawn through `tasks_row_text(…,
-TasksRowLayoutTruncate)`, selection set and shift-range, the drag (ghost,
-marker, Escape, one exit path), the two-half drop, Done-lane cap and its
-link, diffing refresh, the shadow setting (re-read in `show_rows:`).
-Lift into the core: order apply/save and the drop rules
-(`kanban.c:655–831`), Done-lane ordering (`1122–1133`).
-
-### WP5 — Editor
-
-Owns: `editor_window.[hm]`.  Reference: `editor_window.c`.
-Everything in map §3.8; keep the registry ownership the stub shows.  The top
-edge stays fixed when the window grows or shrinks.  Saves fire
-`task_app_notify_tasks`.
-Lift into the core: date/time entry parsing and the recurrence-lead logic
-(`editor_window.c:92–272, 448–472`).
-`tasks_editor_open_new` must add Cancel (drop the pending save, close, THEN
-delete the task).  After a subtask tick, resync the parent's status control.
-
-### WP6 — Settings
-
-Owns: `settings_window.[hm]`.  Reference: `settings_window.c`.
-Appearance (bold titles, Kanban shadows, the business-day forecast, the
-note-context title prefix), Cleanup, notifications, the Calendar.  The
-Database plate and the backups (map §3.9) were carried and then moved to
-Hermit OS Database Manager's window (2026-11-17).  After a change that alters rows
-call `task_app_notify_tasks` — it also reloads the day planner and
-retitles the reminders (`tasks_notify_retitle`).  The Kanban shadow needs
-no call into the board: the board re-reads `TASK_CFG_KANBAN_SHADOW` on
-every `show_rows:`.
-
-### Shared rules for all packages
-
-- New pure logic → a core `.c/.h` pair + a `tests/<name>_test.c` (use
+- New pure logic → a core `.c/.h` pair + a `tests/unit/<name>_test.c` (use
   `tests/check.h`, `tests/fixture.h`).
-- Before writing a helper, look in `ui_util.h`, `look.h`, `task_*.h`.  If the
-  one there does not fit, ask for it to be extended.
-- Status messages: carry the GTK wording over verbatim.
+- Before writing a helper, look in `ui_util.h`, `look.h`, `task_*.h` and
+  `lib/shared_ui/src`.  If the one there does not fit, extend it.
 
 ---
 
 ## 11. Compact mode — the specification
-
-The spec is the behaviour of `porting/gtk_reference/library_window.c`
-(`compact_layout_apply`, `on_menu_toggle_compact`, the size code in
-`task_library_window_new` and `on_library_destroy`).  The older GTK documents
-that say Compact "leaves the sidebar alone" are wrong.
 
 Entering Compact (`TASK_CFG_COMPACT` → 1):
 1. Save the current window size as `compact_pre_w` / `compact_pre_h`.
@@ -620,14 +510,12 @@ saves the size to them.  One applier sets all of it and titles the command
 ("Compact Controls" / "Full Controls").  In AppKit the resize is a plain
 `setFrame:display:animate:` keeping the top-left corner.
 
-One deliberate difference from the GTK code: in FULL mode the skeleton
-restores the sidebar's saved visibility at launch (`sidebar_visible`, default
-shown).  The GTK HEAD shows it unconditionally, which its own porting map
-flags as a side effect.
+In full mode the sidebar's saved visibility is restored at launch
+(`sidebar_visible`, default shown).
 
 ---
 
-## 12. Mac conventions (they win over GTK parity)
+## 12. Mac conventions
 
 - Menus: App, File, Edit, View, Window, Help.  About / Settings / Quit are in
   the App menu, not File.
@@ -641,8 +529,8 @@ flags as a side effect.
   press never performs the action (owner decision, 2026-10-16).
 - No system alerts (owner decision, 2026-10-13): every message or question
   is a tool panel (§8).
-- No GTK workarounds: no custom tooltips, double-click timers, select-on-press
-  helpers, or classic-scrollbar forcing.
+- No custom tooltips, double-click timers or classic-scrollbar forcing: the
+  system's own behaviour is the right one.
 
 ---
 
@@ -679,53 +567,21 @@ make run                # the app, against dev/data
 ```
 
 `make ui-check` writes PNGs of each window (light, dark, list, board, editor,
-Settings) with no screen-recording permission: look at them.  `tools/winshot.sh`
-screenshots the running app where that permission exists.
+Settings) with no screen-recording permission: look at them.
 
 ---
 
-## 15. Deviations from the map's §8.5, and known gaps
+## 15. Decisions worth knowing
 
-- **§8.5(1) Core API types**: unchanged (GLib types stay this phase, by the
-  owner's decision).  New code uses plain C types.
-- **§8.5(2) `TaskApp`**: holds no editor registry and no window handle; the
-  AppKit layer owns its windows (§9.1).  `lib_of(app)` has no successor: the
-  listeners carry the window as context and are removed before it goes.
-- **§8.5(3) Main loop**: `shared_timer_once/_every/_cancel`,
-  `shared_main_async`, `shared_background` — named for the module, with
-  integer ids instead of pointers.
-- **§8.5(4) Config**: not shared with the GTK app (own directory); no
-  "ini beside the binary", no defaults file.
-- **§8.5(5)**: `library_priv.h` has no successor; its shared state and
-  functions are the public interface of `TasksLibraryWindow`.
-  `lib_row_order_*` became `task_order_*`; the collection half of
-  `lib_refresh_tasks` became `task_pane_collect`.
-- **§8.5(9)**: `task_library_apply_kanban_shadow` is gone — the board re-reads
-  the setting on refresh and Settings fires `task_app_notify_tasks`.
-  `tasks_editor_close(task_id)` was added (delete closes the editor first).
-- **Interface-phase scaffolding.**  Some things exist with no caller yet,
-  because they are the agreed interface for packages not written: the
-  config keys for Compact mode, column visibility and the Kanban shadow;
-  most `tasks_look_*` constants and `TasksColor` members; `tasks_due_color`,
-  `shared_ui_pick_path`, `shared_ui_image_view`; the sidebar and column rows of
-  the command table; `task_order_*` (tests only so far).  The no-unused-code
-  rule applies again at integration: whatever still has no caller then is
-  deleted.
-- **Shared databases only (owner decision, 2026-10-12).**  The file Notes
-  and Tasks share carries `application_id` and `user_version` stamps
-  (`shared_db.h`); any other file — the GTK app's or this app's old
-  `tasks.db`, a Notes `notes.db` — is refused untouched.  Old files are
-  converted by `migrate_shared` (`../../lib/shared_data/migrate/`).  The location
-  fence round the GTK app's live data stays.
-- **The database is Hermit OS Database Manager's (owner decision, 2026-11-17).**
-  Open Database File… / Make Default and the first-run Welcome screen
-  (open existing / create new) were removed with the backups and the
-  health check: `hermit_db.app` (`../hermit_db`) creates the file at
-  `shared_db_path()`, checks it and backs it up.  Tasks opens it with
-  `task_db_open_existing` and, when it is missing or will not open, shows
-  one notice naming Hermit OS Database Manager and quits.
-- Not swept: comments inside the carried core files (`db.c`, `recur.c`,
-  …) still mention sync, plugins and GTK-era names in places.
-- The unused sync-era `task_db_*` functions listed in map §2.2 are still in
-  `db.c` (the brief kept `db.c` untouched); they are dead code to remove in
-  the GLib phase.
+- **GLib stays in the core for now.**  New code uses plain C types.
+- **`TaskApp` holds no window handle and no editor registry**: the AppKit
+  layer owns its windows (§9.1).  Listeners carry the window as context and
+  are removed before it goes.
+- **Shared databases only.**  The file Notes and Tasks share carries
+  `application_id` and `user_version` stamps (`shared_db.h`); any other
+  file is refused untouched.
+- **The database is Hermit OS Database Manager's.**  `hermit_db.app`
+  (`../hermit_db`) creates the file at `shared_db_path()`, checks it and
+  backs it up.  Tasks opens it with `task_db_open_existing` and, when it is
+  missing or will not open, shows one notice naming the Database Manager
+  and quits.
