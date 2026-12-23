@@ -386,8 +386,8 @@ class Constants(unittest.TestCase):
             policy[self.h.value(row[0])] = (num[0], num[1], num[2],
                                             bool(num[3]))
         self.assertEqual(policy, shared_db.BACKUP_POLICY)
-        fmt = re.search(r'strftime\(stamp, sizeof stamp, "([^"]+)"',
-                        self.c[self.c.index("publish_backup("):])
+        fmt = re.search(r'strftime\(stamp, size, "([^"]+)"',
+                        self.c[self.c.index("\nutc_stamp("):])
         self.assertEqual(fmt.group(1), shared_db.BACKUP_TIME_FORMAT)
 
     def test_pending_predicate_is_the_one(self):
