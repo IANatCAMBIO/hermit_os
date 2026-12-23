@@ -29,6 +29,9 @@ exists once and the apps cannot drift apart:
   tooltip); menu items, toolbar items and bar buttons are made from it,
   and modules run and validate commands through handler tables
   (`shared_command_run`, `shared_command_validate`, `SharedCommandState`).
+- `src/shared_sidebar.[hm]` — the library windows' sidebars: the list on its
+  material, a row's cell (label, count, star), and the questions about a tag
+  (Edit Tag, Clear Tag).
 - `src/shared_menus.[hm]` — the standard parts of every app's menu bar: the
   end of the app menu (Services, Hide, Quit), the Edit items, Enter Full
   Screen and the Window menu.

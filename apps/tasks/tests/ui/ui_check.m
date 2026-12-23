@@ -1367,7 +1367,7 @@ check_sidebar(TaskApp *app, NSString *dir)
         for (NSUInteger k = 0; k < queue.count; k++) {
             NSView *v = queue[k];
             if ([v isKindOfClass:NSTextField.class] && ((NSTextField *)v).editable) emoji = (NSTextField *)v;
-            if ([v isKindOfClass:NSButton.class] && [((NSButton *)v).title hasPrefix:@"Show in"]) fav = (NSButton *)v;
+            if ([v isKindOfClass:NSButton.class] && [v.identifier isEqualToString:@"tag-favorite"]) fav = (NSButton *)v;
             if ([v isKindOfClass:NSButton.class] && [((NSButton *)v).keyEquivalent isEqualToString:@"\r"]) ok = (NSButton *)v;
             [queue addObjectsFromArray:v.subviews];
         }

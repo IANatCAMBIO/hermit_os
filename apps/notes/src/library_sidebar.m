@@ -28,6 +28,7 @@
 #import "library_commands.h"
 #import "library_notes.h"
 #import "look.h"
+#import "shared_sidebar.h"
 #import "ui_util.h"
 
 #include "app_core.h"
@@ -54,45 +55,6 @@
 @implementation SidebarItem
 @end
 
-/* The count and star labels' identifiers in a cell, the star's glyph, and
- * the gap between text, count and star. */
-static NSString * const count_id   = @"sidebar.count";
-static NSString * const star_id    = @"sidebar.star";
-static NSString * const star_glyph = @"\u2b51";   /* ⭑, as Tasks' sidebar; hidden when not a favorite */
-static const CGFloat    count_gap  = 4.0;
-
-/* What VoiceOver reads for a row: its bare name, when shown its count, and
- * "favorite" for a favorite tag — one item, not the emoji, the name, the
- * count and the star apart. */
-static NSString *
-row_speech(SidebarItem *it)
-{
-    NSString *name = it.count >= 0 ? [NSString stringWithFormat:@"%@, %d", it.raw_name, it.count] : it.raw_name;
-    return it.favorite ? [name stringByAppendingString:@", favorite"] : name;
-}
-
-/*
- * count_font — the count's font: small, even-width digits (Tasks' count).
- *
- * Output: the font.
- */
-static NSFont *
-count_font(void)
-{
-    return [NSFont monospacedDigitSystemFontOfSize:NSFont.smallSystemFontSize weight:NSFontWeightRegular];
-}
-
-/*
- * star_font — the favorite star's font: small, as Tasks draws it.
- *
- * Output: the font.
- */
-static NSFont *
-star_font(void)
-{
-    return [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-}
-
 /*
  * item_new — a sidebar row, its count not yet read (read_counts).
  *
@@ -114,23 +76,6 @@ item_new(on_sb_kind_t kind, gint64 ident, NSString *display, NSString *raw)
     it.raw_name = raw;
     it.count    = -1;
     return it;
-}
-
-/*
- * row_font — a row's font, as Tasks' sidebar sets it: the Tags header in
- * the small bold system font, every other row (the views and the tags) in
- * the apps' 11 pt UI size (shared_look_ui_font).
- *
- * Inputs:
- *   kind — the row's kind
- *
- * Output: the font.
- */
-static NSFont *
-row_font(on_sb_kind_t kind)
-{
-    return kind == on_sb_tags_header ? [NSFont boldSystemFontOfSize:NSFont.smallSystemFontSize]
-                                     : [NSFont systemFontOfSize:shared_look_ui_font];
 }
 
 /*
@@ -176,7 +121,7 @@ tag_item(const shared_tag *t)
  * controller, NSMenuDelegate.)
  */
 @interface NotesSidebarTable : SharedTable
-@property (nonatomic, weak) NotesSidebarController *controller;
+@property (nonatomic, strong) NotesSidebarController *controller;   /* owned: a table holds its delegate weakly */
 @end
 
 /* ── The controller ─────────────────────────────────────────────────────── */
@@ -455,12 +400,8 @@ fit:(BOOL)force
     for (NSInteger row = 0; row < self.table.numberOfRows; row++) {
         SidebarItem *it   = [self item_at:row];
         NSRect       cell = [self.table frameOfCellAtColumn:0 row:row];
-        CGFloat text = [it.display sizeWithAttributes:@{ NSFontAttributeName: row_font(it.kind) }].width;
-        if (it.count >= 0)
-            text += count_gap + [[NSString stringWithFormat:@"%d", it.count]
-                                    sizeWithAttributes:@{ NSFontAttributeName: count_font() }].width;
-        text += count_gap + [star_glyph sizeWithAttributes:@{ NSFontAttributeName: star_font() }].width;
-        want = MAX(want, NSMinX(cell) + shared_look_sidebar_text_pad + shared_look_sidebar_count_pad + ceil(text));
+        want = MAX(want, NSMinX(cell) + shared_sidebar_label_width(it.display, it.kind == on_sb_tags_header,
+                                                                   it.count >= 0 ? @(it.count) : nil));
     }
     NSScrollView *scroll = self.table.enclosingScrollView;
     if (scroll.scrollerStyle == NSScrollerStyleLegacy && !scroll.verticalScroller.hidden)
@@ -583,59 +524,8 @@ tableView:(NSTableView *)table isGroupRow:(NSInteger)row
 tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(NSInteger)row
 {
     SidebarItem *it = [self item_at:row];
-    NSTableCellView *cell = [table makeViewWithIdentifier:@"sidebar" owner:self];
-    if (cell == nil) {
-        cell = [[NSTableCellView alloc] initWithFrame:NSZeroRect];
-        cell.identifier = @"sidebar";
-        cell.accessibilityElement = YES;
-        cell.accessibilityRole    = NSAccessibilityStaticTextRole;
-        NSTextField *label = [NSTextField labelWithString:@""];
-        label.lineBreakMode = NSLineBreakByTruncatingTail;
-        label.accessibilityElement = NO;
-        label.translatesAutoresizingMaskIntoConstraints = NO;
-        [cell addSubview:label];
-        cell.textField = label;
-        NSTextField *count = [NSTextField labelWithString:@""];
-        count.identifier = count_id;
-        count.font       = count_font();
-        count.textColor  = NSColor.secondaryLabelColor;
-        count.alignment  = NSTextAlignmentRight;
-        count.accessibilityElement = NO;
-        count.translatesAutoresizingMaskIntoConstraints = NO;
-        [count setContentCompressionResistancePriority:NSLayoutPriorityRequired
-                                        forOrientation:NSLayoutConstraintOrientationHorizontal];
-        [cell addSubview:count];
-        NSTextField *star = [NSTextField labelWithString:star_glyph];
-        star.identifier = star_id;
-        star.font       = star_font();
-        star.textColor  = NSColor.secondaryLabelColor;
-        star.accessibilityElement = NO;
-        star.translatesAutoresizingMaskIntoConstraints = NO;
-        [star setContentCompressionResistancePriority:NSLayoutPriorityRequired
-                                       forOrientation:NSLayoutConstraintOrientationHorizontal];
-        [cell addSubview:star];
-        [NSLayoutConstraint activateConstraints:@[
-            [label.leadingAnchor  constraintEqualToAnchor:cell.leadingAnchor constant:shared_look_sidebar_text_pad],
-            [label.trailingAnchor constraintLessThanOrEqualToAnchor:count.leadingAnchor constant:-count_gap],
-            [label.centerYAnchor  constraintEqualToAnchor:cell.centerYAnchor],
-            [count.trailingAnchor constraintEqualToAnchor:star.leadingAnchor constant:-count_gap],
-            [count.centerYAnchor  constraintEqualToAnchor:cell.centerYAnchor],
-            [star.trailingAnchor  constraintEqualToAnchor:cell.trailingAnchor constant:-shared_look_sidebar_count_pad],
-            [star.centerYAnchor   constraintEqualToAnchor:cell.centerYAnchor],
-        ]];
-    }
-    for (NSView *v in cell.subviews) {
-        if ([v.identifier isEqualToString:count_id])
-            ((NSTextField *)v).stringValue = it.count >= 0 ? [NSString stringWithFormat:@"%d", it.count] : @"";
-        if ([v.identifier isEqualToString:star_id])
-            v.hidden = !it.favorite;
-    }
-    cell.textField.stringValue = it.display;
-    cell.textField.font      = row_font(it.kind);
-    cell.textField.textColor = it.kind == on_sb_tags_header ? NSColor.secondaryLabelColor
-                                                            : NSColor.labelColor;
-    cell.accessibilityValue  = row_speech(it);
-    return cell;
+    return shared_sidebar_cell(table, it.display, it.kind == on_sb_tags_header, it.count >= 0 ? @(it.count) : nil,
+                               it.favorite);
 }
 
 /*
@@ -775,17 +665,6 @@ tableView:(NSTableView *)table acceptDrop:(id<NSDraggingInfo>)info
 /* The sidebar of the (one) library window; its view owns it. */
 static __weak NotesSidebarController *sidebar;
 
-/*
- * NotesSidebarScroll — the sidebar's scroll view, which owns the
- * controller for as long as the sidebar is on screen.
- */
-@interface NotesSidebarScroll : NSScrollView
-@property (nonatomic, strong) NotesSidebarController *controller;
-@end
-
-@implementation NotesSidebarScroll
-@end
-
 /* ── Public API ─────────────────────────────────────────────────────────── */
 
 /*
@@ -801,54 +680,13 @@ on_library_sidebar_new(NotesLibrary *lib)
 
     NotesSidebarTable *table = [[NotesSidebarTable alloc] initWithFrame:NSZeroRect];
     table.controller            = ctrl;
-    table.headerView            = nil;
-    table.allowsMultipleSelection = NO;
-    table.allowsEmptySelection  = NO;     /* a ⌘-click cannot deselect: the library always lists something */
-    table.style                 = NSTableViewStyleSourceList;
-    table.rowHeight             = shared_look_sidebar_row_h;
-    table.focusRingType         = NSFocusRingTypeNone;
     table.delegate              = ctrl;
     table.dataSource            = ctrl;
     table.menu                  = [[NSMenu alloc] initWithTitle:@""];
     table.menu.delegate         = ctrl;
-    NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:@"main"];
-    column.resizingMask = NSTableColumnAutoresizingMask;
-    [table addTableColumn:column];
     [table registerForDraggedTypes:@[on_pasteboard_type_rows]];
     ctrl.table = table;
-
-    NotesSidebarScroll *scroll = [[NotesSidebarScroll alloc] initWithFrame:NSZeroRect];
-    scroll.controller            = ctrl;
-    scroll.documentView          = table;
-    scroll.hasVerticalScroller   = YES;
-    scroll.hasHorizontalScroller = NO;
-    scroll.autohidesScrollers    = YES;
-    scroll.drawsBackground       = NO;
-    scroll.translatesAutoresizingMaskIntoConstraints = NO;
-    table.backgroundColor        = NSColor.clearColor;
-
-    /* The sidebar material BEHIND the list, a sibling under it, as Tasks'
-     * sidebar has it: the rows then draw in the window's own appearance,
-     * labelColor as Tasks' rows.  (With the material as an ancestor — or
-     * the source list's own background, which the clear colour above turns
-     * off — the text is drawn vibrant, brighter than Tasks'.)            */
-    NSView             *host = [[NSView alloc] initWithFrame:NSZeroRect];
-    NSVisualEffectView *back = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
-    back.material     = NSVisualEffectMaterialSidebar;
-    back.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-    host.translatesAutoresizingMaskIntoConstraints = NO;
-    back.translatesAutoresizingMaskIntoConstraints = NO;
-    [host addSubview:back];
-    [host addSubview:scroll];
-    for (NSView *v in @[back, scroll]) {
-        [NSLayoutConstraint activateConstraints:@[
-            [v.topAnchor constraintEqualToAnchor:host.topAnchor],
-            [v.leadingAnchor constraintEqualToAnchor:host.leadingAnchor],
-            [v.trailingAnchor constraintEqualToAnchor:host.trailingAnchor],
-            [v.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
-        ]];
-    }
-
+    NSView *host = shared_sidebar_host(table);
     [ctrl refresh];
     return host;
 }

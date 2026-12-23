@@ -1,6 +1,6 @@
 #import "sidebar.h"
 #import "library_window.h"
-#import "look.h"
+#import "shared_sidebar.h"
 #import "ui_util.h"
 
 #include "task_config.h"
@@ -9,13 +9,7 @@
 
 /* ── Constants ───────────────────────────────────────────────────────── */
 
-static NSString * const cell_id       = @"sidebar.row";
-static NSString * const header_id     = @"sidebar.header";
 static NSString * const header_title  = @"Tags";
-static NSString * const count_id      = @"sidebar.count";   /* a tag cell's count label */
-static NSString * const star_id       = @"sidebar.star";    /* a favorite tag's star    */
-static NSString * const star_glyph    = @"\u2b51";          /* ⭑, hidden when not one   */
-static const CGFloat    count_gap     = 4.0;                /* text to count to star    */
 
 /* ── The sidebar ─────────────────────────────────────────────────────── */
 
@@ -56,41 +50,14 @@ init_with_library:(TasksLibraryWindow *)library
     _view_counts = @[];
     _favorites   = [NSSet set];
 
-    NSVisualEffectView *back = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
-    back.material     = NSVisualEffectMaterialSidebar;
-    back.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-    back.translatesAutoresizingMaskIntoConstraints = NO;
-
     self.table = [[SharedTable alloc] initWithFrame:NSZeroRect];
-    NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:cell_id];
-    [self.table addTableColumn:column];
-    self.table.style            = NSTableViewStyleSourceList;
-    self.table.headerView       = nil;
-    self.table.rowHeight        = shared_look_sidebar_row_h;
-    self.table.backgroundColor  = NSColor.clearColor;
-    self.table.dataSource       = self;
-    self.table.delegate         = self;
-    self.table.allowsEmptySelection = NO;
-    self.table.menu             = [[NSMenu alloc] initWithTitle:@""];
-    self.table.menu.delegate    = self;
-
-    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
-    scroll.documentView        = self.table;
-    scroll.hasVerticalScroller = YES;
-    scroll.autohidesScrollers  = YES;
-    scroll.drawsBackground     = NO;
-    scroll.translatesAutoresizingMaskIntoConstraints = NO;
-
-    [self addSubview:back];
-    [self addSubview:scroll];
-    for (NSView *v in @[back, scroll]) {
-        [NSLayoutConstraint activateConstraints:@[
-            [v.topAnchor constraintEqualToAnchor:self.topAnchor],
-            [v.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
-            [v.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
-            [v.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
-        ]];
-    }
+    self.table.dataSource    = self;
+    self.table.delegate      = self;
+    self.table.menu          = [[NSMenu alloc] initWithTitle:@""];
+    self.table.menu.delegate = self;
+    NSView *host = shared_sidebar_host(self.table);
+    [self addSubview:host];
+    shared_ui_pin_edges(host, self);
     return self;
 }
 
@@ -346,75 +313,9 @@ tableView:(NSTableView *)table shouldSelectRow:(NSInteger)row
 - (NSView *)
 tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(NSInteger)row
 {
-    BOOL      header = [self sel_at:row].kind == task_sel_header;
-    NSString *ident  = header ? header_id : cell_id;
-    NSTableCellView *cell = [table makeViewWithIdentifier:ident owner:nil];
-
-    if (cell == nil) {
-        cell = [[NSTableCellView alloc] initWithFrame:NSZeroRect];
-        cell.identifier = ident;
-        cell.accessibilityElement = YES;
-        cell.accessibilityRole    = NSAccessibilityStaticTextRole;
-        NSTextField *text = [NSTextField labelWithString:@""];
-        text.lineBreakMode = NSLineBreakByTruncatingTail;
-        text.accessibilityElement = NO;
-        text.translatesAutoresizingMaskIntoConstraints = NO;
-        [cell addSubview:text];
-        cell.textField = text;
-        NSTextField *count = [NSTextField labelWithString:@""];
-        count.identifier = count_id;
-        count.font       = [NSFont monospacedDigitSystemFontOfSize:NSFont.smallSystemFontSize
-                                                           weight:NSFontWeightRegular];
-        count.textColor  = NSColor.secondaryLabelColor;
-        count.alignment  = NSTextAlignmentRight;
-        count.accessibilityElement = NO;
-        count.translatesAutoresizingMaskIntoConstraints = NO;
-        [count setContentCompressionResistancePriority:NSLayoutPriorityRequired
-                                        forOrientation:NSLayoutConstraintOrientationHorizontal];
-        [cell addSubview:count];
-        NSTextField *star = [NSTextField labelWithString:star_glyph];
-        star.identifier = star_id;
-        star.font       = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-        star.textColor  = NSColor.secondaryLabelColor;
-        star.accessibilityElement = NO;
-        star.translatesAutoresizingMaskIntoConstraints = NO;
-        [star setContentCompressionResistancePriority:NSLayoutPriorityRequired
-                                       forOrientation:NSLayoutConstraintOrientationHorizontal];
-        [cell addSubview:star];
-        [NSLayoutConstraint activateConstraints:@[
-            [text.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor
-                                                constant:shared_look_sidebar_text_pad],
-            [text.trailingAnchor constraintLessThanOrEqualToAnchor:count.leadingAnchor
-                                                            constant:-count_gap],
-            [text.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
-            [count.trailingAnchor constraintEqualToAnchor:star.leadingAnchor
-                                                 constant:-count_gap],
-            [count.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
-            [star.trailingAnchor constraintEqualToAnchor:cell.trailingAnchor
-                                                constant:-shared_look_sidebar_count_pad],
-            [star.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
-        ]];
-    }
-    task_sel_t   sel      = [self sel_at:row];
-    NSNumber    *n        = [self count_of:sel];
-    BOOL         favorite = sel.kind == task_sel_tag && [self.favorites containsObject:@(sel.id)];
-    NSTextField *count    = nil;
-    NSTextField *star     = nil;
-    for (NSView *v in cell.subviews) {
-        if ([v.identifier isEqualToString:count_id]) count = (NSTextField *)v;
-        if ([v.identifier isEqualToString:star_id])  star  = (NSTextField *)v;
-    }
-    count.stringValue = n != nil ? n.stringValue : @"";
-    star.hidden       = !favorite;
-    cell.textField.stringValue = self.titles[(NSUInteger)row];
-    cell.textField.font = header ? [NSFont boldSystemFontOfSize:NSFont.smallSystemFontSize]
-                                 : [NSFont systemFontOfSize:shared_look_ui_font];
-    cell.textField.textColor = header ? NSColor.secondaryLabelColor : NSColor.labelColor;
-    NSString *name = shared_ui_label_name(self.titles[(NSUInteger)row]);
-    if (n != nil)  name = [NSString stringWithFormat:@"%@, %@", name, n];
-    if (favorite)  name = [name stringByAppendingString:@", favorite"];
-    cell.accessibilityValue = name;
-    return cell;
+    task_sel_t sel = [self sel_at:row];
+    return shared_sidebar_cell(table, self.titles[(NSUInteger)row], sel.kind == task_sel_header, [self count_of:sel],
+                               sel.kind == task_sel_tag && [self.favorites containsObject:@(sel.id)]);
 }
 
 /*
@@ -484,9 +385,7 @@ menuNeedsUpdate:(NSMenu *)menu
 /* ── Edit Tag ────────────────────────────────────────────────────────── */
 
 /*
- * show_tag_panel: — the Edit Tag panel: the same grid as Notes' (Tag:,
- * Emoji (optional):, Favorite:), OK and Cancel, a problem reported in the
- * hero strip.
+ * show_tag_panel: — the Edit Tag panel (shared_tag_panel_show).
  * Documented in sidebar.h.
  */
 - (void)
@@ -496,55 +395,18 @@ show_tag_panel:(int64_t)tag_id
     shared_tag            *tag     = library != nil ? task_db_tag_get(library.app->db, tag_id) : NULL;
     if (tag == NULL) return;
 
-    NSFont      *font  = [NSFont systemFontOfSize:shared_look_ui_font];
-    NSTextField *emoji = shared_ui_emoji_field(tasks_string(tag->emoji));
-    emoji.identifier   = @"tag-emoji";
-
-    NSButton *favorite = [NSButton checkboxWithTitle:@"Show in the Favorites bar"
-                                              target:nil action:NULL];
-    favorite.font       = font;
-    favorite.identifier = @"tag-favorite";
-    favorite.state      = tag->favorite ? NSControlStateValueOn : NSControlStateValueOff;
-
-    NSTextField *(^label)(NSString *) = ^NSTextField *(NSString *text) {
-        NSTextField *l = [NSTextField labelWithString:text];
-        l.font = font;
-        return l;
-    };
-    NSTextField *name = label(tasks_string(tag->name));
-    name.font    = [NSFont boldSystemFontOfSize:shared_look_ui_font];
-    name.toolTip = @"A tag keeps its name: it is the same tag on every task carrying it.";
-    shared_tag_free(tag);
-
-    NSGridView *grid = [NSGridView gridViewWithViews:@[
-        @[label(@"Tag:"),              name],
-        @[label(@"Emoji (optional):"), emoji],
-        @[label(@"Favorite:"),         favorite],
-    ]];
-    grid.rowSpacing    = shared_look_tool_btn_gap;
-    grid.columnSpacing = shared_look_tool_btn_gap;
-    [grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
-    for (NSInteger r = 0; r < grid.numberOfRows; r++) [grid rowAtIndex:r].yPlacement = NSGridCellPlacementCenter;
-
     __weak TasksSidebar *ws = self;
-    SharedToolPanel *panel = [SharedToolPanel
-        panel_with_title:@"Edit Tag" headline:@"Edit Tag"
-                subtitle:@"The emoji shows in Notes and Tasks; a tag's name never changes."
-                  symbol:@"tag" content:grid buttons:@[@"OK", @"Cancel"] destructive:-1
-                 handler:^NSString *(NSInteger index) {
+    shared_tag_panel_show(library.window, tasks_string(tag->name), tasks_string(tag->emoji), tag->favorite,
+                          ^NSString *(NSString *emoji, BOOL favorite) {
         TasksSidebar *s = ws;
-        if (index != 0 || !s || s.is_shut_down) return nil;    /* Cancel, or gone */
-        TaskApp  *app    = s.library.app;
-        NSString *picked = [emoji.stringValue stringByTrimmingCharactersInSet:
-                            NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if (!task_db_tag_set_emoji(app->db, tag_id, picked.UTF8String) ||
-            !task_db_tag_set_favorite(app->db, tag_id, favorite.state == NSControlStateValueOn))
+        if (s == nil || s.is_shut_down) return nil;            /* gone */
+        TaskDatabase *db = s.library.app->db;
+        if (!task_db_tag_set_emoji(db, tag_id, emoji.UTF8String) || !task_db_tag_set_favorite(db, tag_id, favorite))
             return @"The tag could not be changed.";
         [s.library full_refresh];
         return nil;
-    }];
-    [panel show_over:library.window];
-    [panel.window makeFirstResponder:emoji];
+    });
+    shared_tag_free(tag);
 }
 
 /*
@@ -651,15 +513,10 @@ run_clear_tag(id target, id sender)
     GPtrArray *tasks = task_db_tasks_tagged(db, tag_id);
     guint      n     = tasks->len;
     NSString  *name  = tasks_string(tag->name);
-    NSString  *title = [NSString stringWithFormat:@"Are you sure you want to remove the tag %@ from %u %@?",
-                        name, n, n == 1 ? @"task" : @"tasks"];
-    NSString  *note  = [NSString stringWithFormat:
-        @"Removing from All Tasks will hide %@ in the sidebar, but it will still be available in "
-        @"the tags list. To delete, it must be removed from All Tasks and All Notes.", name];
     task_ptr_array_free_tasks(tasks);
     shared_tag_free(tag);
 
-    shared_ui_confirm(sidebar.window, title, note, @"Remove", YES, ^(BOOL confirmed) {
+    shared_tag_confirm_clear(sidebar.window, name, n, @"task", @"note", ^(BOOL confirmed) {
         if (!confirmed || sidebar.is_shut_down || sidebar.library == nil) return;
         if (!clear_tag(sidebar, tag_id)) {
             task_app_status(sidebar.library.app, "The tag could not be cleared");

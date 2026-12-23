@@ -3,6 +3,7 @@
 #import "library_favorites.h"
 #import "library_notes.h"
 #import "library_sidebar.h"
+#import "shared_sidebar.h"
 #import "ui_util.h"
 
 #include "action_sync.h"
@@ -41,64 +42,6 @@ run_new_note(id target, id sender)
 }
 
 /*
- * NotesTagFields — the controls of the Edit Tag panel, and what they hold.
- */
-@interface NotesTagFields : NSObject
-@property (nonatomic, strong) NSView      *view;       /* the grid, for the panel */
-@property (nonatomic, strong) NSTextField *emoji;
-@property (nonatomic, strong) NSButton    *favorite;
-@end
-
-@implementation NotesTagFields
-@end
-
-/*
- * tag_fields — the Edit Tag panel's controls: the tag's name (fixed), an
- * emoji (a one-character slot that opens the emoji picker when clicked, as
- * Tasks' Edit Tag has), and the Favorite box (its label is the row's own,
- * so the box has no title), filled in from the tag.
- *
- * Inputs:
- *   tag — the tag
- *
- * Output: the fields, their grid in .view.
- */
-static NotesTagFields *
-tag_fields(const shared_tag *tag)
-{
-    NotesTagFields *f    = [[NotesTagFields alloc] init];
-    NSFont         *font = [NSFont systemFontOfSize:shared_look_ui_font];
-
-    f.emoji = shared_ui_emoji_field(@(tag->emoji));
-    f.emoji.identifier = @"tag-emoji";
-
-    f.favorite = [NSButton checkboxWithTitle:@"" target:nil action:nil];
-    f.favorite.font       = font;
-    f.favorite.accessibilityLabel = @"Show in the Favorites Bar";
-    f.favorite.identifier = @"tag-favorite";
-    f.favorite.state      = tag->favorite ? NSControlStateValueOn : NSControlStateValueOff;
-
-    NSTextField *(^label)(NSString *) = ^NSTextField *(NSString *text) {
-        NSTextField *l = [NSTextField labelWithString:text];
-        l.font = font;
-        return l;
-    };
-    NSTextField *name = label(@(tag->name));
-    name.font = [NSFont boldSystemFontOfSize:shared_look_ui_font];
-    NSGridView *grid = [NSGridView gridViewWithViews:@[
-        @[label(@"Tag:"),               name],
-        @[label(@"Emoji:"),                     f.emoji],
-        @[label(@"Favorite:"),                  f.favorite],
-    ]];
-    grid.rowSpacing    = shared_look_tool_btn_gap;
-    grid.columnSpacing = shared_look_tool_btn_gap;
-    [grid columnAtIndex:0].xPlacement = NSGridCellPlacementLeading;
-    for (NSInteger r = 0; r < grid.numberOfRows; r++) [grid rowAtIndex:r].yPlacement = NSGridCellPlacementCenter;
-    f.view = grid;
-    return f;
-}
-
-/*
  * on_library_edit_tag — see library_commands.h.
  */
 void
@@ -106,27 +49,18 @@ on_library_edit_tag(NotesLibrary *lib, gint64 tag_id)
 {
     shared_tag *tag = on_db_tag_get(lib.app->db, tag_id);
     if (tag == NULL) return;
-    NotesTagFields *f     = tag_fields(tag);
-    NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
-    NSString       *path  = @(lib.app->db->path);
-    SharedToolPanel *panel = [SharedToolPanel
-        panel_with_title:@"Edit Tag" headline:@""
-                subtitle:nil
-                  symbol:nil content:f.view buttons:@[@"OK", @"Cancel"] destructive:-1
-                 handler:^NSString *(NSInteger index) {
-        if (index != 0) return nil;                  /* Cancel */
+    NSString *path = @(lib.app->db->path);
+    shared_tag_panel_show(lib.window, @(tag->name), @(tag->emoji), tag->favorite,
+                          ^NSString *(NSString *emoji, BOOL favorite) {
         /* The panel is not modal: the database may have been switched. */
         if (lib.app->db == NULL || ![@(lib.app->db->path) isEqualToString:path]) return nil;
-        NSString *emoji = [f.emoji.stringValue stringByTrimmingCharactersInSet:space];
         if (!on_db_tag_set_emoji(lib.app->db, tag_id, emoji.UTF8String) ||
-            !on_db_tag_set_favorite(lib.app->db, tag_id, f.favorite.state == NSControlStateValueOn))
+            !on_db_tag_set_favorite(lib.app->db, tag_id, favorite))
             return @"The tag could not be changed.";
         on_library_refresh_all(lib);
         return nil;
-    }];
+    });
     shared_tag_free(tag);
-    [panel show_over:lib.window];
-    [panel.window makeFirstResponder:f.emoji];
 }
 
 /*
@@ -205,17 +139,13 @@ run_clear_tag(id target, id sender)
     if (tag == NULL) return;
     GArray   *notes = on_db_note_ids_with_tag(lib.app->db, tag_id);
     guint     n     = notes->len;
-    NSString *title = [NSString stringWithFormat:@"Are you sure you want to remove the tag %@ from %u %@?",
-                       @(tag->name), n, n == 1 ? @"note" : @"notes"];
-    NSString *note  = [NSString stringWithFormat:
-        @"Removing from All Notes will hide %@ in the sidebar, but it will still be available in "
-        @"the tags list. To delete, it must be removed from All Notes and All Tasks.", @(tag->name)];
+    NSString *name  = @(tag->name);
     g_array_unref(notes);
     shared_tag_free(tag);
 
     /* The panel is not modal: the database may have been switched. */
     NSString *path = @(lib.app->db->path);
-    shared_ui_confirm(lib.window, title, note, @"Remove", YES, ^(BOOL confirmed) {
+    shared_tag_confirm_clear(lib.window, name, n, @"note", @"task", ^(BOOL confirmed) {
         if (!confirmed || lib.app->db == NULL || ![@(lib.app->db->path) isEqualToString:path]) return;
         clear_tag(lib, tag_id);
     });
