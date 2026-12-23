@@ -99,7 +99,8 @@ void vault_series_init(vault_series *vs, const char *path);
  * vault_copy_update — keep a copy of the Vault database under its own name
  * in the backup folder ("Master.kdbx"), always the current version: a phone
  * can be pointed at it once and for all.  Written, whole, only when the
- * file has changed and is sound, as a backup is.  The copy is for reading:
+ * file has changed and is sound, as a backup is; it is given the file's own
+ * time, and while size and time agree the file is not read.  The copy is for reading:
  * one somebody else changed (its SHA-256 is not the one last put there,
  * SHARED_SETTING_VAULT_COPY) is renamed VAULT_COPY_ASIDE_PREFIX, its name
  * and the time, not overwritten.

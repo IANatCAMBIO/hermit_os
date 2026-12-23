@@ -833,8 +833,8 @@ show_below:(NSView *)anchor
 
 /*
  * scan_peers: — the scan for the processes holding the database open,
- * while the window is up; the list lands through the service's
- * state_changed.
+ * while anything of the window can be seen; the list lands through the
+ * service's state_changed.
  *
  * Inputs:
  *   sender — the timer, or nil
@@ -842,7 +842,9 @@ show_below:(NSView *)anchor
 - (void)
 scan_peers:(id)sender
 {
-    cdb_service_scan_peers(self.service, self.which);
+    if (sender == nil || (self.window.occlusionState & NSWindowOcclusionStateVisible)) {
+        cdb_service_scan_peers(self.service, self.which);
+    }
 }
 
 /*

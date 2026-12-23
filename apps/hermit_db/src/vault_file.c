@@ -759,6 +759,36 @@ copy_make_room(const char *copy, const char *path, const char *dir, const char *
 }
 
 /*
+ * same_time — were two files last changed at the same instant?
+ *
+ * Inputs:
+ *   a, b — what stat said of them
+ *
+ * Output: true when they were.
+ */
+static bool
+same_time(const struct stat *a, const struct stat *b)
+{
+    return a->st_mtimespec.tv_sec == b->st_mtimespec.tv_sec && a->st_mtimespec.tv_nsec == b->st_mtimespec.tv_nsec;
+}
+
+/*
+ * take_time — give the copy the time its original had before it was read,
+ * by which the next pass knows it is current.  A failure only means that
+ * pass reads the file again.
+ *
+ * Inputs:
+ *   copy — the copy
+ *   live — what stat said of the original before it was read
+ */
+static void
+take_time(const char *copy, const struct stat *live)
+{
+    struct timespec times[2] = { { .tv_nsec = UTIME_OMIT }, live->st_mtimespec };
+    utimensat(AT_FDCWD, copy, times, 0);
+}
+
+/*
  * vault_copy_update — see vault_file.h.
  */
 int
@@ -776,10 +806,14 @@ vault_copy_update(shared_db *db, const char *path, char **err)
     char       *copy = cdb_words("%s/%s", dir, strrchr(path, '/') + 1);
     char       *tmp  = cdb_words("%s/.%s.new-%d", dir, strrchr(path, '/') + 1, (int)getpid());
     struct stat live, there;
+    bool        known   = stat(path, &live) == 0;
     bool        present = stat(copy, &there) == 0;
     int         rc      = 0;
-    if (present && stat(path, &live) == 0 && live.st_dev == there.st_dev && live.st_ino == there.st_ino) {
+    if (known && present && live.st_dev == there.st_dev && live.st_ino == there.st_ino) {
         goto done;                   /* the backup folder is its own folder */
+    }
+    if (known && present && live.st_size == there.st_size && same_time(&live, &there)) {
+        goto done;                   /* unchanged since it was copied: not even read */
     }
     if (read_whole(path, &file, err) != 0) {
         rc = -1;
@@ -788,7 +822,9 @@ vault_copy_update(shared_db *db, const char *path, char **err)
     vault_proof_fingerprint(file.bytes, file.len, sha256);
     shared_settings_get(db, SHARED_SETTING_VAULT_COPY, &last, NULL);
     if (present && last != NULL && strcmp(last, sha256) == 0 && there.st_size == (off_t)file.len) {
-        rc = 0;                      /* current                             */
+        if (known) {                 /* current: the next pass need not read it */
+            take_time(copy, &live);
+        }
     } else if (sound_check(&file, NULL, &found, &proof) != 0) {
         *err = cdb_words("the copy was not updated: %s", found);
         rc   = -1;
@@ -800,6 +836,9 @@ vault_copy_update(shared_db *db, const char *path, char **err)
         *err = cdb_words("cannot write %s: %s", copy, strerror(errno));
         rc   = -1;
     } else {
+        if (known) {
+            take_time(copy, &live);
+        }
         rc = shared_settings_set(db, SHARED_SETTING_VAULT_COPY, sha256, err) == 0 ? 1 : -1;
     }
     if (rc < 0) {

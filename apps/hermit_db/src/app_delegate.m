@@ -33,7 +33,8 @@ static const CGFloat about_icon_size = 128.0;
 /* ── The service's hooks ────────────────────────────────────────────────── */
 
 /*
- * hook_state_changed — a fact the window shows moved: repaint it.
+ * hook_state_changed — a fact the window shows moved: repaint it, if it is
+ * up. One that is hidden is read afresh when it is shown.
  *
  * Inputs:
  *   service — the service (unused)
@@ -43,7 +44,9 @@ static void
 hook_state_changed(cdb_service *service, void *ctx)
 {
     cdb_app_delegate *d = (__bridge cdb_app_delegate *)ctx;
-    [d.window refresh];
+    if (d.window.window.isVisible || d.window.window.isMiniaturized) {
+        [d.window refresh];
+    }
 }
 
 /*
@@ -181,7 +184,7 @@ item_clicked:(id)sender
         return;
     }
     if (self.window.window.isVisible && self.window.window.isKeyWindow) {
-        [self.window.window orderOut:nil];
+        [self.window close];         /* as its close button: the scan stops too */
     } else {
         [self.window show_below:self.status_item.button];
     }

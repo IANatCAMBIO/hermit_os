@@ -20,6 +20,10 @@ static const double cdb_look_first_poll_s = 5.0;
  * every page, so it is not something to run every minute.                   */
 static const double cdb_look_check_interval_s = 24.0 * 60.0 * 60.0;
 
+/* How often, while a Vault database is looked after, the shared database is
+ * asked whether Vault recorded something about it.                          */
+static const double cdb_look_proof_poll_s = 5.0;
+
 /* How often the window, while it is up, scans for the processes holding
  * the database open.                                                         */
 static const double cdb_look_peer_scan_s = 5.0;

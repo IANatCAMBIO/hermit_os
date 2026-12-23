@@ -537,6 +537,10 @@ test_copy(shared_db *db, const char *path, const char *vault)
     check(cdb_backup_run(cdb_vault, path, vault, true, NULL) == cdb_backup_none && holds(copy, &g) &&
           find(dest, "Master-", last) == 1 && find(dest, VAULT_COPY_ASIDE_PREFIX, last) == 0,
           "copy: current again though no backup is due");
+    struct stat live, kept;
+    check(stat(vault, &live) == 0 && stat(copy, &kept) == 0 && memcmp(&live.st_mtimespec, &kept.st_mtimespec,
+          sizeof live.st_mtimespec) == 0 && chmod(vault, 0) == 0 && vault_copy_update(db, vault, &err) == 0 &&
+          chmod(vault, 0600) == 0, "copy: has the file's time, and an unchanged file is not read again");
     store(copy, &h, h.len);
     store(vault, &f, f.len);
     check(cdb_backup_run(cdb_vault, path, vault, true, NULL) == cdb_backup_none && holds(copy, &f) &&

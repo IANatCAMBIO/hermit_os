@@ -174,6 +174,111 @@ changed(cdb_service *s)
     }
 }
 
+/* ── Timers ──────────────────────────────────────────────────────────────── */
+
+/*
+ * timer_arm — a repeating timer on the main queue.
+ *
+ * Inputs:
+ *   first    — seconds until the first firing
+ *   interval — seconds between firings
+ *   handler  — what runs
+ *
+ * Output: the source, resumed; cancel and release it to stop it.
+ */
+static dispatch_source_t
+timer_arm(double first, double interval, dispatch_block_t handler)
+{
+    dispatch_source_t t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
+                                                 dispatch_get_main_queue());
+    dispatch_source_set_timer(t, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(first * NSEC_PER_SEC)),
+                              (uint64_t)(interval * NSEC_PER_SEC), NSEC_PER_SEC);
+    dispatch_source_set_event_handler(t, handler);
+    dispatch_resume(t);
+    return t;
+}
+
+/*
+ * timer_stop — cancel a timer, if there is one.
+ *
+ * Inputs:
+ *   timer — the source, or NULL
+ */
+static void
+timer_stop(dispatch_source_t timer)
+{
+    if (timer != NULL) {
+        dispatch_source_cancel(timer);
+    }
+}
+
+/* ── What Vault proves ───────────────────────────────────────────────────── */
+
+/*
+ * proofs_changed — has Vault's record in the shared database changed since
+ * it was last looked at?
+ *
+ * Inputs:
+ *   s — the service
+ *
+ * Output: true when it has; the new one is then the one last seen.
+ */
+static bool
+proofs_changed(cdb_service *s)
+{
+    char *now = NULL;
+    if (shared_settings_get(s->db, SHARED_SETTING_VAULT_PROOFS, &now, NULL) < 0) {
+        return false;
+    }
+    if (now == NULL ? s->proofs == NULL : s->proofs != NULL && strcmp(now, s->proofs) == 0) {
+        free(now);
+        return false;
+    }
+    free(s->proofs);
+    s->proofs = now;
+    return true;
+}
+
+/*
+ * proofs_poll — when another process wrote to the shared database and Vault
+ * recorded something in it, check the Vault database again.  A check
+ * already running may have read the old record, so another follows it.
+ *
+ * Inputs:
+ *   s — the service
+ */
+static void
+proofs_poll(cdb_service *s)
+{
+    tracked_file *f = &s->files[cdb_vault];
+    if (s->db == NULL || shared_db_changed(s->db) != 1 || !proofs_changed(s)) {
+        return;
+    }
+    if (f->checking) {
+        f->check_again = true;
+    } else {
+        cdb_service_check_now(s, cdb_vault);
+    }
+}
+
+/*
+ * proofs_watch — look for Vault's findings while there is a Vault database,
+ * and wake for nothing while there is none.
+ *
+ * Inputs:
+ *   s — the service; called whenever the Vault database changes
+ */
+static void
+proofs_watch(cdb_service *s)
+{
+    if (s->files[cdb_vault].path == NULL) {
+        timer_stop(s->proof_timer);
+        s->proof_timer = NULL;
+    } else if (s->proof_timer == NULL) {
+        s->proof_timer = timer_arm(cdb_look_proof_poll_s, cdb_look_proof_poll_s, ^{ proofs_poll(s); });
+    }
+}
+
 /* ── The probe and the check ─────────────────────────────────────────────── */
 
 /*
@@ -263,6 +368,7 @@ adopt_landed(cdb_service *s, const probe_job *job)
     }
     file_forget(f);
     f->path = strdup(job->path);
+    proofs_watch(s);
     return true;
 }
 
@@ -542,93 +648,6 @@ cdb_service_scanning(cdb_service *s, cdb_which which)
     return s->files[which].scanning;
 }
 
-/* ── Timers ──────────────────────────────────────────────────────────────── */
-
-/*
- * timer_arm — a repeating timer on the main queue.
- *
- * Inputs:
- *   first    — seconds until the first firing
- *   interval — seconds between firings
- *   handler  — what runs
- *
- * Output: the source, resumed; cancel and release it to stop it.
- */
-static dispatch_source_t
-timer_arm(double first, double interval, dispatch_block_t handler)
-{
-    dispatch_source_t t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
-                                                 dispatch_get_main_queue());
-    dispatch_source_set_timer(t, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(first * NSEC_PER_SEC)),
-                              (uint64_t)(interval * NSEC_PER_SEC), NSEC_PER_SEC);
-    dispatch_source_set_event_handler(t, handler);
-    dispatch_resume(t);
-    return t;
-}
-
-/*
- * timer_stop — cancel a timer, if there is one.
- *
- * Inputs:
- *   timer — the source, or NULL
- */
-static void
-timer_stop(dispatch_source_t timer)
-{
-    if (timer != NULL) {
-        dispatch_source_cancel(timer);
-    }
-}
-
-/* ── What Vault proves ───────────────────────────────────────────────────── */
-
-/*
- * proofs_changed — has Vault's record in the shared database changed since
- * it was last looked at?
- *
- * Inputs:
- *   s — the service
- *
- * Output: true when it has; the new one is then the one last seen.
- */
-static bool
-proofs_changed(cdb_service *s)
-{
-    char *now = NULL;
-    if (shared_settings_get(s->db, SHARED_SETTING_VAULT_PROOFS, &now, NULL) < 0) {
-        return false;
-    }
-    if (now == NULL ? s->proofs == NULL : s->proofs != NULL && strcmp(now, s->proofs) == 0) {
-        free(now);
-        return false;
-    }
-    free(s->proofs);
-    s->proofs = now;
-    return true;
-}
-
-/*
- * proofs_poll — when another process wrote to the shared database and Vault
- * recorded something in it, check the Vault database again.  A check
- * already running may have read the old record, so another follows it.
- *
- * Inputs:
- *   s — the service
- */
-static void
-proofs_poll(cdb_service *s)
-{
-    tracked_file *f = &s->files[cdb_vault];
-    if (s->db == NULL || shared_db_changed(s->db) != 1 || !proofs_changed(s)) {
-        return;
-    }
-    if (f->checking) {
-        f->check_again = true;
-    } else {
-        cdb_service_check_now(s, cdb_vault);
-    }
-}
-
 /* ── Start and stop ──────────────────────────────────────────────────────── */
 
 /*
@@ -673,7 +692,7 @@ cdb_service_start(const cdb_service_hooks *hooks, cdb_open_kind *kind, char **er
         probe_start(s, cdb_vault, true, NULL);
     }
     proofs_changed(s);                         /* what is there now is no news */
-    s->proof_timer  = timer_arm(SHARED_DB_POLL_SECONDS, SHARED_DB_POLL_SECONDS, ^{ proofs_poll(s); });
+    proofs_watch(s);
     s->backup_timer = timer_arm(cdb_look_first_poll_s, SHARED_BACKUP_POLL_MIN * 60.0,
                                 ^{
         backup_launch(s, cdb_shared, true);
@@ -871,6 +890,7 @@ cdb_service_set_vault(cdb_service *s, const char *path)
         return;
     }
     file_forget(f);
+    proofs_watch(s);
     changed(s);
 }
 
