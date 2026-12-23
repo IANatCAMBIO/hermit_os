@@ -1125,25 +1125,6 @@ migrate_from_204(sqlite3 *sq, char **err)
 }
 
 /*
- * migrate_from_205 — the step from version 205 to 206: a recurring task is
- * never Done.  Completing it logs the iteration in task_completion (new,
- * with its index and change_rev triggers) and moves its due date on, so
- * the reset lead and the next-occurrence stamp have nothing left to say
- * and go (tasks.recur_lead, tasks.recur_next); and every recurring task
- * carries the tag SHARED_DB_RECUR_TAG_NAME,
- * which the new triggers keep from here on and this step gives the tasks
- * already recurring.  A recurring task sitting Done is left as it is: the
- * Tasks app completes that iteration at its next launch
- * (tasks/src/recur.h), the one place that knows the calendar arithmetic.
- *
- * Inputs:
- *   sq  — handle inside the migration's transaction.
- *   err — optional error out-param.
- *
- * Output:
- *   0 on success, -1 on failure (the caller rolls back).
- */
-/*
  * drop_task_columns — drop the `tasks` columns a step retires, each only
  * when the file still has it: a file built from 100 in the same run by the
  * current TASKS_TABLE never had the columns a later step drops.
@@ -1177,6 +1158,25 @@ drop_task_columns(sqlite3 *sq, const char *const *names, size_t count, char **er
     return 0;
 }
 
+/*
+ * migrate_from_205 — the step from version 205 to 206: a recurring task is
+ * never Done.  Completing it logs the iteration in task_completion (new,
+ * with its index and change_rev triggers) and moves its due date on, so
+ * the reset lead and the next-occurrence stamp have nothing left to say
+ * and go (tasks.recur_lead, tasks.recur_next); and every recurring task
+ * carries the tag SHARED_DB_RECUR_TAG_NAME,
+ * which the new triggers keep from here on and this step gives the tasks
+ * already recurring.  A recurring task sitting Done is left as it is: the
+ * Tasks app completes that iteration at its next launch
+ * (tasks/src/recur.h), the one place that knows the calendar arithmetic.
+ *
+ * Inputs:
+ *   sq  — handle inside the migration's transaction.
+ *   err — optional error out-param.
+ *
+ * Output:
+ *   0 on success, -1 on failure (the caller rolls back).
+ */
 static int
 migrate_from_205(sqlite3 *sq, char **err)
 {
@@ -2258,6 +2258,28 @@ sweep_stale_creations(const char *path)
 }
 
 /*
+ * remove_sides — unlink a temporary file and its -wal / -shm / -journal.
+ * Only ever called on a name this module made with mkstemp.
+ *
+ * Inputs:
+ *   tmp — the temporary file.
+ *
+ * Output:
+ *   none.
+ */
+static void
+remove_sides(const char *tmp)
+{
+    for (size_t i = 0; i < sizeof db_sides / sizeof *db_sides; i++) {
+        char *p = str_printf("%s%s", tmp, db_sides[i]);
+        if (p != NULL) {
+            unlink(p);
+            free(p);
+        }
+    }
+}
+
+/*
  * create_file — create the shared database at `path`, which does not
  * exist, atomically: build it complete under a hidden temporary name in
  * the same directory, then link_exclusive() it to `path`.  When `path`
@@ -2323,13 +2345,7 @@ create_file(const char *path, char **err)
         rc = shared_db_set_err(err, "cannot create %s: %s", path, strerror(e));
     }
     /* Only our private temporary name and its sidecars: never `path`'s.  */
-    for (size_t i = 0; i < sizeof db_sides / sizeof *db_sides; i++) {
-        char *p = str_printf("%s%s", tmp, db_sides[i]);
-        if (p != NULL) {
-            unlink(p);
-            free(p);
-        }
-    }
+    remove_sides(tmp);
     free(tmp);
     return rc;
 }
@@ -3441,6 +3457,30 @@ clean_stale(const char *dir)
 }
 
 /*
+ * utc_stamp — a time as the names of backups and set-aside folders carry
+ * it: "YYYYMMDD-HHMMSSZ", UTC.
+ *
+ * Inputs:
+ *   now   — the time.
+ *   stamp — receives it.
+ *   size  — size of stamp.
+ *   err   — optional error out-param.
+ *
+ * Output:
+ *   0 on success, -1 on failure.
+ */
+static int
+utc_stamp(time_t now, char *stamp, size_t size, char **err)
+{
+    struct tm tm;
+    if (gmtime_r(&now, &tm) == NULL
+        || strftime(stamp, size, "%Y%m%d-%H%M%SZ", &tm) == 0) {
+        return shared_db_set_err(err, "cannot format the time for a name");
+    }
+    return 0;
+}
+
+/*
  * publish_backup — give the verified copy its final name in `dir`: the
  * UTC time `now` as "YYYYMMDD-HHMMSSZ" between the series' name prefix and
  * suffix, or the first free "_NN" variant.  link_exclusive fails with EEXIST instead of
@@ -3460,11 +3500,8 @@ static char *
 publish_backup(const shared_backup_series *series, const char *copy,
                const char *dir, time_t now, char **err)
 {
-    struct tm tm;
     char stamp[32];
-    if (gmtime_r(&now, &tm) == NULL
-        || strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%SZ", &tm) == 0) {
-        shared_db_set_err(err, "cannot format the backup time");
+    if (utc_stamp(now, stamp, sizeof stamp, err) != 0) {
         return NULL;
     }
     for (int seq = 0; seq < 100; seq++) {
@@ -3837,6 +3874,32 @@ same_content(const char *path_a, const char *path_b)
 }
 
 /*
+ * vacuum_into — write a compact copy of an open database to a file.
+ *
+ * Inputs:
+ *   sq   — the open handle, no transaction open.
+ *   dest — the file to write, absent or empty.
+ *   err  — optional error out-param.
+ *
+ * Output:
+ *   0 when `dest` holds the copy, -1 on failure.
+ */
+static int
+vacuum_into(sqlite3 *sq, const char *dest, char **err)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc = 0;
+    if (sqlite3_prepare_v2(sq, "VACUUM INTO ?", -1, &stmt, NULL) != SQLITE_OK
+        || sqlite3_bind_text(stmt, 1, dest, -1, SQLITE_TRANSIENT) != SQLITE_OK
+        || sqlite3_step(stmt) != SQLITE_DONE) {
+        rc = shared_db_set_err(err, "cannot copy %s to %s: %s",
+                               sqlite3_db_filename(sq, "main"), dest, sqlite3_errmsg(sq));
+    }
+    sqlite3_finalize(stmt);
+    return rc;
+}
+
+/*
  * copy_database — the shared database's own copy (shared_backup_series'
  * copy): VACUUM INTO, then verify_backup.  The copy stays in
  * rollback-journal mode, a single self-contained file.
@@ -3855,19 +3918,8 @@ static int
 copy_database(const char *dest, const char *newest, void *ctx, char **err)
 {
     shared_db *db = ctx;
-    sqlite3_stmt *stmt = NULL;
     struct stamps source;
-    int rc = read_stamps(db->sq, &source, err) == 0 ? 0 : -1;
-    if (rc == 0
-        && (sqlite3_prepare_v2(db->sq, "VACUUM INTO ?", -1, &stmt, NULL)
-                != SQLITE_OK
-            || sqlite3_bind_text(stmt, 1, dest, -1, SQLITE_TRANSIENT)
-                != SQLITE_OK
-            || sqlite3_step(stmt) != SQLITE_DONE)) {
-        rc = shared_db_set_err(err, "VACUUM INTO %s failed: %s", dest,
-                               sqlite3_errmsg(db->sq));
-    }
-    sqlite3_finalize(stmt);
+    int rc = read_stamps(db->sq, &source, err) == 0 ? vacuum_into(db->sq, dest, err) : -1;
     if (rc == 0 && newest != NULL && same_content(dest, newest)) {
         return 1;
     }
@@ -4238,28 +4290,6 @@ same_file(const char *a, const char *b)
 }
 
 /*
- * remove_sides — unlink a temporary file and its -wal / -shm / -journal.
- * Only ever called on a name this module made with mkstemp.
- *
- * Inputs:
- *   tmp — the temporary file.
- *
- * Output:
- *   none.
- */
-static void
-remove_sides(const char *tmp)
-{
-    for (size_t i = 0; i < sizeof db_sides / sizeof *db_sides; i++) {
-        char *p = str_printf("%s%s", tmp, db_sides[i]);
-        if (p != NULL) {
-            unlink(p);
-            free(p);
-        }
-    }
-}
-
-/*
  * restore_copy — VACUUM INTO the empty file `tmp` from `backup`, over a
  * read-only connection to the backup.
  *
@@ -4278,15 +4308,7 @@ restore_copy(const char *backup, const char *tmp, char **err)
     if (open_handle(backup, SQLITE_OPEN_READONLY, &sq, err) != 0) {
         return -1;
     }
-    sqlite3_stmt *stmt = NULL;
-    int rc = 0;
-    if (sqlite3_prepare_v2(sq, "VACUUM INTO ?", -1, &stmt, NULL) != SQLITE_OK
-        || sqlite3_bind_text(stmt, 1, tmp, -1, SQLITE_TRANSIENT) != SQLITE_OK
-        || sqlite3_step(stmt) != SQLITE_DONE) {
-        rc = shared_db_set_err(err, "cannot copy %s: %s", backup,
-                               sqlite3_errmsg(sq));
-    }
-    sqlite3_finalize(stmt);
+    int rc = vacuum_into(sq, tmp, err);
     sqlite3_close(sq);
     return rc;
 }
@@ -4407,11 +4429,8 @@ restore_live(const char *path, const char *backup, char **values,
 static char *
 make_aside_dir(const char *dir, time_t now, char **err)
 {
-    struct tm tm;
     char stamp[32];
-    if (gmtime_r(&now, &tm) == NULL
-        || strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%SZ", &tm) == 0) {
-        shared_db_set_err(err, "cannot format the restore time");
+    if (utc_stamp(now, stamp, sizeof stamp, err) != 0) {
         return NULL;
     }
     for (int seq = 0; seq < 100; seq++) {
