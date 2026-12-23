@@ -287,6 +287,7 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
   [MPAutotypeDaemon defaultDaemon];
   [self.menu_bar start];
   browser_fill_start();
+  shared_ui_quit_on_signals(nil);
   self.startupState |= MPAppStartupStateFinishedLaunch;
   // Here we just opt-in for allowing our bar to be customized throughout the app.
   NSApplication.sharedApplication.automaticCustomizeTouchBarMenuItemEnabled = YES;

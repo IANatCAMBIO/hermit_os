@@ -88,6 +88,7 @@ applicationDidFinishLaunching:(NSNotification *)note
     [content addSubview:board];
     board.status_label = status;
     [board new_game:nil];
+    shared_ui_quit_on_signals(nil);
 
     NSApp.mainMenu = build_menu_bar();
     _window = [[NSWindow alloc] initWithContentRect:content.frame

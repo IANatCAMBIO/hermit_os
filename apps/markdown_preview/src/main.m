@@ -153,6 +153,7 @@ changeFont:(NSFontManager *)sender
 applicationDidFinishLaunching:(NSNotification *)notification
 {
     build_main_menu();
+    shared_ui_quit_on_signals(nil);
     NSFontManager.sharedFontManager.target = self;
     if (self.windows.count == 0) {
         [self open_document:nil];
