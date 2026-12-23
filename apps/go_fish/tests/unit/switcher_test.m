@@ -11,7 +11,7 @@
 //
 // Build and run: make test
 
-#include "../../src/cocoa.h"
+#include "../../src/backend.h"
 #include "../../src/switcher.h"
 #import "test_check.h"
 

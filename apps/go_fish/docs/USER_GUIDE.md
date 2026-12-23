@@ -202,16 +202,16 @@ the quick-switch delay) and **Overrides** (window title overrides; drag the
 window taller for more of the table). Other configuration points live in
 the source:
 
-| Setting              | Where to change in source                  | Default                  |
-| -------------------- | ------------------------------------------ | ------------------------ |
-| Trigger keys         | `cocoa.m` → `gf_switch_hotkeys`            | Tab, \`                  |
-| Tile size            | `cocoa.m` → `gf_fullTileWidth`             | 1/6 of screen width or 1/3.75 of its height, whichever is smaller; at least 240pt |
-| Panel clamp          | `cocoa.m` → `gf_gridLayout` `availW`/`availH` | 90% × 85% of screen      |
-| Per-app AX timeout   | `cocoa.m` → `kAXAppTimeout`                | 0.1 s                    |
-| Thumbnail cache cap  | `cocoa.m` → `kThumbCap`                    | 30 entries               |
-| Thumbnail stale-after| `cocoa.m` → `kThumbStaleAfter`             | 30 s                     |
-| Cascade offset       | `cocoa.m` → `gf_cascadeAll` `offset`       | 32pt                     |
-| Cascade target size  | `cocoa.m` → `gf_cascadeAll` `targetW/H`    | 75% of vf, clamped       |
+| Setting               | Where to change in source                          | Default                  |
+| --------------------- | -------------------------------------------------- | ------------------------ |
+| Trigger keys          | `hotkeys.m` → `gf_switch_hotkeys`                  | Tab, \`                  |
+| Tile size             | `panel_view.m` → `gf_fullTileWidth`                | 1/6 of screen width or 1/3.75 of its height, whichever is smaller; at least 240pt |
+| Panel clamp           | `panel_view.m` → `gf_gridLayout` `availW`/`availH` | 90% × 85% of screen      |
+| Per-app AX timeout    | `windows.h` → `kAXAppTimeout`                      | 0.1 s                    |
+| Thumbnail cache cap   | `thumbs.m` → `kThumbCap`                           | 30 entries               |
+| Thumbnail stale-after | `thumbs.m` → `kThumbStaleAfter`                    | 30 s                     |
+| Cascade offset        | `arrange.m` → `gf_cascadeGeometry` `offset`        | 32pt                     |
+| Cascade target size   | `arrange.m` → `gf_cascadeGeometry`                 | 75% of vf, clamped       |
 
 To rebuild after editing, see [BUILD.md](BUILD.md).
 
@@ -346,7 +346,7 @@ in unusual states.
 ### An app shows up as "not responding"
 
 The app didn't reply to go_fish's AX windows query within the per-app
-budget (100 ms by default — see `kAXAppTimeout` in `cocoa.m`). The most
+budget (100 ms by default — see `kAXAppTimeout` in `windows.h`). The most
 common causes are an app stuck waiting on disk/network, mid-launch
 initialization, or an in-progress modal that hasn't fully realized. The
 placeholder tile lets you still bring the app forward — clicking it

@@ -1,11 +1,11 @@
 #pragma once
 
-#include "cocoa.h"
+#include "backend.h"
 
 // Switcher state machine — the event-driven core that owns the window list,
 // the selected index, and the open/closed state. Formerly switcher.go; these
 // functions were the cgo //export surface and are now plain C, called directly
-// by the hotkey handler and panel UI in cocoa.m.
+// by the hotkey handler (hotkeys.m) and the grid (panel_view.m).
 //
 // All are invoked on the main thread (the hotkey handler, the release poll and
 // the panel mouse handlers all run on the main run loop). They guard the shared state

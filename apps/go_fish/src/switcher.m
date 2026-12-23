@@ -4,7 +4,7 @@
 // the open/closed flag. The hotkey handler (Cmd+Tab / Cmd+` / Esc / modifier
 // release) and the panel's mouse handlers call the gfOn* / gfSetSelection functions
 // declared in switcher.h; those drive the panel through the gf_* functions
-// implemented in cocoa.m.
+// declared in backend.h.
 //
 // Threading: every entry point runs on the main thread, but we hold gSwMu
 // across each one anyway — it's the contract the Go original kept, and it's
@@ -18,7 +18,7 @@
 // the lock before starting the snapshot, so the completion never contends with
 // the call that scheduled it.
 
-#include "cocoa.h"
+#include "backend.h"
 #include "switcher.h"
 
 #include <pthread.h>
@@ -40,7 +40,7 @@ static pthread_mutex_t gSwMu = PTHREAD_MUTEX_INITIALIZER;
 static gf_window_t *gSwList     = NULL;
 static int          gSwCount    = 0;
 static int          gSwSelected = 0;
-static bool         gSwOpen     = false;   // panel is up (mirrors cocoa's gActive)
+static bool         gSwOpen     = false;   // panel is up (mirrors panel.m's gActive)
 
 // Pending-snapshot state. Enumeration no longer blocks the main thread, so
 // there is now a window between the opening hotkey press and the list arriving

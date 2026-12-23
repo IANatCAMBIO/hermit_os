@@ -37,8 +37,7 @@ open go_fish.app         # or: make run
 
 The build does four things:
 
-1. Compiles `main.m`, `cocoa.m`, `switcher.m` and the shared interface
-   modules into `build/`, and links `go_fish.app/Contents/MacOS/go_fish`.
+1. Compiles everything in `src/` and the shared interface modules into `build/`, and links `go_fish.app/Contents/MacOS/go_fish`.
 2. Assembles the rest of the bundle: `Contents/Info.plist` (copied from
    `resources/Info.plist`) and, in `Contents/Resources`, `app_icon.icns`,
    `app_icon.png` and `maui.png`. The icon is built from the *same*
@@ -82,7 +81,7 @@ The `FWORKS` variable in the `Makefile` lists these system frameworks:
 - `CoreServices` — `LSSharedFileList` (the **Start at boot** Login Items entry)
 
 `CGWindowListCreateImage` was obsoleted in the macOS 15 SDK headers, so the
-build does **not** reference it directly. Instead `cocoa.m` resolves it at
+build does **not** reference it directly. Instead `private_api.m` resolves it at
 runtime via `dlsym(RTLD_DEFAULT, "CGWindowListCreateImage")`. The symbol is
 still shipped in `CoreGraphics.framework`; if Apple eventually removes it,
 thumbnails will fall back to app icons and the program will keep working.
@@ -107,7 +106,7 @@ make test
 
 `tests/unit/switcher_test.m` exercises the switcher state machine in
 `src/switcher.m`. It links that file against **stub** `gf_*` backend functions
-defined in the test itself — it deliberately does not link `cocoa.m` — so the
+defined in the test itself — it deliberately links nothing else of the app — so the
 tests need no Accessibility permission, no window server, no built bundle, and
 have no side effects on your desktop. The binary lands in `build/`.
 
@@ -124,9 +123,8 @@ They were unreachable while enumeration blocked the main thread.
 
 ### `'CGWindowListCreateImage' is unavailable: obsoleted in macOS 15.0`
 
-Means an old copy of `cocoa.m` still calls the function directly. Make sure
-your `cocoa.m` declares `gCGWindowListCreateImage` via `dlsym` and calls
-through that pointer instead.
+Means something calls the function directly. Call it through
+`gCGWindowListCreateImage` (`private_api.h`), which is looked up with `dlsym`.
 
 
 ### `ld: framework not found`
@@ -237,31 +235,38 @@ go_fish/
     ├── switcher.m         # switcher state machine: gfOnHotkey / gfOnCommit /
     │                      #   gfOnCancel / gfSetSelection / gfOnClose /
     │                      #   gfOnFocus / gfToggleSort
-    ├── cocoa.h            # C interface exposed by cocoa.m (gf_* functions)
-    └── cocoa.m            # Cocoa: hotkeys, parallelized AX enumeration,
-                           #   panel UI, status item + menu (Show Window Grid /
-                           #   Minimize All / Cascade All / About… /
-                           #   Settings… / Quit),
-                           #   Settings window (lib/shared_ui's, with
-                           #   General: Start at boot; Behavior: grid
-                           #   toggles, hotkey, quick-switch delay;
-                           #   Overrides: title overrides), MRU,
-                           #   thumbnail cache, activation, close, bulk minimize /
-                           #   cascade, Login Items install/uninstall
+    ├── backend.h          # what the switcher and main.m call (gf_* functions)
+    ├── app.m              # permissions and the run loop
+    ├── hotkeys            # Cmd+Tab, Cmd+` and Escape; the modifier release
+    ├── windows            # every app's windows, by Accessibility, in parallel
+    ├── mru                # which window was used last
+    ├── thumbs             # thumbnail captures and their cache
+    ├── panel_view         # the grid's layout, drawing and mouse
+    ├── panel              # the grid's window: entries, show, update, hide
+    ├── activate.m         # bring a window forward, close it, quit its app
+    ├── arrange.m          # Minimize All, Cascade All, the cascade and tile buttons
+    ├── overrides          # names and icons the user gives windows
+    ├── prefs              # the settings, as the running switcher reads them
+    ├── settings_window    # Settings (lib/shared_ui's window)
+    ├── status_menu        # the hook in the menu bar and its menu
+    ├── login_item.m       # Start at boot
+    └── private_api        # calls macOS has no public header for
 ```
 
-### Internal surface (cocoa.h / switcher.h)
+### Internal surface (backend.h / switcher.h)
 
-The program is one Objective-C target split across three translation units.
-The seam between the switcher state machine (`switcher.m`) and the Cocoa layer
-(`cocoa.m`) is a small C surface worth knowing if you're editing either side:
+A name without an extension is a pair, `.h` and `.m`; the header has what the
+other files use of it.
 
-- `switcher.h` — the event entry points `cocoa.m` calls when the user acts:
+The seam between the switcher state machine (`switcher.m`) and the rest
+(the backend) is a small C surface worth knowing if you're editing either side:
+
+- `switcher.h` — the event entry points the backend calls when the user acts:
   `gfOnHotkey`, `gfOnCommit`, `gfOnCancel`, `gfSetSelection`, `gfOnClose`,
   `gfOnFocus`, `gfToggleSort`. They own the live window list and the selected
   index. All are called on the main thread, and none of them block on window
   enumeration — `gfOnHotkey` starts the snapshot and returns.
-- `cocoa.h` — the `gf_*` functions `switcher.m` and `main.m` call to drive the
+- `backend.h` — the `gf_*` functions `switcher.m` and `main.m` call to drive the
   UI and query window state:
 
 - `gf_enumerateWindowsAsync(filterPID, done)` — the snapshot call used on the
@@ -329,18 +334,18 @@ The seam between the switcher state machine (`switcher.m`) and the Cocoa layer
   reports as not installed. Effective on next login; the current instance
   is left running.
 
-Both images ship in the bundle's `Contents/Resources` and `cocoa.m` loads
+Both images ship in the bundle's `Contents/Resources` and `status_menu.m` loads
 them from there by name (`gf_bundle_png`): `app_icon.png` becomes the
 menu-bar icon when `gf_run` installs the status item, and `maui.png` is the
 About panel's picture. The executable run directly inside the bundle
 (`./go_fish.app/Contents/MacOS/go_fish`) finds them; a copy of the binary
 taken out of the `.app` runs without the menu-bar icon and About picture. To
 swap the icon, replace `resources/app_icon.png` and rebuild: it is both the
-app icon and the menu-bar icon. `cocoa.m` handles both source styles:
+app icon and the menu-bar icon. `status_menu.m` handles both source styles:
 
 - **Transparent-background** images (PNG with alpha) — used as-is; the
   alpha channel already encodes the silhouette.
-- **Opaque-background** images (JPEG, black-on-white) — `cocoa.m` maps
+- **Opaque-background** images (JPEG, black-on-white) — `status_menu.m` maps
   luminance to alpha so the bright background becomes transparent.
 
 In either case the result is set as a `template` `NSImage`, so AppKit
