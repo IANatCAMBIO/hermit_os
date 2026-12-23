@@ -348,11 +348,12 @@ typedef NS_ENUM(NSUInteger, MPAlertContext) {
     self.passwordInputController = [[MPPasswordInputController alloc] init];
   }
   self.contentViewController = self.passwordInputController;
-  [self.passwordInputController requestPasswordWithMessage:message cancelLabel:nil completionHandler:^BOOL(KPKCompositeKey* compositeKey, NSURL* keyURL, BOOL didCancel, NSError *__autoreleasing *error) {
-    if(didCancel) {
-      return NO;
+  [self.passwordInputController requestPasswordWithMessage:message cancelLabel:nil completionHandler:^(KPKCompositeKey *key, NSURL *key_file_url, BOOL cancelled, password_input_answer answer) {
+    if(cancelled) {
+      answer(YES, nil);
+      return;
     }
-    return [((MPDocument *)self.document) unlockWithPassword:compositeKey keyFileURL:keyURL error:error ];
+    [(MPDocument *)self.document unlock_with_key:key key_file:key_file_url done:answer];
   }];
 }
 

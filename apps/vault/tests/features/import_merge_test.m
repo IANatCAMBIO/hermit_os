@@ -80,11 +80,14 @@ check_merge(BOOL changed_here)
         mine.tree.metaData.masterKeyChanged = [NSDate dateWithTimeIntervalSinceNow:60];
     }
     [mine mergeWithContentsFromURL:mine.fileURL key:check_password_key(@"theirs")];
+    NSDictionary *file = [NSFileManager.defaultManager attributesOfItemAtPath:mine.fileURL.path error:nil];
+    check(check_wait(^bool { return [mine.fileModificationDate isEqual:file.fileModificationDate]; }, 30.0),
+          @"merge: the file is read and merged");
     check([mine writeToURL:mine.fileURL ofType:mine.fileType error:&error], @"merge: the result is saved");
 
     NSString   *wanted   = changed_here ? @"mine" : @"theirs";
     MPDocument *reopened = check_open_url(mine.fileURL);
-    check([reopened unlockWithPassword:check_password_key(wanted) keyFileURL:nil error:&error],
+    check(check_try_unlock(reopened, check_password_key(wanted), nil, &error),
           changed_here ? @"merge: a password changed here since is kept"
                        : @"merge: the file keeps its new password");
 }

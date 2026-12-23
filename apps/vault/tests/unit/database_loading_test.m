@@ -44,7 +44,7 @@ check_kdb_wrong_password(void)
     MPDocument *document = check_open_sample(@"test_password_1234.kdb");
     NSError    *error    = nil;
 
-    check(![document unlockWithPassword:check_password_key(@"123") keyFileURL:nil error:&error],
+    check(!check_try_unlock(document, check_password_key(@"123"), nil, &error),
           @"kdb: a wrong password does not unlock it");
     check(error != nil, @"kdb: a wrong password gives an error");
     check(document.encrypted && document.tree == nil, @"kdb: it stays locked");

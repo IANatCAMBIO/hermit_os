@@ -100,7 +100,7 @@ check_damage(NSURL *good)
     [flipped writeToURL:url atomically:YES];
 
     MPDocument *document = check_open_url(url);
-    check(![document unlockWithPassword:check_password_key(@"1234") keyFileURL:nil error:NULL]
+    check(!check_try_unlock(document, check_password_key(@"1234"), nil, NULL)
               && proof_of(url, &proof) && !proof.sound,
           @"damage: a changed byte is found on unlock and recorded");
     check(read_back(url, @"1234", sound), @"damage: a save that reached the disk changed is reported");
@@ -145,7 +145,7 @@ main(int argc, const char *argv[])
 
         check_spin(1.1);                 /* the time is in whole seconds */
         document = check_open_url(url);
-        check(![document unlockWithPassword:check_password_key(@"wrong") keyFileURL:nil error:NULL]
+        check(!check_try_unlock(document, check_password_key(@"wrong"), nil, NULL)
                   && proof_of(url, &proof) && proof.sound && proof.when == saved_at,
               @"unlock: a wrong password records nothing");
         check_unlock(document);

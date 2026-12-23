@@ -96,6 +96,25 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
 
 @end
 
+/*
+ * read_tree — decrypt a database in the background.
+ *
+ * Inputs:
+ *   data — the file's content
+ *   key  — the key to try
+ *   done — called on the main thread with the tree, or nil and the reason
+ */
+static void
+read_tree(NSData *data, KPKCompositeKey *key, void (^done)(KPKTree *tree, NSError *error)) {
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSError *error = nil;
+    KPKTree *tree = [[KPKTree alloc] initWithData:data key:key error:&error];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      done(tree, tree ? nil : error);
+    });
+  });
+}
+
 @implementation MPDocument
 
 + (NSSet *)keyPathsForValuesAffectingRoot {
@@ -312,6 +331,7 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
 - (void)close {
   [self _cleanupLock];
   self.tree = nil;
+  self.encryptedData = nil; // an unlock still under way finds nothing to open
   [super close];
 }
 
@@ -516,49 +536,82 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
   self.fileModificationDate = attributes.fileModificationDate;
 }
 
+/*
+ * _mergeWithContentsFromURL:key:options: — read another version of the database in the background, then
+ * merge it in; ask for its key when this one does not open it.
+ *
+ * Inputs:
+ *   url     — the other version
+ *   key     — the key to try, or nil to ask for it
+ *   options — how entries and groups are matched
+ */
 - (void)_mergeWithContentsFromURL:(NSURL *)url key:(KPKCompositeKey *)key options:(KPKSynchronizationOptions)options {
-  NSError *error;
-  KPKTree *otherTree;
-  
-  if(key) {
-    otherTree = [[KPKTree alloc] initWithContentsOfUrl:url key:key error:&error];
+  if(!key) {
+    [self ask_merge_key:url options:options];
+    return;
   }
-  
-  if(otherTree) {
-    [self merge_tree:otherTree from_url:url key:key options:options];
-    vault_post_notification(NSApp.applicationName,
-                            NSLocalizedString(@"AUTO_MERGE_NOTIFICATION_TEXT", @"Sucessfully merged external changes"),
-                            nil,
-                            nil);
+  NSError *read_error = nil;
+  NSData *data = [NSData dataWithContentsOfURL:url options:NSDataReadingUncached error:&read_error];
+  if(!data) {
+    [self show_merge_error:read_error];
+    return;
   }
-  else {
-    if(!key || error.code == KPKErrorPasswordAndOrKeyfileWrong) {
-      NSWindow *sheet = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100)
-                                                    styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable
-                                                      backing:NSBackingStoreBuffered
-                                                        defer:NO];
-      MPPasswordInputController *passwordInputController = [[MPPasswordInputController alloc] init];
-      [passwordInputController requestPasswordWithMessage:NSLocalizedString(@"EXTERN_CHANGE_OF_MASTERKEY", @"The master key was changed by an external program!")
-                                              cancelLabel:NSLocalizedString(@"ABORT_MERGE_KEEP_MINE", @"Button label to abort a merge on a file with changed master key!")
-                                        completionHandler:^BOOL(KPKCompositeKey *compositeKey, NSURL* keyURL, BOOL didCancel, NSError *__autoreleasing *error) {
-                                          [self.windowForSheet endSheet:sheet returnCode:(didCancel ? NSModalResponseCancel : NSModalResponseOK)];
-                                          if(!didCancel) {
-          [self _mergeWithContentsFromURL:url key:compositeKey options:options];
-        }
-        // just return yes regardless since we will display the sheet again if needed!
-        return YES;
-      }];
-      sheet.contentViewController = passwordInputController;
-      [self.windowForSheet beginSheet:sheet completionHandler:^(NSModalResponse returnCode) { /* nothing to do, rest is done in other handler! */ }];
+  KPKTree *mine = self.tree;
+  read_tree(data, key, ^(KPKTree *other, NSError *error) {
+    if(!mine || self.tree != mine) {
+      return; // locked, or read again from the file, meanwhile
+    }
+    if(other) {
+      [self merge_tree:other from_url:url key:key options:options];
+      vault_post_notification(NSApp.applicationName,
+                              NSLocalizedString(@"AUTO_MERGE_NOTIFICATION_TEXT", @"Sucessfully merged external changes"),
+                              nil,
+                              nil);
+    }
+    else if(error.code == KPKErrorPasswordAndOrKeyfileWrong) {
+      [self ask_merge_key:url options:options];
     }
     else {
-      /* unable to merge */
-      NSAlert *alert = [NSAlert alertWithError:error];
-      [alert beginSheetModalForWindow:self.windowForSheet completionHandler:^(NSModalResponse returnCode) {
-        // do nothing;
-      }];
+      [self show_merge_error:error];
     }
-  }
+  });
+}
+
+/*
+ * show_merge_error: — say why the other version could not be merged.
+ *
+ * Inputs:
+ *   error — the reason
+ */
+- (void)show_merge_error:(NSError *)error {
+  [[NSAlert alertWithError:error] beginSheetModalForWindow:self.windowForSheet completionHandler:nil];
+}
+
+/*
+ * ask_merge_key:options: — ask for the key of the other version, then try the merge with it. A key that
+ * is wrong too asks again.
+ *
+ * Inputs:
+ *   url     — the other version
+ *   options — how entries and groups are matched
+ */
+- (void)ask_merge_key:(NSURL *)url options:(KPKSynchronizationOptions)options {
+  NSWindow *sheet = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100)
+                                                styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable
+                                                  backing:NSBackingStoreBuffered
+                                                    defer:NO];
+  MPPasswordInputController *form = [[MPPasswordInputController alloc] init];
+  [form requestPasswordWithMessage:NSLocalizedString(@"EXTERN_CHANGE_OF_MASTERKEY", @"The master key was changed by an external program!")
+                       cancelLabel:NSLocalizedString(@"ABORT_MERGE_KEEP_MINE", @"Button label to abort a merge on a file with changed master key!")
+                 completionHandler:^(KPKCompositeKey *key, NSURL *key_file_url, BOOL cancelled, password_input_answer answer) {
+    [self.windowForSheet endSheet:sheet returnCode:(cancelled ? NSModalResponseCancel : NSModalResponseOK)];
+    if(!cancelled) {
+      [self _mergeWithContentsFromURL:url key:key options:options];
+    }
+    answer(YES, nil); // the sheet is gone; a wrong key shows a new one
+  }];
+  sheet.contentViewController = form;
+  [self.windowForSheet beginSheet:sheet completionHandler:nil];
 }
 
 #pragma mark Lock/Unlock/Decrypt
@@ -646,31 +699,30 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
 }
 
 
-- (BOOL)unlockWithPassword:(KPKCompositeKey *)compositeKey keyFileURL:(NSURL *)keyFileURL error:(NSError *__autoreleasing*)error{
-  // TODO: Make this API asynchronous
-  self.compositeKey = compositeKey;
-  NSError *unlockError;
-  self.tree = [[KPKTree alloc] initWithData:self.encryptedData key:self.compositeKey error:&unlockError];
-  
-  BOOL isUnlocked = (nil != self.tree);
-  if(isUnlocked || unlockError) {
-    contents_proof_unlocked(self.encryptedData, self.fileURL, isUnlocked ? nil : unlockError);
-  }
-  if(!isUnlocked && error != NULL) {
-    *error = unlockError;
-  }
-  
-  if(isUnlocked) {
-    /* only clear the data if we actually do not need it anymore */
+/* unlock_with_key:key_file:done: — see MPDocument.h. */
+- (void)unlock_with_key:(KPKCompositeKey *)key key_file:(NSURL *)key_file_url done:(void (^)(BOOL unlocked, NSError *error))done {
+  NSData *data = self.encryptedData;
+  read_tree(data, key, ^(KPKTree *tree, NSError *error) {
+    if(self.encryptedData != data) {
+      /* read again, or opened, meanwhile: what was decrypted is not what the document holds */
+      done(self.tree != nil, nil);
+      return;
+    }
+    if(tree || error) {
+      contents_proof_unlocked(data, self.fileURL, tree ? nil : error);
+    }
+    if(!tree) {
+      done(NO, error);
+      return;
+    }
+    self.compositeKey = key;
+    self.tree = tree;
     self.encryptedData = nil;
     self.unlockCount += 1;
     [NSNotificationCenter.defaultCenter postNotificationName:MPDocumentDidUnlockDatabaseNotification object:self];
-    [self _storeKeyURL:keyFileURL];
-  }
-  else {
-    self.compositeKey = nil; // clear the key?
-  }
-  return isUnlocked;
+    [self _storeKeyURL:key_file_url];
+    done(YES, nil);
+  });
 }
 
 - (BOOL)changePassword:(NSString *)password keyFileURL:(NSURL *)keyFileURL error:(NSError *__autoreleasing*)error {

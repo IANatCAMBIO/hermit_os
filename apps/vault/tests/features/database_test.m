@@ -90,7 +90,7 @@ check_wrong_password(void)
     MPDocument *document = check_open_sample(@"test_password_1234.kdbx");
     NSError    *error    = nil;
 
-    check(![document unlockWithPassword:check_password_key(@"wrong") keyFileURL:nil error:&error]
+    check(!check_try_unlock(document, check_password_key(@"wrong"), nil, &error)
               && error.localizedDescription.length > 0 && document.encrypted,
           @"wrong password: refused, with an error, the database stays locked");
     check_unlock(document);

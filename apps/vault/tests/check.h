@@ -207,6 +207,38 @@ check_open_sample(NSString *name)
 }
 
 /*
+ * check_try_unlock — try a key on a locked document and wait for the answer.
+ *
+ * Inputs:
+ *   document     — the locked document (nil allowed: NO)
+ *   key          — the key
+ *   key_file_url — the key file it was made with, or nil
+ *   error        — receives why it did not open; may be NULL
+ *
+ * Output: whether it unlocked.
+ */
+static inline BOOL
+check_try_unlock(MPDocument *document, KPKCompositeKey *key, NSURL *key_file_url, NSError **error)
+{
+    __block bool     answered = false;
+    __block BOOL     opened   = NO;
+    __block NSError *reason   = nil;
+
+    [document unlock_with_key:key key_file:key_file_url done:^(BOOL unlocked, NSError *why) {
+        opened   = unlocked;
+        reason   = why;
+        answered = true;
+    }];
+    if (document) {
+        check_pump(&answered, 30.0);
+    }
+    if (error) {
+        *error = reason;
+    }
+    return opened;
+}
+
+/*
  * check_unlock — unlock a document with the samples' password, 1234, and
  * record whether that worked.
  *
@@ -219,7 +251,7 @@ static inline BOOL
 check_unlock(MPDocument *document)
 {
     NSError *error = nil;
-    BOOL     ok    = [document unlockWithPassword:check_password_key(@"1234") keyFileURL:nil error:&error];
+    BOOL     ok    = check_try_unlock(document, check_password_key(@"1234"), nil, &error);
 
     return check(ok && error == nil && !document.encrypted && document.tree != nil,
                  [NSString stringWithFormat:@"%@ unlocks with its password", document.fileURL.lastPathComponent]);

@@ -16,6 +16,7 @@
 @interface MPTOTPViewController ()
 
 @property (strong) KPKTimeOTPGenerator *generator;
+@property (strong) NSTimer *timer; // redraws the code while it is on screen
 
 @end
 
@@ -146,6 +147,37 @@
   [self _updateDisplay];
 }
 
+- (void)viewWillAppear {
+  [super viewWillAppear];
+  [self _updateDisplay];
+}
+
+- (void)dealloc {
+  [self.timer invalidate];
+  [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+/*
+ * keep_timer: — run the one timer that redraws the code and its countdown, or stop it.
+ *
+ * Inputs:
+ *   run — whether a code is on screen
+ */
+- (void)keep_timer:(BOOL)run {
+  if(run == (self.timer != nil)) {
+    return;
+  }
+  [self.timer invalidate];
+  self.timer = nil;
+  if(run) {
+    __weak MPTOTPViewController *welf = self;
+    self.timer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer) {
+      [welf _updateDisplay];
+    }];
+    self.timer.tolerance = 0.1;
+  }
+}
+
 - (void)_updateDisplay {
   KPKEntry *entry = (KPKEntry *)self.representedObject;
   BOOL showTOTP = entry.hasTimeOTP;
@@ -160,11 +192,11 @@
     NSString *template = NSLocalizedString(@"TOTP_REMAINING_TIME_%ld_SECONDS", @"Time in seconds remaining for a valid TOTP string, format should be %ld");
     
     self.remainingTimeButton.title = [NSString stringWithFormat:template, (NSUInteger)self.generator.remainingTime];
-    [self performSelector:@selector(_updateDisplay) withObject:nil afterDelay:0.5];
   }
   else {
     self.remainingTimeButton.title = @"";
     self.toptValueTextField.stringValue = @"";
   }
+  [self keep_timer:showTOTP && self.view.window != nil];
 }
 @end

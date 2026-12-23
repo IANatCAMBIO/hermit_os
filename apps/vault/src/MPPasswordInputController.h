@@ -27,7 +27,12 @@
 
 @interface MPPasswordInputController : MPViewController <NSTouchBarDelegate>
 
-typedef BOOL (^passwordInputCompletionBlock)(KPKCompositeKey *key, NSURL* keyFileURL, BOOL didCancel, NSError *__autoreleasing*error);
+/* How the handler answers a form: whether the key was taken, and why not. */
+typedef void (^password_input_answer)(BOOL accepted, NSError *error);
+
+/* What a form does with a key: called on Unlock, or on Cancel without one. The form waits, its controls
+ * off, until answer is called, once and on the main thread; refused, it shows the reason. */
+typedef void (^passwordInputCompletionBlock)(KPKCompositeKey *key, NSURL *keyFileURL, BOOL didCancel, password_input_answer answer);
 
 - (void)requestPasswordWithMessage:(NSString *)message cancelLabel:(NSString *)cancelLabel completionHandler:(passwordInputCompletionBlock)completionHandler;
 

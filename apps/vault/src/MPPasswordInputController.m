@@ -49,6 +49,9 @@
 @property (weak) NSButton *enablePasswordCheckBox;
 @property (weak) NSButton *unlockButton;
 @property (weak) NSButton *cancelButton;
+@property (weak) NSButton *resetKeyFileButton;
+@property (weak) NSProgressIndicator *spinner;
+@property (nonatomic, assign) BOOL waiting; // for the handler's answer
 
 @property (copy) NSString *message;
 @property (copy) NSString *cancelLabel;
@@ -120,9 +123,14 @@
   keyFileWarningTextField.textColor = NSColor.secondaryLabelColor;
   [keyFileWarningTextField setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
+  NSProgressIndicator *spinner = [[NSProgressIndicator alloc] initWithFrame:NSZeroRect];
+  spinner.style = NSProgressIndicatorStyleSpinning;
+  spinner.controlSize = NSControlSizeSmall;
+  spinner.displayedWhenStopped = NO;
+
   NSArray<NSView *> *controls = @[unlockButton, keyFileLabel, keyPathControl, messageImageView, messageInfoTextField,
                                   passwordTextField, togglePasswordButton, resetKeyFileButton, enablePasswordCheckBox,
-                                  cancelButton, keyFileWarningTextField];
+                                  cancelButton, keyFileWarningTextField, spinner];
   for(NSView *control in controls) {
     control.translatesAutoresizingMaskIntoConstraints = NO;
     if(control != messageImageView && control != enablePasswordCheckBox) {
@@ -162,6 +170,8 @@
     [keyFileWarningTextField.leadingAnchor constraintEqualToAnchor:keyPathControl.leadingAnchor],
     [enablePasswordCheckBox.leadingAnchor constraintGreaterThanOrEqualToAnchor:view.leadingAnchor constant:20],
     [unlockButton.leadingAnchor constraintEqualToAnchor:cancelButton.trailingAnchor constant:12],
+    [spinner.leadingAnchor constraintEqualToAnchor:unlockButton.trailingAnchor constant:8],
+    [spinner.centerYAnchor constraintEqualToAnchor:unlockButton.centerYAnchor],
     [view.bottomAnchor constraintGreaterThanOrEqualToAnchor:unlockButton.bottomAnchor constant:20],
   ]];
 
@@ -173,6 +183,8 @@
   self.togglePasswordButton = togglePasswordButton;
   self.enablePasswordCheckBox = enablePasswordCheckBox;
   self.cancelButton = cancelButton;
+  self.resetKeyFileButton = resetKeyFileButton;
+  self.spinner = spinner;
   self.keyFileWarningTextField = keyFileWarningTextField;
   self.view = view;
 }
@@ -236,7 +248,7 @@
 #pragma mark -
 #pragma mark Private
 - (IBAction)_submit:(id)sender {
-  if(!self.completionHandler) {
+  if(!self.completionHandler || self.waiting) {
     return;
   }
   
@@ -248,10 +260,49 @@
   NSURL* keyURL = self.keyPathControl.URL;
   KPKCompositeKey *compositeKey = cancel ? nil : composite_key_create(password, keyURL, &error);
   /* an unreadable key file is shown like a wrong password; the handler is not asked */
-  if((compositeKey || cancel) && (self.completionHandler(compositeKey, keyURL, cancel, &error) || cancel)) {
+  if(!compositeKey && !cancel) {
+    [self refuse:error];
     return;
   }
+  self.waiting = YES;
+  self.completionHandler(compositeKey, keyURL, cancel, ^(BOOL accepted, NSError *reason) {
+    self.waiting = NO;
+    if(!accepted) {
+      [self refuse:reason];
+    }
+  });
+}
+
+/*
+ * setWaiting: — turn the controls off, with a spinner, while the handler tries the key; back on after.
+ *
+ * Inputs:
+ *   waiting — whether an answer is awaited
+ */
+- (void)setWaiting:(BOOL)waiting {
+  _waiting = waiting;
+  for(NSControl *control in @[self.unlockButton, self.cancelButton, self.keyPathControl, self.resetKeyFileButton, self.enablePasswordCheckBox]) {
+    control.enabled = !waiting;
+  }
+  self.passwordTextField.enabled = !waiting && self.enablePassword;
+  self.togglePasswordButton.enabled = !waiting && self.enablePassword;
+  if(waiting) {
+    [self.spinner startAnimation:nil];
+  }
+  else {
+    [self.spinner stopAnimation:nil];
+  }
+}
+
+/*
+ * refuse: — the key was not taken: say why, and let the password be typed again.
+ *
+ * Inputs:
+ *   error — the reason
+ */
+- (void)refuse:(NSError *)error {
   [self _showError:error];
+  [self.view.window makeFirstResponder:self.reconmendedFirstResponder];
   /* do not shake if we are a sheet */
   if(!self.view.window.isSheet) {
     [self.view.window shakeWindow:nil];

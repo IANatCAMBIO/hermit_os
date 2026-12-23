@@ -105,16 +105,16 @@ FOUNDATION_EXPORT NSString *const MPDocumentGroupKey;
 
 #pragma mark Lock/Decrypt
 - (IBAction)lockDatabase:(id)sender;
-/**
- *  Decrypts the database with the given password and keyfile
+/*
+ * unlock_with_key:key_file:done: — decrypt the database in the background: deriving its key takes as
+ * long as the file's settings make it, about half a second with Vault's own.
  *
- *  @param compositeKey   The CompositeKey to unlock the db.
- *  @param keyFileURL URL for the keyfile that was used to create the compositeKey. Can be nil.
- *  @param error  Pointer to an NSError pointer of error reporting.
- *
- *  @return YES if the document was unlocked sucessfully, NO otherwise. Consult the error object for details
+ * Inputs:
+ *   key          — the key to try
+ *   key_file_url — the key file it was made with, to be remembered; or nil
+ *   done         — called on the main thread with whether the database is now open, and why not
  */
-- (BOOL)unlockWithPassword:(KPKCompositeKey *)compositeKey keyFileURL:(NSURL *)keyFileURL error:(NSError *__autoreleasing*)error;
+- (void)unlock_with_key:(KPKCompositeKey *)key key_file:(NSURL *)key_file_url done:(void (^)(BOOL unlocked, NSError *error))done;
 /**
  *  Changes the password of the database. Some sanity checks are applied and the change is aborted if the new values aren't valid
  *

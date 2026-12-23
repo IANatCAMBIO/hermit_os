@@ -251,6 +251,7 @@ make_entry_cell(NSString *identifier)
 }
 
 - (void)dealloc {
+  [self.totpUpdateTimer invalidate];
   [self.entryTable unbind:NSContentArrayBinding];
   [self.entryArrayController unbind:NSContentArrayBinding];
   [NSNotificationCenter.defaultCenter removeObserver:self];
@@ -825,18 +826,42 @@ make_entry_cell(NSString *identifier)
   self.entryTable.headerView.menu = headerMenu;
 }
 
+/*
+ * _updateTOTPTimer — run the one timer that redraws the TOTP column each second while the column is shown.
+ */
 - (void)_updateTOTPTimer {
+  [self.totpUpdateTimer invalidate];
+  self.totpUpdateTimer = nil;
   if(self.totpColumnHidden) {
-    [self.totpUpdateTimer invalidate];
-    self.totpUpdateTimer = nil;
     return;
   }
   __weak MPEntryViewController *welf = self;
   self.totpUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer * _Nonnull timer) {
-    NSIndexSet *columnIndex = [NSIndexSet indexSetWithIndex:[welf.entryTable columnWithIdentifier:MPEntryTableTOTPColumnIdentifier]];
-    NSIndexSet *rowIndexes = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0,welf.entryTable.numberOfRows)];
-    [welf.entryTable reloadDataForRowIndexes:rowIndexes columnIndexes:columnIndex];
+    [welf redraw_codes];
   }];
+  self.totpUpdateTimer.tolerance = 0.1;
+}
+
+/*
+ * redraw_codes — redraw the one-time codes on screen: only the visible rows that have one, and none in a
+ * window nobody sees.
+ */
+- (void)redraw_codes {
+  if(!(self.entryTable.window.occlusionState & NSWindowOcclusionStateVisible)) {
+    return;
+  }
+  NSArray<KPKEntry *> *entries = self.entryArrayController.arrangedObjects;
+  NSRange visible = [self.entryTable rowsInRect:self.entryTable.visibleRect];
+  NSMutableIndexSet *rows = [NSMutableIndexSet indexSet];
+  for(NSUInteger row = visible.location; row < NSMaxRange(visible) && row < entries.count; row++) {
+    if(entries[row].hasTimeOTP) {
+      [rows addIndex:row];
+    }
+  }
+  NSInteger column = [self.entryTable columnWithIdentifier:MPEntryTableTOTPColumnIdentifier];
+  if(rows.count > 0 && column >= 0) {
+    [self.entryTable reloadDataForRowIndexes:rows columnIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)column]];
+  }
 }
 
 #pragma mark Actions

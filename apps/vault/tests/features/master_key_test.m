@@ -24,16 +24,57 @@ submit_unlock(NSString *password, NSURL *key_url)
     __block KPKCompositeKey   *key  = nil;
 
     (void)form.view;
-    [form requestPasswordWithMessage:nil cancelLabel:nil completionHandler:^BOOL(KPKCompositeKey *made, NSURL *url,
-                                                                                 BOOL cancelled, NSError **error) {
+    [form requestPasswordWithMessage:nil cancelLabel:nil completionHandler:^(KPKCompositeKey *made, NSURL *url,
+                                                                             BOOL cancelled, password_input_answer answer) {
         key = made;
-        return YES;
+        answer(YES, nil);
     }];
     [form setValue:@(password != nil) forKey:@"enablePassword"];
     ((NSTextField *)[form valueForKey:@"passwordTextField"]).stringValue = password ?: @"";
     ((NSPathControl *)[form valueForKey:@"keyPathControl"]).URL          = key_url;
     [(NSButton *)[form valueForKey:@"unlockButton"] performClick:nil];
     return key;
+}
+
+/*
+ * check_waiting — the unlock form turns its controls off while its key is
+ * tried, and back on, with the reason shown, when the key is refused; the
+ * database opens without the main thread having waited for it.
+ *
+ * Inputs: none
+ * Output: none
+ */
+static void
+check_waiting(void)
+{
+    MPDocument                    *document = check_open_sample(@"test_password_1234.kdbx");
+    MPPasswordInputController     *form     = [[MPPasswordInputController alloc] init];
+    __block password_input_answer  refuse   = nil;
+    __block int                    asked    = 0;
+
+    (void)form.view;
+    [form requestPasswordWithMessage:nil cancelLabel:nil completionHandler:^(KPKCompositeKey *key, NSURL *url,
+                                                                             BOOL cancelled, password_input_answer answer) {
+        refuse = answer;
+        asked++;
+    }];
+    NSButton    *unlock   = [form valueForKey:@"unlockButton"];
+    NSTextField *password = [form valueForKey:@"passwordTextField"];
+    NSTextField *message  = [form valueForKey:@"messageInfoTextField"];
+    password.stringValue  = @"1234";
+    [unlock performClick:nil];
+    check(!unlock.enabled && !password.enabled && message.hidden, @"unlock form: its controls are off while the key is tried");
+    [unlock performClick:nil];
+    check(asked == 1, @"unlock form: one key is tried at a time");
+    refuse(NO, nil);
+    check(unlock.enabled && password.enabled && !message.hidden, @"unlock form: refused, it can be tried again");
+
+    __block bool answered = false;
+    [document unlock_with_key:check_password_key(@"1234") key_file:nil done:^(BOOL unlocked, NSError *error) {
+        answered = unlocked;
+    }];
+    check(document.encrypted, @"unlock: decrypting does not hold up the main thread");
+    check(check_pump(&answered, 30.0) && !document.encrypted, @"unlock: the database is open once it has");
 }
 
 /*
@@ -65,9 +106,9 @@ check_change(NSString *password, NSURL *key_url, NSString *what)
     MPDocument      *reopened = check_open_url(document.fileURL);
     KPKCompositeKey *key      = submit_unlock(password, key_url);
     check(key != nil, [what stringByAppendingString:@": Unlock hands over a key"]);
-    check(![reopened unlockWithPassword:check_password_key(@"1234") keyFileURL:nil error:NULL],
+    check(!check_try_unlock(reopened, check_password_key(@"1234"), nil, NULL),
           [what stringByAppendingString:@": the old password no longer opens it"]);
-    check(key != nil && [reopened unlockWithPassword:key keyFileURL:key_url error:&error],
+    check(key != nil && check_try_unlock(reopened, key, key_url, &error),
           [what stringByAppendingString:@": the new key opens it"]);
 }
 
@@ -88,6 +129,7 @@ main(int argc, const char *argv[])
         check([[NSData kpk_generateKeyfileDataOfType:KPKKeyFileTypeXMLVersion2] writeToURL:key_url atomically:YES],
               @"a key file is written");
 
+        check_waiting();
         check_change(@"new password", nil, @"password only");
         check_change(nil, key_url, @"key file only");
         check_change(@"new password", key_url, @"password and key file");
