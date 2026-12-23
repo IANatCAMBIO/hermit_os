@@ -1153,7 +1153,7 @@ test_export(OnApp *app, const char *data_dir, gint64 pictures)
 
     gchar *md_dir = g_build_filename(data_dir, "out_md", NULL);
     gchar *err    = NULL;
-    check(on_export_notes(app, NULL, 0, md_dir, ON_EXPORT_MARKDOWN, NULL, &err) == visible && err == NULL,
+    check(on_export_notes(app->db, NULL, 0, md_dir, ON_EXPORT_MARKDOWN, NULL, NULL, NULL, &err) == visible && err == NULL,
           "export-md: one file per visible note");
     gchar *path = g_build_filename(md_dir, "Weekly sync.md", NULL);
     gchar *text = read_file(path, NULL);
@@ -1190,7 +1190,7 @@ test_export(OnApp *app, const char *data_dir, gint64 pictures)
     g_free(blob);
 
     gchar *html_dir = g_build_filename(data_dir, "out_html", NULL);
-    check(on_export_notes(app, NULL, 0, html_dir, ON_EXPORT_HTML, NULL, NULL) == visible,
+    check(on_export_notes(app->db, NULL, 0, html_dir, ON_EXPORT_HTML, NULL, NULL, NULL, NULL) == visible,
           "export-html: one file per visible note");
     path = g_build_filename(html_dir, "Trip photos.html", NULL);
     text = read_file(path, NULL);
@@ -1205,7 +1205,7 @@ test_export(OnApp *app, const char *data_dir, gint64 pictures)
      * a folder already has its name.                                      */
     gint64 twins[] = { sync, on_note_new_from_text(app->db, NULL, "Weekly sync\nThe other one") };
     gchar *some_dir = g_build_filename(data_dir, "out_some", NULL);
-    check(on_export_notes(app, twins, 2, some_dir, ON_EXPORT_MARKDOWN, NULL, NULL) == 2,
+    check(on_export_notes(app->db, twins, 2, some_dir, ON_EXPORT_MARKDOWN, NULL, NULL, NULL, NULL) == 2,
           "export chosen: two notes of one title are both exported");
     path = g_build_filename(some_dir, "Weekly sync (2).md", NULL);
     text = read_file(path, NULL);
@@ -1216,7 +1216,7 @@ test_export(OnApp *app, const char *data_dir, gint64 pictures)
     path = g_build_filename(some_dir, "Trip photos-img1.png", NULL);
     g_mkdir_with_parents(path, 0755);
     GPtrArray *failed = g_ptr_array_new_with_free_func(g_free);
-    check(on_export_notes(app, &pictures, 1, some_dir, ON_EXPORT_MARKDOWN, failed, NULL) == 0 &&
+    check(on_export_notes(app->db, &pictures, 1, some_dir, ON_EXPORT_MARKDOWN, NULL, NULL, failed, NULL) == 0 &&
           failed->len == 1 && strcmp(g_ptr_array_index(failed, 0), "Trip photos") == 0,
           "export chosen: a note whose picture cannot be written is reported");
     g_ptr_array_unref(failed);
@@ -1374,7 +1374,11 @@ test_files(OnDatabase *db, const char *data_dir)
     save_with_file(db, s_note, named, "named.bin");
     gint64 stray  = on_db_note_file_add(db, s_note, src, "stray.bin");
     check(stray > 0 && count_files(db, s_note) == 2, "a stray row (a crash's leftover)");
-    check(on_note_files_sweep(db, 0) && count_files(db, s_note) == 1,
+    GArray *strays = on_notes_with_stray_files(db);
+    check(strays->len == 1 && g_array_index(strays, gint64, 0) == s_note && count_files(db, s_note) == 2,
+          "the launch check finds the note with a stray row, and only reads");
+    g_array_unref(strays);
+    check(on_note_files_sweep(db, s_note) && count_files(db, s_note) == 1,
           "the sweep deletes the row no note names and keeps the one it does");
     const guint8 junk[] = { 1, 2, 3 };
     check(on_db_note_save(db, s_note, "x", junk, sizeof junk, "x") &&

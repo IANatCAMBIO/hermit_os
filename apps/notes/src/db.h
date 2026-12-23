@@ -327,6 +327,11 @@ gboolean on_db_note_file_export(OnDatabase *db, gint64 id, const gchar *path);
 gboolean on_db_note_files_keep(OnDatabase *db, gint64 note_id,
                                const gint64 *keep, gsize n);
 
+/* on_db_note_files_unnamed() — does `note_id` have a row whose id is not
+ * among `named` (n ids; may be NULL when n is 0)?  Only reads.              */
+gboolean on_db_note_files_unnamed(OnDatabase *db, gint64 note_id,
+                                  const gint64 *named, gsize n);
+
 /* on_db_note_ids_with_files() — the ids of the notes that own at least one
  * file row.  Returns a GArray of gint64 (g_array_unref it).                 */
 GArray *on_db_note_ids_with_files(OnDatabase *db);

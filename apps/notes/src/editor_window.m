@@ -452,14 +452,7 @@ run_insert_image(id target, id sender)
                     @[UTTypeImage], nil, nil, ^(NSString *path) {
         NotesEditorWindow *ed = ws;
         if (!ed || !path) return;
-        size_t   n   = 0;
-        uint8_t *png = on_image_file_to_png(path.fileSystemRepresentation, &n);   /* any format */
-        if (png) {
-            on_note_view_insert_image(ed.note_view, png, n);
-            free(png);
-        } else {
-            shared_ui_notice(ed.window, @"That file is not an image", path.lastPathComponent, nil);
-        }
+        on_note_view_insert_image(ed.note_view, [NSURL fileURLWithPath:path]);
         [ed.window makeFirstResponder:ed.note_view];
     });
 }
@@ -1638,6 +1631,7 @@ tag_suggestions(OnDatabase *db, const OnDocument *doc)
 - (BOOL)
 windowShouldClose:(NSWindow *)sender
 {
+    on_note_view_finish_inserts(self.note_view);
     if ((!self.dirty && self.held_uid == 0) || self.discard || [self save_for_close])
         return ![self offer_tags];
     if (self.outside_notice) return NO;     /* its panel asks first */
@@ -1710,6 +1704,7 @@ offer_tags
 - (BOOL)
 close_saved
 {
+    on_note_view_finish_inserts(self.note_view);
     if ((self.dirty || self.held_uid != 0) && !self.discard) {
         [self.autosave_timer invalidate];
         self.autosave_timer = nil;

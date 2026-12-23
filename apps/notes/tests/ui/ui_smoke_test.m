@@ -982,6 +982,24 @@ tag_shown(const char *name)
 }
 
 /*
+ * count_blocks — how many blocks of a kind a document has.
+ *
+ * Inputs:
+ *   doc  — the document
+ *   kind — the kind
+ *
+ * Output: the count.
+ */
+static guint
+count_blocks(const OnDocument *doc, OnBlockKind kind)
+{
+    guint n = 0;
+    for (guint i = 0; i < on_document_n_blocks(doc); i++)
+        if (on_document_block(doc, i)->kind == kind) n++;
+    return n;
+}
+
+/*
  * answer_panel — click a button of the tool panel on screen.
  *
  * Inputs:
@@ -1000,6 +1018,23 @@ answer_panel(NSString *title)
                 return YES;
             }
         }
+    }
+    return NO;
+}
+
+/*
+ * panel_says — is a tool panel with this headline on screen?
+ *
+ * Inputs:
+ *   headline — its first line
+ *
+ * Output: YES when there is one.
+ */
+static BOOL
+panel_says(NSString *headline)
+{
+    for (NSWindow *w in NSApp.windows) {
+        if (w.visible && [w isKindOfClass:NSPanel.class] && label_with_text(w.contentView, headline) != nil) return YES;
     }
     return NO;
 }
@@ -1582,6 +1617,9 @@ test_inline_image(void)
         [view.pasteboard setData:picture.TIFFRepresentation forType:NSPasteboardTypeTIFF];
         on_note_view_feed_key(view, on_key_character, 'v', on_mod_command);
         OnDocument *pasted = on_note_view_document(view);
+        guint before = count_blocks(pasted, ON_BLOCK_IMAGE);
+        check(check_wait(^bool { return count_blocks(pasted, ON_BLOCK_IMAGE) == before + 1; }, 10),
+              "a pasted TIFF image arrives once it is converted, the window not held up");
         BOOL png_block = NO;
         for (guint i = 0; i < on_document_n_blocks(pasted); i++) {
             const OnBlock *pb = on_document_block(pasted, i);
@@ -1595,24 +1633,6 @@ test_inline_image(void)
         on_editor_close_notes(&note_id, 1);
     }
     pump(0.2);
-}
-
-/*
- * count_blocks — how many blocks of a kind a document has.
- *
- * Inputs:
- *   doc  — the document
- *   kind — the kind
- *
- * Output: the count.
- */
-static guint
-count_blocks(const OnDocument *doc, OnBlockKind kind)
-{
-    guint n = 0;
-    for (guint i = 0; i < on_document_n_blocks(doc); i++)
-        if (on_document_block(doc, i)->kind == kind) n++;
-    return n;
 }
 
 /*
@@ -1751,6 +1771,7 @@ test_file_attachment(void)
         [view.pasteboard writeObjects:@[text, text2, sample_image_url().absoluteURL]];
         guint images_before = count_blocks(shown, ON_BLOCK_IMAGE);
         on_note_view_feed_key(view, on_key_character, 'v', on_mod_command);
+        on_note_view_finish_inserts(view);
         check(count_tiles(shown) == 4 && file_rows(note_id) == 4 &&
               count_blocks(shown, ON_BLOCK_IMAGE) == images_before + 1,
               "pasted text files become tiles with rows, a pasted picture an image");
@@ -3386,21 +3407,26 @@ test_notes_pane(NotesLibrary *lib)
     [NSFileManager.defaultManager removeItemAtPath:out error:nil];
     [NSFileManager.defaultManager createDirectoryAtPath:out withIntermediateDirectories:YES attributes:nil error:nil];
     NSArray<NSNumber *> *chosen = on_library_notes_selected_ids(lib);
-    gint written = on_library_export(lib, ON_EXPORT_MARKDOWN, chosen, out);
+    on_library_export(lib, ON_EXPORT_MARKDOWN, chosen, out);
+    BOOL told = check_wait(^bool { return panel_says(@"Exported 1 note."); }, 20) && answer_panel(@"OK");
     NSArray<NSString *> *files = [NSFileManager.defaultManager subpathsOfDirectoryAtPath:out error:nil];
     BOOL alpha_md = NO;
     for (NSString *f in files) alpha_md |= [f.lastPathComponent hasPrefix:@"alpha"] && [f hasSuffix:@".md"];
-    check(chosen.count == 1 && written == 1 && alpha_md && answer_panel(@"OK"),
+    check(chosen.count == 1 && files.count == 1 && alpha_md && told,
           "Export as Markdown writes the selected note and says so in a tool panel");
     NSString *all = [@(check_data_dir()) stringByAppendingPathComponent:@"export-html"];
     [NSFileManager.defaultManager removeItemAtPath:all error:nil];
     [NSFileManager.defaultManager createDirectoryAtPath:all withIntermediateDirectories:YES attributes:nil error:nil];
-    written = on_library_export(lib, ON_EXPORT_HTML, nil, all);
-    NSUInteger html = 0;
+    on_library_export(lib, ON_EXPORT_HTML, nil, all);
+    GList    *every = on_db_note_list_all(app.db, FALSE);
+    NSInteger whole = (NSInteger)g_list_length(every) - 1;   /* one of the test's notes cannot be read */
+    on_db_note_list_free(every);
+    told = check_wait(^bool { return panel_says([NSString stringWithFormat:@"Exported %ld notes.", (long)whole]); }, 20)
+        && answer_panel(@"OK");
+    NSInteger html = 0;
     for (NSString *f in [NSFileManager.defaultManager subpathsOfDirectoryAtPath:all error:nil])
         html += [f hasSuffix:@".html"];
-    check(written > 1 && html >= (NSUInteger)written && answer_panel(@"OK"),
-          "Export All as HTML writes every note");
+    check(html == whole && told, "Export All as HTML writes every note it can read, and says how many");
 
     /* Navigation drops the selection. */
     on_library_sidebar_select(lib, on_sb_all, 0);

@@ -138,10 +138,19 @@ gboolean on_note_document_save_holding(OnDatabase *db, gint64 id, OnDocument *do
  * the saves, for the files and pictures an editor discarded or a crash
  * left (run at launch, and when an editor closes without saving).  A note
  * whose content cannot be read is skipped, never swept.
- *   note_id — the note to sweep, or 0 for every note that owns a row.
- * Returns TRUE when every note it looked at was settled.
+ *   note_id — the note to sweep.
+ * Returns FALSE when the rows could not be deleted.
  * ------------------------------------------------------------------------- */
 gboolean on_note_files_sweep(OnDatabase *db, gint64 note_id);
+
+/* ---------------------------------------------------------------------------
+ * on_notes_with_stray_files() — the notes on_note_files_sweep would delete a
+ * row of.  Reads every note that has files, so it is work for a worker's
+ * connection; the sweep itself is the main thread's, which knows whether a
+ * note is open (an open note's rows may be named by its undo history alone).
+ * Returns a new GArray of gint64 note ids.
+ * ------------------------------------------------------------------------- */
+GArray *on_notes_with_stray_files(OnDatabase *db);
 
 /* ---------------------------------------------------------------------------
  * on_note_images_to_files() — every note stored with its pictures inline

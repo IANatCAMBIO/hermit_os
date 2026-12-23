@@ -156,15 +156,23 @@ void on_note_view_toggle_paragraph(NotesNoteView *view, guint32 flag);
 
 /*
  * on_note_view_insert_image — an image at the caret, on a line of its own,
- * shown at the thumbnail size.  The bytes are stored as given: the caller
- * encodes ONCE (image_io.h: on_image_file_to_png / on_image_png_encode).
+ * shown at the thumbnail size.  The file is read and converted off the main
+ * thread; a notice says when it is not an image.
  *
  * Inputs:
  *   view — the view
- *   png  — PNG bytes; copied
- *   n    — how many
+ *   url  — the picture's file, in any format ImageIO reads
  */
-void on_note_view_insert_image(NotesNoteView *view, const uint8_t *png, size_t n);
+void on_note_view_insert_image(NotesNoteView *view, NSURL *url);
+
+/*
+ * on_note_view_finish_inserts — put the pictures still being read into the
+ * note now, waiting for them: the note is about to be saved and closed.
+ *
+ * Inputs:
+ *   view — the view
+ */
+void on_note_view_finish_inserts(NotesNoteView *view);
 
 /*
  * on_note_view_drop_files — files dropped on the note: they become tiles

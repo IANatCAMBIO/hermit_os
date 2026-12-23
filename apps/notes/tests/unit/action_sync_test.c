@@ -1229,6 +1229,7 @@ test_poll_revs(OnApp *app, OnDatabase *other)
     check(on_action_sync_poll(app) && app->pull_failed, "poll: a pull that fails is remembered");
     check(on_action_sync_poll(app) && app->pull_failed,
           "poll: and tried again on the next tick, with no outside commit");
+    check(!on_action_sync_poll(app) && app->pull_failed, "poll: then less and less often");
     gsize n = 0;
     const void *bytes = g_bytes_get_data(blob, &n);
     sqlite3_prepare_v2(other->handle, "UPDATE notes SET content = ? WHERE id = ?", -1, &st, NULL);

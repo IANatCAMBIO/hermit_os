@@ -314,50 +314,78 @@ on_note_document_save_holding(OnDatabase *db, gint64 id, OnDocument *doc,
 }
 
 /*
+ * stored_file_ids — the note_file rows a note's STORED content names.
+ *
+ * Inputs:
+ *   db      — the database
+ *   note_id — the note
+ *
+ * Output: the ids (g_array_unref), or NULL when the note is gone or its
+ *         content cannot be read.
+ */
+static GArray *
+stored_file_ids(OnDatabase *db, gint64 note_id)
+{
+    guint8 *blob = NULL;
+    gsize   len  = 0;
+    if (!on_db_note_load(db, note_id, &blob, &len))
+        return NULL;                 /* gone (its files went with it)       */
+    GArray *ids = g_array_new(FALSE, FALSE, sizeof(gint64));
+    OnBnbfReader r;
+    OnBnbfRecord rec;
+    gboolean readable = blob == NULL;    /* no content: names nothing       */
+    if (blob != NULL && on_bnbf_open(&r, blob, len)) {
+        while (on_bnbf_next(&r, &rec)) {
+            if (rec.type == ON_REC_TABLE)
+                on_table_free(rec.table);
+            else if ((rec.type == ON_REC_FILE || rec.type == ON_REC_IMAGE) &&
+                     rec.file_id > 0)
+                g_array_append_val(ids, rec.file_id);
+        }
+        readable = r.error == NULL && r.saw_end;
+    }
+    g_free(blob);
+    if (!readable) {
+        g_warning("note %" G_GINT64_FORMAT ": unreadable content, its files are kept", note_id);
+        g_array_unref(ids);
+        return NULL;
+    }
+    return ids;
+}
+
+/*
  * on_note_files_sweep — see serialize.h.
  */
 gboolean
 on_note_files_sweep(OnDatabase *db, gint64 note_id)
 {
-    GArray *notes;                   /* the notes to settle                 */
-    if (note_id != 0) {
-        notes = g_array_new(FALSE, FALSE, sizeof(gint64));
-        g_array_append_val(notes, note_id);
-    } else {
-        notes = on_db_note_ids_with_files(db);
-    }
-    gboolean all = TRUE;             /* every note settled so far           */
+    GArray *keep = stored_file_ids(db, note_id);
+    if (keep == NULL)
+        return TRUE;
+    gboolean ok = on_db_note_files_keep(db, note_id, (const gint64 *)keep->data, keep->len);
+    g_array_unref(keep);
+    return ok;
+}
+
+/*
+ * on_notes_with_stray_files — see serialize.h.
+ */
+GArray *
+on_notes_with_stray_files(OnDatabase *db)
+{
+    GArray *notes = on_db_note_ids_with_files(db);
+    GArray *stray = g_array_new(FALSE, FALSE, sizeof(gint64));
     for (guint i = 0; i < notes->len; i++) {
-        gint64  id = g_array_index(notes, gint64, i);
-        guint8 *blob = NULL;
-        gsize   len  = 0;
-        if (!on_db_note_load(db, id, &blob, &len))
-            continue;                /* gone (its files went with it)       */
-        GArray *keep = g_array_new(FALSE, FALSE, sizeof(gint64));
-        OnBnbfReader r;
-        OnBnbfRecord rec;
-        gboolean readable = blob == NULL;    /* no content: names nothing   */
-        if (blob != NULL && on_bnbf_open(&r, blob, len)) {
-            while (on_bnbf_next(&r, &rec)) {
-                if (rec.type == ON_REC_TABLE)
-                    on_table_free(rec.table);
-                else if ((rec.type == ON_REC_FILE || rec.type == ON_REC_IMAGE) &&
-                         rec.file_id > 0)
-                    g_array_append_val(keep, rec.file_id);
-            }
-            readable = r.error == NULL && r.saw_end;
-        }
-        g_free(blob);
-        if (readable)
-            all = on_db_note_files_keep(db, id, (const gint64 *)keep->data,
-                                        keep->len) && all;
-        else
-            g_warning("note %" G_GINT64_FORMAT ": unreadable content, "
-                      "its files are kept", id);
-        g_array_unref(keep);
+        gint64  id    = g_array_index(notes, gint64, i);
+        GArray *named = stored_file_ids(db, id);
+        if (named == NULL)
+            continue;
+        if (on_db_note_files_unnamed(db, id, (const gint64 *)named->data, named->len))
+            g_array_append_val(stray, id);
+        g_array_unref(named);
     }
     g_array_unref(notes);
-    return all;
+    return stray;
 }
 
 /*

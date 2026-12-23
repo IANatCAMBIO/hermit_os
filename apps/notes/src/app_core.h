@@ -75,8 +75,10 @@
  *   rev_tasks      — the change_rev 'tasks' revision the pull last acted
  *                    on (or that only Notes' own commits moved since).
  *   rev_notes      — likewise 'notes', for the library's refresh.
- *   pull_failed    — the last pull left a note unsynced: the next poll
+ *   pull_failed    — the last pull left a note unsynced: a later poll
  *                    tick pulls again, outside commit or not.
+ *   pull_tries     — how many pulls in a row did.
+ *   pull_retry_at  — g_get_monotonic_time() of the next such pull.
  *   commit_look_posted — the look after Notes' own commit is posted and
  *                    has not run yet (one post for any number of commits).
  *
@@ -169,6 +171,8 @@ typedef struct OnApp {
     gint64      rev_tasks;
     gint64      rev_notes;
     gboolean    pull_failed;
+    guint       pull_tries;
+    gint64      pull_retry_at;
     gboolean    commit_look_posted;
 
     void        (*notify_notes_changed)(struct OnApp *app);

@@ -40,6 +40,52 @@ static const NSTimeInterval blink_interval = 0.56;
 
 /* ── Forward declarations ────────────────────────────────────────────────── */
 
+/* What a note is waiting to insert: made off the main thread, inserted on it
+ * (insert_later). */
+@interface note_insert_job : NSObject
+@property (nonatomic, strong) dispatch_group_t work;       /* left once `made` is set */
+@property (nonatomic, strong) id               made;       /* what the worker made, or nil */
+@property (nonatomic, copy)   void           (^insert)(id made);
+@end
+
+@implementation note_insert_job
+@end
+
+/* An attached file on the pasteboard, written out of the database only when
+ * something asks for it: a note's files can be large, and most copies are
+ * pasted into another note, which needs none of them. */
+@interface note_file_promise : NSObject <NSPasteboardItemDataProvider>
+@property (nonatomic, copy)   NSString *db_path;
+@property (nonatomic, copy)   NSString *file_name;
+@property (nonatomic, assign) gint64    file_id;
+@end
+
+@implementation note_file_promise
+
+/*
+ * pasteboard:item:provideDataForType: — write the file out and give its URL;
+ * nothing when its row is gone.  Over a connection of its own: the app may
+ * be quitting, its own closed.
+ *
+ * Inputs:
+ *   pasteboard — the pasteboard (unused)
+ *   item       — receives the URL
+ *   type       — NSPasteboardTypeFileURL
+ */
+- (void)
+pasteboard:(NSPasteboard *)pasteboard item:(NSPasteboardItem *)item provideDataForType:(NSPasteboardType)type
+{
+    OnDatabase *db  = on_db_open_existing(self.db_path.fileSystemRepresentation, NULL);
+    gint64      id_ = self.file_id;
+    NSURL      *url = db == NULL ? nil : on_ui_temp_file_from(self.file_name, ^BOOL(NSString *path) {
+        return on_db_note_file_export(db, id_, path.fileSystemRepresentation);
+    });
+    on_db_close(db);
+    if (url != nil) [item setString:url.absoluteString forType:type];
+}
+
+@end
+
 @interface NotesNoteView () <NSTextInputClient>
 
 @property (nonatomic, assign) OnApp      *app;
@@ -108,6 +154,9 @@ static const NSTimeInterval blink_interval = 0.56;
 @property (nonatomic, assign) OnPos          tag_start;
 @property (nonatomic, assign) GList         *tag_choices;
 @property (nonatomic, strong) SharedTagPopup *tag_popup;
+
+/* Pictures being read for the note (insert_later), oldest first. */
+@property (nonatomic, strong) NSMutableArray<note_insert_job *> *insert_jobs;
 
 @end
 
@@ -512,7 +561,7 @@ scroll_to_caret(NotesNoteView *v)
 /*
  * blink_restart — show the caret now and, while the view has the focus,
  * blink it from the "on" state (without the focus there is no caret and
- * no timer).
+ * no timer; in a window that is not the key one it stands still).
  *
  * Inputs:
  *   v — the view
@@ -524,7 +573,7 @@ blink_restart(NotesNoteView *v)
     v.blink_timer = nil;
     v.caret_on    = YES;
     if (v.frame.size.width > 0) repaint(v);
-    if (v.window.firstResponder != v) return;      /* blinks only with the focus */
+    if (v.window.firstResponder != v || !v.window.isKeyWindow) return;
     __weak NotesNoteView *wv = v;
     v.blink_timer = [NSTimer scheduledTimerWithTimeInterval:blink_interval
                                                     repeats:YES
@@ -536,6 +585,7 @@ blink_restart(NotesNoteView *v)
         on_doc_layout_caret_rect(sv.layout, sv.caret, &r);
         [sv setNeedsDisplayInRect:NSInsetRect(NSMakeRect(r.x, r.y, r.w, r.h), -2, -2)];
     }];
+    v.blink_timer.tolerance = blink_interval / 5;
 }
 
 /*
@@ -1238,7 +1288,7 @@ file_object_url(NotesNoteView *v, const OnInlineObject *obj)
 
 /*
  * copy_selection — copy the selected range to the pasteboard as BNBF and
- * plain text, and each attached file in it as a file.
+ * plain text, and each attached file in it as a file (note_file_promise).
  *
  * Inputs:
  *   v — the view
@@ -1266,8 +1316,14 @@ copy_selection(NotesNoteView *v)
         const OnText *t = on_document_block(frag, i)->text;
         for (guint k = 0; t != NULL && k < t->objects->len; k++) {
             const OnInlineObject *obj = &g_array_index(t->objects, OnInlineObject, k);
-            NSURL *url = obj->kind == ON_OBJECT_FILE ? file_object_url(v, obj) : nil;
-            if (url != nil) [items addObject:url];
+            if (obj->kind != ON_OBJECT_FILE) continue;
+            note_file_promise *promise = [[note_file_promise alloc] init];
+            promise.db_path   = @(v.app->db->path);
+            promise.file_name = @(obj->file_name);
+            promise.file_id   = obj->file_id;
+            NSPasteboardItem *file = [[NSPasteboardItem alloc] init];
+            [file setDataProvider:promise forTypes:@[NSPasteboardTypeFileURL]];
+            [items addObject:file];
         }
     }
     on_document_free(frag);
@@ -1306,28 +1362,135 @@ paste_fragment(NotesNoteView *v, OnDocument *frag, BOOL plain)
 }
 
 /*
- * pasteboard_png — the pasteboard's image as PNG bytes: its PNG data when
- * it has some, else any image AppKit can read there (TIFF, JPEG, HEIC …)
- * encoded once to PNG, the one format a note stores.
+ * png_bytes — a malloc'd PNG as NSData.
  *
  * Inputs:
+ *   png — the bytes (ownership transferred), or NULL
+ *   n   — how many
+ *
+ * Output: the data, or nil for NULL.
+ */
+static NSData *
+png_bytes(uint8_t *png, size_t n)
+{
+    return png != NULL ? [NSData dataWithBytesNoCopy:png length:n freeWhenDone:YES] : nil;
+}
+
+/*
+ * image_block — the standard image block for a picture.
+ *
+ * Inputs:
+ *   png — its PNG bytes; copied
+ *
+ * Output: the block (ownership passes to the caller).
+ */
+static OnBlock *
+image_block(NSData *png)
+{
+    GBytes  *bytes = g_bytes_new(png.bytes, png.length);
+    OnBlock *block = on_block_new_image(bytes, 0);
+    g_bytes_unref(bytes);
+    return block;
+}
+
+/*
+ * finish_job — insert what a job made, once: at the caret as it is now.
+ * Waits for the worker if it is not done.
+ *
+ * Inputs:
+ *   v   — the view
+ *   job — the job; one already finished does nothing
+ */
+static void
+finish_job(NotesNoteView *v, note_insert_job *job)
+{
+    if (![v.insert_jobs containsObject:job]) return;
+    dispatch_group_wait(job.work, DISPATCH_TIME_FOREVER);
+    [v.insert_jobs removeObject:job];
+    job.insert(job.made);
+}
+
+/*
+ * insert_later — read or convert something off the main thread, then insert
+ * it: a photograph takes long enough to decode and encode to be felt.  One
+ * at a time, so that things land in the order they were asked for.
+ *
+ * Inputs:
+ *   v      — the view
+ *   make   — run on the worker; what it returns goes to insert
+ *   insert — run on the main thread, with the view alive
+ */
+static void
+insert_later(NotesNoteView *v, id (^make)(void), void (^insert)(id made))
+{
+    static dispatch_queue_t queue;
+    static dispatch_once_t  once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("notes.insert", dispatch_queue_attr_make_with_qos_class(
+            DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+    });
+    note_insert_job *job = [[note_insert_job alloc] init];
+    job.work   = dispatch_group_create();
+    job.insert = insert;
+    if (v.insert_jobs == nil) v.insert_jobs = [NSMutableArray array];
+    [v.insert_jobs addObject:job];
+    __weak NotesNoteView *wv = v;
+    dispatch_group_enter(job.work);
+    dispatch_async(queue, ^{
+        @autoreleasepool {
+            job.made = make();
+        }
+        dispatch_group_leave(job.work);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NotesNoteView *sv = wv;
+            if (sv != nil) finish_job(sv, job);
+        });
+    });
+}
+
+/*
+ * on_note_view_finish_inserts — see note_view.h.
+ */
+void
+on_note_view_finish_inserts(NotesNoteView *view)
+{
+    while (view.insert_jobs.count > 0) finish_job(view, view.insert_jobs.firstObject);
+}
+
+/*
+ * paste_image — the pasteboard's image into the note as PNG: its PNG data
+ * when it has some, at once, else any image AppKit can read there (TIFF,
+ * JPEG, HEIC …) encoded once to PNG, the one format a note stores.
+ *
+ * Inputs:
+ *   v  — the view
  *   pb — the pasteboard
  *
- * Output: the bytes (g_bytes_unref), or NULL when there is no image.
+ * Output: YES when the pasteboard has an image.
  */
-static GBytes *
-pasteboard_png(NSPasteboard *pb)
+static BOOL
+paste_image(NotesNoteView *v, NSPasteboard *pb)
 {
+    __weak NotesNoteView *wv = v;
+    void (^insert)(id) = ^(NSData *made) {
+        if (made == nil) return;
+        OnDocument *frag = on_document_new_from_block(image_block(made));
+        paste_fragment(wv, frag, NO);
+        on_document_free(frag);
+    };
     NSData *png = [pb dataForType:NSPasteboardTypePNG];
-    if (png) return g_bytes_new(png.bytes, png.length);
+    if (png != nil) {
+        insert(png);
+        return YES;
+    }
     NSImage *image = [pb readObjectsForClasses:@[NSImage.class] options:nil].firstObject;
-    CGImageRef cg  = [image CGImageForProposedRect:NULL context:nil hints:nil];
-    size_t     n   = 0;
-    uint8_t   *buf = cg ? on_image_png_encode(cg, &n) : NULL;
-    if (buf == NULL) return NULL;
-    GBytes *bytes = g_bytes_new(buf, n);
-    free(buf);
-    return bytes;
+    if (image == nil) return NO;
+    insert_later(v, ^id {
+        CGImageRef cg = [image CGImageForProposedRect:NULL context:nil hints:nil];
+        size_t     n  = 0;
+        return cg != NULL ? png_bytes(on_image_png_encode(cg, &n), n) : nil;
+    }, insert);
+    return YES;
 }
 
 /*
@@ -1348,28 +1511,33 @@ pasteboard_file_urls(NSPasteboard *pb)
 }
 
 /*
- * file_image_block — the standard image block for a picture ImageIO reads
- * (stored as PNG, once, in the note).
+ * is_picture — does a file's name say it is a picture?
  *
  * Inputs:
  *   url — the file
  *
- * Output: the block (ownership passes to the caller), or NULL when the file
- *         is not a picture ImageIO can read.
+ * Output: YES when it does.
  */
-static OnBlock *
-file_image_block(NSURL *url)
+static BOOL
+is_picture(NSURL *url)
 {
     UTType *type = [UTType typeWithFilenameExtension:url.pathExtension];
-    if (type == nil || ![type conformsToType:UTTypeImage]) return NULL;
-    size_t   n   = 0;
-    uint8_t *png = on_image_file_to_png(url.fileSystemRepresentation, &n);
-    if (png == NULL) return NULL;
-    GBytes *bytes = g_bytes_new(png, n);
-    free(png);
-    OnBlock *block = on_block_new_image(bytes, 0);
-    g_bytes_unref(bytes);
-    return block;
+    return type != nil && [type conformsToType:UTTypeImage];
+}
+
+/*
+ * picture_png — a picture file as PNG bytes.
+ *
+ * Inputs:
+ *   url — the file
+ *
+ * Output: the bytes, or nil when ImageIO cannot read it as a picture.
+ */
+static NSData *
+picture_png(NSURL *url)
+{
+    size_t n = 0;
+    return png_bytes(on_image_file_to_png(url.fileSystemRepresentation, &n), n);
 }
 
 /*
@@ -1413,29 +1581,31 @@ file_store(NotesNoteView *v, NSURL *url, NSString **reason)
 }
 
 /*
- * insert_files — put files into the note at the caret as one undo step.  A
- * picture becomes an image block; every other file becomes a tile in the
- * line, side by side with the tiles dropped with it (a run of files is one
- * insertion).  The ones that cannot be attached are named in a notice.
+ * insert_read_files — put files into the note at the caret as one undo
+ * step.  A picture becomes an image block; every other file becomes a tile
+ * in the line, side by side with the tiles dropped with it (a run of files
+ * is one insertion).  The ones that cannot be attached are named in a
+ * notice.
  *
  * Inputs:
  *   v    — the view
  *   urls — the files, in order
+ *   pngs — the pictures among them, read (picture_png)
  *
  * Output: none.
  */
 static void
-insert_files(NotesNoteView *v, NSArray<NSURL *> *urls)
+insert_read_files(NotesNoteView *v, NSArray<NSURL *> *urls, NSDictionary<NSURL *, NSData *> *pngs)
 {
     NSMutableArray<NSString *> *refused = [NSMutableArray array];
     OnBlock *tiles = NULL;               /* the run of files being gathered  */
     on_document_begin_group(v.doc);
     for (NSURL *url in urls) {
-        OnBlock *image = file_image_block(url);
-        if (image != NULL) {
+        NSData *png = pngs[url];
+        if (png != nil) {
             if (tiles != NULL) insert_block_at_caret(v, tiles);
             tiles = NULL;
-            insert_block_at_caret(v, image);
+            insert_block_at_caret(v, image_block(png));
             continue;
         }
         NSString *reason = nil;
@@ -1454,6 +1624,37 @@ insert_files(NotesNoteView *v, NSArray<NSURL *> *urls)
     if (refused.count > 0)
         shared_ui_notice(v.window, @"Not attached",
                          [refused componentsJoinedByString:@"\n"], nil);
+}
+
+/*
+ * insert_files — insert_read_files, once the pictures among the files have
+ * been read (insert_later).  Files with no picture among them go in at once.
+ *
+ * Inputs:
+ *   v    — the view
+ *   urls — the files, in order
+ *
+ * Output: none.
+ */
+static void
+insert_files(NotesNoteView *v, NSArray<NSURL *> *urls)
+{
+    NSArray<NSURL *> *pictures = [urls filteredArrayUsingPredicate:
+        [NSPredicate predicateWithBlock:^BOOL(NSURL *url, NSDictionary *bindings) { return is_picture(url); }]];
+    if (pictures.count == 0) {
+        insert_read_files(v, urls, @{});
+        return;
+    }
+    __weak NotesNoteView *wv = v;
+    insert_later(v, ^id {
+        NSMutableDictionary<NSURL *, NSData *> *pngs = [NSMutableDictionary dictionary];
+        for (NSURL *url in pictures) {
+            @autoreleasepool {
+                pngs[url] = picture_png(url);
+            }
+        }
+        return pngs;
+    }, ^(id pngs) { insert_read_files(wv, urls, pngs); });
 }
 
 /*
@@ -1548,8 +1749,7 @@ paste(NotesNoteView *v)
 {
     im_reset(v);
     NSPasteboard *pb = v.pasteboard;
-    /* Prefer our fragment type. */
-    NSArray<NSURL *> *files = pasteboard_file_urls(pb);
+    /* Prefer our fragment type (asking for the files has them written). */
     NSData *frag_data = [pb dataForType:on_pasteboard_type_fragment];
     if (frag_data) {
         OnDocument *frag = on_document_from_bnbf(
@@ -1567,9 +1767,10 @@ paste(NotesNoteView *v)
             BOOL lost = kept->len < named->len;
             g_array_unref(named);
             g_array_unref(kept);
-            if (lost && files.count > 0) {
+            NSArray<NSURL *> *copied = lost ? pasteboard_file_urls(pb) : @[];
+            if (copied.count > 0) {
                 on_document_free(frag);
-                insert_files(v, files);
+                insert_files(v, copied);
                 return;
             }
             paste_fragment(v, frag, NO);
@@ -1578,19 +1779,12 @@ paste(NotesNoteView *v)
         }
     }
     /* Files: a picture becomes an image, anything else an attachment. */
+    NSArray<NSURL *> *files = pasteboard_file_urls(pb);
     if (files.count > 0) {
         insert_files(v, files);
         return;
     }
-    /* An image, stored as PNG. */
-    GBytes *png = pasteboard_png(pb);
-    if (png) {
-        OnDocument *frag = on_document_new_from_block(on_block_new_image(png, 0));
-        g_bytes_unref(png);
-        paste_fragment(v, frag, NO);
-        on_document_free(frag);
-        return;
-    }
+    if (paste_image(v, pb)) return;
     /* Plain text. */
     NSString *str = [pb stringForType:NSPasteboardTypeString];
     if (str) {
@@ -2322,6 +2516,36 @@ init_with_app:(OnApp *)app
     apply_style(self);
     [self updateTrackingAreas];
     return self;
+}
+
+/*
+ * viewWillMoveToWindow: — follow the window that holds the view: the caret
+ * blinks only while it is the key one.
+ *
+ * Inputs:
+ *   window — the new window, or nil
+ */
+- (void)
+viewWillMoveToWindow:(NSWindow *)window
+{
+    [super viewWillMoveToWindow:window];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    for (NSNotificationName name in @[NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification]) {
+        [center removeObserver:self name:name object:nil];
+        if (window != nil) [center addObserver:self selector:@selector(key_window_changed:) name:name object:window];
+    }
+}
+
+/*
+ * key_window_changed: — the window became the key one, or no longer is.
+ *
+ * Inputs:
+ *   note — the notification (unused)
+ */
+- (void)
+key_window_changed:(NSNotification *)note
+{
+    blink_restart(self);
 }
 
 /*
@@ -3508,11 +3732,16 @@ on_note_view_toggle_paragraph(NotesNoteView *view, guint32 flag)
  * on_note_view_insert_image — see note_view.h.
  */
 void
-on_note_view_insert_image(NotesNoteView *view, const uint8_t *png, size_t n)
+on_note_view_insert_image(NotesNoteView *view, NSURL *url)
 {
-    GBytes *bytes = g_bytes_new(png, n);
-    insert_block_at_caret(view, on_block_new_image(bytes, 0));
-    g_bytes_unref(bytes);
+    __weak NotesNoteView *wv = view;
+    insert_later(view, ^id { return picture_png(url); }, ^(NSData *png) {
+        NotesNoteView *v = wv;
+        if (png != nil)
+            insert_block_at_caret(v, image_block(png));
+        else
+            shared_ui_notice(v.window, @"That file is not an image", url.lastPathComponent, nil);
+    });
 }
 
 /*

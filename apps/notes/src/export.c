@@ -491,7 +491,7 @@ unique_path(const gchar *dir, const gchar *base, const gchar *ext,
  * export_one() — render one note into `note_dir` in the given format, its
  * tags first: a "tags: a, b" line in Markdown, a paragraph of them in
  * HTML (nothing for a note without tags).
- *   app      — application context (provides the database).
+ *   db       — the database.
  *   m        — metadata of the note to export.
  *   tags     — its tags, "Sage, Summit", or NULL / "" for none.
  *   note_dir — directory the file is written into (must exist).
@@ -500,10 +500,10 @@ unique_path(const gchar *dir, const gchar *base, const gchar *ext,
  * Returns TRUE if the file was written, with every picture.
  * ------------------------------------------------------------------------- */
 static gboolean
-export_one(OnApp *app, OnNoteMeta *m, const gchar *tags, const gchar *note_dir,
+export_one(OnDatabase *db, OnNoteMeta *m, const gchar *tags, const gchar *note_dir,
            OnExportFormat format, GHashTable *used)
 {
-    OnDocument *doc = on_note_document_load(app->db, m->id);
+    OnDocument *doc = on_note_document_load(db, m->id);
     if (doc == NULL) {
         g_warning("export: note %" G_GINT64_FORMAT " cannot be read", m->id);
         return FALSE;
@@ -577,8 +577,9 @@ export_one(OnApp *app, OnNoteMeta *m, const gchar *tags, const gchar *note_dir,
 }
 
 gint
-on_export_notes(OnApp *app, const gint64 *ids, gsize n_ids,
+on_export_notes(OnDatabase *db, const gint64 *ids, gsize n_ids,
                 const gchar *dest_dir, OnExportFormat format,
+                on_export_progress_t progress, gpointer data,
                 GPtrArray *failed, gchar **out_err)
 {
     if (out_err != NULL)
@@ -593,9 +594,9 @@ on_export_notes(OnApp *app, const gint64 *ids, gsize n_ids,
 
     GList *notes = NULL;             /* the notes to export                 */
     if (ids == NULL)
-        notes = on_db_note_list_all(app->db, FALSE);
+        notes = on_db_note_list_all(db, FALSE);
     for (gsize i = n_ids; ids != NULL && i > 0; i--) {
-        OnNoteMeta *m = on_db_note_get(app->db, ids[i - 1]);
+        OnNoteMeta *m = on_db_note_get(db, ids[i - 1]);
         if (m != NULL)
             notes = g_list_prepend(notes, m);
     }
@@ -605,11 +606,14 @@ on_export_notes(OnApp *app, const gint64 *ids, gsize n_ids,
      * note's tags in ONE query rather than one per note.                   */
     GHashTable *used = g_hash_table_new_full(g_str_hash, g_str_equal,
                                              g_free, NULL);
-    GHashTable *tags = on_db_note_tag_names_map(app->db, NULL, 0);
+    GHashTable *tags = on_db_note_tag_names_map(db, NULL, 0);
+    guint total = g_list_length(notes), done = 0;
 
     for (GList *l = notes; l != NULL; l = l->next) {
         OnNoteMeta *m = l->data;     /* the note being exported             */
-        if (export_one(app, m, g_hash_table_lookup(tags, &m->id), dest_dir,
+        if (progress != NULL)
+            progress(done++, total, data);
+        if (export_one(db, m, g_hash_table_lookup(tags, &m->id), dest_dir,
                        format, used))
             exported++;
         else if (failed != NULL)

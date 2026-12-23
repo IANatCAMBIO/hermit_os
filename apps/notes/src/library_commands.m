@@ -266,35 +266,99 @@ validate_tag_selected(id target, id item, SharedCommandState *state)
 }
 
 /* How many notes an export's notice names of those that failed. */
-static const guint export_failed_max = 10;
+static const NSUInteger export_failed_max = 10;
+
+/* The library an export runs for, one at a time; nil when none does. */
+static NotesLibrary *exporting;
+
+/* The least time between two words of an export's progress. */
+static const CFTimeInterval export_progress_s = 0.25;
+
+/*
+ * export_progress — on_export_notes' progress, on the worker: say in the
+ * status bar how far it is, a few times a second at most.
+ *
+ * Inputs:
+ *   done, total — notes exported, of how many
+ *   data        — when something was last said (a CFAbsoluteTime)
+ */
+static void
+export_progress(guint done, guint total, gpointer data)
+{
+    CFAbsoluteTime *said = data, now = CFAbsoluteTimeGetCurrent();
+    if (now - *said < export_progress_s) return;
+    *said = now;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NotesLibrary *lib = exporting;
+        if (lib != nil) on_app_status(lib.app, "Exporting note %u of %u\u2026", done + 1, total);
+    });
+}
+
+/*
+ * export_ended — tell the user how an export went.
+ *
+ * Inputs:
+ *   lib    — the library
+ *   n      — how many notes were written, or -1
+ *   failed — the titles of those that were not, or not whole
+ *   dir    — where they were written
+ *   why    — why nothing was, for -1
+ */
+static void
+export_ended(NotesLibrary *lib, gint n, NSArray<NSString *> *failed, NSString *dir, NSString *why)
+{
+    on_app_status(lib.app, "");
+    if (n < 0) {
+        shared_ui_notice(lib.window, @"Export failed", why, nil);
+        return;
+    }
+    NSMutableString *detail = [NSMutableString stringWithFormat:@"Files written to:\n%@", dir];
+    if (failed.count > 0) {
+        NSArray<NSString *> *named = [failed subarrayWithRange:NSMakeRange(0, MIN(failed.count, export_failed_max))];
+        [detail appendFormat:@"\n\nNot exported, or without some of their pictures:\n%@",
+                             [named componentsJoinedByString:@"\n"]];
+        if (failed.count > named.count)
+            [detail appendFormat:@"\n…and %lu more", (unsigned long)(failed.count - named.count)];
+    }
+    shared_ui_notice(lib.window, [NSString stringWithFormat:@"Exported %d note%@.", n, n == 1 ? @"" : @"s"], detail, nil);
+}
 
 /*
  * on_library_export — see library_commands.h.
  */
-gint
+void
 on_library_export(NotesLibrary *lib, OnExportFormat format, NSArray<NSNumber *> *ids, NSString *dir)
 {
-    gchar     *err    = NULL;
-    gint64    *chosen = ids != nil ? g_new(gint64, ids.count + 1) : NULL;
-    GPtrArray *failed = g_ptr_array_new_with_free_func(g_free);
-    for (NSUInteger i = 0; i < ids.count; i++) chosen[i] = ids[i].longLongValue;
-    gint n = on_export_notes(lib.app, chosen, ids.count, dir.UTF8String, format, failed, &err);
-    NSMutableString *detail = [NSMutableString stringWithFormat:@"Files written to:\n%@", dir];
-    if (failed->len > 0) {
-        [detail appendString:@"\n\nNot exported, or without some of their pictures:"];
-        for (guint i = 0; i < MIN(failed->len, export_failed_max); i++)
-            [detail appendFormat:@"\n%s", (const char *)g_ptr_array_index(failed, i)];
-        if (failed->len > export_failed_max)
-            [detail appendFormat:@"\n…and %u more", failed->len - export_failed_max];
+    if (exporting != nil) {
+        shared_ui_notice(lib.window, @"An export is still running", @"Try again when it has finished.", nil);
+        return;
     }
-    if (n >= 0)
-        shared_ui_notice(lib.window, [NSString stringWithFormat:@"Exported %d note%@.", n, n == 1 ? @"" : @"s"], detail, nil);
-    else
-        shared_ui_notice(lib.window, @"Export failed", err ? @(err) : @"An unknown error occurred.", nil);
-    g_ptr_array_unref(failed);
-    g_free(chosen);
-    g_free(err);
-    return n;
+    exporting = lib;
+    NSString *path = @(lib.app->db->path);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        gint            n      = -1;
+        gchar          *err    = NULL;
+        CFAbsoluteTime  said   = CFAbsoluteTimeGetCurrent();
+        GPtrArray      *failed = g_ptr_array_new_with_free_func(g_free);
+        OnDatabase     *db     = on_db_open_existing(path.fileSystemRepresentation, NULL);
+        if (db != NULL) {
+            gint64 *chosen = ids != nil ? g_new(gint64, ids.count + 1) : NULL;
+            for (NSUInteger i = 0; i < ids.count; i++) chosen[i] = ids[i].longLongValue;
+            n = on_export_notes(db, chosen, ids.count, dir.fileSystemRepresentation, format,
+                                export_progress, &said, failed, &err);
+            g_free(chosen);
+        }
+        on_db_close(db);
+        NSString *why = err != NULL ? @(err) : @"The database could not be opened.";
+        NSMutableArray<NSString *> *titles = [NSMutableArray array];
+        for (guint i = 0; i < failed->len; i++) [titles addObject:@((const char *)g_ptr_array_index(failed, i))];
+        g_ptr_array_unref(failed);
+        g_free(err);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            exporting = nil;
+            export_ended(lib, n, titles, dir, why);
+        });
+    });
 }
 
 /*

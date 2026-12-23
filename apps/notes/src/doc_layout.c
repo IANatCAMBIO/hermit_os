@@ -509,6 +509,27 @@ typedef struct {
 } content_t;
 
 /*
+ * first_hit — where a block's find hits start (they are in block order).
+ *
+ * Inputs:
+ *   L     — the layout
+ *   block — the block
+ *
+ * Output: the index of the first hit at or after the block; n_hits for none.
+ */
+static size_t
+first_hit(const OnDocLayout *L, size_t block)
+{
+    size_t lo = 0, hi = L->n_hits;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if ((size_t)L->hits[mid].block < block) lo = mid + 1;
+        else                                    hi = mid;
+    }
+    return lo;
+}
+
+/*
  * make_content — describe a text or a table cell to the text layout: its
  * text (with the input method's preedit spliced in), its runs, its find
  * highlights and a box for each inline object, sized as GTK sizes an image
@@ -584,15 +605,15 @@ make_content(const OnDocLayout *L, const OnText *t, size_t block, int cell, cont
 
     /* Find hits on this block/cell, no further than its text: the view can
      * ask for the layout after an edit and before it has searched again. */
-    size_t n_h = 0;
-    for (size_t k = 0; k < L->n_hits; k++)
-        if ((size_t)L->hits[k].block == block && L->hits[k].cell == cell) n_h++;
+    size_t n_h = 0, first = first_hit(L, block);
+    for (size_t k = first; k < L->n_hits && (size_t)L->hits[k].block == block; k++)
+        if (L->hits[k].cell == cell) n_h++;
     if (n_h > 0) {
         out->hits = calloc(n_h, sizeof *out->hits);
         size_t j = 0;
-        for (size_t k = 0; k < L->n_hits; k++) {
+        for (size_t k = first; k < L->n_hits && (size_t)L->hits[k].block == block; k++) {
             const OnDocHit *h = &L->hits[k];
-            if ((size_t)h->block != block || h->cell != cell || h->start >= t->text->len) continue;
+            if (h->cell != cell || h->start >= t->text->len) continue;
             size_t left = t->text->len - h->start;
             out->hits[j++] = (on_text_span_t){ idx_of(L, block, cell, h->start),
                                                h->len < left ? h->len : left };
@@ -1135,6 +1156,10 @@ on_doc_layout_set_width(OnDocLayout *L, double width)
 void
 on_doc_layout_set_style(OnDocLayout *L, const OnDocLayoutStyle *style)
 {
+    if (L->style.title_line == style->title_line && L->style.code_numbers == style->code_numbers &&
+        L->style.code_copy == style->code_copy && L->style.dark == style->dark &&
+        L->style.created_at == style->created_at)
+        return;
     L->style = *style;
     decor_free(L);                         /* their colours follow the appearance */
     invalidate_all(L);

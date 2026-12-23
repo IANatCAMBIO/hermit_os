@@ -503,35 +503,59 @@ on_db_note_file_export(OnDatabase *db, gint64 id, const gchar *path)
 }
 
 /*
+ * unnamed_files_stmt — a statement over the rows of a note whose id is not
+ * among some ids.
+ *
+ * Inputs:
+ *   db      — the database
+ *   verb    — the statement up to its WHERE
+ *   note_id — the note
+ *   keep, n — the ids
+ *
+ * Output: the statement, bound; the caller finalizes it.  NULL on failure.
+ */
+static sqlite3_stmt *
+unnamed_files_stmt(OnDatabase *db, const char *verb, gint64 note_id, const gint64 *keep, gsize n)
+{
+    GString *sql = g_string_new(verb);
+    g_string_append(sql, " WHERE note_id = ? AND id NOT IN (");
+    for (gsize i = 0; i < n; i++)
+        g_string_append_printf(sql, i > 0 ? ",%" G_GINT64_FORMAT : "%" G_GINT64_FORMAT, keep[i]);
+    g_string_append_c(sql, ')');
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, sql->str);
+    if (stmt != NULL)
+        sqlite3_bind_int64(stmt, 1, note_id);
+    g_string_free(sql, TRUE);
+    return stmt;
+}
+
+/*
  * on_db_note_files_keep — see db.h.
  */
 gboolean
 on_db_note_files_keep(OnDatabase *db, gint64 note_id, const gint64 *keep,
                       gsize n)
 {
-    static const char *const all = "DELETE FROM note_file WHERE note_id = ?";
-    GString *sql = g_string_new(all);
-    if (n > 0) {
-        g_string_append(sql, " AND id NOT IN (");
-        for (gsize i = 0; i < n; i++)
-            g_string_append_printf(sql, i > 0 ? ",%" G_GINT64_FORMAT : "%" G_GINT64_FORMAT,
-                                   keep[i]);
-        g_string_append_c(sql, ')');
-    }
-    sqlite3_stmt *stmt = n == 0 ? cached_prepare(db, all) : shared_db_prepare(db->shared, sql->str);
-    gboolean ok = FALSE;
-    if (stmt != NULL) {
-        sqlite3_bind_int64(stmt, 1, note_id);
-        ok = sqlite3_step(stmt) == SQLITE_DONE;
-        if (!ok)
-            g_warning("db: note_file keep: %s", sqlite3_errmsg(db->handle));
-        if (n == 0)
-            sqlite3_reset(stmt);
-        else
-            sqlite3_finalize(stmt);
-    }
-    g_string_free(sql, TRUE);
+    sqlite3_stmt *stmt = unnamed_files_stmt(db, "DELETE FROM note_file", note_id, keep, n);
+    if (stmt == NULL)
+        return FALSE;
+    gboolean ok = sqlite3_step(stmt) == SQLITE_DONE;
+    if (!ok)
+        g_warning("db: note_file keep: %s", sqlite3_errmsg(db->handle));
+    sqlite3_finalize(stmt);
     return ok;
+}
+
+/*
+ * on_db_note_files_unnamed — see db.h.
+ */
+gboolean
+on_db_note_files_unnamed(OnDatabase *db, gint64 note_id, const gint64 *named, gsize n)
+{
+    sqlite3_stmt *stmt = unnamed_files_stmt(db, "SELECT 1 FROM note_file", note_id, named, n);
+    gboolean      any  = stmt != NULL && sqlite3_step(stmt) == SQLITE_ROW;
+    sqlite3_finalize(stmt);
+    return any;
 }
 
 /* FNV-1a 64-bit parameters (the note stamp's hash).                       */

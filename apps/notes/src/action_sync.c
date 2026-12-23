@@ -198,6 +198,30 @@ sync_refresh(OnApp *app)
     }
 }
 
+/* The longest wait between two tries of a pull that keeps failing.          */
+#define PULL_WAIT_MAX_S 300
+
+/*
+ * pull_ended — note how a pull went.  One that failed is tried again on the
+ * next tick, then after 2, 4, 8 … seconds: a note that cannot be read stays
+ * so until something changes it, and each try takes the database's one
+ * write lock.
+ *
+ * Inputs:
+ *   app    — the application context
+ *   failed — a note stayed unsynced
+ *
+ * Output: none.
+ */
+static void
+pull_ended(OnApp *app, gboolean failed)
+{
+    app->pull_failed   = failed;
+    app->pull_tries    = failed ? app->pull_tries + 1 : 0;
+    gint64 wait        = app->pull_tries < 2 ? 0 : MIN((gint64)1 << MIN(app->pull_tries - 1, 20u), PULL_WAIT_MAX_S);
+    app->pull_retry_at = g_get_monotonic_time() + wait * G_USEC_PER_SEC;
+}
+
 /*
  * on_action_sync_run — see action_sync.h.
  */
@@ -216,11 +240,11 @@ on_action_sync_run(OnApp *app, gboolean refresh)
             done++;
         } else {
             failed = TRUE;
-            g_warning("sync: note %" G_GINT64_FORMAT " was not synced; the next poll retries", id);
+            g_warning("sync: note %" G_GINT64_FORMAT " was not synced; a later poll retries", id);
         }
     }
     g_array_unref(notes);
-    app->pull_failed = failed;
+    pull_ended(app, failed);
     if (done > 0 || refresh) {
         sync_refresh(app);
     }
@@ -254,10 +278,11 @@ sync_poll(OnApp *app, gboolean retry)
     if (shared_db_poll(app->db->shared, &changed, &rev_tasks, &rev_notes, &err) != 0) {
         g_warning("sync: cannot look for changes: %s", err != NULL ? err : "?");
         free(err);
-        app->pull_failed = TRUE;     /* the look itself failed: look again  */
+        pull_ended(app, TRUE);       /* the look itself failed: look again  */
         return FALSE;
     }
-    gboolean failed = retry && app->pull_failed;
+    gboolean failed = retry && app->pull_failed &&
+                      (changed || g_get_monotonic_time() >= app->pull_retry_at);
     if (!changed && !failed) {
         app->rev_tasks = rev_tasks;  /* only Notes' own commits moved them  */
         app->rev_notes = rev_notes;

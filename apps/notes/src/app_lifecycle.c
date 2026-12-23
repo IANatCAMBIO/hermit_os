@@ -92,6 +92,52 @@ on_app_open_db(OnApp *app, gchar **err)
     return app->db != NULL;
 }
 
+/* The launch check for files no note names: the context, the database it
+ * reads and the notes it finds.                                             */
+typedef struct {
+    OnApp  *app;
+    gchar  *path;
+    GArray *notes;
+} StrayCheck;
+
+/*
+ * stray_files_found — back on the main thread: delete the rows no note names
+ * (left by a crash), except of a note open by now, whose own close does it.
+ *
+ * Inputs:
+ *   data — the StrayCheck, freed here
+ */
+static void
+stray_files_found(void *data)
+{
+    StrayCheck *check = data;
+    OnApp      *app   = check->app;
+    for (guint i = 0; app->db != NULL && i < check->notes->len; i++) {
+        gint64 id = g_array_index(check->notes, gint64, i);
+        if (app->live_document == NULL || app->live_document(app, id) == NULL)
+            on_note_files_sweep(app->db, id);
+    }
+    g_array_unref(check->notes);
+    g_free(check->path);
+    g_free(check);
+}
+
+/*
+ * stray_files_find — on a worker: which notes have such rows.
+ *
+ * Inputs:
+ *   data — the StrayCheck
+ */
+static void
+stray_files_find(void *data)
+{
+    StrayCheck *check = data;
+    OnDatabase *db    = on_db_open_existing(check->path, NULL);
+    check->notes = db != NULL ? on_notes_with_stray_files(db) : g_array_new(FALSE, FALSE, sizeof(gint64));
+    on_db_close(db);
+    shared_main_async(stray_files_found, check);
+}
+
 /*
  * on_app_start_services — see app_lifecycle.h.
  */
@@ -100,8 +146,10 @@ on_app_start_services(OnApp *app)
 {
     on_app_status(app, "DB at %s loaded", app->db->path);
     on_note_images_to_files(app->db); /* notes from before version 9, once */
-    on_note_files_sweep(app->db, 0); /* no editor is open yet: free the rows
-                                        no note names (left by a crash)    */
+    StrayCheck *check = g_new0(StrayCheck, 1);
+    check->app  = app;
+    check->path = g_strdup(app->db->path);
+    shared_background(stray_files_find, check);
     on_action_sync_start(app);
 }
 

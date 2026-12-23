@@ -511,11 +511,14 @@ run_script(const char *path, NotesNoteView *view)
             /* image <path> — relative to the script's folder */
             NSString *file = [[@(path) stringByDeletingLastPathComponent]
                               stringByAppendingPathComponent:@(arg)];
-            NSData   *png  = [NSData dataWithContentsOfFile:file];
+            BOOL there = [NSFileManager.defaultManager isReadableFileAtPath:file];
             char label[256];
             snprintf(label, sizeof label, "%s:%d image %s can be read", path, line_num, arg);
-            check(png != nil, label);
-            if (png) on_note_view_insert_image(view, png.bytes, png.length);
+            check(there, label);
+            if (there) {
+                on_note_view_insert_image(view, [NSURL fileURLWithPath:file]);
+                on_note_view_finish_inserts(view);
+            }
 
         } else if (!strcmp(cmd, "where")) {
             OnPos c = on_note_view_caret(view);

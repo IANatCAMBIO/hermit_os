@@ -762,6 +762,8 @@ setSelected:(BOOL)selected
 @property (nonatomic, strong) NSScrollView         *grid_scroll;
 @property (nonatomic, strong) NSScrollView         *actions_scroll;
 @property (nonatomic, strong) NSArray<NotesNoteRecord *>   *records;
+@property (nonatomic, strong) NSDictionary<NSNumber *, NSNumber *> *index_of;   /* note id → its place in records; made
+                                                                    * when first asked for */
 @property (nonatomic, strong) NSArray<NSNumber *>  *group_starts;  /* the grid's sections: each one's
                                                                     * first record (regroup) */
 @property (nonatomic, strong) NSArray<NSString *>  *group_titles;  /* ... and its header */
@@ -773,7 +775,7 @@ setSelected:(BOOL)selected
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NotesCardEntry *> *cards;
 @property (nonatomic, strong) NSMutableOrderedSet<NSNumber *> *card_queue;
 @property (nonatomic, assign) BOOL          card_busy;     /* a worker is rendering */
-@property (nonatomic, assign) NSUInteger    card_gen;      /* bumped by a refresh */
+@property (atomic, assign)    NSUInteger    card_gen;      /* bumped by a refresh; the worker reads it too */
 @end
 
 /* The pane of the (one) library window. */
@@ -938,6 +940,20 @@ show_view:(NSScrollView *)scroll
 /* ── Populating ────────────────────────────────────────────────────────── */
 
 /*
+ * setRecords: — other records, or in another order: what says where each
+ * one is goes with the old ones.
+ *
+ * Inputs:
+ *   records — the records
+ */
+- (void)
+setRecords:(NSArray<NotesNoteRecord *> *)records
+{
+    _records  = records;
+    _index_of = nil;
+}
+
+/*
  * sort_records — order the notes by the list's sort, which the grid
  * shares (Modified, newest first, when there is none).
  */
@@ -981,9 +997,12 @@ group_key:(NotesNoteRecord *)r group:(on_grid_group_t)group title:(NSString **)t
         break;
     case on_grid_group_month: {
         [cal rangeOfUnit:NSCalendarUnitMonth startDate:&start interval:NULL forDate:date];
-        NSDateFormatter *month = [[NSDateFormatter alloc] init];
-        month.dateFormat = [NSDateFormatter dateFormatFromTemplate:@"MMMM y" options:0
-                                                            locale:NSLocale.currentLocale];
+        static NSDateFormatter *month;   /* its locale follows the user's */
+        if (month == nil) {
+            month = [[NSDateFormatter alloc] init];
+            month.locale = NSLocale.autoupdatingCurrentLocale;
+            [month setLocalizedDateFormatFromTemplate:@"MMMM y"];
+        }
         *title = [month stringFromDate:start];
         break;
     }
@@ -1114,7 +1133,6 @@ load_records
     on_db_note_list_free(notes);
     g_hash_table_destroy(tags);
     self.records = records;
-    [self regroup];
     [self sort_records];
 
     /* Cards are kept for the notes listed, no more (~300 KB each).        */
@@ -1171,9 +1189,13 @@ load_actions
 - (NSUInteger)
 index_of_note:(gint64)note_id
 {
-    return [self.records indexOfObjectPassingTest:^BOOL(NotesNoteRecord *r, NSUInteger i, BOOL *stop) {
-        return r.note_id == note_id;
-    }];
+    if (self.index_of == nil) {
+        NSMutableDictionary<NSNumber *, NSNumber *> *map = [NSMutableDictionary dictionaryWithCapacity:self.records.count];
+        for (NSUInteger i = 0; i < self.records.count; i++) map[@(self.records[i].note_id)] = @(i);
+        self.index_of = map;
+    }
+    NSNumber *i = self.index_of[@(note_id)];
+    return i != nil ? i.unsignedIntegerValue : NSNotFound;
 }
 
 /*
@@ -1342,13 +1364,20 @@ add_note:(gint64)note_id
 
 /*
  * queue_cards — queue a render for every card missing or out of date (a
- * stale card still shows until its replacement is ready).
+ * stale card still shows until its replacement is ready), those on screen
+ * first.
  */
 - (void)
 queue_cards
 {
     BOOL dark = shared_ui_is_dark(self.grid);
-    for (NotesNoteRecord *r in self.records) {
+    NSMutableOrderedSet<NotesNoteRecord *> *records = [NSMutableOrderedSet orderedSet];
+    for (NSIndexPath *path in self.grid.indexPathsForVisibleItems) {
+        NSUInteger i = [self record_at:path];
+        if (i != NSNotFound) [records addObject:self.records[i]];
+    }
+    [records addObjectsFromArray:self.records];
+    for (NotesNoteRecord *r in records) {
         NotesCardEntry *e = self.cards[@(r.note_id)];
         if (e == nil || e.updated_at != r.updated_at || e.dark != dark) [self.card_queue addObject:@(r.note_id)];
     }
@@ -1359,9 +1388,9 @@ queue_cards
  * schedule_cards — render the queued cards on a worker (GTK
  * thumb_fill_idle, off the main thread as §7 asks): one batch at a time,
  * over the worker's own connection; each card is handed to its item as it
- * is done, and what was queued meanwhile goes in the next batch.  Cards
- * of an older listing (card_gen) or for a grid no longer showing are
- * dropped.
+ * is done, and what was queued meanwhile goes in the next batch.  A batch
+ * for an older listing (card_gen) stops; cards for a grid no longer showing
+ * are dropped.
  */
 - (void)
 schedule_cards
@@ -1381,9 +1410,10 @@ schedule_cards
     __weak NotesNotesPane *ws = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         OnDatabase *db = on_db_open_existing(path.fileSystemRepresentation, NULL);
-        for (NSNumber *nid in batch) {
+        for (NSNumber *nid in db != NULL ? batch : @[]) {
+            if (ws.card_gen != gen) break;
             @autoreleasepool {
-                NSImage *image = db ? render_card(db, nid.longLongValue, dark, scale) : nil;
+                NSImage *image = render_card(db, nid.longLongValue, dark, scale);
                 dispatch_async(dispatch_get_main_queue(), ^{ [ws card_done:nid image:image dark:dark gen:gen]; });
             }
         }
@@ -1399,7 +1429,9 @@ schedule_cards
 
 /*
  * card_done:image:dark:gen: — a card came back from the worker: keep it
- * and show it, unless the listing has changed since it was asked for.
+ * and show it, unless the listing has changed since it was asked for.  One
+ * that could not be rendered is kept as such, and not tried again until its
+ * note changes.
  *
  * Inputs:
  *   nid   — the note
@@ -1411,7 +1443,7 @@ schedule_cards
 card_done:(NSNumber *)nid image:(NSImage *)image dark:(BOOL)dark gen:(NSUInteger)gen
 {
     NSUInteger i = gen == self.card_gen ? [self index_of_note:nid.longLongValue] : NSNotFound;
-    if (i == NSNotFound || image == nil) return;
+    if (i == NSNotFound) return;
     NotesCardEntry *e = [[NotesCardEntry alloc] init];
     e.updated_at = self.records[i].updated_at;
     e.dark       = dark;

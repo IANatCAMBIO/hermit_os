@@ -32,7 +32,8 @@
  * OnApp.notify_outside_commit (the day planner re-reads its day: Tasks'
  * calendar sync writes tables no revision covers).
  * A pull that left a note unsynced sets app->pull_failed, and the next
- * tick pulls again whether or not anything else committed.  A note whose
+ * tick pulls again whether or not anything else committed; while it keeps
+ * failing, after 2, 4, 8 … seconds, up to 5 minutes.  A note whose
  * open editor waits for the user to answer its "changed outside" panel
  * (OnApp.live_held) is not a failure: the pull leaves it alone, and the
  * answer runs the pull (on_action_sync_run).

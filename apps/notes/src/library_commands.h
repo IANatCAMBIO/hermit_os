@@ -96,15 +96,14 @@ void on_library_delete_notes(NotesLibrary *lib, NSArray<NSNumber *> *ids);
 
 /*
  * on_library_export — export notes into a folder already chosen: the ones
- * given, or every note; a notice says how many were written, or what
- * failed.  The export commands call it once the folder picker returns.
+ * given, or every note, in the background: the status bar says how far it
+ * is, and a notice at the end how many were written and which failed.  One
+ * at a time.  The export commands call it once the folder picker returns.
  *
  * Inputs:
  *   lib    — the library (its window is where the notice shows)
  *   format — ON_EXPORT_HTML or ON_EXPORT_MARKDOWN
  *   ids    — the notes (NSNumber ids), or nil for all of them
  *   dir    — the destination folder
- *
- * Output: how many notes were written, or -1 when the export failed.
  */
-gint on_library_export(NotesLibrary *lib, OnExportFormat format, NSArray<NSNumber *> *ids, NSString *dir);
+void on_library_export(NotesLibrary *lib, OnExportFormat format, NSArray<NSNumber *> *ids, NSString *dir);
