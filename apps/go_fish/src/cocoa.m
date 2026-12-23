@@ -3804,7 +3804,9 @@ static NSImage *gf_captureSync(CGWindowID winID) {
     return thumb;
 }
 
-// Main thread only: insert into the cache with LRU bookkeeping.
+// Main thread only: insert into the cache with LRU bookkeeping. One stored
+// while the panel is closed (at launch, or as apps are activated) is purged
+// like the rest once the switcher has stayed unused a while.
 static void gf_storeThumb(CGWindowID winID, NSImage *thumb) {
     if (!thumb || winID == 0 || !gThumbCache) return;
     NSNumber *key = @(winID);
@@ -3819,6 +3821,7 @@ static void gf_storeThumb(CGWindowID winID, NSImage *thumb) {
         [gThumbAge   removeObjectForKey:oldest];
         [gThumbLRU   removeObjectAtIndex:0];
     }
+    if (!atomic_load(&gActive) && !gThumbPurgeTimer) gf_scheduleThumbPurge();
 }
 
 // Capture in background, then cache + refresh the visible panel entry (if any).
@@ -3870,11 +3873,6 @@ static void gf_bootstrapCapture(void) {
             }
         });
     }
-    // If the user never opens the panel, don't pin the bootstrap thumbnails
-    // forever — let the idle purge reclaim them.
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (!atomic_load(&gActive)) gf_scheduleThumbPurge();
-    });
 }
 
 // =========================================================================
