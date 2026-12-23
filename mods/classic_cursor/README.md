@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="glove_cursor.png" alt="Classic glove cursor" width="150">
+  <img src="docs/images/glove_cursor.png" alt="Classic glove cursor" width="150">
 </p>
 
 # classic_cursor
@@ -14,10 +14,10 @@ again at each login (see below).
 ## Install
 
 Prerequisites: macOS with Xcode Command Line Tools (`xcode-select --install`) and an
-Apple Development signing certificate in your login keychain (see BUILD.md, Signing).
+Apple Development signing certificate in your login keychain (see [docs/BUILD.md](docs/BUILD.md), Signing).
 
 ```sh
-make              # build and sign ./classic_cursor; run as your user
+make              # build and sign build/classic_cursor; run as your user
 make run          # build and apply the classic cursors now
 make install      # copies to ~/.local/bin/classic_cursor (PREFIX=... to change)
 ```
@@ -28,10 +28,11 @@ make install      # copies to ~/.local/bin/classic_cursor (PREFIX=... to change)
 make install             # binary to ~/.local/bin (no sudo needed)
 make install-agent       # installs and loads a LaunchAgent (silent, runs at every login)
 make uninstall-agent     # removes it
+make uninstall           # removes it and the binary
 ```
 
 `install-agent` writes `~/Library/LaunchAgents/local.classic_cursor.plist` from
-`local.classic_cursor.plist.in` and loads it with `launchctl`. It also appears in
+`resources/local.classic_cursor.plist.in` and loads it with `launchctl`. It also appears in
 System Settings → General → Login Items & Extensions → Allow in the Background.
 
 

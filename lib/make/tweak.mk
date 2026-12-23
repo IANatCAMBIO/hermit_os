@@ -3,25 +3,29 @@
 # of processes it goes into (or stays out of).  A tweak's own Makefile names
 # it and has only the goals that are its alone.
 #
-#   HERMIT_ROOT ?= $(abspath $(CURDIR)/../../..)
+#   HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 #   TWEAK = firefox_titlebar
 #   include $(HERMIT_ROOT)/lib/make/tweak.mk
 #
 # Set before the include:
 #   TWEAK       the dylib's name, without .dylib
-#   SRC         its source                         (default $(TWEAK).c)
-#   LIST        whitelist or blacklist             (default whitelist)
+#   SRC         its source                         (default src/$(TWEAK).c)
+#   LIST        whitelist or blacklist             (default whitelist);
+#               the list is resources/$(TWEAK).dylib.$(LIST)
+#   FORMER      the name it was once installed under, to be replaced
 #   FRAMEWORKS  the frameworks it links            (default AppKit)
 #   DEFS        more compiler flags
 #   ARCHS       the architectures                  (default arm64 and arm64e)
 # `make install SUDO=` skips sudo, when already root.
 #
-# Goals: all install install-whitelist (or install-blacklist) uninstall clean.
+# Goals: all install install-whitelist (or install-blacklist) uninstall test
+# clean.  `test` runs tests/unit/$(TWEAK)_test.m where there is one: a small
+# program that loads the dylib and looks at windows of its own.
 # =============================================================================
 
 .DEFAULT_GOAL := all
 
-SRC        ?= $(TWEAK).c
+SRC        ?= src/$(TWEAK).c
 LIST       ?= whitelist
 FRAMEWORKS ?= AppKit
 ARCHS      ?= -arch arm64 -arch arm64e
@@ -35,6 +39,7 @@ $(error TWEAK is not set)
 endif
 DYLIB       = build/$(TWEAK).dylib
 SIDECAR     = $(TWEAK).dylib.$(LIST)
+UNIT_TEST   = $(wildcard tests/unit/$(TWEAK)_test.m)
 MAKEFILES_USED = Makefile $(HERMIT_ROOT)/lib/make/tweak.mk
 
 .PHONY: all run install install-$(LIST) uninstall test clean
@@ -66,8 +71,17 @@ endef
 # A list that is already installed is kept, so edits made to it there
 # survive a reinstall of the tweak; install-whitelist (install-blacklist)
 # replaces it with this folder's.
+#
+# A former name goes first, its list (with any edits) kept under the new one:
+# two copies of a tweak in one process would each replace the same methods.
 install: $(DYLIB)
 	$(SUDO) mkdir -p "$(TWEAK_DIR)"
+ifneq ($(FORMER),)
+	@if [ -f "$(TWEAK_DIR)/$(FORMER).dylib.$(LIST)" ] && [ ! -f "$(TWEAK_DIR)/$(SIDECAR)" ]; then \
+	    $(SUDO) mv "$(TWEAK_DIR)/$(FORMER).dylib.$(LIST)" "$(TWEAK_DIR)/$(SIDECAR)"; \
+	fi
+	$(SUDO) rm -f "$(TWEAK_DIR)/$(FORMER).dylib" "$(TWEAK_DIR)/$(FORMER).dylib.$(LIST)"
+endif
 	$(call put,$(DYLIB),$(TWEAK).dylib,755)
 	@if [ -f "$(TWEAK_DIR)/$(SIDECAR)" ]; then \
 	    echo "Kept the installed $(LIST): $(TWEAK_DIR)/$(SIDECAR)"; \
@@ -77,11 +91,19 @@ install: $(DYLIB)
 	@echo "Installed $(TWEAK); relaunch the apps it applies to"
 
 install-$(LIST):
-	$(call put,$(SIDECAR),$(SIDECAR),644)
+	$(call put,resources/$(SIDECAR),$(SIDECAR),644)
 
 uninstall:
-	$(SUDO) rm -f "$(TWEAK_DIR)/$(TWEAK).dylib" "$(TWEAK_DIR)/$(SIDECAR)"
+	$(SUDO) rm -f $(foreach n,$(TWEAK) $(FORMER),"$(TWEAK_DIR)/$(n).dylib" "$(TWEAK_DIR)/$(n).dylib.$(LIST)")
 	@echo "Removed $(TWEAK); relaunch the apps it applied to"
+
+ifneq ($(UNIT_TEST),)
+test: build/unit_test $(DYLIB)
+	./build/unit_test ./$(DYLIB)
+
+build/unit_test: $(UNIT_TEST) $(HERMIT_ROOT)/lib/test/test_check.h $(MAKEFILES_USED) | build
+	$(CC) $(MFLAGS) -I$(HERMIT_ROOT)/lib/test -framework Cocoa -o $@ $<
+endif
 
 clean:
 	@rm -rf build

@@ -93,7 +93,7 @@ its own first run and settings.
 - **Per-app settings** are in each app's Settings window and in the macOS
   preferences domain `io.camb.hermit.<app>`.
 - **The mods** need System Integrity Protection off and Ammonia installed;
-  see [mods/](mods) and `make install-mods`.
+  see [mods/README.md](mods/README.md) and `make install-mods`.
 
 ### Migrating from camb.io
 
@@ -127,7 +127,7 @@ authored or committed by anyone other than IANatCAMBIO.
 
 ## License
 
-The apps, libraries and the classic_cursor and desktop_tweaks mods are
+The apps, libraries and the mods other than Ammonia are
 under the BSD 3-Clause license ([LICENSE](LICENSE)). Vault is a fork of
 MacPass: the code that comes from MacPass stays under MacPass's own
 license, GPL 3.0

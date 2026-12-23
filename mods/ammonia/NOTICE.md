@@ -11,9 +11,9 @@ the mods beside it can be built and loaded.
   scripts.
 - **ChristopherA8** — `uninstaller.sh`.
 - **IANatCAMBIO** — the Hermit OS changes: the allowlist (`ammonia.allowlist`,
-  `ammonia.allowlist.sample`, `WHITELISTS.md`), the hardening in
+  `ammonia.allowlist.sample`, `docs/WHITELISTS.md`), the hardening in
   `ammonia/main.m`, `libinfect/`, `opener/` and the scripts,
-  `RELEASE_NOTES.md` and `LOADER_INHERITANCE_NOTES.md`.
+  `docs/RELEASE_NOTES.md` and `docs/LOADER_INHERITANCE_NOTES.md`.
 
 `libinfect/frida-gum.h` is the public header of
 [Frida Gum](https://github.com/frida/frida-gum), distributed under the

@@ -2,7 +2,7 @@ Ammonia is a modern macOS extension/tweak loader, enabling modifications on Mac 
 
 # Installing
 
-Build this fork; upstream's package lacks its fixes (`RELEASE_NOTES.md`).
+Build this fork; upstream's package lacks its fixes ([docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)).
 
 1. Turn off SIP: `csrutil disable` in Recovery.
 2. `sh setup_frida.sh && sh compile.sh && sh package.sh` makes `ammonia.pkg`.
@@ -13,8 +13,12 @@ Build this fork; upstream's package lacks its fixes (`RELEASE_NOTES.md`).
 
 Only the apps named in `/private/var/ammonia/core/ammonia.allowlist` get
 tweaks. The package puts this folder's `ammonia.allowlist` there unless there
-is one already (`WHITELISTS.md`). To upgrade an installation, use
-`sudo sh install.sh`.
+is one already ([docs/WHITELISTS.md](docs/WHITELISTS.md)). To upgrade an
+installation, use `sudo sh install.sh`.
+
+The Makefile has the same steps as goals: `make`, `make package`,
+`make install` (the upgrade), `make install-allowlist` (replaces the installed
+list with this folder's) and `make uninstall`.
 
 # Uninstalling
 
