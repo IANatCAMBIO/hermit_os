@@ -172,6 +172,268 @@ run_hdiutil(NSArray<NSString *> *arguments)
     return task != nil && task.terminationStatus == 0;
 }
 
+/*
+ * make_dir — creates a folder, with the folders it is in.
+ *
+ * Inputs:
+ *   parent — folder to create it in
+ *   name   — its name
+ *
+ * Output: the folder.
+ */
+static NSURL *
+make_dir(NSURL *parent, NSString *name)
+{
+    NSURL *url = [parent URLByAppendingPathComponent:name];
+    [NSFileManager.defaultManager createDirectoryAtURL:url withIntermediateDirectories:YES
+                                            attributes:nil error:nil];
+    return url;
+}
+
+/*
+ * link_target — where a symbolic link points, or nil if the item is not one.
+ *
+ * Inputs:
+ *   url — the link
+ */
+static NSString *
+link_target(NSURL *url)
+{
+    return [NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:url.path error:nil];
+}
+
+/*
+ * exists — whether there is an item at url, a broken link included.
+ *
+ * Inputs:
+ *   url — item
+ */
+static BOOL
+exists(NSURL *url)
+{
+    struct stat st;
+    return lstat(url.fileSystemRepresentation, &st) == 0;
+}
+
+/*
+ * check_replace_refused — Replace on an item that cannot be moved aside (a
+ * locked one): both items stay as they were, for a copy and for a move,
+ * whose source has by then been renamed to its staging name.
+ *
+ * Inputs:
+ *   root — scratch folder
+ */
+static void
+check_replace_refused(NSURL *root)
+{
+    NSURL *from = make_dir(root, @"refused_from"), *to = make_dir(root, @"refused_to");
+    NSURL *src = [from URLByAppendingPathComponent:@"r.txt"];
+    NSURL *dst = [to URLByAppendingPathComponent:@"r.txt"];
+    write_file(src, @"new");
+    write_file(dst, @"old");
+    chflags(dst.fileSystemRepresentation, UF_IMMUTABLE);
+    for (int is_cut = 0; is_cut < 2; is_cut++) {
+        NSString *what = is_cut ? @"move" : @"copy";
+        NSError *err = transfer(@[src], to, is_cut, NO, FilesConflictOverwrite, nil);
+        check(err != nil, [NSString stringWithFormat:@"%@ replacing a locked item fails", what]);
+        check([read_file(src) isEqualToString:@"new"] && [read_file(dst) isEqualToString:@"old"] &&
+              !(flags_of(src) & UF_HIDDEN),
+              [NSString stringWithFormat:@"and both items are as they were (%@)", what]);
+        check(leftovers(from).count == 0 && leftovers(to).count == 0,
+              [NSString stringWithFormat:@"and no staging item is left (%@)", what]);
+    }
+    chflags(dst.fileSystemRepresentation, 0);
+}
+
+/*
+ * check_folder_clashes — a folder whose name is taken: Keep Both leaves the
+ * other alone, Replace leaves nothing of it (no merging), also where a file
+ * takes a folder's place.
+ *
+ * Inputs:
+ *   root — scratch folder
+ */
+static void
+check_folder_clashes(NSURL *root)
+{
+    NSURL *from = make_dir(root, @"clash_from"), *to = make_dir(root, @"clash_to");
+    NSURL *src = make_dir(from, @"set"), *dst = make_dir(to, @"set");
+    write_file([src URLByAppendingPathComponent:@"new.txt"], @"new");
+    write_file([dst URLByAppendingPathComponent:@"old.txt"], @"old");
+
+    NSError *err = transfer(@[src], to, NO, NO, FilesConflictKeepBoth, nil);
+    check(err == nil && exists([to URLByAppendingPathComponent:@"set copy/new.txt"]) &&
+          exists([dst URLByAppendingPathComponent:@"old.txt"]) &&
+          !exists([dst URLByAppendingPathComponent:@"new.txt"]), @"a folder's clash: Keep Both");
+    err = transfer(@[src], to, NO, NO, FilesConflictOverwrite, nil);
+    check(err == nil && exists([dst URLByAppendingPathComponent:@"new.txt"]) &&
+          !exists([dst URLByAppendingPathComponent:@"old.txt"]), @"a folder's clash: Replace does not merge");
+
+    NSURL *file = [make_dir(root, @"clash_file") URLByAppendingPathComponent:@"set"];
+    write_file(file, @"a file");
+    err = transfer(@[file], to, YES, NO, FilesConflictOverwrite, nil);
+    check(err == nil && [read_file(dst) isEqualToString:@"a file"] && !exists(file),
+          @"a file moved over a folder of its name replaces it");
+    check(leftovers(to).count == 0, @"no staging item is left after a folder's clash");
+}
+
+/*
+ * check_across_volumes — a folder with links in it moves to another volume
+ * whole; stopped midway, or out of room, nothing changes on either side.
+ *
+ * Inputs:
+ *   root — scratch folder
+ *   mnt  — another volume, with 8 MB at most
+ */
+static void
+check_across_volumes(NSURL *root, NSURL *mnt)
+{
+    NSURL *from = make_dir(root, @"across");
+    NSURL *tree = make_dir(from, @"tree"), *deep = make_dir(tree, @"one/two");
+    write_file([deep URLByAppendingPathComponent:@"f.txt"], @"deep");
+    symlink("one/two/f.txt", [tree URLByAppendingPathComponent:@"good"].fileSystemRepresentation);
+    symlink("/nowhere/at/all", [tree URLByAppendingPathComponent:@"broken"].fileSystemRepresentation);
+    NSURL *there = [mnt URLByAppendingPathComponent:@"tree"];
+    NSError *err = transfer(@[tree], mnt, YES, YES, FilesConflictKeepBoth, nil);
+    check(err == nil && !exists(tree) &&
+          [read_file([there URLByAppendingPathComponent:@"one/two/f.txt"]) isEqualToString:@"deep"],
+          @"a folder moves to another volume whole");
+    check([link_target([there URLByAppendingPathComponent:@"good"]) isEqualToString:@"one/two/f.txt"] &&
+          [link_target([there URLByAppendingPathComponent:@"broken"]) isEqualToString:@"/nowhere/at/all"],
+          @"and its links stay links, the broken one too");
+
+    /* Stopped once the first of its files is over. */
+    NSURL *many = make_dir(from, @"many");
+    NSMutableData *noise = [NSMutableData dataWithLength:256 << 10];
+    arc4random_buf(noise.mutableBytes, noise.length);
+    for (int i = 0; i < 12; i++) {
+        [noise writeToURL:[many URLByAppendingPathComponent:[NSString stringWithFormat:@"%02d", i]]
+               atomically:NO];
+    }
+    NSURL *old = make_dir(mnt, @"many");
+    write_file([old URLByAppendingPathComponent:@"old.txt"], @"old");
+    static atomic_int cancel;  /* not __block, whose address changes when the block is copied */
+    __block BOOL done = NO;
+    __block NSError *result = nil;
+    __block double reached = 0;
+    [FilesFileOps run_copy_srcs:@[many] to:mnt is_cut:YES hash_validate:NO
+                       conflict:^FilesConflictResolution(NSURL *s, NSURL *d) { return FilesConflictOverwrite; }
+                    cancel_flag:&cancel
+                       progress:^(int64_t files, double file_frac, double job_frac, double rate) {
+                           reached = job_frac;
+                           if (job_frac > 0.1) atomic_store(&cancel, 1);
+                       }
+                            log:nil
+                     completion:^(NSError *e) { result = e; done = YES; }];
+    while (!done) {
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode
+                            beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    }
+    NSFileManager *fm = NSFileManager.defaultManager;
+    check(result.code == NSUserCancelledError && reached < 1,
+          [NSString stringWithFormat:@"a move stops midway (at %.2f)", reached]);
+    check([fm contentsOfDirectoryAtPath:many.path error:nil].count == 12 &&
+          exists([old URLByAppendingPathComponent:@"old.txt"]) && leftovers(mnt).count == 0,
+          @"and leaves both folders as they were, and no staging item");
+
+    /* More than the volume holds, over an item that is there. */
+    NSURL *big = [from URLByAppendingPathComponent:@"big"];
+    noise.length = 12 << 20;
+    arc4random_buf(noise.mutableBytes, noise.length);
+    [noise writeToURL:big atomically:NO];
+    write_file([mnt URLByAppendingPathComponent:@"big"], @"small");
+    err = transfer(@[big], mnt, YES, NO, FilesConflictOverwrite, nil);
+    check(err != nil && exists(big) &&
+          [read_file([mnt URLByAppendingPathComponent:@"big"]) isEqualToString:@"small"] &&
+          leftovers(mnt).count == 0, @"a move with no room for it changes nothing on either side");
+}
+
+/*
+ * rename_item — rename_url:to:completion:, waited for.
+ *
+ * Inputs:
+ *   url  — item
+ *   name — its new name
+ *
+ * Output: the item's new URL, or nil.
+ */
+static NSURL *
+rename_item(NSURL *url, NSString *name)
+{
+    __block BOOL done = NO;
+    __block NSURL *result = nil;
+    [FilesFileOps rename_url:url to:name completion:^(NSURL *renamed, NSError *err) {
+        result = err ? nil : renamed;
+        done   = YES;
+    }];
+    while (!done) {
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode
+                            beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    }
+    return result;
+}
+
+/*
+ * check_rename — a rename, one of case only, and those that are refused.
+ *
+ * Inputs:
+ *   root — scratch folder
+ */
+static void
+check_rename(NSURL *root)
+{
+    NSURL *dir = make_dir(root, @"rename");
+    NSURL *one = [dir URLByAppendingPathComponent:@"one.txt"];
+    NSURL *two = [dir URLByAppendingPathComponent:@"two.txt"];
+    write_file(one, @"1");
+    write_file(two, @"2");
+    check(rename_item(one, @"two.txt") == nil && [read_file(one) isEqualToString:@"1"] &&
+          [read_file(two) isEqualToString:@"2"], @"rename: a taken name is refused");
+    check(rename_item(one, @"") == nil && exists(one), @"rename: an empty name is refused");
+    check(rename_item(one, @"ONE.txt") != nil &&
+          [[NSFileManager.defaultManager contentsOfDirectoryAtPath:dir.path error:nil] containsObject:@"ONE.txt"],
+          @"rename: only the case");
+    check([read_file(rename_item([dir URLByAppendingPathComponent:@"ONE.txt"], @"three.txt"))
+              isEqualToString:@"1"], @"rename: a new name");
+}
+
+/*
+ * check_delete_contents — emptying a folder as the Trash is emptied: locked
+ * and closed items go, what a link points at does not, and a folder that
+ * cannot be read is reported.
+ *
+ * Inputs:
+ *   root — scratch folder
+ */
+static void
+check_delete_contents(NSURL *root)
+{
+    NSURL *bin = make_dir(root, @"bin"), *outside = make_dir(root, @"outside");
+    write_file([outside URLByAppendingPathComponent:@"keep.txt"], @"keep");
+    symlink(outside.fileSystemRepresentation, [bin URLByAppendingPathComponent:@"link"].fileSystemRepresentation);
+    write_file([bin URLByAppendingPathComponent:@".hidden"], @"h");
+    NSURL *closed = make_dir(bin, @"closed");
+    NSURL *locked = [closed URLByAppendingPathComponent:@"locked.txt"];
+    write_file(locked, @"l");
+    chflags(locked.fileSystemRepresentation, UF_IMMUTABLE);
+    chmod(closed.fileSystemRepresentation, 0);
+
+    NSMutableArray *failed = [NSMutableArray array], *reasons = [NSMutableArray array];
+    atomic_int cancel = 1;
+    files_delete_contents(@[bin], &cancel, failed, reasons);
+    check([NSFileManager.defaultManager contentsOfDirectoryAtPath:bin.path error:nil].count == 3,
+          @"emptying: cancelled, nothing goes");
+    atomic_store(&cancel, 0);
+    files_delete_contents(@[bin], &cancel, failed, reasons);
+    check(failed.count == 0 && exists(bin) &&
+          [NSFileManager.defaultManager contentsOfDirectoryAtPath:bin.path error:nil].count == 0,
+          @"emptying: locked, closed and hidden items go, the folder stays");
+    check([read_file([outside URLByAppendingPathComponent:@"keep.txt"]) isEqualToString:@"keep"],
+          @"emptying: what a link points at stays");
+    files_delete_contents(@[[root URLByAppendingPathComponent:@"no_such_bin"]], &cancel, failed, reasons);
+    check(failed.count == 1 && reasons.count == 1, @"emptying: a folder that cannot be read is reported");
+}
+
 int
 main(void)
 {
@@ -309,6 +571,11 @@ main(void)
                                 isEqualToString:@"replacement"], @"same-volume move with Replace");
         check(leftovers(b).count == 0, @"no items left behind after a move with Replace");
 
+        check_replace_refused(root);
+        check_folder_clashes(root);
+        check_rename(root);
+        check_delete_contents(root);
+
         /* Another volume: data copy, hashed, then move. */
         NSURL *dmg = [root URLByAppendingPathComponent:@"vol.dmg"];
         NSURL *mnt = [root URLByAppendingPathComponent:@"mnt"];
@@ -323,6 +590,7 @@ main(void)
             check(err == nil && ![fm fileExistsAtPath:far.path]
                   && [read_file([mnt URLByAppendingPathComponent:@"far.txt"]) isEqualToString:@"far away"],
                   @"move to another volume");
+            check_across_volumes(root, mnt);
             run_hdiutil(@[@"detach", @"-quiet", mnt.path]);
         } else {
             check(NO, @"attach the test disk image");

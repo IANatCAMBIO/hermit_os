@@ -266,6 +266,20 @@ typedef FilesConflictResolution (^FilesConflictBlock)(NSURL *src, NSURL *dst);
 @end
 
 /*
+ * files_delete_contents — permanently deletes everything in some folders,
+ * dotfiles included, as empty_trash: does with the Trash; the folders stay.
+ * Blocks; call off the main thread.
+ *
+ * Inputs:
+ *   folders — the folders to empty
+ *   cancel  — polled between items; non-zero stops
+ *   failed  — receives the items (or folders that cannot be read) left
+ *   reasons — receives one line for each of them
+ */
+void files_delete_contents(NSArray<NSURL *> *folders, const atomic_int *cancel,
+                           NSMutableArray<NSURL *> *failed, NSMutableArray<NSString *> *reasons);
+
+/*
  * files_folder_size — the total size of every file inside a folder, at
  * any depth: the sum of their sizes (st_size), as the Size column shows
  * for a file. Symbolic links are not followed and other volumes mounted

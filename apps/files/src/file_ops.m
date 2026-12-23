@@ -1424,6 +1424,45 @@ urls_from_pasteboard(void)
 
 /* ── FilesFileOps implementation ────────────────────────────────────────── */
 
+/*
+ * files_delete_contents — see file_ops.h.
+ */
+void
+files_delete_contents(NSArray<NSURL *> *folders, const atomic_int *cancel,
+                      NSMutableArray<NSURL *> *failed, NSMutableArray<NSString *> *reasons)
+{
+    NSMutableArray<NSURL *> *items = [NSMutableArray array];
+    for (NSURL *folder in folders) {
+        NSError *list_err = nil;
+        NSArray<NSURL *> *found = [NSFileManager.defaultManager
+            contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil
+                             options:0 error:&list_err];
+        if (found) {
+            [items addObjectsFromArray:found];
+            continue;
+        }
+        [failed addObject:folder];
+        [reasons addObject:[NSString stringWithFormat:@"Trash — %@",
+                            list_err.localizedDescription ?: @"cannot be read"]];
+    }
+    for (NSURL *item in items) {
+        if (atomic_load(cancel)) return;
+        char fail[PATH_MAX];
+        int err = remove_tree(item.fileSystemRepresentation, fail, sizeof fail);
+        if (err == 0) continue;
+
+        /* Name the Trash item, and the inner path when that is what failed. */
+        NSString *fail_path = @(fail);
+        NSString *where     = [fail_path hasPrefix:[item.path stringByAppendingString:@"/"]]
+            ? [NSString stringWithFormat:@" (at %@)",
+               [fail_path substringFromIndex:item.path.length + 1]]
+            : @"";
+        [failed addObject:item];
+        [reasons addObject:[NSString stringWithFormat:@"%@ — %s%@",
+                            item.lastPathComponent, strerror(err), where]];
+    }
+}
+
 @implementation FilesFileOps
 
 /*
@@ -1759,40 +1798,11 @@ empty_trash:(void (^)(NSArray<NSURL *> *failed, NSArray<NSString *> *reasons))co
     NSArray<NSURL *> *trashes = files_trash_urls();
     files_job_t *job = files_job_begin(NULL);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSMutableArray<NSURL *>    *failed   = [NSMutableArray array];
-        NSMutableArray<NSString *> *failures = [NSMutableArray array];
-        NSMutableArray<NSURL *>    *items    = [NSMutableArray array];
-        for (NSURL *trash in trashes) {
-            NSError *list_err = nil;
-            NSArray<NSURL *> *found = [NSFileManager.defaultManager
-                contentsOfDirectoryAtURL:trash includingPropertiesForKeys:nil
-                                 options:0 error:&list_err];
-            if (found) {
-                [items addObjectsFromArray:found];
-                continue;
-            }
-            [failed addObject:trash];
-            [failures addObject:[NSString stringWithFormat:@"Trash — %@",
-                                 list_err.localizedDescription ?: @"cannot be read"]];
-        }
-        for (NSURL *item in items) {
-            if (atomic_load(files_job_cancel_flag(job))) break;
-            char fail[PATH_MAX];
-            int err = remove_tree(item.fileSystemRepresentation, fail, sizeof fail);
-            if (err == 0) continue;
-
-            /* Name the Trash item, and the inner path when that is what failed. */
-            NSString *fail_path = @(fail);
-            NSString *where     = [fail_path hasPrefix:[item.path stringByAppendingString:@"/"]]
-                ? [NSString stringWithFormat:@" (at %@)",
-                   [fail_path substringFromIndex:item.path.length + 1]]
-                : @"";
-            [failed addObject:item];
-            [failures addObject:[NSString stringWithFormat:@"%@ — %s%@",
-                                 item.lastPathComponent, strerror(err), where]];
-        }
+        NSMutableArray<NSURL *>    *failed  = [NSMutableArray array];
+        NSMutableArray<NSString *> *reasons = [NSMutableArray array];
+        files_delete_contents(trashes, files_job_cancel_flag(job), failed, reasons);
         dispatch_async(dispatch_get_main_queue(), ^{
-            completion(failed, failures);
+            completion(failed, reasons);
             files_job_end(job);
         });
     });

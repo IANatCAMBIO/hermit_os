@@ -70,7 +70,12 @@ The tests are never run by a normal build. `make test-unit` links each `tests/un
 folder in `$TMPDIR` and on a small HFS+ disk image it creates and mounts
 (`hdiutil`): locked files and folders, Keep Both, Replace, duplicate in
 place, copy into itself, same-volume and cross-volume moves, and SHA-256
-validation (APFS clones and copies to another volume are both hashed). It
+validation (APFS clones and copies to another volume are both hashed),
+folders whose name is taken, links across volumes, a move stopped midway or
+out of room, a Replace that is refused, renames, exFAT, and emptying a
+folder as the Trash is emptied. Not covered, because they would change the
+Mac they run on: the real Trash, taking over from Finder (`default_viewer`)
+and uploads to a synced folder. It
 cleans up after itself, prints one line per check and exits non-zero on a
 failure. `make clean` and `make test` skip the keychain lookup for the
 signing identity.
