@@ -29,6 +29,10 @@
 /* CFBundleIdentifier; also the prefix of the pasteboard types (ui_util.h). */
 #define ON_BUNDLE_ID "io.camb.hermit.notes"
 
+/* The Info.plist key for the time the bundle was assembled (UTC), which the
+ * About panel shows. */
+#define ON_BUILD_DATE_KEY "NotesBuildDate"
+
 /* The data directory is ~/Library/Application Support/<ON_DATA_DIR_NAME>:
  * notes.ini and the app lock live in it (see config.h for the policy).  The
  * notes are in the database shared with Tasks (shared_db.h), not here.     */

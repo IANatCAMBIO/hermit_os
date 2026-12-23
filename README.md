@@ -30,7 +30,9 @@ module Notes, Tasks, Browser and the Database Manager compile in, and
 Browser and Vault say when Browser fills a sign-in from Vault,
 `vault_proof`, how Vault tells the Database Manager which files it found
 sound, and `make`,
-the Makefile fragments they include (the icon recipe). [mods/](mods) holds
+the Makefile fragments they include: `app.mk` (building, signing,
+installing and checking an app), `tweak.mk` (the same for a mod) and
+`app_icon.mk` (the icon). [mods/](mods) holds
 optional system tweaks (a classic cursor, title bar and window-corner
 tweaks) and a vendored copy of the Ammonia tweak loader they run under.
 

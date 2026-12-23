@@ -1,5 +1,9 @@
 # Build
 
+The goals every Hermit OS app has (building, signing, `install`, `clean`,
+`test-build`) come from `lib/make/app.mk`, whose first comment lists what an
+app's Makefile can set; this app's own Makefile holds the rest.
+
 ## Toolchain
 
 - **Compiler**: `clang` (Apple LLVM, included with Xcode Command Line Tools)

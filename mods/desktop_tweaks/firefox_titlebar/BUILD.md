@@ -1,5 +1,8 @@
 # Building
 
+The build and install goals come from `lib/make/tweak.mk`, which every tweak
+here includes. The dylib is built in `build/`.
+
 ## Toolchain
 
 * macOS 26 with Xcode Command Line Tools (`xcode-select --install`); tested

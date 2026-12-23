@@ -2,7 +2,8 @@
 
 An [Ammonia](https://github.com/CoreBedtime/ammonia) tweak that gives every
 rounded window on macOS 26 Tahoe one fixed corner radius, chosen at build time.
-The default is 12 points, the radius macOS Sequoia used for regular windows.
+The default is 5 points. It is built with the other tweaks but not installed
+with them: `make install` in this folder does that.
 
 **Read "Without the tweak" first.** macOS 26 has a built-in override for the
 same value, set with one `defaults` command, and that is the better route for
@@ -83,7 +84,7 @@ toolbar, so it coexists with titlebar tweaks that hook other methods.
 ## Install
 
 ```sh
-make                 # Sequoia radius (12 points)
+make                 # 5 points; RADIUS=12 for the look of Sequoia
 make install         # invokes sudo itself
 make run             # relaunches Finder; other apps pick it up when relaunched
 ```
@@ -97,7 +98,7 @@ non-negative number of points works; `make` notices a changed value and
 rebuilds, then run `make install` again. Logging out and back in relaunches
 everything at once.
 
-## Where 12 comes from
+## The radius of macOS Sequoia
 
 AppKit 26 still carries its pre-Liquid-Glass radius table for apps that run
 without Liquid Glass. Asked through that path (`+[NSThemeFrame

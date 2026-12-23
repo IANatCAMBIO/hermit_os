@@ -31,7 +31,7 @@ quit first and reopened afterwards.
 |---|---|
 | `make` | build `AppCleaner.app` in this folder and the `appcleaner` command in `build/` |
 | `make run` | build, then launch |
-| `make install` | build, then install the app to `~/Applications` (`APPDIR=/Applications` for every user) |
+| `make install` | build, then install the app to `~/Applications` (`INSTALL_DIR=/Applications` for every user) |
 | `sudo make install-cli` | install the `appcleaner` command to `/usr/local/bin` |
 | `make test` | release checks: a warning-free build, then the unit tests |
 | `make clean` | remove the build products and the bundle |

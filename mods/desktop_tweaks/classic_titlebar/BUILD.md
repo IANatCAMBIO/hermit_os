@@ -1,10 +1,12 @@
 # Building
 
+The build and install goals come from `lib/make/tweak.mk`, which every tweak
+here includes. The dylib is built in `build/`.
+
 ## Toolchain
 
 * macOS 26 with Xcode Command Line Tools (`xcode-select --install`); Xcode
-  itself is not required. The SDK is located at build time with
-  `xcrun --sdk $(SDK) --show-sdk-path`, so `SDK` can point at another SDK.
+  itself is not required.
 * No third-party libraries. The tweak is Objective-C built with ARC
   (`-fobjc-arc`) against Cocoa and QuartzCore, and does all of its work
   through the Objective-C runtime (`objc/runtime.h`, `objc/message.h`).
@@ -32,8 +34,8 @@ injects it at process launch, so it cannot be exercised in-process the way
 `liquid_glass_off`'s probe can.
 
 `SUDO` can be overridden, for example `make install SUDO="sudo -A"` to use an
-askpass helper, or `make install SUDO=` when already root. `ARCHS`, `SDK`,
-`OUT`, `SRC` and `TWEAK_DIR` are overridable the same way.
+askpass helper, or `make install SUDO=` when already root. `ARCHS` and
+`TWEAK_DIR` are overridable the same way.
 
 ## Files
 

@@ -1,5 +1,8 @@
 # Building
 
+The build and install goals come from `lib/make/tweak.mk`, which every tweak
+here includes. The dylib is built in `build/`.
+
 ## Toolchain
 
 * macOS 26 with Xcode Command Line Tools (`xcode-select --install`); tested
@@ -13,7 +16,7 @@
 
 | target           | what it does                                                                 |
 |------------------|------------------------------------------------------------------------------|
-| `make`           | builds `window_corners.dylib` (arm64 + arm64e) with `RADIUS` compiled in (default 12) |
+| `make`           | builds `window_corners.dylib` (arm64 + arm64e) with `RADIUS` compiled in (default 5) |
 | `make RADIUS=n`  | same, with corner radius `n` points; a changed value triggers a rebuild      |
 | `make run`       | relaunches Finder so it picks up or drops the installed tweak                |
 | `make install`   | copies the dylib into `/private/var/ammonia/core/tweaks`, and the blacklist only if none is installed (invokes sudo) |
@@ -36,7 +39,7 @@ are overridable the same way.
 * `window_corners.dylib.blacklist` — executables the tweak must not load into.
   Ammonia reads `<dylib>.blacklist` next to the dylib and injects everywhere
   else.
-* `.radius` — build stamp holding the radius the dylib was last built with,
+* `build/radius` — build stamp holding the radius the dylib was last built with,
   so `make RADIUS=n` rebuilds when `n` differs from the last build even
   though no source file changed. Generated and gitignored.
 
@@ -54,4 +57,4 @@ are overridable the same way.
   place. Overwriting a dylib that a running app has mapped invalidates the
   signature the kernel already validated for that inode.
 * To try the tweak without Ammonia, insert it into a fresh process:
-  `DYLD_INSERT_LIBRARIES=$PWD/window_corners.dylib /System/Applications/TextEdit.app/Contents/MacOS/TextEdit`
+  `DYLD_INSERT_LIBRARIES=$PWD/build/window_corners.dylib /System/Applications/TextEdit.app/Contents/MacOS/TextEdit`

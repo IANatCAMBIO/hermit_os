@@ -1,5 +1,9 @@
 # Build
 
+The goals every Hermit OS app has (building, signing, `install`, `clean`,
+`test-build`) come from `lib/make/app.mk`, whose first comment lists what an
+app's Makefile can set; this app's own Makefile holds the rest.
+
 How to build and test Vault. See [README.md](../README.md) to install it and
 [USER_GUIDE.md](USER_GUIDE.md) to use it.
 
@@ -160,7 +164,7 @@ The sample databases are `tests/data/test_password_1234.kdb` and
 | Path | What |
 |---|---|
 | `Vault.app` | the app |
-| `build/obj/` | objects, mirroring the source paths (`build/obj/vendor/…`, `build/obj/src/…`, `build/obj/shared_ui/…`) |
+| `build/` | objects of Vault's own and the shared sources; the vendored libraries' mirror their source paths under `build/vendor/` |
 | `build/include/` | links to each vendored library's headers, by library name |
 | `build/app_icon.icns` | the app icon, also the databases' |
 | `build/key_file_icon.icns` | the icon of .keyx key files |

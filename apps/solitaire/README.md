@@ -66,7 +66,7 @@ Prerequisites: macOS 14 or later and the Xcode Command Line Tools
 
 ```sh
 make install          # builds and copies Solitaire.app to ~/Applications
-make install PREFIX=/Applications   # system-wide instead
+make install INSTALL_DIR=/Applications   # system-wide instead
 ```
 
 ## First run

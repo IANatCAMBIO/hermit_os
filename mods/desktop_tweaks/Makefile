@@ -1,47 +1,45 @@
-# desktop_tweaks — build, install and remove the Ammonia tweaks in this repo.
+# desktop_tweaks — build, install and remove the Ammonia tweaks in this folder.
 #
-# Every subdirectory is self-contained and carries its own Makefile, README
-# and build notes. This file only delegates to them, so the whole set can be
-# built or installed from one place without duplicating any build logic.
+# Every subdirectory carries its own Makefile (on lib/make/tweak.mk), README
+# and build notes; this file runs them in order.
 
-# Tweaks that inject only into the processes their .whitelist names, and the
-# one that injects everywhere except the processes its .blacklist names.
-WHITELISTED = classic_titlebar firefox_titlebar liquid_glass_off
-BLACKLISTED = window_corners
-TWEAKS      = $(WHITELISTED) $(BLACKLISTED)
+# window_corners is built but not installed: the two macOS settings below do
+# its work.  For anyone who wants it: make -C window_corners install.
+INSTALLED = classic_titlebar firefox_titlebar liquid_glass_off
+TWEAKS    = $(INSTALLED) window_corners
 
-# liquid_glass_off is the only subdirectory with a test target.
-TESTABLE    = liquid_glass_off
+# The radius of window corners, in points, for macOS's own (undocumented)
+# settings.  Apps read them when they start.
+CORNER_RADIUS   ?= 5
+CORNER_SETTINGS  = NSConvolutionOverride1 NSConvolutionOverride2
 
-.PHONY: all install install-whitelist install-blacklist uninstall test clean $(TWEAKS)
+.PHONY: all install install-corners install-whitelist uninstall test clean
 
-# Build every tweak. Both this and `install` run as yourself; install invokes
-# sudo only for the steps that write into Ammonia's root-owned tweak
-# directory, so the build products are never left owned by root.
-all: $(TWEAKS)
+all:
+	@for d in $(TWEAKS); do $(MAKE) -C $$d || exit 1; done
 
-$(TWEAKS):
-	$(MAKE) -C $@
-
-# Each subdirectory's install target invokes sudo itself, so this runs as
-# yourself and prompts once sudo's timestamp expires. Override with
+# Run as yourself: each tweak's install calls sudo for the steps that write
+# into Ammonia's root-owned folder, so no build product ends up root's.
 # `make install SUDO=` when already root.
-install:
-	@for d in $(TWEAKS); do $(MAKE) -C $$d install || exit 1; done
+install: install-corners
+	@for d in $(INSTALLED); do $(MAKE) -C $$d install || exit 1; done
 
-# Replace the installed whitelists or blacklists with this repo's copies.
-# `install` leaves an existing list alone, so these push list changes out.
+install-corners:
+	@for s in $(CORNER_SETTINGS); do defaults write -g $$s -float $(CORNER_RADIUS) || exit 1; done
+	@echo "Window corners set to $(CORNER_RADIUS) points; relaunch apps to see it"
+
+# Replace the installed whitelists with this folder's.  `install` keeps one
+# that is there.
 install-whitelist:
-	@for d in $(WHITELISTED); do $(MAKE) -C $$d install-whitelist || exit 1; done
-
-install-blacklist:
-	@for d in $(BLACKLISTED); do $(MAKE) -C $$d install-blacklist || exit 1; done
+	@for d in $(INSTALLED); do $(MAKE) -C $$d install-whitelist || exit 1; done
 
 uninstall:
+	@for s in $(CORNER_SETTINGS); do defaults delete -g $$s 2>/dev/null; done; true
 	@for d in $(TWEAKS); do $(MAKE) -C $$d uninstall || exit 1; done
 
+# liquid_glass_off is the only one with a test.
 test:
-	@for d in $(TESTABLE); do $(MAKE) -C $$d test || exit 1; done
+	@$(MAKE) -C liquid_glass_off test
 
 clean:
 	@for d in $(TWEAKS); do $(MAKE) -C $$d clean || exit 1; done

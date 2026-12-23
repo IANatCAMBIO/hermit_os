@@ -1,5 +1,9 @@
 # Building Solitaire
 
+The goals every Hermit OS app has (building, signing, `install`, `clean`,
+`test-build`) come from `lib/make/app.mk`, whose first comment lists what an
+app's Makefile can set; this app's own Makefile holds the rest.
+
 ## Toolchain
 
 - macOS 14 (Sonoma) or later; the deployment target is 14.0.
@@ -27,9 +31,9 @@
 
 | Target         | Effect                                                    |
 |----------------|-----------------------------------------------------------|
-| `make`         | Build `Solitaire.app` (objects and `app_icon.icns` go in `build/`), ad-hoc signed. |
+| `make`         | Build `Solitaire.app` (objects and `app_icon.icns` go in `build/`), signed with the first "Apple Development" identity in the keychain, else ad hoc. |
 | `make run`     | Build and open the app.                                   |
-| `make install` | Build and copy the app to `$(PREFIX)` (default `~/Applications`). |
+| `make install` | Build and copy the app to `$(INSTALL_DIR)` (default `~/Applications`); a running copy is stopped first and reopened. |
 | `make test`    | Build and run the rules unit tests.                       |
 | `make clean`   | Remove `build/` and `Solitaire.app`.                      |
 

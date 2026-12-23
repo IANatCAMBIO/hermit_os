@@ -1,8 +1,12 @@
 # Building go_fish
 
+The goals every Hermit OS app has (building, signing, `install`, `clean`,
+`test-build`) come from `lib/make/app.mk`, whose first comment lists what an
+app's Makefile can set; this app's own Makefile holds the rest.
+
 ## Requirements
 
-- macOS 12 or later (`LSMinimumSystemVersion` is 12.0); developed and tested on
+- macOS 14 or later (`LSMinimumSystemVersion` is 14.0); developed and tested on
   macOS 26, arm64
 - Xcode Command Line Tools (`xcode-select --install`) — provides clang,
   `sips`, `iconutil`, `codesign`, and the macOS SDK
@@ -33,8 +37,8 @@ open go_fish.app         # or: make run
 
 The build does four things:
 
-1. Compiles `main.m`, `cocoa.m`, and `switcher.m` in a **single** clang
-   invocation to `go_fish.app/Contents/MacOS/go_fish` (~210 KB, arm64).
+1. Compiles `main.m`, `cocoa.m`, `switcher.m` and the shared interface
+   modules into `build/`, and links `go_fish.app/Contents/MacOS/go_fish`.
 2. Assembles the rest of the bundle: `Contents/Info.plist` (copied from
    `resources/Info.plist`) and, in `Contents/Resources`, `app_icon.icns`,
    `app_icon.png` and `maui.png`. The icon is built from the *same*
@@ -46,7 +50,8 @@ The build does four things:
    hook is a transparent black silhouette it reads well on light backgrounds
    and faintly on dark ones — swap in a backed PNG if you want more contrast.
 3. Signs the bundle — with the local `go_fish Dev` certificate if `make cert`
-   has been run, otherwise ad-hoc. See [Code signing](#code-signing); the
+   has been run, else with the first "Apple Development" identity in the
+   keychain, else ad-hoc. See [Code signing](#code-signing); the
    difference decides whether your Accessibility grant survives the rebuild.
 
 The bundle (rather than a bare binary) is what makes go_fish launch as a Login

@@ -18,9 +18,6 @@
 
 #include <signal.h>
 
-/* Info.plist key the Makefile writes the build time under (UTC, ISO 8601). */
-static NSString * const build_date_key = @"NotesBuildDate";
-
 /* The About panel's credits: the app's motto, then two links. */
 static NSString * const about_motto =
     @"Remember kids, the only difference between science and just screwing "
@@ -47,7 +44,7 @@ static NSString * const menu_rule = @"-";
 static void
 run_about(id target, id sender)
 {
-    shared_ui_show_about(about_motto, on_ui_app_icon(), build_date_key);
+    shared_ui_show_about(about_motto, on_ui_app_icon(), @ON_BUILD_DATE_KEY);
 }
 
 /*

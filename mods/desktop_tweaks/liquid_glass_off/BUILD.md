@@ -1,5 +1,8 @@
 # Building
 
+The build and install goals come from `lib/make/tweak.mk`, which every tweak
+here includes. The dylib is built in `build/`.
+
 ## Toolchain
 
 * macOS 26 with Xcode Command Line Tools (tested with the clang shipped in
@@ -13,7 +16,7 @@
 
 | target           | what it does                                                        |
 |------------------|---------------------------------------------------------------------|
-| `make`           | builds `liquid_glass_off.dylib` (arm64 + arm64e, ad-hoc signed) and `solarium_probe` |
+| `make`           | builds `liquid_glass_off.dylib` (arm64 + arm64e) and `solarium_probe` |
 | `make run`       | prints the Liquid Glass state of a fresh process with and without the tweak |
 | `make test`      | fails unless the tweak flips every probe from ON to OFF             |
 | `make install`   | copies the dylib and whitelist into `/private/var/ammonia/core/tweaks` (needs sudo) |

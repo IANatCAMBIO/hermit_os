@@ -1,10 +1,14 @@
 # Building appcleaner
 
+The goals every Hermit OS app has (building, signing, `install`, `clean`,
+`test-build`) come from `lib/make/app.mk`, whose first comment lists what an
+app's Makefile can set; this app's own Makefile holds the rest.
+
 ## Toolchain
 
 - **Compiler**: clang (ships with Xcode Command Line Tools)
 - **Standard**: C11
-- **Platform**: macOS 12+
+- **Platform**: macOS 14+
 
 ## Dependencies
 
@@ -27,7 +31,7 @@ Tools provide the SDK) and is compiled as Objective-C with ARC.
 ```sh
 make          # builds build/appcleaner and AppCleaner.app
 make run      # builds and opens AppCleaner.app
-make install  # AppCleaner.app to $(APPDIR) (default ~/Applications); restarts a running copy
+make install  # AppCleaner.app to $(INSTALL_DIR) (default ~/Applications); restarts a running copy
 sudo make install-cli  # the CLI to /usr/local/bin (root-owned); its stubs take their icon from the installed app
 make clean    # removes AppCleaner.app and build/
 ```
@@ -39,7 +43,7 @@ None of the test targets is a dependency of `all`, `run` or `install`: run
 
 ```sh
 make test        # test-build, then test-unit
-make test-build  # clean rebuild with -Werror, plutil -lint, codesign --verify
+make test-build  # clean rebuild with no warnings, plutil -lint, codesign --verify
 make test-unit   # the orphan scanner and its string helpers; the stub placeholder
 ```
 
@@ -75,7 +79,7 @@ resources/
   app_icon.png  the app icon, 1024 px; packed into build/app_icon.icns by
                 lib/make/app_icon.mk (sips and iconutil)
   stub_icon.png the stubs' icon, shipped in AppCleaner.app; the CLI reads it
-                from the app installed in APPDIR
+                from the app installed in INSTALL_DIR
 tests/
   check.h       the assertion harness the unit tests share
   unit/orphan_test.c  checks for orphan.c and the helpers it uses

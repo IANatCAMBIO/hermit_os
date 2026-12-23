@@ -12,7 +12,7 @@ left completely untouched.
 | [`classic_titlebar/`](classic_titlebar/) | `ClassicTitlebar.dylib` | Forces classic AppKit titlebars — opaque titlebar, visible traffic lights, centered title — for native AppKit, Electron and Catalyst apps. |
 | [`firefox_titlebar/`](firefox_titlebar/) | `firefox_titlebar.dylib` | Centers the window title in Firefox browser windows, and changes nothing else about Firefox's chrome. |
 | [`liquid_glass_off/`](liquid_glass_off/) | `liquid_glass_off.dylib` | Turns Liquid Glass ("Solarium") off per process, so whitelisted apps lay out and draw the way they did on macOS 15. |
-| [`window_corners/`](window_corners/) | `window_corners.dylib` | Gives every rounded window one fixed corner radius chosen at build time (default 12 points, the Sequoia value; `RADIUS=0` for square corners). |
+| [`window_corners/`](window_corners/) | `window_corners.dylib` | Gives every rounded window one fixed corner radius chosen at build time (default 5 points; `RADIUS=0` for square corners). Not installed by default: macOS's own settings do the same, see [Window corners](#window-corners). |
 
 Every directory is self-contained, with its own README, build notes, Makefile,
 source and default whitelist or blacklist. Read those for the details of how each tweak
@@ -36,7 +36,7 @@ strip.
 
 ```sh
 make         # build all four tweaks
-make install # install all four into /private/var/ammonia/core/tweaks
+make install # set the window corners and install the other three tweaks
 ```
 
 Run both as yourself. Ammonia's tweak directory is root-owned, so each tweak's
@@ -48,13 +48,25 @@ Then relaunch the affected apps — injection happens at process launch, so
 anything already running keeps whatever it was launched with. No reboot is
 needed.
 
-Other top-level targets: `make install-whitelist` and `make install-blacklist`
-(see below), `make test` (runs `liquid_glass_off`'s probe-based test, the only
-subdirectory with one), `make clean`, and `make uninstall` (removes all four
-from the tweak directory).
+Other top-level targets: `make install-whitelist` (see below), `make test` (runs `liquid_glass_off`'s probe-based test, the only
+subdirectory with one), `make clean`, and `make uninstall` (removes every
+tweak from the tweak directory, and the two window-corner settings).
 
-`window_corners` takes its radius at build time: `make RADIUS=0` at the top
-level is passed down to it, and a changed value forces a rebuild.
+### Window corners
+
+`make install` sets two undocumented macOS settings that round every window's
+corners to one radius, 5 points unless you give another
+(`make install CORNER_RADIUS=8`; `make install-corners` sets them alone):
+
+```sh
+defaults write -g NSConvolutionOverride1 -float 5
+defaults write -g NSConvolutionOverride2 -float 5
+```
+
+`classic_titlebar` follows them. Apps read them when they start. Should a
+macOS update stop honouring them, the `window_corners` tweak does the same by
+injection: `make -C window_corners install`, with `RADIUS=n` for another
+radius.
 
 Each tweak can also be built and installed on its own:
 
@@ -93,8 +105,8 @@ no non-glass fallback and will render without backgrounds.
 
 To change the targets, either edit the **installed** list in
 `/private/var/ammonia/core/tweaks/` and relaunch the app, or edit the copy in
-this repo and run `make install-whitelist` (or `make install-blacklist` for
-`window_corners`).
+this repo and run `make install-whitelist` (for `window_corners`,
+`make -C window_corners install-blacklist`).
 
 `make install` deliberately never overwrites a whitelist or blacklist that is
 already installed — it only puts the default in place when none exists — so

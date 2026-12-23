@@ -1,62 +1,29 @@
-# Solitaire — small AppKit Klondike game. See docs/BUILD.md.
+# Solitaire — small AppKit Klondike game.  See docs/BUILD.md.  Building,
+# signing and installing are lib/make/app.mk's.
 
-APP      := Solitaire.app
-BUILD    := build
-PREFIX   ?= $(HOME)/Applications
-
-# The bundle version (CFBundleShortVersionString); edit VERSION to change it.
-VERSION  := $(strip $(shell cat VERSION))
-
-CC       := clang
-MINOS    := -mmacosx-version-min=14.0
-WARN     := -Wall -Wextra -Werror -Os -flto $(MINOS)
-CFLAGS   := -std=c11 $(WARN)
-OBJCFLAGS := -fobjc-arc $(WARN)
-LDFLAGS  := -framework AppKit -framework QuartzCore -flto -Wl,-dead_strip $(MINOS)
-
-OBJS := $(BUILD)/game.o $(BUILD)/card_images.o $(BUILD)/cascade_view.o $(BUILD)/high_scores.o $(BUILD)/board_view.o $(BUILD)/main.o
-
-.PHONY: all run install clean test
-
-all: $(APP)
-
-# The app icon: resources/app_icon.png packed into build/app_icon.icns
-# ($(ICON)) by the one recipe every Hermit OS app shares.
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
-include $(HERMIT_ROOT)/lib/make/app_icon.mk
+APP_NAME   = Solitaire
+FRAMEWORKS = AppKit QuartzCore
+include $(HERMIT_ROOT)/lib/make/app.mk
 
-$(BUILD):
-	mkdir -p $(BUILD)
+# A small program, built for size.
+CFLAGS  += -Os -flto
+MFLAGS  += -Os -flto
+LDFLAGS += -Os -flto -Wl,-dead_strip -Wl,-x
 
-$(BUILD)/%.o: src/%.c src/game.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+$(APP_BIN): $(call objects,$(wildcard src/*.c src/*.m))
 
-$(BUILD)/%.o: src/%.m src/*.h | $(BUILD)
-	$(CC) $(OBJCFLAGS) -c $< -o $@
+$(BUNDLE): $(APP_BIN) $(BUNDLE_DEPS)
+	$(begin_bundle)
+	$(end_bundle)
 
-$(APP): $(OBJS) resources/Info.plist VERSION $(ICON)
-	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
-	cp resources/Info.plist $(APP)/Contents/Info.plist
-	plutil -replace CFBundleShortVersionString -string "$(VERSION)" $(APP)/Contents/Info.plist
-	plutil -replace CFBundleVersion -string "$(VERSION)" $(APP)/Contents/Info.plist
-	cp $(ICON) $(APP)/Contents/Resources/app_icon.icns
-	$(CC) $(LDFLAGS) $(OBJS) -o $(APP)/Contents/MacOS/Solitaire
-	strip -x $(APP)/Contents/MacOS/Solitaire
-	codesign --force --sign - $(APP)
+run: all
+	@open $(BUNDLE)
 
-run: $(APP)
-	open $(APP)
+# The rules and the scoring, plain C: no AppKit, no display.
+test-unit: build/game_test
+	build/game_test
+	@echo "test-unit: ok"
 
-install: $(APP)
-	mkdir -p $(PREFIX)
-	rm -rf $(PREFIX)/$(APP)
-	cp -R $(APP) $(PREFIX)/
-
-test: $(BUILD)/game_test
-	$(BUILD)/game_test
-
-$(BUILD)/game_test: tests/unit/game_test.c src/game.c src/game.h | $(BUILD)
-	$(CC) $(CFLAGS) -Isrc tests/unit/game_test.c src/game.c -o $@
-
-clean:
-	rm -rf $(BUILD) $(APP)
+build/game_test: tests/unit/game_test.c build/game.o $(MAKEFILES_USED) | build
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< build/game.o

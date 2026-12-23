@@ -1,5 +1,9 @@
 # Building Browser
 
+The goals every Hermit OS app has (building, signing, `install`, `clean`,
+`test-build`) come from `lib/make/app.mk`, whose first comment lists what an
+app's Makefile can set; this app's own Makefile holds the rest.
+
 ## Toolchain
 
 - macOS 14.0 (Sonoma) or later; built and tested on macOS 26.

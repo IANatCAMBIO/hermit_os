@@ -1,5 +1,9 @@
 # Tasks — Build Guide
 
+The goals every Hermit OS app has (building, signing, `install`, `clean`,
+`test-build`) come from `lib/make/app.mk`, whose first comment lists what an
+app's Makefile can set; this app's own Makefile holds the rest.
+
 ## Toolchain
 
 | Tool | Version |
@@ -108,9 +112,7 @@ database is created by the seed tool and the tests themselves
 (`task_db_open`); the app only opens an existing file.  `dev/` is
 gitignored.
 
-The build must produce no compiler warnings.  One line of output is not a
-warning: `codesign` prints "replacing existing signature" each time it
-re-signs the bundle.
+The build must produce no compiler warnings.
 
 ## Output
 
@@ -266,7 +268,7 @@ tunetank.com (the file was `tunetank.com_data-select-safely.wav`).
   instructions.
 - **The app runs on the macOS it was built on, or later — not yet on 14.**
   The sources are compiled for macOS 14.0 and use no newer API, but the
-  binary is linked for the build machine's macOS (`LINK_TARGET` in the
+  binary is linked for the build machine's macOS (`LINK_MACOS` in the
   Makefile, also written to `LSMinimumSystemVersion`), because the MacPorts
   GLib and SQLite libraries are built for the system they were installed on.
   The app also loads those two libraries from `/opt/local/lib`, so it runs
