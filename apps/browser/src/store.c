@@ -29,6 +29,7 @@ typedef struct {
     char   *url;
     size_t  after_scheme;  /* past "://", 0 when there is none              */
     size_t  after_www;     /* past a "www." that follows the scheme          */
+    int64_t visits;        /* what the list is sorted by, the latest visited first among equals */
 } completion_entry;
 
 struct browser_store {
@@ -39,6 +40,7 @@ struct browser_store {
     size_t            next_stmt;  /* the slot the next eviction looks at first */
     completion_entry *completions;       /* history URLs, most visited first  */
     size_t            completion_count;
+    size_t            completion_cap;
     int64_t           completion_rev;    /* the browser revision they are of  */
     int               completion_loaded;
 };
@@ -402,6 +404,7 @@ completion_free(browser_store *s)
     free(s->completions);
     s->completions       = NULL;
     s->completion_count  = 0;
+    s->completion_cap    = 0;
     s->completion_loaded = 0;
 }
 
@@ -929,18 +932,111 @@ browser_visit_list_free(browser_visit_list *list)
     list->count = 0;
 }
 
+/*
+ * completion_add — an entry for a URL at the end of the completion cache,
+ * unsorted.
+ *
+ * Inputs:
+ *   s      — the store
+ *   url    — the URL; copied
+ *   visits — how often it was visited
+ *
+ * Output:
+ *   0, or -1 when out of memory (nothing added).
+ */
+static int
+completion_add(browser_store *s, const char *url, int64_t visits)
+{
+    if (browser_grow((void **)&s->completions, &s->completion_cap, s->completion_count, sizeof *s->completions) != 0) {
+        return -1;
+    }
+    completion_entry *e = &s->completions[s->completion_count];
+    e->url = strdup(url);
+    if (e->url == NULL) {
+        return -1;
+    }
+    const char *scheme_end = strstr(e->url, "://");
+    e->after_scheme = scheme_end != NULL ? (size_t)(scheme_end + 3 - e->url) : 0;
+    e->after_www    = e->after_scheme + (strncmp(e->url + e->after_scheme, "www.", 4) == 0 ? 4 : 0);
+    e->visits       = visits;
+    s->completion_count++;
+    return 0;
+}
+
+/*
+ * completion_current — is the completion cache that of the table as it is?
+ *
+ * Inputs:
+ *   s — the store
+ *
+ * Output:
+ *   non-zero when it is.
+ */
+static int
+completion_current(browser_store *s)
+{
+    int64_t rev = 0;
+    return s->completion_loaded && shared_db_rev(s->db, SHARED_DB_REV_BROWSER, &rev, NULL) == 0
+        && rev == s->completion_rev;
+}
+
+/*
+ * completion_follow — keep the completion cache through a write of this
+ * store's own that changed at most one history row, so that a page visit
+ * does not have the whole history read again at the next keystroke.  A
+ * revision that moved further is somebody else's write too: the cache is
+ * then left as it was, out of date, and read again when it is wanted.
+ *
+ * Inputs:
+ *   s       — the store; the cache was current before the write
+ *   visited — the URL a visit was recorded of, or NULL for another write
+ */
+static void
+completion_follow(browser_store *s, const char *visited)
+{
+    int64_t rev = 0;
+    if (shared_db_rev(s->db, SHARED_DB_REV_BROWSER, &rev, NULL) != 0 || rev > s->completion_rev + 1) {
+        return;
+    }
+    if (visited != NULL) {
+        size_t at = 0;
+        while (at < s->completion_count && strcmp(s->completions[at].url, visited) != 0) {
+            at++;
+        }
+        if (at == s->completion_count && completion_add(s, visited, 0) != 0) {
+            return;
+        }
+        completion_entry e = s->completions[at];
+        e.visits++;
+        size_t to = at;                    /* the latest visited of its equals */
+        while (to > 0 && s->completions[to - 1].visits <= e.visits) {
+            to--;
+        }
+        memmove(&s->completions[to + 1], &s->completions[to], (at - to) * sizeof e);
+        s->completions[to] = e;
+    }
+    s->completion_rev = rev;
+}
+
 /* browser_store_history_record — see store.h.                               */
 int
 browser_store_history_record(browser_store *s, const char *url, const char *title,
                              time_t now, char **err)
 {
+    int               current = completion_current(s);
     const char *const texts[] = { url, title != NULL ? title : "", NULL };
     const int64_t     ints[]  = { (int64_t)now };
-    return run_write(s, "INSERT INTO browser_history (url, title, visits, first_visit, last_visit)"
-                        " VALUES (?1, ?2, 1, ?3, ?3)"
-                        " ON CONFLICT(url) DO UPDATE SET visits = visits + 1, last_visit = ?3,"
-                        "  title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE title END",
-                     texts, ints, 1, NULL, err);
+    if (run_write(s, "INSERT INTO browser_history (url, title, visits, first_visit, last_visit)"
+                     " VALUES (?1, ?2, 1, ?3, ?3)"
+                     " ON CONFLICT(url) DO UPDATE SET visits = visits + 1, last_visit = ?3,"
+                     "  title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE title END",
+                  texts, ints, 1, NULL, err) != 0) {
+        return -1;
+    }
+    if (current) {
+        completion_follow(s, url);
+    }
+    return 0;
 }
 
 /*
@@ -972,8 +1068,15 @@ browser_store_history_title(browser_store *s, const char *url, const char *title
         return 0;
     }
     const char *const texts[] = { title, url, NULL };
-    return run_write(s, "UPDATE browser_history SET title = ?1 WHERE url = ?2 AND title <> ?1",
-                     texts, NULL, 0, NULL, err);
+    int               current = completion_current(s);
+    if (run_write(s, "UPDATE browser_history SET title = ?1 WHERE url = ?2 AND title <> ?1",
+                  texts, NULL, 0, NULL, err) != 0) {
+        return -1;
+    }
+    if (current) {
+        completion_follow(s, NULL);
+    }
+    return 0;
 }
 
 /* browser_store_history_remove — see store.h.                               */
@@ -1019,26 +1122,16 @@ completion_load(browser_store *s, char **err)
     }
     completion_free(s);
     sqlite3_stmt *st = NULL;
-    if (prepare(s, "SELECT url FROM browser_history ORDER BY visits DESC, last_visit DESC", &st, err) != 0) {
+    if (prepare(s, "SELECT url, visits FROM browser_history ORDER BY visits DESC, last_visit DESC", &st, err) != 0) {
         return -1;
     }
-    size_t cap = 0;
-    int    rc;
+    int rc;
     while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
-        if (browser_grow((void **)&s->completions, &cap, s->completion_count, sizeof *s->completions) != 0) {
+        const unsigned char *url = sqlite3_column_text(st, 0);
+        if (completion_add(s, url != NULL ? (const char *)url : "", sqlite3_column_int64(st, 1)) != 0) {
             rc = SQLITE_NOMEM;
             break;
         }
-        completion_entry *e = &s->completions[s->completion_count];
-        e->url = dup_text(st, 0);
-        if (e->url == NULL) {
-            rc = SQLITE_NOMEM;
-            break;
-        }
-        const char *scheme_end = strstr(e->url, "://");
-        e->after_scheme = scheme_end != NULL ? (size_t)(scheme_end + 3 - e->url) : 0;
-        e->after_www    = e->after_scheme + (strncmp(e->url + e->after_scheme, "www.", 4) == 0 ? 4 : 0);
-        s->completion_count++;
     }
     release(s, st);
     if (rc != SQLITE_DONE) {

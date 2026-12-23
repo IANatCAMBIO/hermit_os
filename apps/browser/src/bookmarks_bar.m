@@ -56,6 +56,7 @@ scrollWheel:(NSEvent *)event
 @property (nonatomic, strong) NSMutableArray<NSButton *> *bar_buttons;
 @property (nonatomic, strong) NSMutableArray<NSString *> *urls;      /* per bookmark button, "" for a folder */
 @property (nonatomic, strong) NSMutableArray<NSMenu *>   *menus;     /* per folder button, nil for a bookmark */
+@property (nonatomic, assign) BOOL            stale;       /* built before the last change: built again when laid out */
 @end
 
 @implementation browser_bookmarks_bar
@@ -105,16 +106,20 @@ dealloc
 - (NSArray<NSButton *> *)
 buttons
 {
+    [self rebuild_if_stale];
     return self.bar_buttons;
 }
 
 /*
- * layout — the scroll view fills the bar, less the arrow's strip at the
- * right while the buttons run past the edge; the arrow sits in that strip.
+ * layout — a bar out of date is built again, then the scroll view fills the
+ * bar, less the arrow's strip at the right while the buttons run past the
+ * edge; the arrow sits in that strip.  AppKit lays out only windows on
+ * screen, so of a window's tabs, each with a bar, one does the work.
  */
 - (void)
 layout
 {
+    [self rebuild_if_stale];
     [super layout];
     CGFloat bar_w = NSWidth(self.bounds), bar_h = NSHeight(self.bounds);
     NSClipView *clip = self.scroll.contentView;
@@ -158,7 +163,18 @@ arrow_clicked:(NSButton *)sender
 }
 
 /*
- * changed: — the bookmarks changed: build the buttons again.
+ * rebuild_if_stale — build the buttons again if anything changed since.
+ */
+- (void)
+rebuild_if_stale
+{
+    if (self.stale) {
+        [self rebuild];
+    }
+}
+
+/*
+ * changed: — the bookmarks changed: the buttons are out of date.
  *
  * Inputs:
  *   note — unused
@@ -166,13 +182,14 @@ arrow_clicked:(NSButton *)sender
 - (void)
 changed:(NSNotification *)note
 {
-    [self rebuild];
+    self.stale       = YES;
+    self.needsLayout = YES;
 }
 
 /*
  * icon_changed: — a site's icon became known: the buttons and menu items
  * for its pages take it; nothing is rebuilt (an icon's size is fixed, so
- * nothing moves).
+ * nothing moves), except in a window off screen, when it is next shown.
  *
  * Inputs:
  *   note — browser_favicon_changed, its userInfo naming the host
@@ -180,6 +197,10 @@ changed:(NSNotification *)note
 - (void)
 icon_changed:(NSNotification *)note
 {
+    if (self.stale || !self.window.isVisible) {
+        [self changed:nil];
+        return;
+    }
     NSString *host = note.userInfo[@"host"];
     for (NSUInteger i = 0; i < self.urls.count; i++) {
         if ([browser_favicon_host(self.urls[i]) isEqualToString:host]) {
@@ -394,6 +415,7 @@ make_button(NSString *title, NSImage *image)
 - (void)
 rebuild
 {
+    self.stale = NO;
     [self.container removeFromSuperview];
     self.bar_buttons = [NSMutableArray array];
     self.urls        = [NSMutableArray array];

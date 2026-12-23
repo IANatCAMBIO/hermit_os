@@ -1889,6 +1889,9 @@ init_with_context:(browser_context *)context
     _socket_path = path;
     _log         = [NSMutableArray array];
     free(dir);
+    char *value  = browser_store_setting(context.store, BROWSER_SETTING_CONTROL, "0");
+    _enabled     = strcmp(value, "1") == 0;
+    free(value);
     return self;
 }
 
@@ -1926,23 +1929,12 @@ inject_into:(WKWebView *)view
 }
 
 /*
- * enabled — see control.h.
- */
-- (BOOL)
-enabled
-{
-    char *value = browser_store_setting(self.context.store, BROWSER_SETTING_CONTROL, "0");
-    BOOL  on    = strcmp(value, "1") == 0;
-    free(value);
-    return on;
-}
-
-/*
  * setEnabled: — see control.h.
  */
 - (void)
 setEnabled:(BOOL)enabled
 {
+    _enabled = enabled;
     browser_store_set_setting(self.context.store, BROWSER_SETTING_CONTROL, enabled ? "1" : "0", NULL);
     if (enabled) {
         [self listen];

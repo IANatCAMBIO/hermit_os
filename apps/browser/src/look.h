@@ -125,6 +125,7 @@ static const int    browser_look_console_keep     = 500;    /* console lines kep
 /* ── Timings ──────────────────────────────────────────────────────────────── */
 
 static const double browser_look_poll_s         = 1.0;     /* the shared database poll (SHARED_DB_POLL_SECONDS) */
+static const double browser_look_session_scroll_s = 30.0;  /* the open tabs are saved at once when one goes to a page, and this often for how far they are scrolled */
 static const double browser_look_title_write_s  = 1.0;     /* a page's title settles this long before history takes it */
 
 #endif /* BROWSER_LOOK_H */

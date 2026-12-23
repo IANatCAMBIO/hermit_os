@@ -14,6 +14,8 @@ static const NSInteger session_version = 1;
 @property (nonatomic, copy) NSString *path;
 @property (nonatomic, strong) NSData *written;            /* the bytes last handed to the queue */
 @property (nonatomic, strong) dispatch_queue_t queue;     /* the writes, in order, off the main thread */
+@property (nonatomic, copy) NSString *mark;                 /* session_mark when the tabs were last put together */
+@property (nonatomic, assign) CFAbsoluteTime built_at;     /* when that was */
 @property (nonatomic, assign) BOOL finished;              /* finish ran: no more writes */
 @end
 
@@ -58,16 +60,62 @@ session_groups(void)
 }
 
 /*
+ * selected_tab — which of a window's tabs is shown.
+ *
+ * Inputs:
+ *   group — the tabs, at least one
+ *
+ * Output:
+ *   its index; 0 when it is not among them (a tab closing).
+ */
+static NSUInteger
+selected_tab(NSArray<browser_window *> *group)
+{
+    NSWindow  *shown = group.firstObject.window.tabGroup.selectedWindow ?: group.firstObject.window;
+    NSUInteger at    = [group indexOfObject:shown.windowController];
+    return at != NSNotFound ? at : 0;
+}
+
+/*
+ * session_mark — a line per window and tab that differs whenever a window
+ * or tab came, went or moved, or a tab went to another page.  It costs far
+ * less than the file's contents, for which WebKit writes out every tab.
+ *
+ * Inputs:
+ *   groups — session_groups
+ *
+ * Output:
+ *   the text.
+ */
+static NSString *
+session_mark(NSArray<NSArray<browser_window *> *> *groups)
+{
+    NSMutableString *mark = [NSMutableString string];
+    for (NSArray<browser_window *> *group in groups) {
+        [mark appendFormat:@"%@ %lu\n", NSStringFromRect(group[selected_tab(group)].window.frame), (unsigned long)selected_tab(group)];
+        for (browser_window *tab in group) {
+            WKBackForwardList *list = tab.web_view.backForwardList;
+            [mark appendFormat:@"\t%@ %lu %lu %@\n", tab.current_url, (unsigned long)list.backList.count,
+                               (unsigned long)list.forwardList.count, tab.web_view.title];
+        }
+    }
+    return mark;
+}
+
+/*
  * session_bytes — the session file's contents for the open tabs.
+ *
+ * Inputs:
+ *   groups — session_groups
  *
  * Output:
  *   the JSON, keys sorted so the same tabs always give the same bytes.
  */
 static NSData *
-session_bytes(void)
+session_bytes(NSArray<NSArray<browser_window *> *> *groups)
 {
     NSMutableArray *windows = [NSMutableArray array];
-    for (NSArray<browser_window *> *group in session_groups()) {
+    for (NSArray<browser_window *> *group in groups) {
         NSMutableArray *tabs = [NSMutableArray array];
         for (browser_window *tab in group) {
             NSDictionary<NSString *, id> *entry = [tab session_entry];
@@ -78,11 +126,10 @@ session_bytes(void)
             }
             [tabs addObject:saved];
         }
-        NSWindow *shown = group.firstObject.window.tabGroup.selectedWindow ?: group.firstObject.window;
-        NSUInteger selected = [group indexOfObject:shown.windowController];
+        NSUInteger selected = selected_tab(group);
         [windows addObject:@{
-            @"frame":    NSStringFromRect(shown.frame),
-            @"selected": @(selected != NSNotFound ? selected : 0),
+            @"frame":    NSStringFromRect(group[selected].window.frame),
+            @"selected": @(selected),
             @"tabs":     tabs,
         }];
     }
@@ -248,9 +295,18 @@ write:(NSData *)bytes wait:(BOOL)wait
 - (void)
 save_if_changed
 {
-    if (!self.finished) {
-        [self write:session_bytes() wait:NO];
+    if (self.finished) {
+        return;
     }
+    NSArray<NSArray<browser_window *> *> *groups = session_groups();
+    NSString      *mark = session_mark(groups);
+    CFAbsoluteTime now  = CFAbsoluteTimeGetCurrent();
+    if ([mark isEqualToString:self.mark] && now - self.built_at < browser_look_session_scroll_s) {
+        return;
+    }
+    self.mark     = mark;
+    self.built_at = now;
+    [self write:session_bytes(groups) wait:NO];
 }
 
 /*
@@ -260,7 +316,7 @@ save_if_changed
 finish
 {
     if (!self.finished) {
-        [self write:session_bytes() wait:YES];
+        [self write:session_bytes(session_groups()) wait:YES];
         self.finished = YES;
     }
 }

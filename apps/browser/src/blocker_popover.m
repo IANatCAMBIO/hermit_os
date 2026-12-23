@@ -174,6 +174,7 @@ setFrameSize:(NSSize)size
 @property (nonatomic, strong) NSScrollView *items_scroll;   /* a checkbox per item, scrolling past browser_look_blocker_list_h */
 @property (nonatomic, strong) NSStackView *items_stack;
 @property (nonatomic, strong) NSLayoutConstraint *items_height;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSView *> *item_views; /* the list's headers and rows, by what they show */
 @property (nonatomic, strong) NSArray<NSString *> *row_items;   /* the rows' items; a checkbox's tag indexes it */
 @property (nonatomic, strong) NSMutableSet<NSString *> *toggled; /* items toggled while open: their rows stay */
 @property (nonatomic, copy)   NSString *toggled_site;            /* the site they were toggled on           */
@@ -349,14 +350,14 @@ host_header(NSString *host)
  *   shown   — the part of it shown (item_parts)
  *   allowed — the user allowed it on the site
  *   enabled — whether it can be clicked at all
- *   tag     — the checkbox's: its index in row_items
  *   target  — the popover, which receives item_toggled:
  *
  * Output:
- *   the row; the caller sets its width to the list's.
+ *   the row, the checkbox its first view; the caller sets the row's width
+ *   to the list's and the checkbox's tag to its index in row_items.
  */
 static NSView *
-item_row(NSString *item, NSString *shown, BOOL allowed, BOOL enabled, NSInteger tag, id target)
+item_row(NSString *item, NSString *shown, BOOL allowed, BOOL enabled, id target)
 {
     /* Untitled: a titled checkbox drawing only its glyph still takes its
      * title's width under macOS 15 drawing, the glyph centred in it. */
@@ -366,7 +367,6 @@ item_row(NSString *item, NSString *shown, BOOL allowed, BOOL enabled, NSInteger 
     check.toolTip = item;
     check.state   = allowed ? NSControlStateValueOff : NSControlStateValueOn;
     check.enabled = enabled;
-    check.tag     = tag;
     check.translatesAutoresizingMaskIntoConstraints = NO;
     [check setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
 
@@ -412,6 +412,38 @@ item_row(NSString *item, NSString *shown, BOOL allowed, BOOL enabled, NSInteger 
     hug_top.priority = hug_bottom.priority = NSLayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[hug_top, hug_bottom]];
     return row;
+}
+
+/*
+ * arrange: — make the item list show these views, in this order; one that
+ * is in its place already is not touched.
+ *
+ * Inputs:
+ *   views — the hosts' headers, each followed by its items' rows
+ */
+- (void)
+arrange:(NSArray<NSView *> *)views
+{
+    NSStackView *stack = self.items_stack;
+    NSSet<NSView *> *wanted = [NSSet setWithArray:views];
+    for (NSView *view in stack.arrangedSubviews.copy) {
+        if (![wanted containsObject:view]) {
+            [view removeFromSuperview];
+        }
+    }
+    for (NSUInteger i = 0; i < views.count; i++) {
+        NSView *view = views[i];
+        BOOL new_here = view.superview != stack;
+        if (new_here || stack.arrangedSubviews[i] != view) {
+            [stack insertArrangedSubview:view atIndex:(NSInteger)i];
+        }
+        if (new_here) {
+            [view.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
+        }
+        /* A header is a label, a row is not: the gap goes before a header. */
+        BOOL ends_host = i + 1 < views.count && [views[i + 1] isKindOfClass:NSTextField.class];
+        [stack setCustomSpacing:ends_host ? browser_look_blocker_section_gap : NSStackViewSpacingUseDefault afterView:view];
+    }
 }
 
 /*
@@ -465,9 +497,6 @@ refresh:(NSNotification *)note
         }
         [by_host[host] addObject:item];
     }
-    for (NSView *row in self.items_stack.arrangedSubviews.copy) {
-        [row removeFromSuperview];
-    }
     /* Hosts A to Z, items without one last; each host's items by path. */
     NSArray<NSString *> *hosts = [by_host.allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
         if (a.length == 0 || b.length == 0) {
@@ -475,26 +504,31 @@ refresh:(NSNotification *)note
         }
         return [a localizedCaseInsensitiveCompare:b];
     }];
+    /* A page still loading reports a few times a second: the views already
+     * there are used again, and only new or changed ones are made. */
+    NSMutableDictionary<NSString *, NSView *> *before = self.item_views;
+    self.item_views = [NSMutableDictionary dictionary];
     NSMutableArray<NSString *> *items = [NSMutableArray arrayWithCapacity:all.count];
+    NSMutableArray<NSView *> *views = [NSMutableArray array];
     for (NSString *host in hosts) {
-        NSView *last = self.items_stack.arrangedSubviews.lastObject;
-        if (last != nil) {
-            [self.items_stack setCustomSpacing:browser_look_blocker_section_gap afterView:last];
-        }
-        NSTextField *header = host_header(host);
-        [self.items_stack addArrangedSubview:header];
-        [header.widthAnchor constraintEqualToAnchor:self.items_stack.widthAnchor].active = YES;
+        NSString *header_key = [@"host " stringByAppendingString:host];
+        self.item_views[header_key] = before[header_key] ?: host_header(host);
+        [views addObject:self.item_views[header_key]];
         NSArray<NSString *> *group = [by_host[host] sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
             return [shown[a] compare:shown[b]];
         }];
         for (NSString *item in group) {
-            NSView *row = item_row(item, shown[item], [adblock allows_item:item on_site:site], site_blocks, (NSInteger)items.count, self);
-            [self.items_stack addArrangedSubview:row];
-            [row.widthAnchor constraintEqualToAnchor:self.items_stack.widthAnchor].active = YES;
+            BOOL allowed = [adblock allows_item:item on_site:site];
+            NSString *key = [NSString stringWithFormat:@"item %d%d %@", allowed, site_blocks, item];
+            NSView   *row = before[key] ?: item_row(item, shown[item], allowed, site_blocks, self);
+            ((NSButton *)row.subviews.firstObject).tag = (NSInteger)items.count;
+            self.item_views[key] = row;
+            [views addObject:row];
             [items addObject:item];
         }
     }
     self.row_items = items;
+    [self arrange:views];
     [self.items_stack layoutSubtreeIfNeeded];
     self.items_scroll.hidden   = items.count == 0;
     self.items_height.constant = MIN(self.items_stack.fittingSize.height, browser_look_blocker_list_h);

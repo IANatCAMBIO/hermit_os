@@ -178,7 +178,7 @@ apply_search
 
 /*
  * cookiesDidChangeInCookieStore: — the store changed: reread once the
- * burst settles.
+ * burst settles, while the pane can be seen (it is read again when shown).
  *
  * Inputs:
  *   store — the store (unused)
@@ -186,6 +186,9 @@ apply_search
 - (void)
 cookiesDidChangeInCookieStore:(WKHTTPCookieStore *)store
 {
+    if (!self.table.window.isVisible) {
+        return;
+    }
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(refresh) object:nil];
     [self performSelector:@selector(refresh) withObject:nil afterDelay:reread_delay];
 }

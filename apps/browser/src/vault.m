@@ -33,7 +33,7 @@
  * the page beside the field, so it moves nothing in the page's layout; in
  * an open dialog it is the dialog's child, as everything outside one is
  * inert.  scan() finds the fields again after the page changes, at most
- * every SCAN_MS; place() moves the buttons on every scroll and resize.
+ * every SCAN_MS and never for more than a twentieth of the time; place() moves the buttons on every scroll and resize.
  * Styles are set through the CSSOM, which a page's content security policy
  * does not stop.  Only a real click counts, and not on a button the page
  * has faded out: a script in the page can have nothing filled.
@@ -51,8 +51,8 @@ static NSString *const page_script =
     @"  var SIGN_IN_PAGE = /log.?in|sign.?in|auth|sso|session/i;\n"
     @"  var TITLES = { username: 'Fill user name from Vault', password: 'Fill password from Vault', otp: 'Fill one-time code from Vault' };\n"
     @"  var ICON = '" ICON_MARK "', icon = null;\n"
-    @"  var SIZE = 20, GAP = 4, SCAN_MS = 150;\n"
-    @"  var target = null, shown = true, timer = 0, frame = 0, buttons = new Map();\n"
+    @"  var SIZE = 20, GAP = 4, SCAN_MS = 150, SCAN_SHARE = 20, SCAN_MOST_MS = 2000;\n"
+    @"  var target = null, shown = true, timer = 0, rest = 0, frame = 0, buttons = new Map(), inputs = document.getElementsByTagName('input');\n"
     @"  function type_of(el) { return (el.type || 'text').toLowerCase(); }\n"
     @"  function tokens_of(el) { return (el.getAttribute('autocomplete') || '').toLowerCase().split(/\\s+/); }\n"
     @"  function has(el, token) { return tokens_of(el).indexOf(token) >= 0; }\n"
@@ -181,6 +181,7 @@ static NSString *const page_script =
     @"  }\n"
     @"  function scan() {\n"
     @"    timer = 0;\n"
+    @"    var began = performance.now();\n"
     @"    var found = new Map();\n"
     @"    if (shown && window.origin.indexOf('https://') === 0) {\n"
     @"      all_ours().forEach(function (o) {\n"
@@ -199,8 +200,14 @@ static NSString *const page_script =
     @"      if (b.host.parentNode !== parent) { parent.appendChild(b.host); }\n"
     @"    });\n"
     @"    place();\n"
+    @"    rest = Math.min((performance.now() - began) * SCAN_SHARE, SCAN_MOST_MS);\n"
     @"  }\n"
-    @"  function scan_soon() { if (!timer) { timer = setTimeout(scan, SCAN_MS); } }\n"
+    /* A page that animates itself changes all the time: nothing is done
+     * while it has no field, and a scan that took long is followed by a rest
+     * SCAN_SHARE times as long.  WebKit slows the timer of a hidden page. */
+    @"  function scan_soon() {\n"
+    @"    if (!timer && (inputs.length || buttons.size)) { timer = setTimeout(scan, Math.max(SCAN_MS, rest)); }\n"
+    @"  }\n"
     @"  function place_soon() { if (!frame && buttons.size) { frame = requestAnimationFrame(place); } }\n"
     @"  var changes = new MutationObserver(scan_soon), sizes = new ResizeObserver(place_soon);\n"
     @"  changes.observe(document, { childList: true, subtree: true, attributes: true,\n"

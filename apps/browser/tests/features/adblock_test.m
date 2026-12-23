@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 
 #include "check.h"
+#include "test_server.h"
 
 /*
  * block_probe — a navigation delegate that notes the loads the rule lists
@@ -472,6 +473,29 @@ main(void)
               && ![list_named(later, @"custom-test").status isEqualToString:@"update available"],
               "later: the held text is forgotten, the list left as it was");
         [NSNotificationCenter.defaultCenter removeObserver:watcher];
+
+        /* A list from a web server that has not changed there is not sent
+         * again: the text here, made different, would otherwise go back. */
+        NSInteger port   = 0;
+        NSTask   *server = start_test_server(steady.stringByDeletingLastPathComponent, &port);
+        NSString *served = [filters stringByAppendingPathComponent:@"custom-served.txt"];
+        browser_store_set_setting(store, BROWSER_SETTING_LISTS_CUSTOM,
+            [NSString stringWithFormat:@"custom-served\tServed list\thttp://127.0.0.1:%ld/steady-list.txt", (long)port].UTF8String, NULL);
+        browser_store_set_setting(store, BROWSER_SETTING_LISTS, "custom-served", NULL);
+        browser_adblock *fetching = [[browser_adblock alloc] init_with_store:store];
+        [fetching start];
+        check(check_wait(^bool { return [NSFileManager.defaultManager fileExistsAtPath:served]; }, 10) && wait_idle(fetching),
+              "unchanged: the list is downloaded once");
+        [v4 writeToFile:served atomically:NO encoding:NSUTF8StringEncoding error:NULL];
+        browser_adblock *rechecking = [[browser_adblock alloc] init_with_store:store];
+        [rechecking set_update_without_asking:YES];
+        [rechecking start];
+        browser_filter_list *list = list_named(rechecking, @"custom-served");
+        check(check_wait(^bool { return ![list.status containsString:@"downloading"] && ![list.status containsString:@"checking"]; }, 10)
+              && wait_idle(rechecking) && [list.status isEqualToString:@"ready"]
+              && [[NSString stringWithContentsOfFile:served encoding:NSUTF8StringEncoding error:NULL] isEqualToString:v4],
+              "unchanged: the next check asks only whether it changed");
+        [server terminate];
         browser_store_close(store);
     }
     return check_result();

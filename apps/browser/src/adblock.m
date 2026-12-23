@@ -8,8 +8,10 @@
 
 #include "browser_paths.h"
 #include "filter_list.h"
+#include "identity.h"
 
 #include <sys/stat.h>
+#include <sys/xattr.h>
 
 NSNotificationName const browser_adblock_changed = @"browser_adblock_changed";
 NSNotificationName const browser_adblock_updates_found = @"browser_adblock_updates_found";
@@ -1177,6 +1179,51 @@ load_merged
     }];
 }
 
+/* Which version of a list its text is, as its server named it: the header
+ * that asks for anything newer, a line break and its value.  Kept on the
+ * text's own file, so it goes when the text is replaced.                    */
+static const char text_version_attribute[] = BROWSER_BUNDLE_ID ".list_version";
+
+/*
+ * text_version — read that.
+ *
+ * Inputs:
+ *   path — the list's text
+ *
+ * Output:
+ *   the two lines, or nil when the server named no version.
+ */
+static NSString *
+text_version(NSString *path)
+{
+    char    value[1024];
+    ssize_t n = getxattr(path.fileSystemRepresentation, text_version_attribute, value, sizeof value, 0, 0);
+    return n > 0 ? [[NSString alloc] initWithBytes:value length:(NSUInteger)n encoding:NSUTF8StringEncoding] : nil;
+}
+
+/*
+ * set_text_version — record the version a text was downloaded as.  Without
+ * one the next check downloads the list in full.
+ *
+ * Inputs:
+ *   path     — the list's text, just written or found to be the same
+ *   response — what the server answered with
+ */
+static void
+set_text_version(NSString *path, NSURLResponse *response)
+{
+    if (![response isKindOfClass:NSHTTPURLResponse.class]) {
+        return;                      /* a list in a local file              */
+    }
+    NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
+    NSString *tag  = [http valueForHTTPHeaderField:@"ETag"];
+    NSString *date = [http valueForHTTPHeaderField:@"Last-Modified"];
+    NSString *line = tag.length > 0 ? [@"If-None-Match\n" stringByAppendingString:tag]
+                   : date.length > 0 ? [@"If-Modified-Since\n" stringByAppendingString:date] : @"";
+    const char *bytes = line.UTF8String;
+    setxattr(path.fileSystemRepresentation, text_version_attribute, bytes, strlen(bytes), 0, 0);
+}
+
 /*
  * download:hold: — fetch a list's text; when it arrives, store it and ask
  * for a merge (request_merge:, which waits for the other downloads).  A
@@ -1205,18 +1252,28 @@ download:(browser_filter_list *)list hold:(BOOL)hold
     }
     NSString *path   = [self text_path:list];
     NSString *before = [self text_stamp:list];
-    NSURLSessionDataTask *task = [self.session dataTaskWithURL:url
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                       timeoutInterval:browser_look_filter_timeout];
+    NSArray<NSString *> *known = before != nil ? [text_version(path) componentsSeparatedByString:@"\n"] : nil;
+    if (known.count == 2) {
+        [request setValue:known[1] forHTTPHeaderField:known[0]];
+    }
+    NSURLSessionDataTask *task = [self.session dataTaskWithRequest:request
         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSInteger code = browser_http_status(response);
-        BOOL got  = error == nil && data.length > 0 && code >= 200 && code < 300;
+        BOOL held = error == nil && code == 304 && known.count == 2;    /* ours is the current one */
+        BOOL got  = held || (error == nil && data.length > 0 && code >= 200 && code < 300);
         /* The same bytes as last time (lists change a few lines a day, and
          * not every day): only the text's date moves, and the keys with it
          * (restamp:from:), so the compiled merge stays good as it is. */
-        BOOL same = got && [data isEqualToData:[NSData dataWithContentsOfFile:path]];
+        BOOL same = held || (got && [data isEqualToData:[NSData dataWithContentsOfFile:path]]);
         BOOL keep = hold && got && !same;   /* newer text, held for the user */
         BOOL ok   = got && (keep || (same ? [NSFileManager.defaultManager setAttributes:@{ NSFileModificationDate: NSDate.date }
                                                                            ofItemAtPath:path error:NULL]
                                           : browser_write_file(path.fileSystemRepresentation, data.bytes, data.length) == 0));
+        if (ok && !keep && !held) {
+            set_text_version(path, response);
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
             self.downloads--;
             if (hold) {

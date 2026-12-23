@@ -171,6 +171,17 @@ main(void)
     free(completion);
     completion = NULL;
     check(browser_store_history_complete(s, "zzz", &completion, &err) == 0, "complete: nothing");
+    /* Visits recorded from here on, with the list already read. */
+    for (int i = 0; i < 3; i++) {
+        browser_store_history_record(s, "https://www.news.example/tomorrow", "", 3000 + i, &err);
+    }
+    check(browser_store_history_complete(s, "news", &completion, &err) == 1 && strcmp(completion, "https://www.news.example/tomorrow") == 0, "complete: a new page, once visited most");
+    free(completion);
+    completion = NULL;
+    browser_store_history_record(s, "https://news.example/today", "", 3010, &err);
+    check(browser_store_history_complete(s, "news", &completion, &err) == 1 && strcmp(completion, "https://news.example/today") == 0, "complete: as often visited, the latest first");
+    free(completion);
+    completion = NULL;
     check(browser_store_history_remove(s, other_id, &err) == 0, "history: remove one");
     check(browser_store_history_clear(s, 0, &err) == 0, "history: clear");
     check(browser_store_history(s, NULL, 10, &visits, &err) == 0 && visits.count == 0, "history: empty");

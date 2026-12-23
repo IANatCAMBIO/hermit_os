@@ -413,6 +413,9 @@ show
 refresh:(NSNotification *)note
 {
     NSNotificationName name = note.name;
+    if (name != nil && !self.window.isVisible) {
+        return;                      /* show reads everything               */
+    }
     if (name == nil || [name isEqualToString:browser_store_changed_note]) {
         if (self.home_field.currentEditor == nil) {
             char *home = browser_store_setting(self.context.store, BROWSER_SETTING_HOME, BROWSER_HOME_DEFAULT);
