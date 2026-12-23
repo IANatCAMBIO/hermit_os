@@ -51,20 +51,74 @@ static NSString *const tabbing_private_ident = @"browser.tabs.private";
 @end
 
 /*
- * apply_back_cache — keep, or stop keeping, the pages a web view leaves
- * suspended in memory (each with its web content process) for Back.
- * Stopping drops those already held.
+ * WebKit's feature switches: no public API, the list behind Safari's
+ * Feature Flags (WKPreferencesPrivate.h).  Called only after
+ * respondsToSelector:, so a WebKit without them keeps its defaults.
+ */
+@interface WKPreferences (browser_features)
++ (NSArray *)_features;
+- (void)_setEnabled:(BOOL)enabled forFeature:(id)feature;
+- (BOOL)_isEnabledForFeature:(id)feature;
+@end
+
+/* The features switched, by WebKit's keys (macOS 26; both off by default). */
+static NSString *const link_prefetch_feature = @"LinkPrefetchEnabled";
+static NSString *const speculation_feature   = @"SpeculationRulesPrefetchEnabled";
+
+/*
+ * apply_feature — switch one of WebKit's features, if this WebKit has it.
  *
  * Inputs:
  *   preferences — the web view's preferences
- *   keep        — the context's back_cache
+ *   key         — the feature's key
+ *   on          — on or off
  */
 static void
-apply_back_cache(WKPreferences *preferences, BOOL keep)
+apply_feature(WKPreferences *preferences, NSString *key, BOOL on)
 {
+    static NSMutableDictionary<NSString *, id> *found;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        found = [NSMutableDictionary dictionary];
+        if (![WKPreferences respondsToSelector:@selector(_features)]
+            || ![WKPreferences instancesRespondToSelector:@selector(_setEnabled:forFeature:)]
+            || ![WKPreferences instancesRespondToSelector:@selector(_isEnabledForFeature:)]) {
+            return;
+        }
+        for (id feature in [WKPreferences _features]) {
+            NSString *name = [feature valueForKey:@"key"];
+            if ([name isEqualToString:link_prefetch_feature] || [name isEqualToString:speculation_feature]) {
+                found[name] = feature;
+            }
+        }
+    });
+    id feature = found[key];
+    if (feature != nil && [preferences _isEnabledForFeature:feature] != on) {
+        [preferences _setEnabled:on forFeature:feature];
+    }
+}
+
+/*
+ * apply_loading — the Settings ▸ Loading switches WebKit itself carries
+ * out: whether the pages a web view leaves stay suspended in memory (each
+ * with its web content process) for Back, where stopping drops those
+ * already held, and whether it fetches what pages ask to have fetched
+ * ahead, which a private window never does.
+ *
+ * Inputs:
+ *   preferences — the web view's preferences
+ *   context     — the settings
+ *   is_private  — a private window's web view
+ */
+static void
+apply_loading(WKPreferences *preferences, browser_context *context, BOOL is_private)
+{
+    BOOL keep = context.back_cache;
     if ([preferences respondsToSelector:@selector(_setUsesPageCache:)] && preferences._usesPageCache != keep) {
         preferences._usesPageCache = keep;
     }
+    apply_feature(preferences, link_prefetch_feature, context.link_prefetch && !is_private);
+    apply_feature(preferences, speculation_feature, context.speculation_rules && !is_private);
 }
 
 /*
@@ -286,6 +340,32 @@ static NSString *const status_script =
     @"    tell(a ? a.href : '');\n"
     @"  }, true);\n"
     @"  document.addEventListener('mouseleave', function () { tell(''); }, true);\n"
+    @"})();\n";
+
+/* Injected while Settings ▸ Loading connects early (the main frame, client
+ * world): a mouse that rests REST_MS on a link to another site has WebKit
+ * connect to it (<link rel=preconnect>), so a click finds the connection
+ * open.  A site is not asked again for AGAIN_MS: an idle connection lasts
+ * about that long.                                                         */
+static NSString *const connect_script =
+    @"(function () {\n"
+    @"  var REST_MS = 100, AGAIN_MS = 10000, timer = 0, asked = {};\n"
+    @"  function connect(origin) {\n"
+    @"    var now = performance.now();\n"
+    @"    if (asked[origin] !== undefined && now - asked[origin] < AGAIN_MS) { return; }\n"
+    @"    asked[origin] = now;\n"
+    @"    var link = document.createElement('link');\n"
+    @"    link.rel = 'preconnect';\n"
+    @"    link.href = origin;\n"
+    @"    (document.head || document.documentElement).appendChild(link);\n"
+    @"    link.remove();\n"
+    @"  }\n"
+    @"  document.addEventListener('mouseover', function (e) {\n"
+    @"    clearTimeout(timer);\n"
+    @"    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;\n"
+    @"    if (a && /^https?:$/.test(a.protocol) && a.origin !== location.origin) { timer = setTimeout(connect, REST_MS, a.origin); }\n"
+    @"  }, true);\n"
+    @"  document.addEventListener('mouseleave', function () { clearTimeout(timer); }, true);\n"
     @"})();\n";
 
 /* The order of the web view's KVO keys, and the keys.                      */
@@ -576,6 +656,7 @@ search_selection:(NSMenuItem *)sender
 @property (nonatomic, assign) BOOL observing;
 @property (nonatomic, assign) BOOL automation_scripts;   /* install_user_scripts: put browser_control's in */
 @property (nonatomic, assign) BOOL vault_script;       /* ... and browser_vault's */
+@property (nonatomic, assign) BOOL connect_script_on;    /* ... and connect_script */
 @property (nonatomic, strong) browser_vault_tab *vault;
 @property (nonatomic, assign) NSUInteger tab_id;
 @property (nonatomic, strong) NSMutableArray<NSDictionary<NSString *, id> *> *console_log;   /* console_entries */
@@ -819,8 +900,8 @@ front_window
 /*
  * build_web_view: — the WKWebView and its configuration: the data store,
  * the user agent, the plugins' scripts, the status script, developer
- * extras (so the context menu offers Inspect Element), the Back cache
- * as the settings have it.
+ * extras (so the context menu offers Inspect Element), the Loading
+ * section's switches as the settings have them.
  *
  * Inputs:
  *   given — a configuration WebKit handed over, or nil
@@ -856,7 +937,7 @@ build_web_view:(WKWebViewConfiguration *)given
     [config.preferences setValue:@YES forKey:@"mediaStreamEnabled"];
     [config.preferences setValue:@YES forKey:@"peerConnectionEnabled"];
     [config.preferences setValue:@YES forKey:@"screenCaptureEnabled"];
-    apply_back_cache(config.preferences, self.context.back_cache);
+    apply_loading(config.preferences, self.context, self.is_private);
 
     self.proxy        = [[message_proxy alloc] init];
     self.proxy.window = self;
@@ -884,8 +965,20 @@ build_web_view:(WKWebViewConfiguration *)given
 }
 
 /*
+ * connects_early — does this window connect to a hovered link's site?
+ *
+ * Output:
+ *   YES when the setting is on and the window is not private.
+ */
+- (BOOL)
+connects_early
+{
+    return self.context.connect_early && !self.is_private;
+}
+
+/*
  * install_user_scripts: — the status script, the autofill
- * script, Vault's while that is on, reader mode, the automation scripts while automation is on and
+ * script, Vault's while that is on, reader mode, connecting early while that is on, the automation scripts while automation is on and
  * every enabled plugin's, replacing what was there.  The status script is
  * the main frame's alone: a link hovered inside an iframe shows no
  * address, and the ad and embed frames do not each run a listener.
@@ -906,6 +999,12 @@ install_user_scripts:(WKUserContentController *)content
         [content addUserScript:[browser_vault user_script]];
     }
     [content addUserScript:browser_reader_user_script()];
+    self.connect_script_on = [self connects_early];
+    if (self.connect_script_on) {
+        [content addUserScript:[[WKUserScript alloc] initWithSource:connect_script
+                                                      injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+                                                   forMainFrameOnly:YES inContentWorld:WKContentWorld.defaultClientWorld]];
+    }
     self.automation_scripts = self.context.control.enabled;
     if (self.automation_scripts) {
         for (WKUserScript *script in [browser_control user_scripts]) {
@@ -2315,7 +2414,7 @@ user_agent
 /*
  * store_changed: — bookmarks or settings changed, here or elsewhere: the
  * star may be wrong (the bookmarks bar rereads on the same notice), the
- * bar's, the title's, the user agent's, the Back cache's, automation's,
+ * bar's, the title's, the user agent's, the Loading section's, automation's,
  * Vault's and the toolbar's settings may have moved.
  *
  * Inputs:
@@ -2334,7 +2433,7 @@ store_changed:(NSNotification *)note
     if ((agent.length > 0 || current.length > 0) && ![agent isEqualToString:current]) {
         self.web_view.customUserAgent = agent;
     }
-    apply_back_cache(self.web_view.configuration.preferences, self.context.back_cache);
+    apply_loading(self.web_view.configuration.preferences, self.context, self.is_private);
     if (!self.context.control.enabled) {
         self.automation_agent = nil;
     }
@@ -2350,6 +2449,9 @@ store_changed:(NSNotification *)note
         /* Vault was switched: as above. */
         [self install_user_scripts:self.web_view.configuration.userContentController];
         [self.vault setting_changed];
+    }
+    if ([self connects_early] != self.connect_script_on) {
+        [self install_user_scripts:self.web_view.configuration.userContentController];   /* from the next page */
     }
     [self apply_toolbar];
     [self.window.toolbar validateVisibleItems];

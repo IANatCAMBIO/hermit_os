@@ -37,6 +37,9 @@
 #define BROWSER_SETTING_BOOKMARKS_BAR "browser_bookmarks_bar" /* "1" / "0": the bar under the toolbar */
 #define BROWSER_SETTING_URL_IN_TITLE "browser_url_in_title"  /* "1" / "0": the page's address after its title in the title bar */
 #define BROWSER_SETTING_BACK_CACHE  "browser_back_cache"    /* "1" / "0": keep the page left suspended so Back is instant */
+#define BROWSER_SETTING_CONNECT_EARLY "browser_connect_early" /* "1" / "0": connect to a link's site while the mouse rests on it */
+#define BROWSER_SETTING_LINK_PREFETCH "browser_link_prefetch" /* "1" / "0": fetch what a page's <link rel=prefetch> names */
+#define BROWSER_SETTING_SPECULATION "browser_speculation"   /* "1" / "0": fetch what a page's speculation rules name */
 #define BROWSER_SETTING_USER_AGENT  "browser_user_agent"    /* a browser_user_agent id: whom sites see (user_agent.h) */
 #define BROWSER_SETTING_USER_AGENT_CUSTOM "browser_user_agent_custom" /* the string sent when the id is "custom" */
 #define BROWSER_SETTING_TOOLBAR     "browser_toolbar"       /* the toolbar buttons shown, command ids ','-separated; unset = the defaults (browser_toolbar_buttons) */

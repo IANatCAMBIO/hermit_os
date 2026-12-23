@@ -36,10 +36,12 @@ static NSColor *green(void)  { return NSColor.systemGreenColor; }
 static NSColor *purple(void) { return NSColor.systemPurpleColor; }
 static NSColor *brown(void)  { return NSColor.systemBrownColor; }
 static NSColor *gray(void)   { return NSColor.systemGrayColor; }
+static NSColor *teal(void)   { return NSColor.systemTealColor; }
 
 static const settings_section sections[] = {
     { @"general",  @"General",          @"gearshape",              blue,   "general_rows"  },
     { @"toolbar",  @"Toolbar",          @"menubar.rectangle",      gray,   "toolbar_rows"  },
+    { @"loading",  @"Loading",          @"speedometer",            teal,   "loading_rows"  },
     { @"blocking", @"Content Blocking", @"shield.lefthalf.filled", red,    "blocking_rows" },
     { @"plugins",  @"Plugins",          @"puzzlepiece.extension",  orange, "plugins_rows"  },
     { @"autofill", @"Autofill",         @"person.text.rectangle",  green,  "autofill_rows" },
@@ -55,6 +57,9 @@ static const settings_section sections[] = {
 @property (nonatomic, strong) NSTextField *engine_field;    /* the custom search URL, with {query} */
 @property (nonatomic, strong) NSButton *url_title_switch;   /* the page's address after its title */
 @property (nonatomic, strong) NSButton *back_cache_switch;  /* keep the page left in memory for Back */
+@property (nonatomic, strong) NSButton *connect_switch;     /* connect to a hovered link's site */
+@property (nonatomic, strong) NSButton *prefetch_switch;    /* <link rel=prefetch> */
+@property (nonatomic, strong) NSButton *speculation_switch; /* speculation rules */
 @property (nonatomic, strong) NSButton *control_switch;     /* automation over the control socket  */
 @property (nonatomic, strong) NSPopUpButton *agent_popup;   /* whom sites see */
 @property (nonatomic, strong) NSTextField *agent_field;     /* the custom User-Agent string */
@@ -127,7 +132,7 @@ dealloc
 
 /*
  * general_rows — the home page, the search engine, the title-bar switch,
- * the Back cache switch, the identity sites see and the automation switch.
+ * the identity sites see and the automation switch.
  *
  * Output:
  *   the rows.
@@ -152,9 +157,6 @@ general_rows
     self.url_title_switch = [NSButton checkboxWithTitle:@"Show the page’s address after its title in the title bar"
                                                  target:self action:@selector(url_in_title_changed:)];
     self.url_title_switch.translatesAutoresizingMaskIntoConstraints = NO;
-    self.back_cache_switch = [NSButton checkboxWithTitle:@"Keep the previous page in memory so Back is instant"
-                                                  target:self action:@selector(back_cache_changed:)];
-    self.back_cache_switch.translatesAutoresizingMaskIntoConstraints = NO;
     size_t agent_count = 0;
     const browser_user_agent *agents = browser_user_agents(&agent_count);
     NSMutableArray<NSString *> *agent_names = [NSMutableArray array];
@@ -177,9 +179,6 @@ general_rows
         shared_ui_note(@"Words typed in the address bar are searched with this engine; an address is opened as it is. "
                        @"Custom opens the URL above with the words in place of " BROWSER_SEARCH_QUERY @".", content_w),
         self.url_title_switch,
-        self.back_cache_switch,
-        shared_ui_note(@"Each tab then holds the page it left, with its own web content process, until it is pushed out. "
-                       @"Off, a tab holds only its current page and Back loads the previous address again.", content_w),
         [self labelled:@"Appear as:" control:self.agent_popup],
         [self labelled:@"User agent:" control:self.agent_field],
         shared_ui_note(@"Some sites turn away a browser they do not know. Appearing as Chrome, Firefox or Edge sends that "
@@ -189,6 +188,53 @@ general_rows
                         @"a socket only your user account can open: every tab, page, cookie and history row is reachable while this is on. "
                         @"A tab’s status bar shows what was asked of it, and a red banner above the page of every tab an agent acts on names it until this is off. "
                         @"Tools ▸ Automation, or the toolbar’s antenna, has the same switch and this session's requests.", self.context.control.socket_path], content_w),
+    ];
+}
+
+/*
+ * loading_switch: — one of the Loading section's checkboxes.
+ *
+ * Inputs:
+ *   title — its title
+ *
+ * Output:
+ *   the checkbox.
+ */
+- (NSButton *)
+loading_switch:(NSString *)title
+{
+    NSButton *button = [NSButton checkboxWithTitle:title target:self action:@selector(loading_changed:)];
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    return button;
+}
+
+/*
+ * loading_rows — the Back cache switch and the three that start on the next
+ * page early.
+ *
+ * Output:
+ *   the rows.
+ */
+- (NSArray<NSView *> *)
+loading_rows
+{
+    CGFloat content_w = shared_settings_text_w();
+    self.back_cache_switch  = [self loading_switch:@"Keep the previous page in memory so Back is instant"];
+    self.connect_switch     = [self loading_switch:@"Connect to a link’s site while the mouse rests on it"];
+    self.prefetch_switch    = [self loading_switch:@"Fetch the pages and files a site asks to have ready"];
+    self.speculation_switch = [self loading_switch:@"Follow sites’ speculation rules"];
+    return @[
+        self.back_cache_switch,
+        shared_ui_note(@"Each tab then holds the page it left, with its own web content process, until it is pushed out. "
+                       @"Off, a tab holds only its current page and Back loads the previous address again.", content_w),
+        self.connect_switch,
+        shared_ui_note(@"A link to another site opens sooner. That site sees a connection from this Mac even if you do not click.", content_w),
+        self.prefetch_switch,
+        shared_ui_note(@"Honours <link rel=\"prefetch\">, with which a page names what you are likely to open next. "
+                       @"It uses more data, and a site can see fetches of pages you never open.", content_w),
+        self.speculation_switch,
+        shared_ui_note(@"The newer way to ask for the same, for https links within one site. Pages are fetched ahead, not run ahead as Chrome can.", content_w),
+        shared_ui_note(@"Connecting early applies from the next page load. None of the last three is ever used in a private window.", content_w),
     ];
 }
 
@@ -426,6 +472,9 @@ refresh:(NSNotification *)note
         [self refresh_agent];
         self.url_title_switch.state = self.context.url_in_title ? NSControlStateValueOn : NSControlStateValueOff;
         self.back_cache_switch.state = self.context.back_cache ? NSControlStateValueOn : NSControlStateValueOff;
+        self.connect_switch.state     = self.context.connect_early ? NSControlStateValueOn : NSControlStateValueOff;
+        self.prefetch_switch.state    = self.context.link_prefetch ? NSControlStateValueOn : NSControlStateValueOff;
+        self.speculation_switch.state = self.context.speculation_rules ? NSControlStateValueOn : NSControlStateValueOff;
         self.control_switch.state   = self.context.control.enabled ? NSControlStateValueOn : NSControlStateValueOff;
         self.vault_switch.state   = self.context.vault.enabled ? NSControlStateValueOn : NSControlStateValueOff;
         [self.toolbar_table reloadData];
@@ -575,15 +624,25 @@ url_in_title_changed:(NSButton *)sender
 }
 
 /*
- * back_cache_changed: — the Back cache switch: every tab applies it.
+ * loading_changed: — one of the Loading section's switches: every tab
+ * applies it.
  *
  * Inputs:
  *   sender — the checkbox
  */
 - (void)
-back_cache_changed:(NSButton *)sender
+loading_changed:(NSButton *)sender
 {
-    self.context.back_cache = sender.state == NSControlStateValueOn;
+    BOOL on = sender.state == NSControlStateValueOn;
+    if (sender == self.back_cache_switch) {
+        self.context.back_cache = on;
+    } else if (sender == self.connect_switch) {
+        self.context.connect_early = on;
+    } else if (sender == self.prefetch_switch) {
+        self.context.link_prefetch = on;
+    } else {
+        self.context.speculation_rules = on;
+    }
 }
 
 /*

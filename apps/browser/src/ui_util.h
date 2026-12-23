@@ -78,13 +78,26 @@ NSString *browser_installed_safari_version(void);
 @property (nonatomic, assign) BOOL url_in_title;
 
 /*
- * back_cache — the Settings ▸ General switch that keeps the page a tab
+ * back_cache — the Settings ▸ Loading switch that keeps the page a tab
  * left (and its web content process) suspended in memory, so Back shows
  * it at once; on by default.  Off, a tab holds only its current page and
  * Back loads the previous address again.  Writing it posts
  * browser_store_changed_note, on which every tab applies it.
  */
 @property (nonatomic, assign) BOOL back_cache;
+
+/*
+ * connect_early, link_prefetch, speculation_rules — the Settings ▸ Loading
+ * switches that start on the next page before it is asked for; all off by
+ * default, and never in force in a private window.  connect_early opens a
+ * connection to another site while the mouse rests on a link to it;
+ * link_prefetch and speculation_rules let WebKit fetch what a page names in
+ * <link rel=prefetch> and in its speculation rules.  Writing one posts
+ * browser_store_changed_note, on which every tab applies it.
+ */
+@property (nonatomic, assign) BOOL connect_early;
+@property (nonatomic, assign) BOOL link_prefetch;
+@property (nonatomic, assign) BOOL speculation_rules;
 
 /*
  * toolbar_buttons — the Settings ▸ Toolbar choice: the identifiers of the

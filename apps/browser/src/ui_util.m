@@ -61,25 +61,54 @@ init_with_store:(browser_store *)store
 }
 
 /*
+ * switch_on:fallback: — read an on/off setting.
+ *
+ * Inputs:
+ *   key      — its BROWSER_SETTING_ name
+ *   fallback — what it is while unset
+ *
+ * Output:
+ *   YES when it is on.
+ */
+- (BOOL)
+switch_on:(const char *)key fallback:(BOOL)fallback
+{
+    char *value = browser_store_setting(self.store, key, fallback ? "1" : "0");
+    BOOL on = strcmp(value, "1") == 0;
+    free(value);
+    return on;
+}
+
+/*
+ * set_switch:on: — write an on/off setting and tell every window.
+ *
+ * Inputs:
+ *   key — its BROWSER_SETTING_ name
+ *   on  — on or off
+ */
+- (void)
+set_switch:(const char *)key on:(BOOL)on
+{
+    browser_store_set_setting(self.store, key, on ? "1" : "0", NULL);
+    browser_store_touched();
+}
+
+/*
  * bookmarks_bar_shown — see ui_util.h.
  */
 - (BOOL)
 bookmarks_bar_shown
 {
-    char *value = browser_store_setting(self.store, BROWSER_SETTING_BOOKMARKS_BAR, "1");
-    BOOL shown = strcmp(value, "0") != 0;
-    free(value);
-    return shown;
+    return [self switch_on:BROWSER_SETTING_BOOKMARKS_BAR fallback:YES];
 }
 
 /*
  * setBookmarks_bar_shown: — see ui_util.h.
  */
 - (void)
-setBookmarks_bar_shown:(BOOL)shown
+setBookmarks_bar_shown:(BOOL)on
 {
-    browser_store_set_setting(self.store, BROWSER_SETTING_BOOKMARKS_BAR, shown ? "1" : "0", NULL);
-    browser_store_touched();
+    [self set_switch:BROWSER_SETTING_BOOKMARKS_BAR on:on];
 }
 
 /*
@@ -88,10 +117,7 @@ setBookmarks_bar_shown:(BOOL)shown
 - (BOOL)
 url_in_title
 {
-    char *value = browser_store_setting(self.store, BROWSER_SETTING_URL_IN_TITLE, "0");
-    BOOL on = strcmp(value, "1") == 0;
-    free(value);
-    return on;
+    return [self switch_on:BROWSER_SETTING_URL_IN_TITLE fallback:NO];
 }
 
 /*
@@ -100,8 +126,7 @@ url_in_title
 - (void)
 setUrl_in_title:(BOOL)on
 {
-    browser_store_set_setting(self.store, BROWSER_SETTING_URL_IN_TITLE, on ? "1" : "0", NULL);
-    browser_store_touched();
+    [self set_switch:BROWSER_SETTING_URL_IN_TITLE on:on];
 }
 
 /*
@@ -110,10 +135,7 @@ setUrl_in_title:(BOOL)on
 - (BOOL)
 back_cache
 {
-    char *value = browser_store_setting(self.store, BROWSER_SETTING_BACK_CACHE, "1");
-    BOOL on = strcmp(value, "1") == 0;
-    free(value);
-    return on;
+    return [self switch_on:BROWSER_SETTING_BACK_CACHE fallback:YES];
 }
 
 /*
@@ -122,8 +144,61 @@ back_cache
 - (void)
 setBack_cache:(BOOL)on
 {
-    browser_store_set_setting(self.store, BROWSER_SETTING_BACK_CACHE, on ? "1" : "0", NULL);
-    browser_store_touched();
+    [self set_switch:BROWSER_SETTING_BACK_CACHE on:on];
+}
+
+/*
+ * connect_early — see ui_util.h.
+ */
+- (BOOL)
+connect_early
+{
+    return [self switch_on:BROWSER_SETTING_CONNECT_EARLY fallback:NO];
+}
+
+/*
+ * setConnect_early: — see ui_util.h.
+ */
+- (void)
+setConnect_early:(BOOL)on
+{
+    [self set_switch:BROWSER_SETTING_CONNECT_EARLY on:on];
+}
+
+/*
+ * link_prefetch — see ui_util.h.
+ */
+- (BOOL)
+link_prefetch
+{
+    return [self switch_on:BROWSER_SETTING_LINK_PREFETCH fallback:NO];
+}
+
+/*
+ * setLink_prefetch: — see ui_util.h.
+ */
+- (void)
+setLink_prefetch:(BOOL)on
+{
+    [self set_switch:BROWSER_SETTING_LINK_PREFETCH on:on];
+}
+
+/*
+ * speculation_rules — see ui_util.h.
+ */
+- (BOOL)
+speculation_rules
+{
+    return [self switch_on:BROWSER_SETTING_SPECULATION fallback:NO];
+}
+
+/*
+ * setSpeculation_rules: — see ui_util.h.
+ */
+- (void)
+setSpeculation_rules:(BOOL)on
+{
+    [self set_switch:BROWSER_SETTING_SPECULATION on:on];
 }
 
 /*

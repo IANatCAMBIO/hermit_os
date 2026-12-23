@@ -134,6 +134,13 @@ be put into any app.
   after each navigation commits, so a new tab or a cross-site navigation
   takes it instead of waiting for a launch: a new web view's first load
   went from about 85 ms to about 65 ms (measured, macOS 26).
+- **Fetching ahead** (Settings ▸ Loading) switches two of WebKit's
+  features, `LinkPrefetchEnabled` and `SpeculationRulesPrefetchEnabled`,
+  through WKPreferences' private `_features` and `_setEnabled:forFeature:`
+  (checked with `respondsToSelector:`; a WebKit without them does
+  nothing). WebKit acts on speculation rules only on `https` pages, for
+  links to the page's own origin, and only on their `prefetch` part
+  (measured, macOS 26).
 - **The shield's count** follows blocks at most every
   `browser_look_blocker_report_s` (0.25 s): an ad-heavy page reports
   hundreds of blocks while it loads, and each notice revalidated the

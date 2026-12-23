@@ -750,6 +750,17 @@ main(int argc, const char *argv[])
             check_spin(0.2);
             check([[tab_prefs valueForKey:@"_usesPageCache"] boolValue], "back cache: and keeps it again once the setting is on");
 
+            /* The switches that start on the next page early: off by
+             * default, applied to open tabs at once. */
+            check(!context.connect_early && !context.link_prefetch && !context.speculation_rules, "loading: nothing is fetched ahead by default");
+            NSUInteger script_count = tab.web_view.configuration.userContentController.userScripts.count;
+            context.connect_early = YES;
+            check_spin(0.2);
+            check(tab.web_view.configuration.userContentController.userScripts.count == script_count + 1, "loading: connecting early adds its script");
+            context.connect_early = NO;
+            check_spin(0.2);
+            check(tab.web_view.configuration.userContentController.userScripts.count == script_count, "loading: and takes it out once off");
+
             /* A popup's tab is built on WebKit's copy of the opener's
              * configuration, whose content controller is the opener's own:
              * the tab must take a controller of its own or adding its
@@ -1489,12 +1500,12 @@ main(int argc, const char *argv[])
             NSView *header = settings.window.contentView.subviews.firstObject;
             NSView *row    = header.subviews.firstObject;
             NSArray<NSView *> *tabs = row.subviews;
-            check(settings.window.toolbar == nil && tabs.count == 7 && [settings.window.title isEqualToString:@"General"]
+            check(settings.window.toolbar == nil && tabs.count == 8 && [settings.window.title isEqualToString:@"General"]
                   && NSMaxY(header.frame) == NSMaxY(settings.window.contentView.bounds)
                   && NSMinX(tabs.firstObject.frame) >= 0 && NSMaxX(tabs.lastObject.frame) <= NSWidth(row.frame)
                   && NSWidth(row.frame) <= NSWidth(settings.window.contentView.bounds),
-                  "settings: seven section tabs in a row at the top, inside the window, General titled");
-            BOOL tabs_ok = tabs.count == 7;
+                  "settings: eight section tabs in a row at the top, inside the window, General titled");
+            BOOL tabs_ok = tabs.count == 8;
             for (NSView *tab in tabs) {
                 NSImageView *icon  = (NSImageView *)tab.subviews.firstObject;
                 NSTextField *label = (NSTextField *)tab.subviews.lastObject;
@@ -1504,7 +1515,7 @@ main(int argc, const char *argv[])
                           && NSMinY(icon.frame) - NSMaxY(text) == 5                  /* the label 5 pt under the tile */
                           && NSMinX(text) - NSMinX(tab.bounds) == 8 && NSMaxX(tab.bounds) - NSMaxX(text) == 8;
             }
-            if (tabs.count == 7) {
+            if (tabs.count == 8) {
                 NSView *tab = tabs.firstObject;
                 NSView *icon = tab.subviews.firstObject, *label = tab.subviews.lastObject;
                 printf("     tab %s icon %s label %s\n", NSStringFromRect(tab.frame).UTF8String,
@@ -1513,13 +1524,13 @@ main(int argc, const char *argv[])
             check(tabs_ok, "settings: every tab has a full-colour icon 5 pt above its label, with 8 pt of highlight at the sides");
             /* Every tab as wide as the others, so the icons are evenly
              * spaced; Content Blocking wraps onto a second line instead. */
-            BOOL even = tabs.count == 7;
+            BOOL even = tabs.count == 8;
             for (NSUInteger i = 1; even && i < tabs.count; i++) {
                 even = NSWidth(tabs[i].frame) == NSWidth(tabs[0].frame)
                     && NSMinX(tabs[i].frame) - NSMaxX(tabs[i - 1].frame) == NSMinX(tabs[1].frame) - NSMaxX(tabs[0].frame);
             }
-            NSTextField *general_label  = tabs.count == 7 ? (NSTextField *)tabs[0].subviews.lastObject : nil;
-            NSTextField *blocking_label = tabs.count == 7 ? (NSTextField *)tabs[2].subviews.lastObject : nil;
+            NSTextField *general_label  = tabs.count == 8 ? (NSTextField *)tabs[0].subviews.lastObject : nil;
+            NSTextField *blocking_label = tabs.count == 8 ? (NSTextField *)tabs[3].subviews.lastObject : nil;
             check(even && [blocking_label.stringValue isEqualToString:@"Content Blocking"]
                   && NSHeight(blocking_label.frame) > 1.5 * NSHeight(general_label.frame),
                   "settings: the tabs are equally wide and evenly spaced; Content Blocking wraps to two lines");
@@ -1582,7 +1593,28 @@ main(int argc, const char *argv[])
             check(restored == NULL, "settings: Restore Default clears the choice");
             free(restored);
 
-            NSView *autofill_tab = tabs[4];
+            /* Loading: the Back cache ticked, the three that fetch ahead not;
+             * a tick is stored. */
+            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[2]];
+            check_spin(0.3);
+            NSButton *back_cache_box = [settings valueForKey:@"back_cache_switch"], *connect_box = [settings valueForKey:@"connect_switch"];
+            NSButton *prefetch_box = [settings valueForKey:@"prefetch_switch"], *speculation_box = [settings valueForKey:@"speculation_switch"];
+            check([settings.window.title isEqualToString:@"Loading"] && connect_box.window == settings.window
+                  && back_cache_box.state == NSControlStateValueOn && connect_box.state == NSControlStateValueOff
+                  && prefetch_box.state == NSControlStateValueOff && speculation_box.state == NSControlStateValueOff,
+                  "settings: Loading has the Back cache on and the three that fetch ahead off");
+            check(snapshot(settings.window, dir, @"settings-loading"), "snapshot: settings, Loading");
+            for (NSButton *box in @[connect_box, prefetch_box, speculation_box]) {
+                [box performClick:nil];
+            }
+            check(context.connect_early && context.link_prefetch && context.speculation_rules && context.back_cache,
+                  "settings: each Loading switch turns on its own setting");
+            for (NSButton *box in @[connect_box, prefetch_box, speculation_box]) {
+                [box performClick:nil];
+            }
+            check(!context.connect_early && !context.link_prefetch && !context.speculation_rules, "settings: and off again");
+
+            NSView *autofill_tab = tabs[5];
             [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:autofill_tab];
             check_spin(0.3);
             check([settings.window.title isEqualToString:@"Autofill"] && settings.window.contentView.subviews.count == 2
@@ -1618,7 +1650,7 @@ main(int argc, const char *argv[])
             browser_store_site_set_permission(store, "meet.example", BROWSER_PERMISSION_CAMERA, SHARED_DB_SITE_ALLOW, NULL);
             browser_store_site_set_zoom(store, "zoom.example", 125, NULL);
             browser_store_touched();
-            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[5]];
+            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[6]];
             check_spin(0.3);
             id websites = [settings valueForKey:@"websites"];
             NSTableView *sites_table = [websites valueForKey:@"table"];
@@ -1658,7 +1690,7 @@ main(int argc, const char *argv[])
             __block BOOL cookie_set = NO;
             [WKWebsiteDataStore.defaultDataStore.httpCookieStore setCookie:probe completionHandler:^{ cookie_set = YES; }];
             check_wait(^bool { return cookie_set; }, 5);
-            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[6]];
+            [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[7]];
             id cookies_pane = [settings valueForKey:@"cookies"];
             NSTableView *cookie_table = [cookies_pane valueForKey:@"table"];
             check_wait(^bool { return cookie_table.numberOfRows > 0; }, 5);

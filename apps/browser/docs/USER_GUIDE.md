@@ -576,12 +576,7 @@ height you gave it until Browser quits:
   DuckDuckGo), and "Show the page's
   address after its title in the title bar", which titles every window
   and tab `Title — URL` instead of `Title`; off by default, it applies
-  to open windows at once. "Keep the previous page in memory so Back is
-  instant", on by default, lets each tab hold the page it left, with its
-  own web content process, so Back shows it at once; off, a tab holds
-  only its current page and Back loads the previous address again, which
-  saves memory with many tabs open. It applies to open tabs at once.
-  "Appear as" picks the identity sites see:
+  to open windows at once. "Appear as" picks the identity sites see:
   the browser's own (WebKit's User-Agent string with the Safari tokens and
   `Browser/1.0`), Safari (Safari's own string, without `Browser/1.0`),
   Chrome, Firefox or Edge (that browser's current Mac string), or Custom,
@@ -592,6 +587,20 @@ height you gave it until Browser quits:
   next page load in every window. "Allow automation over the control
   socket" opens the socket described under [Automation](#automation-the-control-socket);
   off by default, and the note under it names the socket's path.
+- **Loading** — what is kept or fetched to make pages open sooner.
+  "Keep the previous page in memory so Back is instant", on by default,
+  lets each tab hold the page it left, with its own web content process;
+  off, a tab holds only its current page and Back loads the previous
+  address again, which saves memory with many tabs open. The other three
+  are off by default and never used in a private window. "Connect to a
+  link's site while the mouse rests on it" opens the connection to another
+  site once the pointer has stayed on a link for a tenth of a second, from
+  the next page load on; that site sees the connection even if you do not
+  click. "Fetch the pages and files a site asks to have ready" honours
+  `<link rel="prefetch">`, and "Follow sites' speculation rules" the newer
+  way of asking for the same, for `https` links within the same site only (WebKit fetches those
+  pages ahead but does not run them ahead, as Chrome can). Both use more
+  data, and only help on sites that ask for it.
 - **Toolbar** — the buttons every window's toolbar shows, a checkbox
   each, in the order they stand: Back, Forward and Reload before the
   address field; Content Blocker (the shield), Reader, Downloads, Library,
