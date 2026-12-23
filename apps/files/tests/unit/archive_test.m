@@ -29,25 +29,26 @@ spin_until(BOOL *done)
 }
 
 /*
- * make_archive — creates an archive and waits for it.
+ * make_archive_with — creates an archive and waits for it.
  *
  * Inputs:
  *   items    — items to archive
  *   name     — archive file name
  *   format   — archive format
  *   password — password, or nil
+ *   progress — progress block, or nil
  *   err      — receives the error on failure
  *
  * Output: the archive URL, or nil.
  */
 static NSURL *
-make_archive(NSArray<NSURL *> *items, NSString *name, FilesArchiveFormat format,
-             NSString *password, NSError **err)
+make_archive_with(NSArray<NSURL *> *items, NSString *name, FilesArchiveFormat format,
+                  NSString *password, files_archive_progress_t progress, NSError **err)
 {
     __block BOOL done = NO;
     __block NSURL *result = nil;
     __block NSError *error = nil;
-    [FilesArchive create_from:items name:name format:format password:password
+    [FilesArchive create_from:items name:name format:format password:password progress:progress
                    completion:^(NSURL *archive, NSError *e) {
         result = archive;
         error  = e;
@@ -56,6 +57,21 @@ make_archive(NSArray<NSURL *> *items, NSString *name, FilesArchiveFormat format,
     spin_until(&done);
     if (err) *err = error;
     return result;
+}
+
+/*
+ * make_archive — make_archive_with, without progress.
+ *
+ * Inputs:
+ *   items, name, format, password, err — as make_archive_with's
+ *
+ * Output: the archive URL, or nil.
+ */
+static NSURL *
+make_archive(NSArray<NSURL *> *items, NSString *name, FilesArchiveFormat format,
+             NSString *password, NSError **err)
+{
+    return make_archive_with(items, name, format, password, nil, err);
 }
 
 /*
@@ -181,6 +197,64 @@ make_dir(NSURL *url)
 }
 
 /*
+ * test_progress_and_cancel — each format reports how far it is, and stopped
+ * midway leaves the folder as it was, in good time.
+ *
+ * Inputs:
+ *   root — scratch folder
+ */
+static void
+test_progress_and_cancel(NSURL *root)
+{
+    NSURL *dir = make_dir([root URLByAppendingPathComponent:@"long"]);
+    NSURL *set = make_dir([dir URLByAppendingPathComponent:@"set"]);
+    NSMutableData *noise = [NSMutableData dataWithLength:24 << 20];
+    arc4random_buf(noise.mutableBytes, noise.length);
+    for (int i = 0; i < 6; i++) {
+        [noise writeToURL:[set URLByAppendingPathComponent:[NSString stringWithFormat:@"noise %d", i]]
+               atomically:NO];
+    }
+    struct { NSString *name; FilesArchiveFormat format; NSString *password; } kinds[] = {
+        { @"long.zip",    FilesArchiveFormatZip,   nil },
+        { @"locked.zip",  FilesArchiveFormatZip,   @"pw" },
+        { @"long.tar.gz", FilesArchiveFormatTarGz, nil },
+    };
+    for (int i = 0; i < 3; i++) {
+        NSString *name = kinds[i].name;
+        __block double last = 0;
+        __block BOOL ordered = YES, named = NO;
+        NSError *err = nil;
+        NSURL *whole = make_archive_with(@[set], name, kinds[i].format, kinds[i].password,
+                                         ^BOOL(NSString *entry, double fraction) {
+            if ([entry hasPrefix:@"set/noise "] && entry.length == strlen("set/noise 0")) named = YES;
+            if (fraction >= 0) {
+                if (fraction < last || fraction > 1) ordered = NO;
+                last = fraction;
+            }
+            return YES;
+        }, &err);
+        check(whole && ordered && last > 0.5,
+              [NSString stringWithFormat:@"%@: the fraction only grows (to %.2f)", name, last]);
+        check(named, [NSString stringWithFormat:@"%@: the entry at work is named", name]);
+        [NSFileManager.defaultManager removeItemAtURL:whole error:nil];
+
+        __block CFAbsoluteTime stopped = 0;
+        NSURL *cut = make_archive_with(@[set], name, kinds[i].format, kinds[i].password,
+                                       ^BOOL(NSString *entry, double fraction) {
+            if (fraction < 0.2) return YES;
+            stopped = CFAbsoluteTimeGetCurrent();
+            return NO;
+        }, &err);
+        double took = CFAbsoluteTimeGetCurrent() - stopped;
+        check(!cut && err.code == NSUserCancelledError && stopped > 0 && took < 1.5,
+              [NSString stringWithFormat:@"%@: cancelled midway, in %.2f s", name, took]);
+        NSArray *left = [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir.path error:nil];
+        check([left isEqualToArray:@[@"set"]],
+              [NSString stringWithFormat:@"%@: a cancelled archive leaves nothing", name]);
+    }
+}
+
+/*
  * link_target — where a symbolic link points.
  *
  * Inputs:
@@ -292,6 +366,8 @@ main(void)
         check(odd_zip && expand_with_tool(odd_zip, FilesArchiveFormatZip, odd_out, nil)
               && [read_file([odd_out URLByAppendingPathComponent:@"o.txt"]) isEqualToString:@"o"],
               @"archive names with brackets, accents and * work");
+
+        test_progress_and_cancel(root);
 
         [fm removeItemAtURL:root error:nil];
         return check_result();

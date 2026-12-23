@@ -1,10 +1,10 @@
 /*
- * scan_progress.h — a tool panel for a long scan: a moving bar, a line saying
- * where it has reached, and Cancel. The scan's own thread reports to it.
+ * shared_progress.h — a tool panel for long work: a bar, a line saying where
+ * it has reached, and Cancel. The work's own thread reports to it.
  */
 #import <Cocoa/Cocoa.h>
 
-@interface scan_progress : NSObject
+@interface shared_progress : NSObject
 
 /* YES once the user has pressed Cancel or closed the panel. Any thread. */
 @property (readonly) BOOL cancelled;
@@ -37,7 +37,7 @@
 - (void)set_status:(NSString *)status;
 
 /*
- * report: — say which path the scan has reached. Any thread, as often as it
+ * report: — say which path the work has reached. Any thread, as often as it
  * likes: the line is only redrawn a few times a second.
  *
  * Inputs:
@@ -46,6 +46,19 @@
  *   YES to carry on, NO once cancelled.
  */
 - (BOOL)report:(const char *)where;
+
+/*
+ * report:fraction: — say what the work is doing and how much of it is done.
+ * Any thread, as often as it likes, as report:.
+ *
+ * Inputs:
+ *   status   — the line; nil leaves it as it is
+ *   fraction — 0 to 1; negative while there is no telling, which leaves the
+ *              bar moving
+ * Output:
+ *   YES to carry on, NO once cancelled.
+ */
+- (BOOL)report:(NSString *)status fraction:(double)fraction;
 
 /*
  * close — take the panel down; the work is over. Main thread.

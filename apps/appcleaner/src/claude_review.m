@@ -341,7 +341,7 @@ signin_hint(NSString *claude, NSString *trace, NSMutableString *report)
  *   YES if the wait completed, NO if the scan was cancelled during it.
  */
 static BOOL
-pause_unless_cancelled(NSTimeInterval seconds, scan_progress *progress)
+pause_unless_cancelled(NSTimeInterval seconds, shared_progress *progress)
 {
     NSDate *until = [NSDate dateWithTimeIntervalSinceNow:seconds];
 
@@ -368,7 +368,7 @@ pause_unless_cancelled(NSTimeInterval seconds, scan_progress *progress)
  *   failure. Runs a subprocess, so call it off the main thread.
  */
 NSDictionary<NSNumber *, NSDictionary *> *
-claude_review_batch(NSArray<delete_plan *> *plans, NSRange range, scan_progress *progress, NSString **error)
+claude_review_batch(NSArray<delete_plan *> *plans, NSRange range, shared_progress *progress, NSString **error)
 {
     NSString *claude = claude_path();
     NSString *answer, *problems = nil;

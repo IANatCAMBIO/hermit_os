@@ -1,5 +1,6 @@
 #import "browser_view.h"
 #import "file_jobs.h"
+#import "shared_progress.h"
 #import "shared_ui.h"
 #import "shared_tool_panel.h"
 #import "archive.h"
@@ -15,6 +16,9 @@
 #import <sys/stat.h>
 #include <limits.h>
 #include <stdlib.h>
+
+/* How long an archive may take before its progress panel appears. */
+static const int64_t archive_panel_delay_ns = 500 * (int64_t)NSEC_PER_MSEC;
 
 /* Column identifiers */
 static NSString * const col_name     = @"name";
@@ -1524,7 +1528,8 @@ archivable_items
  * create_archive: — context menu ▸ Create Archive…: asks for the format,
  * name and optional password (FilesArchive prompt_create_for:…), archives
  * the selected items next to them, and selects the new archive. The status
- * bar reads "Creating …" meanwhile.
+ * bar reads "Creating …" meanwhile, and one that takes longer than a moment
+ * shows a progress panel with Cancel.
  *
  * Inputs:
  *   sender — context-menu item (unused)
@@ -1539,13 +1544,26 @@ create_archive:(id)sender
                             handler:^(NSString *name, FilesArchiveFormat format, NSString *pw) {
         FilesBrowserView *s = ws;
         if (!s) return;
-        [s report_status:[NSString stringWithFormat:@"Creating \"%@\"…", name]];
+        NSString *creating = [NSString stringWithFormat:@"Creating \"%@\"…", name];
+        [s report_status:creating];
+        shared_progress *panel = [[shared_progress alloc] init_with_headline:creating
+                                                                      symbol:@"archivebox"];
+        __block BOOL done = NO;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, archive_panel_delay_ns), dispatch_get_main_queue(), ^{
+            if (!done) [panel show_over:ws.window];
+        });
         [FilesArchive create_from:items name:name format:format password:pw
+                         progress:^BOOL(NSString *entry, double fraction) {
+            return [panel report:entry fraction:fraction];
+        }
                        completion:^(NSURL *archive, NSError *err) {
+            done = YES;
+            [panel close];
             FilesBrowserView *s2 = ws;
             if (!s2) return;
             [s2 update_status_bar];
             if (!archive) {
+                if (err.code == NSUserCancelledError) return;
                 files_show_error([NSString stringWithFormat:@"Could not create \"%@\"", name],
                                  err, s2.window);
             } else if (files_same_path(archive.URLByDeletingLastPathComponent, s2.current_dir)) {

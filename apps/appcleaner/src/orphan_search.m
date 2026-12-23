@@ -5,7 +5,7 @@
 
 #import "app_inventory.h"
 #import "claude_review.h"
-#import "scan_progress.h"
+#import "shared_progress.h"
 
 /* Fewer installed apps than this means that listing them failed. With no
  * usable list every file on the disk looks unowned, so nothing is scanned
@@ -24,7 +24,7 @@ static const NSUInteger batch_size = 25;   /* groups per request; see ask */
  */
 @interface orphan_search : NSObject
 @property (nonatomic, copy) void (^done)(orphan_result *result);
-@property (nonatomic, strong) scan_progress *progress;
+@property (nonatomic, strong) shared_progress *progress;
 @property (nonatomic, copy) NSArray<delete_plan *> *plans;
 @property (nonatomic, strong) NSTimer *clock;
 @property (nonatomic, strong) NSDate *asked;
@@ -37,14 +37,14 @@ static const NSUInteger batch_size = 25;   /* groups per request; see ask */
  *
  * Inputs:
  *   where — path the scan has reached
- *   ctx   — the scan_progress
+ *   ctx   — the shared_progress
  * Output:
  *   1 to carry on, 0 to stop.
  */
 static int
 scan_reached(const char *where, void *ctx)
 {
-    return [(__bridge scan_progress *)ctx report:where] ? 1 : 0;
+    return [(__bridge shared_progress *)ctx report:where] ? 1 : 0;
 }
 
 @implementation orphan_search
@@ -77,7 +77,7 @@ finish:(orphan_result *)result
 - (void)
 scan:(int)sensitivity ask_claude:(BOOL)ask_claude
 {
-    scan_progress *progress = self.progress;
+    shared_progress *progress = self.progress;
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         int count = 0;
@@ -156,7 +156,7 @@ tick
 ask
 {
     NSArray<delete_plan *> *plans = self.plans;
-    scan_progress *progress = self.progress;
+    shared_progress *progress = self.progress;
     NSUInteger total = MIN(plans.count, max_groups);
 
     self.to_judge = total;
@@ -238,8 +238,8 @@ orphan_search_run(NSWindow *parent, int sensitivity, BOOL ask_claude, void (^don
     orphan_search *search = [[orphan_search alloc] init];
 
     search.done = done;
-    search.progress = [[scan_progress alloc] init_with_headline:@"Looking for orphan files…"
-                                                         symbol:@"doc.text.magnifyingglass"];
+    search.progress = [[shared_progress alloc] init_with_headline:@"Looking for orphan files…"
+                                                             symbol:@"doc.text.magnifyingglass"];
     [search.progress show_over:parent];
     [search scan:sensitivity ask_claude:ask_claude];
 }

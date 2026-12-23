@@ -25,6 +25,4 @@ static const double look_review_icon_side   = 64.0;
 static const double look_review_margin      = 20.0;
 static const double look_note_inset         = 102.0;  /* lines a note up under the path column */
 
-static const double look_progress_w = 460.0;
-
 #endif /* CLEANER_LOOK_H */

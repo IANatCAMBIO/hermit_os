@@ -78,8 +78,8 @@ signing identity.
 `archive_test` creates zip, tar.gz and tar archives in a scratch folder in
 `$TMPDIR` and reads them back with the system's own tools: symbolic links,
 names starting with `-`, brackets and accents, passwords (missing, wrong,
-right), name clashes, refusals, and that no hidden staging item is left
-behind.
+right), name clashes, refusals, progress, stopping midway, and that no
+hidden staging item is left behind.
 
 `default_apps_test` checks the file-type list behind Files ▸ Set Default
 Apps…: that the scan of this Mac's applications and of macOS's own type

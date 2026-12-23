@@ -11,7 +11,7 @@
 #import "app_prefs.h"
 #import "drop_view.h"
 #import "review_panel.h"
-#import "scan_progress.h"
+#import "shared_progress.h"
 #import "settings_window.h"
 #import "shared_ui.h"
 
@@ -311,7 +311,7 @@ test_review(NSString *dir)
 static void
 test_progress(NSString *dir)
 {
-    scan_progress *progress = [[scan_progress alloc] init_with_headline:@"Looking for orphan files…"
+    shared_progress *progress = [[shared_progress alloc] init_with_headline:@"Looking for orphan files…"
                                                                  symbol:@"doc.text.magnifyingglass"];
     NSButton *cancel = nil;
     NSWindow *window = nil;
@@ -332,7 +332,7 @@ test_progress(NSString *dir)
     [cancel performClick:nil];
     check(progress.cancelled && ![progress report:"/"], "progress: Cancel stops the scan");
 
-    progress = [[scan_progress alloc] init_with_headline:@"Again" symbol:@"trash"];
+    progress = [[shared_progress alloc] init_with_headline:@"Again" symbol:@"trash"];
     [progress show_over:nil];
     [progress close];
     check(!progress.cancelled, "progress: ending is not cancelling");

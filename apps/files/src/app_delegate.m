@@ -116,7 +116,7 @@ applicationShouldTerminate:(NSApplication *)app
     __weak FilesAppDelegate *ws = self;
     shared_ui_confirm([self front_window].window, @"Stop what Files is doing and quit?",
                       @"Files are still being copied, moved, deleted or archived. Items not "
-                      @"yet copied or moved stay where they are; an archive is finished first.",
+                      @"yet copied or moved stay where they are; an unfinished archive is discarded.",
                       @"Stop and Quit", YES, ^(BOOL confirmed) {
         if (confirmed) [ws stop_jobs_and_quit];
     });

@@ -23,6 +23,18 @@ typedef NS_ENUM(NSInteger, FilesArchiveErrorCode) {
 };
 
 /*
+ * files_archive_progress_t — called on the archive's own thread, several
+ * times a second, while it is made.
+ *
+ * Inputs:
+ *   entry    — the file or folder being added, or nil when not known
+ *   fraction — the part of the entries that is in; negative when not known
+ *
+ * Output: YES to carry on, NO to stop.
+ */
+typedef BOOL (^files_archive_progress_t)(NSString *entry, double fraction);
+
+/*
  * FilesArchive — stateless class that creates archives with the system
  * tools /usr/bin/zip and /usr/bin/tar (bsdtar), and the tool window that
  * goes with them. Expanding an archive is not ours: a double-click hands
@@ -34,7 +46,7 @@ typedef NS_ENUM(NSInteger, FilesArchiveErrorCode) {
 @interface FilesArchive : NSObject
 
 /*
- * create_from:name:format:password:completion: — archives items into a new
+ * create_from:name:format:password:progress:completion: — archives items into a new
  * file next to them, written under a hidden name and renamed into place
  * only when complete. Entries are stored relative to that folder (symbolic
  * links kept as links), without macOS extended-attribute (._) entries in a
@@ -47,13 +59,16 @@ typedef NS_ENUM(NSInteger, FilesArchiveErrorCode) {
  *   format     — archive format; should match the name's extension
  *   password   — encrypts the archive; nil or empty for none; only
  *                FilesArchiveFormatZip supports one
+ *   progress   — how far it is, and whether to stop; may be nil
  *   completion — called on the main queue with the archive's URL, or nil
- *                and an error
+ *                and an error: NSUserCancelledError when progress, or Files
+ *                quitting, stopped it, which leaves nothing behind
  */
 + (void)create_from:(NSArray<NSURL *> *)items
                name:(NSString *)name
              format:(FilesArchiveFormat)format
            password:(NSString *)password
+           progress:(files_archive_progress_t)progress
          completion:(void (^)(NSURL *archive, NSError *err))completion;
 
 /*
@@ -73,8 +88,8 @@ typedef NS_ENUM(NSInteger, FilesArchiveErrorCode) {
  * prompt_create_for:window:handler: — shows the Create Archive tool window
  * (shared_tool_panel.h), centred over window: format (zip, tar.gz or tar),
  * file name, and for zip an optional password entered twice. Create is
- * refused, with the reason in the window, for an empty or invalid name, a name already in use, or a
- * password left empty or mismatched.
+ * refused, with the reason in the window, for an empty or invalid name, a
+ * name already in use, or a password left empty or mismatched.
  *
  * Inputs:
  *   items   — items to be archived (non-empty, all in one folder)

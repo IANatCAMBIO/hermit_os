@@ -6,7 +6,7 @@
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 IDENT      = CLEANER
 FRAMEWORKS = Cocoa
-SHARED_UI  = shared_ui shared_tool_panel shared_settings shared_commands shared_menus
+SHARED_UI  = shared_ui shared_tool_panel shared_progress shared_settings shared_commands shared_menus
 include $(HERMIT_ROOT)/lib/make/app.mk
 
 CFLAGS += -Wpedantic

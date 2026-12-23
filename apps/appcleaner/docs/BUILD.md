@@ -91,7 +91,7 @@ src/
   app_inventory          the listed apps, and everything installed
   delete_plan            what a deletion would remove
   review_panel           the panel that asks
-  orphan_search          the orphan scan and its review, with scan_progress's panel
+  orphan_search          the orphan scan and its review, with shared_progress's panel
   claude_review          one request to Claude Code
   subprocess, trash      running a program; moving to the Trash, as you or as root
 resources/

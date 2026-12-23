@@ -364,6 +364,8 @@ list, files in their default app.
 - Right-click ▸ Create Archive… on one or more items in the same folder
   asks for the format (zip, tar.gz or tar), the file name and, for zip, an
   optional password; the archive is made in that folder and selected.
+  One that takes longer than a moment shows how far it is, with Cancel;
+  a cancelled archive leaves nothing behind.
   Passwords go to `zip` through a terminal, never on a command line where
   `ps` would show them. Zip password protection is the older
   ZipCrypto scheme, which is weak; tar cannot be password protected.
@@ -576,7 +578,8 @@ Only opening windows gets faster; browsing within a window is the same.
 
 Either way, Files does not quit in the middle of a copy, move, deletion or
 archive. ⌘Q asks first; **Stop and Quit** cancels what is running, leaves
-items not yet copied or moved where they are, and finishes an archive.
+items not yet copied or moved where they are, and discards an unfinished
+archive.
 Closing the last window lets the work finish, then quits.
 Turning the option off removes the login item. The login item points at
 the copy of Files that was running when you turned the option on, so turn

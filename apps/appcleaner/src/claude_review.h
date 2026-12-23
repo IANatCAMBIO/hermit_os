@@ -5,7 +5,7 @@
 #import <Foundation/Foundation.h>
 
 #import "delete_plan.h"
-#import "scan_progress.h"
+#import "shared_progress.h"
 
 /*
  * claude_review_batch — put some of a scan's findings to Claude Code.
@@ -20,7 +20,7 @@
  *   failure. Runs a program: call it off the main thread.
  */
 NSDictionary<NSNumber *, NSDictionary *> *claude_review_batch(NSArray<delete_plan *> *plans, NSRange range,
-                                                              scan_progress *progress, NSString **error);
+                                                              shared_progress *progress, NSString **error);
 
 /*
  * claude_json_array — the JSON array in a model's reply, whatever is around

@@ -5,6 +5,7 @@
 #import "util.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
@@ -23,6 +24,15 @@ static NSString * const tar_tool   = @"/usr/bin/tar";
 /* Most tool output kept for an error message, in bytes. */
 #define TOOL_OUTPUT_LIMIT 65536
 #define ERROR_TEXT_LIMIT  1000
+
+/* Milliseconds between looks at whether to stop while a tool is silent, and
+ * how long a tool told to stop is given before it is killed. */
+#define STOP_POLL_MS 100
+#define STOP_GRACE_MS 2000
+
+/* What the tools print before each entry they add. */
+static const char zip_entry_mark[] = "  adding: ";
+static const char tar_entry_mark[] = "a ";
 
 /*
  * Names Files recognises as archives. The first entry of a format is the
@@ -120,6 +130,7 @@ typedef NS_ENUM(NSInteger, run_outcome_t) {
     run_exited,              /* the tool ran and exited; see its status */
     run_needs_password,      /* it asked for a password and none was given */
     run_password_rejected,   /* it asked again after being given one */
+    run_cancelled,           /* the caller said to stop */
     run_not_started,         /* the terminal or the process could not be set up */
 };
 
@@ -157,6 +168,7 @@ has_prompt(NSData *out, NSUInteger from, NSUInteger *end)
         patterns[0] = [@"assword: " dataUsingEncoding:NSASCIIStringEncoding];
         patterns[1] = [@"reenter: " dataUsingEncoding:NSASCIIStringEncoding];
     });
+    if (from >= out.length) return NO;
     NSRange hit    = NSMakeRange(NSNotFound, 0);
     NSRange window = NSMakeRange(from, out.length - from);
     for (int i = 0; i < 2; i++) {
@@ -168,6 +180,44 @@ has_prompt(NSData *out, NSUInteger from, NSUInteger *end)
     if (hit.location == NSNotFound) return NO;
     *end = hit.location + hit.length;
     return YES;
+}
+
+/*
+ * starts_with — whether a line of tool output starts with a mark.
+ *
+ * Inputs:
+ *   line — the line, possibly not yet complete
+ *   mark — the mark
+ *
+ * Output: YES if it does.
+ */
+static BOOL
+starts_with(NSData *line, const char *mark)
+{
+    size_t n = strlen(mark);
+    return line.length >= n && memcmp(line.bytes, mark, n) == 0;
+}
+
+/*
+ * entry_name — the name in a line a tool prints for an entry, without what
+ * zip adds once it has compressed it (" (deflated 5%)").
+ *
+ * Inputs:
+ *   line — a line that starts with mark
+ *   mark — the tool's mark
+ *
+ * Output: the name, or nil if it is not text.
+ */
+static NSString *
+entry_name(NSData *line, const char *mark)
+{
+    size_t n = strlen(mark);
+    NSString *name = [[NSString alloc] initWithData:[line subdataWithRange:NSMakeRange(n, line.length - n)]
+                                           encoding:NSUTF8StringEncoding];
+    NSRange note = [name rangeOfString:@"(" options:NSBackwardsSearch];
+    if (mark == zip_entry_mark && note.length > 0 &&
+        [name hasSuffix:@"%)"]) name = [name substringToIndex:note.location];
+    return [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
 
 /*
@@ -195,8 +245,9 @@ wait_for_echo_off(int master)
  * a command-line password would show in `ps`; so the tool gets a terminal
  * of its own as stdin, stdout, stderr and controlling terminal, and the
  * password is typed into it when a prompt appears. Output (stderr
- * included) is collected for error messages. Blocks until the tool exits;
- * call off the main thread.
+ * included) is collected for error messages, but for the lines that name the
+ * entries, which are counted. Blocks until the tool exits; call off the main
+ * thread.
  *
  * Inputs:
  *   tool      — absolute path of the executable
@@ -205,15 +256,20 @@ wait_for_echo_off(int master)
  *   password  — typed at each prompt, up to max_sends times; nil = none
  *   max_sends — password prompts to answer before the next one means the
  *               password was refused (zip -e asks twice)
+ *   mark      — what an entry's line starts with
+ *   entry     — called while the tool runs, at least every STOP_POLL_MS:
+ *               the entries finished so far, and the name of the current
+ *               one or nil; returns NO to stop the tool
  *   status    — receives the exit status (128 + signal if killed)
  *   text      — receives the output, tidied and without the password
  *
  * Output: run_exited, or why the tool was stopped early (it is killed at a
- * prompt it cannot answer).
+ * prompt it cannot answer, and when entry says so).
  */
 static run_outcome_t
 run_tool(NSString *tool, NSArray<NSString *> *args, NSURL *cwd, NSString *password,
-         int max_sends, int *status, NSString **text)
+         int max_sends, const char *mark, BOOL (^entry)(int64_t finished, NSString *name),
+         int *status, NSString **text)
 {
     /* Everything the child needs is prepared before fork: after it only
      * async-signal-safe calls are allowed, and ObjC is not among them. */
@@ -265,18 +321,51 @@ run_tool(NSString *tool, NSArray<NSString *> *args, NSURL *cwd, NSString *passwo
         _exit(127);
     }
 
-    NSMutableData *out = [NSMutableData data];
+    NSMutableData *out  = [NSMutableData data];  /* complete lines but the entries' */
+    NSMutableData *line = [NSMutableData data];  /* the line being printed */
+    int64_t finished    = 0;
+    int stopping_ms     = -1;                    /* since it was told to stop */
     NSUInteger scan_from = 0;
     int sends            = 0;
     run_outcome_t outcome = run_exited;
     char chunk[4096];
     for (;;) {
-        ssize_t n = read(master, chunk, sizeof chunk);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;  /* EOF/EIO: every holder of the terminal has gone */
-        if (out.length < TOOL_OUTPUT_LIMIT) [out appendBytes:chunk length:(NSUInteger)n];
+        struct pollfd wait = { .fd = master, .events = POLLIN };
+        int ready = poll(&wait, 1, STOP_POLL_MS);
+        if (ready < 0 && errno == EINTR) continue;
+        NSString *name = nil;
+        if (ready == 0) {
+            if (stopping_ms >= 0 && (stopping_ms += STOP_POLL_MS) >= STOP_GRACE_MS) kill(pid, SIGKILL);
+            /* Silent: at work on the entry it has just named. */
+            if (starts_with(line, mark)) name = entry_name(line, mark);
+        } else {
+            ssize_t n = read(master, chunk, sizeof chunk);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;  /* EOF/EIO: every holder of the terminal has gone */
+            for (const char *p = chunk, *stop = chunk + n; p < stop; ) {
+                const char *newline = memchr(p, '\n', (size_t)(stop - p));
+                const char *next    = newline ? newline + 1 : stop;
+                [line appendBytes:p length:(NSUInteger)(next - p)];
+                p = next;
+                if (!newline) break;
+                if (starts_with(line, mark)) {
+                    finished++;
+                } else if (out.length < TOOL_OUTPUT_LIMIT) {
+                    [out appendData:line];
+                }
+                line.length = 0;
+            }
+        }
+        if (stopping_ms < 0 && !entry(finished, name)) {
+            outcome     = run_cancelled;
+            stopping_ms = 0;
+            kill(pid, SIGTERM);
+        }
+        if (outcome != run_exited || line.length == 0 || starts_with(line, mark)) continue;
+        NSMutableData *seen = [out mutableCopy];
+        [seen appendData:line];
         NSUInteger end;
-        if (outcome != run_exited || !has_prompt(out, scan_from, &end)) continue;
+        if (!has_prompt(seen, scan_from, &end)) continue;
         scan_from = end;
         if (pw && sends < max_sends) {
             wait_for_echo_off(master);
@@ -284,7 +373,8 @@ run_tool(NSString *tool, NSArray<NSString *> *args, NSURL *cwd, NSString *passwo
             write(master, "\n", 1);
             sends++;
         } else {
-            outcome = pw ? run_password_rejected : run_needs_password;
+            outcome     = pw ? run_password_rejected : run_needs_password;
+            stopping_ms = 0;
             kill(pid, SIGTERM);
         }
     }
@@ -295,6 +385,7 @@ run_tool(NSString *tool, NSArray<NSString *> *args, NSURL *cwd, NSString *passwo
     free_argv(argv);
     free(dir);
 
+    [out appendData:line];
     NSString *s = [[NSString alloc] initWithData:out encoding:NSUTF8StringEncoding]
                   ?: [[NSString alloc] initWithData:out encoding:NSISOLatin1StringEncoding];
     s = [s stringByReplacingOccurrencesOfString:@"\r" withString:@""];
@@ -366,6 +457,36 @@ move_into_place(NSURL *src, NSURL *dir, NSString *name, BOOL suffixed, NSError *
 }
 
 /*
+ * count_entries — how many entries an archive of some items has: the items
+ * and everything in the folders among them.
+ *
+ * Inputs:
+ *   items — the items
+ *   stop  — asked now and then; YES ends the count early
+ *
+ * Output: the number of entries.
+ */
+static int64_t
+count_entries(NSArray<NSURL *> *items, BOOL (^stop)(void))
+{
+    int64_t n = 0;
+    for (NSURL *item in items) {
+        n++;
+        struct stat st;
+        if (lstat(item.fileSystemRepresentation, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+        NSDirectoryEnumerator *inside =
+            [NSFileManager.defaultManager enumeratorAtURL:item includingPropertiesForKeys:@[]
+                                                  options:0 errorHandler:^BOOL(NSURL *url, NSError *err) {
+            return YES;
+        }];
+        while (inside.nextObject) {
+            if (++n % 256 == 0 && stop()) return n;
+        }
+    }
+    return n;
+}
+
+/*
  * create_sync — does the work of +create_from:…. Blocks; call off the main
  * thread.
  *
@@ -374,13 +495,14 @@ move_into_place(NSURL *src, NSURL *dir, NSString *name, BOOL suffixed, NSError *
  *   name     — archive file name
  *   format   — archive format
  *   password — for zip; nil or empty for none
+ *   progress — as +create_from:…'s
  *   err      — receives the error on failure
  *
  * Output: the archive's URL, or nil.
  */
 static NSURL *
 create_sync(NSArray<NSURL *> *items, NSString *name, FilesArchiveFormat format,
-            NSString *password, NSError **err)
+            NSString *password, files_archive_progress_t progress, NSError **err)
 {
     if (items.count == 0) {
         *err = archive_error(FilesArchiveErrorFailed, @"Nothing to archive.");
@@ -406,25 +528,31 @@ create_sync(NSArray<NSURL *> *items, NSString *name, FilesArchiveFormat format,
     NSURL *staging = staging_url(dir, name, @"tmp");
     NSMutableArray<NSString *> *args = [NSMutableArray array];
     if (zip) {
-        [args addObjectsFromArray:@[@"-q", @"-r", @"-y"]];
+        [args addObjectsFromArray:@[@"-r", @"-y"]];
         if (password.length > 0) [args addObject:@"-e"];
         [args addObject:staging.path];
     } else {
-        [args addObjectsFromArray:@[format == FilesArchiveFormatTarGz ? @"-czf" : @"-cf",
+        [args addObjectsFromArray:@[format == FilesArchiveFormatTarGz ? @"-cvzf" : @"-cvf",
                                     staging.path, @"--no-mac-metadata"]];
     }
     [args addObject:@"--"];
     [args addObjectsFromArray:names];
 
+    int64_t total = count_entries(items, ^BOOL { return !progress(nil, -1); });
     int status = 0;
     NSString *text = nil;
     run_outcome_t outcome = run_tool(zip ? zip_tool : tar_tool, args, dir,
-                                     password, 2, &status, &text);
+                                     password, 2, zip ? zip_entry_mark : tar_entry_mark,
+                                     ^BOOL(int64_t finished, NSString *entry) {
+        /* One entry says nothing of how far along it is. */
+        return progress(entry, total > 1 ? MIN(1.0, (double)finished / (double)total) : -1);
+    }, &status, &text);
     if (outcome != run_exited || status != 0) {
         remove_quietly(staging);
-        *err = archive_error(FilesArchiveErrorFailed,
-                             outcome == run_not_started ? @"Could not start the archive tool."
-                                                        : text);
+        *err = outcome == run_cancelled
+            ? [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]
+            : archive_error(FilesArchiveErrorFailed,
+                            outcome == run_not_started ? @"Could not start the archive tool." : text);
         return nil;
     }
     NSError *mv_err = nil;
@@ -442,20 +570,22 @@ create_sync(NSArray<NSURL *> *items, NSString *name, FilesArchiveFormat format,
 /*
  * run_in_background — runs work on a user-initiated queue, as a job Files
  * waits for before it quits (file_jobs.h), and delivers its result on the
- * main queue. An archive under way is finished, not stopped.
+ * main queue.
  *
  * Inputs:
- *   work       — produces the result URL, or nil with an error
+ *   work       — produces the result URL, or nil with an error; stops when
+ *                the flag it is given is non-zero
  *   completion — called on the main queue
  */
 static void
-run_in_background(NSURL *(^work)(NSError **err),
+run_in_background(NSURL *(^work)(atomic_int *cancel, NSError **err),
                   void (^completion)(NSURL *url, NSError *err))
 {
-    files_job_t *job = files_job_begin(NULL);
+    files_job_t *job   = files_job_begin(NULL);
+    atomic_int *cancel = files_job_cancel_flag(job);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError *err = nil;
-        NSURL *url   = work(&err);
+        NSURL *url   = work(cancel, &err);
         dispatch_async(dispatch_get_main_queue(), ^{
             completion(url, url ? nil : err);
             files_job_end(job);
@@ -720,17 +850,20 @@ validation_error
 @implementation FilesArchive
 
 /*
- * create_from:name:format:password:completion: — see archive.h.
+ * create_from:name:format:password:progress:completion: — see archive.h.
  */
 + (void)
 create_from:(NSArray<NSURL *> *)items
        name:(NSString *)name
      format:(FilesArchiveFormat)format
    password:(NSString *)password
+   progress:(files_archive_progress_t)progress
  completion:(void (^)(NSURL *archive, NSError *err))completion
 {
-    run_in_background(^NSURL *(NSError **err) {
-        return create_sync(items, name, format, password, err);
+    run_in_background(^NSURL *(atomic_int *cancel, NSError **err) {
+        return create_sync(items, name, format, password, ^BOOL(NSString *entry, double fraction) {
+            return !atomic_load(cancel) && (!progress || progress(entry, fraction));
+        }, err);
     }, completion);
 }
 

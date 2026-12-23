@@ -4,7 +4,7 @@
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 IDENT          = FILES
 FRAMEWORKS     = Cocoa CoreServices QuickLookThumbnailing UniformTypeIdentifiers ServiceManagement Quartz
-SHARED_UI      = shared_ui shared_menus shared_tool_panel shared_settings
+SHARED_UI      = shared_ui shared_menus shared_tool_panel shared_settings shared_progress
 include $(HERMIT_ROOT)/lib/make/app.mk
 
 OBJS     = $(call objects,$(wildcard src/*.m)) $(SHARED_UI_OBJS)

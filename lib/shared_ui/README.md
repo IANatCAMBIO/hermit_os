@@ -45,6 +45,9 @@ exists once and the apps cannot drift apart:
   `shared_look_settings_*` values in `shared_look.h`.
 - `src/shared_tool_panel.[hm]` — `SharedToolPanel`, the apps' only dialog,
   and `SharedHero`, the blue strip of Tasks' reminders window.
+- `src/shared_progress.[hm]` — `shared_progress`, a tool panel with a bar, a
+  line and Cancel for long work on another thread (AppCleaner's scans,
+  Files' archives).
 - `src/shared_day_planner.[hm]` — `SharedDayPlanner`, the day planner
   panel both library windows show at their right: a day's hours with its
   scheduled tasks and calendar events, the date header, the
