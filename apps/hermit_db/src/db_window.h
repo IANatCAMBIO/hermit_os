@@ -3,13 +3,13 @@
  * of Notes' and Tasks' old Settings, now in one place, for the shared
  * database and the Vault database alike.
  *
- * The switch at the top says which of the two everything under it is
- * about; the controls are the same ones.  For the Vault database, Choose
- * Database… says which file it is and Stop Managing forgets it.
+ * The plate says how a database is (health, the file, what it holds, its
+ * size and digest), and the switch under it says which of the two.  Which
+ * file the Vault database is, is chosen in Settings (settings_window.h).
  *
- * The plate says how the database is (health, the file, what it holds, its
- * size and digest); under it, where its backups go and when the last was
- * made, and who has it open or left something behind.  The toolbar has the
+ * The rest is about both at once, whichever the plate shows: when and where
+ * backups are made and each one's last, and who has each open or left
+ * something behind.  The toolbar has the
  * commands; the backups' schedule is in Settings (settings_window.h).  The
  * window can be made wider; its height is its content's.  Main thread only.
  */
@@ -40,7 +40,7 @@
 
 /*
  * show_below: — place the window under a view in the menu bar (its right
- * edge on the view's), bring the app forward and make the window key,
+ * edge on the view's), bring it to the front of every app and make it key,
  * and read the file's size and digest again.
  *
  * Inputs:
@@ -49,7 +49,7 @@
 - (void)show_below:(NSView *)anchor;
 
 /*
- * show_which: — turn the window to one of the databases.
+ * show_which: — turn the plate to one of the databases.
  *
  * Inputs:
  *   which — the database

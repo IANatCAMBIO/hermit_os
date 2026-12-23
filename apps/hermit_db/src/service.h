@@ -42,7 +42,8 @@ typedef struct cdb_service cdb_service;
  *
  *   state_changed — a fact the window shows moved: a check started or
  *                   landed, a probe of the file's size and digest landed,
- *                   a backup pass ended.  Repaint.
+ *                   a backup pass ended, the backup policy was stored.
+ *                   Repaint.
  *   problem       — something the user must see: the integrity check
  *                   found damage or could not run, Back Up Now failed or
  *                   was refused, a restore failed or was refused, a file
@@ -95,6 +96,16 @@ void cdb_service_stop(cdb_service *service);
  *         one whose database would not open again.
  */
 shared_db *cdb_service_db(cdb_service *service);
+
+/*
+ * cdb_service_changed — tell the owner a shown fact moved (the
+ * state_changed hook).  The service calls it for its own work; Settings
+ * calls it after storing the backup policy, so the window says the new one.
+ *
+ * Inputs:
+ *   service — the service
+ */
+void cdb_service_changed(cdb_service *service);
 
 /*
  * cdb_service_path — a database's file.
@@ -221,15 +232,16 @@ bool cdb_service_probing(cdb_service *service, cdb_which which);
 const cdb_peer *cdb_service_peers(cdb_service *service, cdb_which which, size_t *count);
 
 /*
- * cdb_service_scanning — whether a peer scan is running now.
+ * cdb_service_scanned — whether a peer scan has landed, so that an empty
+ * list means nobody rather than not known yet.
  *
  * Inputs:
  *   service — the service
  *   which   — the database
  *
- * Output: true while one is.
+ * Output: true once one has, for the file it is now.
  */
-bool cdb_service_scanning(cdb_service *service, cdb_which which);
+bool cdb_service_scanned(cdb_service *service, cdb_which which);
 
 /*
  * cdb_service_scan_peers — scan for the processes holding the database

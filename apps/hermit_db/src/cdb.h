@@ -158,8 +158,8 @@ void cdb_health_clear(cdb_health *health);
  *   health   — the verdict, or NULL when no check has been made
  *   checking — a check is running now (shown over the previous verdict)
  *   now      — unix time to judge "today" against
- *   summary  — receives "Healthy — checked 13:24 today"; for a sealed
- *              file "Contents verified — 13:24 today" when Vault proved
+ *   summary  — receives "Healthy — checked today @ 13:24"; for a sealed
+ *              file "Contents verified — today @ 13:24" when Vault proved
  *              them, "Structure intact — changed since verified" when it
  *              proved earlier ones, else "Structure intact — checked …";
  *              "Problems found — …", "Check did
@@ -314,6 +314,21 @@ int64_t cdb_backup_time(shared_db *db, cdb_which which, const char *key);
 int cdb_policy_store(shared_db *db, const char *key, int64_t value, char **err);
 
 /*
+ * cdb_cadence_words — how often automatic backups are made, in the largest
+ * unit that divides the interval evenly.  A schedule of whole days has a
+ * time of day too: the last pass's, as the interval counts from there.
+ *
+ * Inputs:
+ *   interval_min — SHARED_SETTING_BACKUP_INTERVAL_MIN's value, in minutes
+ *   last         — unix time of the last pass; 0 when there was none
+ *
+ * Output: "Backs up once every day @ 13:24", "Backs up once every 90
+ *         minutes" and the like; for 0 minutes, that only Back Up Now makes
+ *         one (free it).
+ */
+char *cdb_cadence_words(int64_t interval_min, int64_t last);
+
+/*
  * cdb_last_backup_words — when the last backup was made, whether the file
  * has been found unchanged since, and why the last pass failed.  A Vault
  * database chosen again may match a backup made before it was forgotten:
@@ -324,7 +339,7 @@ int cdb_policy_store(shared_db *db, const char *key, int64_t value, char **err);
  *   which — the database
  *   now   — the current unix time
  *
- * Output: "Last backup 13:24 today" and the like, one or two lines (free it).
+ * Output: "Last backup today @ 13:24" and the like, one or two lines (free it).
  */
 char *cdb_last_backup_words(shared_db *db, cdb_which which, int64_t now);
 
@@ -377,16 +392,16 @@ typedef struct {
 int cdb_peers_read(cdb_which which, const char *path, cdb_peer **out, size_t *count);
 
 /*
- * cdb_peers_words — that list as the window says it.
+ * cdb_peers_list — that list as the window shows it, those with the file
+ * open and the KeePass apps that are running alike.
  *
  * Inputs:
  *   peers, count — cdb_peers_read's answer
  *
- * Output: "Open in Notes (pid 812), this app", then on a line of its own
- *         the KeePass apps that are running; "No process has the database
- *         open" when there are neither.  Free it.
+ * Output: a bulleted line each, "• Notes (pid 812)", this process as "This
+ *         app"; "None" when there are none.  Free it.
  */
-char *cdb_peers_words(const cdb_peer *peers, size_t count);
+char *cdb_peers_list(const cdb_peer *peers, size_t count);
 
 /* What a crashed or interrupted process can leave behind. */
 typedef struct {
@@ -450,8 +465,8 @@ char *cdb_words(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void cdb_take_message(char **slot, char *message);
 
 /*
- * cdb_stamp — a moment in as few words as carry it: "13:24 today" on the
- * same local day, otherwise "Sep 8 at 09:02".
+ * cdb_stamp — a moment in as few words as carry it: "today @ 13:24" on the
+ * same local day, otherwise "Sep 8th @ 09:02".
  *
  * Inputs:
  *   when — unix time of the moment

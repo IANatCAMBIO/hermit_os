@@ -313,7 +313,8 @@ cdb_backup_run(cdb_which which, const char *path, const char *vault, bool period
 }
 
 /*
- * peer_names — the peers of one kind, "Notes (pid 812), this app".
+ * peer_names — the peers of one kind as a phrase, "Notes (pid 812), Tasks
+ * (pid 813) and this app".
  *
  * Inputs:
  *   peers, count — cdb_peers_read's answer
@@ -324,37 +325,41 @@ cdb_backup_run(cdb_which which, const char *path, const char *vault, bool period
 static char *
 peer_names(const cdb_peer *peers, size_t count, bool holds)
 {
-    char *names = strdup("");
+    size_t total = 0;
+    for (size_t i = 0; i < count; i++) {
+        total += peers[i].holds == holds;
+    }
+    char  *names = strdup("");
+    size_t done  = 0;
     for (size_t i = 0; i < count; i++) {
         if (peers[i].holds != holds) {
             continue;
         }
-        const char *comma = names[0] != '\0' ? ", " : "";
+        const char *joint = done == 0 ? "" : done + 1 == total ? " and " : ", ";
         char       *more  = peers[i].pid == getpid()
-            ? cdb_words("%s%sthis app", names, comma)
-            : cdb_words("%s%s%s (pid %d)", names, comma, peers[i].name, (int)peers[i].pid);
+            ? cdb_words("%s%sthis app", names, joint)
+            : cdb_words("%s%s%s (pid %d)", names, joint, peers[i].name, (int)peers[i].pid);
         free(names);
         names = more;
+        done++;
     }
     return names;
 }
 
 /*
- * cdb_peers_words — see cdb.h.
+ * cdb_peers_list — see cdb.h.
  */
 char *
-cdb_peers_words(const cdb_peer *peers, size_t count)
+cdb_peers_list(const cdb_peer *peers, size_t count)
 {
-    char *open    = peer_names(peers, count, true);
-    char *running = peer_names(peers, count, false);
-    char *text    = running[0] == '\0' && open[0] == '\0'
-        ? strdup("No process has the database open")
-        : cdb_words("%s%s%s%s%s", open[0] != '\0' ? "Open in " : "", open,
-                    open[0] != '\0' && running[0] != '\0' ? "\n" : "",
-                    running[0] != '\0' ? "Running, and may have it unlocked: " : "", running);
-    free(open);
-    free(running);
-    return text;
+    char *list = strdup(count == 0 ? "None" : "");
+    for (size_t i = 0; i < count; i++) {
+        char *more = cdb_words("%s%s\xe2\x80\xa2 %s (pid %d)", list, i == 0 ? "" : "\n",
+                               peers[i].pid == getpid() ? "This app" : peers[i].name, (int)peers[i].pid);
+        free(list);
+        list = more;
+    }
+    return list;
 }
 
 /*
@@ -375,8 +380,9 @@ cdb_restore_guard(const char *path, void *ctx, char **err)
     char *open    = peer_names(peers, count, true);
     char *running = peer_names(peers, count, false);
     *err = open[0] != '\0'
-        ? cdb_words("the database is open in %s%s%s: quit %s and restore again", open,
-                    running[0] != '\0' ? ", " : "", running, count == 1 ? "it" : "them")
+        ? cdb_words("the database is open in %s%s%s%s: quit %s and restore again", open,
+                    running[0] != '\0' ? ", and " : "", running,
+                    running[0] != '\0' ? " may have it unlocked" : "", count == 1 ? "it" : "them")
         : cdb_words("%s may have the database unlocked and would save over the restored one: "
                     "quit %s and restore again", running, count == 1 ? "it" : "them");
     free(open);
@@ -494,6 +500,35 @@ cdb_policy_store(shared_db *db, const char *key, int64_t value, char **err)
     char text[32];                   /* the value as shared_settings holds it */
     snprintf(text, sizeof text, "%lld", (long long)value);
     return shared_settings_set(db, key, text, err);
+}
+
+/*
+ * cdb_cadence_words — see cdb.h.
+ */
+char *
+cdb_cadence_words(int64_t interval_min, int64_t last)
+{
+    static const struct {
+        int64_t     minutes;
+        const char *name;
+    } units[] = { { 7 * 24 * 60, "week" }, { 24 * 60, "day" }, { 60, "hour" }, { 1, "minute" } };
+
+    if (interval_min <= 0) {
+        return strdup("Backs up only on Back Up Now");
+    }
+    size_t u = 0;
+    while (interval_min % units[u].minutes != 0) {   /* a minute divides them all */
+        u++;
+    }
+    int64_t   n        = interval_min / units[u].minutes;
+    char      at[16]   = "";         /* the time of day, when there is one  */
+    time_t    next     = (time_t)(last + interval_min * 60);
+    struct tm next_tm;
+    if (last > 0 && interval_min % (24 * 60) == 0 && localtime_r(&next, &next_tm) != NULL) {
+        strftime(at, sizeof at, " @ %H:%M", &next_tm);
+    }
+    return n == 1 ? cdb_words("Backs up once every %s%s", units[u].name, at)
+                  : cdb_words("Backs up once every %lld %ss%s", (long long)n, units[u].name, at);
 }
 
 /*
@@ -788,7 +823,12 @@ cdb_stamp(int64_t when, int64_t now)
     bool today = localtime_r(&now_t, &now_tm) != NULL &&
                  when_tm.tm_year == now_tm.tm_year &&
                  when_tm.tm_yday == now_tm.tm_yday;
-    return today ? cdb_words("%02d:%02d today", when_tm.tm_hour, when_tm.tm_min)
-                 : cdb_words("%s %d at %02d:%02d", month_names[when_tm.tm_mon],
-                         when_tm.tm_mday, when_tm.tm_hour, when_tm.tm_min);
+    if (today) {
+        return cdb_words("today @ %02d:%02d", when_tm.tm_hour, when_tm.tm_min);
+    }
+    int         day    = when_tm.tm_mday;
+    int         digit  = day / 10 == 1 ? 0 : day % 10;   /* 11th, 12th, 13th */
+    const char *suffix = digit == 1 ? "st" : digit == 2 ? "nd" : digit == 3 ? "rd" : "th";
+    return cdb_words("%s %d%s @ %02d:%02d", month_names[when_tm.tm_mon], day, suffix,
+                     when_tm.tm_hour, when_tm.tm_min);
 }

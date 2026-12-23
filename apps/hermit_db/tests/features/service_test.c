@@ -292,9 +292,9 @@ main(void)
     size_t count = 0;
     check(cdb_service_peers(s, cdb_shared, &count) == NULL && count == 0, "peers: no list before the first scan");
     cdb_service_scan_peers(s, cdb_shared);
-    check(cdb_service_scanning(s, cdb_shared), "peers: a scan is in flight");
+    check(!cdb_service_scanned(s, cdb_shared), "peers: nobody is known before the scan lands");
     end = CFAbsoluteTimeGetCurrent() + 20.0;
-    while (cdb_service_scanning(s, cdb_shared) && CFAbsoluteTimeGetCurrent() < end) {
+    while (!cdb_service_scanned(s, cdb_shared) && CFAbsoluteTimeGetCurrent() < end) {
         check_pump(NULL, 0.05);
     }
     const cdb_peer *peers = cdb_service_peers(s, cdb_shared, &count);
@@ -302,7 +302,7 @@ main(void)
     for (size_t i = 0; i < count; i++) {
         me = me || peers[i].pid == getpid();
     }
-    check(!cdb_service_scanning(s, cdb_shared) && me, "peers: the scan lands with this process in the list");
+    check(cdb_service_scanned(s, cdb_shared) && me, "peers: the scan lands with this process in the list");
 
     s = test_vault(s, path);
 

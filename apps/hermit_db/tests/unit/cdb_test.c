@@ -147,7 +147,7 @@ test_health(const char *path)
     char *summary = NULL, *detail = NULL;
     int   light = cdb_health_words(&h, false, h.when, &summary, &detail);
     check(light == 1 && starts_with(summary, "Healthy \xe2\x80\x94 checked ") && strstr(summary, "today") != NULL,
-          "health words: a pass reads 'Healthy — checked … today' with a green light");
+          "health words: a pass reads 'Healthy — checked today …' with a green light");
     check(strstr(detail, "both passed") != NULL, "health words: its tooltip says both checks passed");
     free(summary);
     free(detail);
@@ -313,6 +313,35 @@ test_policy(const char *path)
 }
 
 /*
+ * test_cadence_words — an interval in minutes reads in its largest even
+ * unit, whole days with the last pass's time of day.
+ */
+static void
+test_cadence_words(void)
+{
+    static const struct {
+        int64_t     minutes;
+        bool        passed;          /* there was a last pass, at 13:24     */
+        const char *words;
+    } cases[] = {
+        { 0, true, "Backs up only on Back Up Now" },
+        { 1, true, "Backs up once every minute" },
+        { 90, true, "Backs up once every 90 minutes" },
+        { 60, true, "Backs up once every hour" },
+        { 360, true, "Backs up once every 6 hours" },
+        { 1440, false, "Backs up once every day" },
+        { 1440, true, "Backs up once every day @ 13:24" },
+        { 4320, true, "Backs up once every 3 days @ 13:24" },
+        { 10080, true, "Backs up once every week @ 13:24" },
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char *words = cdb_cadence_words(cases[i].minutes, cases[i].passed ? local_time(2026, 9, 8, 13, 24) : 0);
+        check(strcmp(words, cases[i].words) == 0, cases[i].words);
+        free(words);
+    }
+}
+
+/*
  * has_pid — whether a peer list names a process.
  *
  * Inputs:
@@ -351,14 +380,19 @@ test_peers(const char *path)
     check(count >= 1 && peers[0].name[0] != '\0', "peers: with its name");
     free(peers);
     shared_db_close(db);
-    cdb_peer vault = { .pid = 812, .holds = false, .name = "Vault" };
-    char    *words = cdb_peers_words(&vault, 1);
-    check(strcmp(words, "Running, and may have it unlocked: Vault (pid 812)") == 0,
-          "peers words: a running KeePass app is what is said, not that nobody has the file open");
-    free(words);
-    words = cdb_peers_words(NULL, 0);
-    check(strcmp(words, "No process has the database open") == 0, "peers words: nobody");
-    free(words);
+    const cdb_peer several[] = {
+        { .pid = 811, .holds = true, .name = "Notes" },
+        { .pid = getpid(), .holds = true, .name = "cdb_test" },
+        { .pid = 813, .holds = false, .name = "Vault" },
+    };
+    char *expect = cdb_words("• Notes (pid 811)\n• This app (pid %d)\n• Vault (pid 813)", (int)getpid());
+    char *list   = cdb_peers_list(several, 3);
+    check(strcmp(list, expect) == 0, "peers list: a bullet each, a running KeePass app too");
+    free(expect);
+    free(list);
+    list = cdb_peers_list(NULL, 0);
+    check(strcmp(list, "None") == 0, "peers list: nobody");
+    free(list);
     check(cdb_peers_read(cdb_shared, path, &peers, &count) == 0 && !has_pid(peers, count, getpid()),
           "peers: and not once the connection is closed");
     free(peers);
@@ -501,18 +535,28 @@ test_paths(void)
 }
 
 /*
- * test_stamp — "13:24 today" and "Sep 8 at 09:02".
+ * test_stamp — "today @ 13:24" and "Sep 8th @ 09:02", with each ordinal.
  */
 static void
 test_stamp(void)
 {
     int64_t now = local_time(2026, 9, 8, 13, 24);
     char *s = cdb_stamp(local_time(2026, 9, 8, 9, 2), now);
-    check(strcmp(s, "09:02 today") == 0, "stamp: the same day reads as a time today");
+    check(strcmp(s, "today @ 09:02") == 0, "stamp: the same day reads as a time today");
     free(s);
     s = cdb_stamp(local_time(2026, 9, 7, 9, 2), now);
-    check(strcmp(s, "Sep 7 at 09:02") == 0, "stamp: another day reads as month, day and time");
+    check(strcmp(s, "Sep 7th @ 09:02") == 0, "stamp: another day reads as month, day and time");
     free(s);
+    static const struct {
+        int         day;
+        const char *words;
+    } days[] = { { 1, "Aug 1st @ 09:02" }, { 2, "Aug 2nd @ 09:02" }, { 3, "Aug 3rd @ 09:02" },
+                 { 11, "Aug 11th @ 09:02" }, { 13, "Aug 13th @ 09:02" }, { 22, "Aug 22nd @ 09:02" } };
+    for (size_t i = 0; i < sizeof days / sizeof days[0]; i++) {
+        s = cdb_stamp(local_time(2026, 8, days[i].day, 9, 2), now);
+        check(strcmp(s, days[i].words) == 0, days[i].words);
+        free(s);
+    }
 }
 
 int
@@ -525,6 +569,7 @@ main(void)
     test_file(path);
     test_backup(path);
     test_policy(path);
+    test_cadence_words();
     test_peers(path);
     test_leftovers(path);
     test_restore(path);

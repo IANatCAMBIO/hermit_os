@@ -27,6 +27,7 @@
 - (cdb_window *)window;
 - (void)setWindow:(cdb_window *)window;
 - (cdb_settings_window *)settings;
+- (NSStatusItem *)status_item;
 - (void)run_app_command:(id)sender;
 @end
 
@@ -171,10 +172,12 @@ main(int argc, char *argv[])
         NSView *root = win.contentView;
         NSTextField *health = (NSTextField *)view_with_identifier(root, @"health");
         NSTextField *data   = (NSTextField *)view_with_identifier(root, @"data");
-        NSTextField *backup = (NSTextField *)view_with_identifier(root, @"backup-path");
-        NSTextField *peers  = (NSTextField *)view_with_identifier(root, @"peers");
-        NSTextField *left   = (NSTextField *)view_with_identifier(root, @"leftovers");
-        check(health && data && backup && peers && left, "plate: every line is present");
+        NSTextField *when   = (NSTextField *)view_with_identifier(root, @"backup-when");
+        NSTextField *where  = (NSTextField *)view_with_identifier(root, @"backup-where");
+        NSTextField *last   = (NSTextField *)view_with_identifier(root, @"backup-last");
+        NSTextField *peers  = (NSTextField *)view_with_identifier(root, @"peers-Shared Data");
+        NSTextField *left   = (NSTextField *)view_with_identifier(root, @"leftovers-Shared Data");
+        check(health && data && when && where && last && peers && left, "plate: every line is present");
         check([health.stringValue isEqualToString:@"Checking…"], "plate: the launch check shows as Checking…");
         check(view_with_identifier(root, @"status") == nil, "status: there is no status line");
 
@@ -185,12 +188,12 @@ main(int argc, char *argv[])
         [controller refresh];
         check([health.stringValue hasPrefix:@"Healthy — checked "], "plate: the verdict lands as Healthy");
         check([data.stringValue isEqualToString:@"0 notes, 0 tasks, 0 tags"], "plate: the counts of an empty database");
-        check([backup.stringValue hasPrefix:@"Backing up to "] &&
-              [backup.stringValue containsString:@"alongside the database"] &&
-              [backup.stringValue containsString:@"No backup made yet"],
-              "backups: the default folder beside the database, with its warning, and no backup yet");
+        check([where.stringValue containsString:@"alongside the Shared Data database"] &&
+              [when.stringValue isEqualToString:@"Backs up once every day"] &&
+              [last.stringValue isEqualToString:@"Shared Data: No backup made yet"],
+              "backups: the default folder beside the database, with its warning, the cadence, and no backup yet");
         NSString *db_dir = @(path).stringByDeletingLastPathComponent;
-        check([backup.stringValue containsString:db_dir], "backups: the folder named is the sandbox's");
+        check([where.stringValue hasPrefix:db_dir], "backups: the folder named is the sandbox's");
         check(item_enabled(win, @"check") && item_enabled(win, @"backup") && item_enabled(win, @"restore") &&
               item_enabled(win, @"settings"), "commands: all can run once the check is done");
         cdb_service_check_now(s, cdb_shared);
@@ -202,11 +205,11 @@ main(int argc, char *argv[])
         }
         cdb_service_scan_peers(s, cdb_shared);
         end = CFAbsoluteTimeGetCurrent() + 20.0;
-        while (cdb_service_scanning(s, cdb_shared) && CFAbsoluteTimeGetCurrent() < end) {
+        while (!cdb_service_scanned(s, cdb_shared) && CFAbsoluteTimeGetCurrent() < end) {
             check_pump(NULL, 0.05);
         }
         [controller refresh];
-        check([peers.stringValue containsString:@"this app"], "connections: this process is listed as this app");
+        check([peers.stringValue localizedCaseInsensitiveContainsString:@"• this app"], "connections: this process is listed as this app");
         check(left.isHiddenOrHasHiddenAncestor == (left.stringValue.length == 0),
               "connections: the leftovers line shows only when there is something to say");
 
@@ -226,6 +229,15 @@ main(int argc, char *argv[])
         [win setFrame:NSMakeRect(NSMinX(win.frame), NSMinY(win.frame), win.minSize.width, NSHeight(win.frame))
               display:YES];
         check(NSHeight(win.frame) == narrow_h, "resize: and back");
+
+        /* The lantern toggles the window whether or not the app is in front. */
+        NSStatusBarButton *lantern = delegate.status_item.button;
+        [NSApp deactivate];
+        check_pump(NULL, 0.2);
+        [lantern performClick:nil];
+        check(!win.isVisible, "lantern: a click hides the window though the app is not in front");
+        [lantern performClick:nil];
+        check(win.isVisible, "lantern: and shows it again");
 
         /* Settings: the schedule reaches the database, and the window follows. */
         [delegate run_app_command:shared_command_menu_item(@"settings", nil)];
@@ -253,9 +265,17 @@ main(int argc, char *argv[])
         [on performClick:nil];
         check(cdb_policy_value(cdb_service_db(s), SHARED_SETTING_BACKUP_ENABLED) == 0 && !keep.enabled,
               "settings: backups off");
-        [controller refresh];
-        check([backup.stringValue hasPrefix:@"Automatic backups are off."], "backups: the window says so");
+        check([when.stringValue isEqualToString:@"Automatic backups are off"], "backups: the window says so");
         [on performClick:nil];
+        [settings show_section:@"vault"];
+        check_pump(NULL, 0.5);
+        NSButton    *choose = (NSButton *)view_with_identifier(pane, @"vault-choose");
+        NSButton    *forget = (NSButton *)view_with_identifier(pane, @"vault-forget");
+        NSTextField *chosen = (NSTextField *)view_with_identifier(pane, @"vault-file");
+        check(choose.enabled && !forget.enabled && [chosen.stringValue isEqualToString:@"None chosen yet"],
+              "settings: before a Vault database is chosen, only Choose Database…");
+        check(all_text_fits(pane), "layout: settings, vault: no text is cut off");
+        check(snapshot(settings.window, dir, @"settings-vault"), "snapshot: Settings, Vault");
         [settings show_section:@"general"];
         check_pump(NULL, 0.5);
         check(view_with_identifier(pane, @"login") != nil, "settings: starting at login");
@@ -266,13 +286,16 @@ main(int argc, char *argv[])
 
         /* The Vault side: nothing chosen, then a file. */
         NSTextField *file   = (NSTextField *)view_with_identifier(root, @"path");
-        NSButton    *choose = (NSButton *)view_with_identifier(root, @"vault-choose");
-        NSButton    *forget = (NSButton *)view_with_identifier(root, @"vault-forget");
         CGFloat      top    = NSMaxY(win.frame);
-        check(choose.hidden && forget.hidden, "vault: its buttons are not on the shared side");
+        NSTextField *vault_peers = (NSTextField *)view_with_identifier(root, @"peers-Vault");
+        NSString    *when_was = when.stringValue, *where_was = where.stringValue, *last_was = last.stringValue;
+        check([vault_peers.stringValue isEqualToString:@"None chosen yet"], "connections: Vault's are listed on either side");
         [controller show_which:cdb_vault];
-        check([health.stringValue isEqualToString:@"Not managed"] && !choose.hidden && choose.enabled && forget.hidden,
-              "vault: before one is chosen, only Choose Database…");
+        check([when.stringValue isEqualToString:when_was] && [where.stringValue isEqualToString:where_was] &&
+              [last.stringValue isEqualToString:last_was] && [peers.stringValue containsString:@"• "],
+              "switch: it turns the plate alone, not Backups or Connections");
+        check([health.stringValue isEqualToString:@"Not managed"] && [file.stringValue containsString:@"Settings ▸ Vault"],
+              "vault: before one is chosen, the plate says where to");
         check(NSMaxY(win.frame) == top, "vault: the window keeps its top edge");
         check(all_text_fits(win.contentView), "layout: vault-none: no text is cut off");
         check(snapshot(win, dir, @"vault-none"), "snapshot: no Vault database");
@@ -286,15 +309,18 @@ main(int argc, char *argv[])
                 check_pump(NULL, 0.05);
             }
             cdb_service_scan_peers(s, cdb_vault);
-            while (cdb_service_scanning(s, cdb_vault) && CFAbsoluteTimeGetCurrent() < end) {
+            while (!cdb_service_scanned(s, cdb_vault) && CFAbsoluteTimeGetCurrent() < end) {
                 check_pump(NULL, 0.05);
             }
             [controller refresh];
-            check([health.stringValue hasPrefix:@"Structure intact — checked "] && !forget.hidden,
+            [settings refresh];
+            check([chosen.stringValue isEqualToString:file.stringValue] && forget.enabled,
+                  "settings: the Vault file is named, and can be forgotten");
+            check([health.stringValue hasPrefix:@"Structure intact — checked "],
                   "vault: the verdict claims the structure alone");
             check([data.stringValue hasPrefix:@"KDBX 3.1, AES-256"], "vault: the format");
-            check([file.stringValue hasSuffix:@"/Master.kdbx"] && [backup.stringValue containsString:@"/" SHARED_DB_BACKUP_DIR_NAME] &&
-                  [backup.stringValue containsString:@"Last backup "], "vault: the file, its folder and its first backup");
+            check([file.stringValue hasSuffix:@"/Master.kdbx"] && [where.stringValue containsString:@"/" SHARED_DB_BACKUP_DIR_NAME] &&
+                  [last.stringValue containsString:@"Vault: Last backup "], "vault: the file, its folder and its first backup");
             check(all_text_fits(win.contentView), "layout: vault: no text is cut off");
             check(snapshot(win, dir, @"vault"), "snapshot: the Vault database");
 
@@ -318,7 +344,7 @@ main(int argc, char *argv[])
             check(snapshot(win, dir, @"vault-verified"), "snapshot: the Vault database, verified");
         }
         [controller show_which:cdb_shared];
-        check([data.stringValue hasSuffix:@"tags"] && choose.hidden, "vault: and back to the shared side");
+        check([data.stringValue hasSuffix:@"tags"], "vault: and back to the shared side");
 
         weak_win = win;
         [win close];

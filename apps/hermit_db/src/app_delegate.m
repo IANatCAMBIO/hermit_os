@@ -174,7 +174,8 @@ build_menu_bar
 
 /*
  * item_clicked: — the menu bar item: a right or ⌃ click pops the menu, a
- * left click shows the window under the item, or hides it when it is up.
+ * left click hides the window when it is on screen in this Space, even
+ * behind another app's, and otherwise shows it in front, under the item.
  *
  * Inputs:
  *   sender — the item's button
@@ -191,7 +192,8 @@ item_clicked:(id)sender
         self.status_item.menu = nil;
         return;
     }
-    if (self.window.window.isVisible && self.window.window.isKeyWindow) {
+    NSWindow *win = self.window.window;
+    if (win.isVisible && win.isOnActiveSpace) {
         [self.window close];         /* as its close button: the scan stops too */
     } else {
         [self.window show_below:self.status_item.button];

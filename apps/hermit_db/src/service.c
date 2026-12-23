@@ -33,6 +33,7 @@ typedef struct {
     cdb_peer         *peers;         /* who has the file open, last scan    */
     size_t            peer_count;
     bool              scanning;      /* a scan is on its worker             */
+    bool              scanned;       /* one of this file has landed         */
     bool              restoring;     /* a restore is on its worker          */
 } tracked_file;
 
@@ -161,13 +162,10 @@ report_problem(cdb_service *s, const char *title, const char *message)
 }
 
 /*
- * changed — tell the owner a shown fact moved.
- *
- * Inputs:
- *   s — the service
+ * cdb_service_changed — see service.h.
  */
-static void
-changed(cdb_service *s)
+void
+cdb_service_changed(cdb_service *s)
 {
     if (s->hooks.state_changed != NULL) {
         s->hooks.state_changed(s, s->hooks.ctx);
@@ -419,7 +417,7 @@ probe_landed(probe_job *job)
         }
     }
     if (!s->stopped) {
-        changed(s);
+        cdb_service_changed(s);
     }
     cdb_health_clear(&job->verdict);
     free(job->format);
@@ -457,7 +455,7 @@ probe_start(cdb_service *s, cdb_which which, bool check, const char *adopt)
     f->checking = f->checking || job->check;
     f->adopting = job->adopt;
     s->refs++;
-    changed(s);
+    cdb_service_changed(s);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         if (job->check && job->which == cdb_vault) {
             vault_file_check(job->path, &job->verdict, &job->format);
@@ -514,7 +512,7 @@ backup_landed(backup_job *job)
         if (job->which == cdb_vault && job->result == cdb_backup_failed && f->health.ok) {
             cdb_service_check_now(s, cdb_vault);
         }
-        changed(s);
+        cdb_service_changed(s);
     }
     free(job->message);
     free(job->vault);
@@ -598,8 +596,9 @@ scan_landed(scan_job *job)
             f->peers      = job->peers;    /* handed over                   */
             f->peer_count = job->count;
             job->peers    = NULL;
+            f->scanned    = true;
         }
-        changed(s);
+        cdb_service_changed(s);
     }
     free(job->peers);
     free(job->path);
@@ -640,12 +639,12 @@ cdb_service_peers(cdb_service *s, cdb_which which, size_t *count)
 }
 
 /*
- * cdb_service_scanning — see service.h.
+ * cdb_service_scanned — see service.h.
  */
 bool
-cdb_service_scanning(cdb_service *s, cdb_which which)
+cdb_service_scanned(cdb_service *s, cdb_which which)
 {
-    return s->files[which].scanning;
+    return s->files[which].scanned;
 }
 
 /* ── Start and stop ──────────────────────────────────────────────────────── */
@@ -900,7 +899,7 @@ cdb_service_set_vault(cdb_service *s, const char *path)
     }
     file_forget(f);
     proofs_watch(s);
-    changed(s);
+    cdb_service_changed(s);
 }
 
 /* ── Restore ─────────────────────────────────────────────────────────────── */
@@ -955,7 +954,7 @@ restore_landed(restore_job *job)
         }
         free(why);
         cdb_service_check_now(s, job->which);  /* the verdict on what is there now */
-        changed(s);
+        cdb_service_changed(s);
     }
     free(job->message);
     free(job->backup);
@@ -1002,7 +1001,7 @@ cdb_service_restore(cdb_service *s, cdb_which which, const char *backup)
     }
     f->restoring = true;
     s->refs++;
-    changed(s);
+    cdb_service_changed(s);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         job->rc = job->which == cdb_vault
             ? vault_file_restore(job->path, job->backup, job->dir, cdb_restore_guard, &job->which, &job->message)

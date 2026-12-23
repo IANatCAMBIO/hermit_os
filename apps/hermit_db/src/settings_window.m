@@ -52,6 +52,9 @@ login_state(void)
 @property (nonatomic, strong) NSStepper   *keep_step;
 @property (nonatomic, strong) NSTextField *folder;
 @property (nonatomic, strong) NSButton    *choose;
+@property (nonatomic, strong) NSTextField *vault_file;
+@property (nonatomic, strong) NSButton    *vault_choose;
+@property (nonatomic, strong) NSButton    *vault_forget;
 @property (nonatomic, strong) NSButton    *login_box;
 @end
 
@@ -70,6 +73,8 @@ init_with_service:(cdb_service *)service
     [self install_sections:@[
         [[shared_settings_section alloc] init_with_ident:@"backups" label:@"Backups" symbol:@"externaldrive"
                                                   colour:NSColor.systemGreenColor rows:[self backup_rows]],
+        [[shared_settings_section alloc] init_with_ident:@"vault" label:@"Vault" symbol:@"lock"
+                                                  colour:NSColor.systemOrangeColor rows:[self vault_rows]],
         [[shared_settings_section alloc] init_with_ident:@"general" label:@"General" symbol:@"gearshape"
                                                   colour:NSColor.systemBlueColor rows:[self general_rows]],
     ]];
@@ -115,6 +120,32 @@ backup_rows
         shared_ui_note(@"Every copy is verified, and nothing is copied when nothing has changed.  A folder on a "
                         "disk the databases are not on is safest: one mishap cannot take both.",
                        shared_settings_text_w()),
+    ];
+}
+
+/*
+ * vault_rows — which file the Vault database is, and the buttons that
+ * choose another or forget it.
+ *
+ * Output: the rows.
+ */
+- (NSArray<NSView *> *)
+vault_rows
+{
+    self.vault_file = shared_ui_note(@"", shared_settings_text_w());
+    self.vault_file.identifier = @"vault-file";
+    self.vault_file.selectable = YES;
+    self.vault_choose = [NSButton buttonWithTitle:@"Choose Database…" target:self action:@selector(choose_vault:)];
+    self.vault_choose.identifier = @"vault-choose";
+    self.vault_choose.toolTip = @"Say which KeePass file is the Vault database.  It is left where it is.";
+    self.vault_forget = [NSButton buttonWithTitle:@"Stop Managing" target:self action:@selector(forget_vault:)];
+    self.vault_forget.identifier = @"vault-forget";
+    self.vault_forget.toolTip = @"Stop checking and backing this file up.  The file and its backups stay.";
+    return @[
+        self.vault_file,
+        row(@[self.vault_choose, self.vault_forget], 0),
+        shared_ui_note(@"Choose the KeePass file (.kdbx) Vault opens to have it checked and backed up.  It is left "
+                        "where it is, and no password is needed.", shared_settings_text_w()),
     ];
 }
 
@@ -169,8 +200,16 @@ refresh
     }
     free(dir);
     free(why);
-    if (![self.folder.stringValue isEqualToString:text]) {
-        self.folder.stringValue = text;
+
+    const char *vault      = cdb_service_path(self.service, cdb_vault);
+    NSString   *vault_text = vault != NULL ? @(vault)
+                           : cdb_service_checking(self.service, cdb_vault) ? @"Checking\u2026" : @"None chosen yet";
+    self.vault_choose.enabled = db != NULL && !cdb_service_busy(self.service, cdb_vault);
+    self.vault_forget.enabled = self.vault_choose.enabled && vault != NULL;
+
+    if (![self.folder.stringValue isEqualToString:text] || ![self.vault_file.stringValue isEqualToString:vault_text]) {
+        self.folder.stringValue     = text;
+        self.vault_file.stringValue = vault_text;
         [self fit];
     }
 }
@@ -219,6 +258,7 @@ backup_toggled:(NSButton *)sender
 {
     [self store:SHARED_SETTING_BACKUP_ENABLED value:sender.state == NSControlStateValueOn ? 1 : 0];
     [self refresh];
+    cdb_service_changed(self.service);
 }
 
 /*
@@ -240,6 +280,7 @@ number_changed:(NSControl *)sender
     [self store:sender.identifier.UTF8String
           value:shared_ui_show_number(sender.integerValue, is_interval ? self.interval : self.keep,
                                       is_interval ? self.interval_step : self.keep_step)];
+    cdb_service_changed(self.service);
 }
 
 /*
@@ -267,6 +308,54 @@ choose_folder:(id)sender
             free(why);
         }
         [s refresh];
+        cdb_service_changed(s.service);
+    });
+}
+
+/*
+ * choose_vault: — Choose Database…: pick the KeePass file, starting in the
+ * folder of the one Vault opened last, and have the service take it on.
+ *
+ * Inputs:
+ *   sender — the button (unused)
+ */
+- (void)
+choose_vault:(id)sender
+{
+    const char *now  = cdb_service_path(self.service, cdb_vault);
+    NSString   *file = now != NULL ? @(now) : nil;
+    if (file == nil) {
+        NSString *last = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("LastDatabasePath"),
+                                                                     CFSTR(CDB_VAULT_BUNDLE_ID)));
+        file = [last isKindOfClass:NSString.class] ? [NSURL URLWithString:last].path : nil;
+    }
+    __weak cdb_settings_window *ws = self;
+    shared_ui_pick_path(SharedPickOpenFile, @"Choose the KeePass file (.kdbx) Vault opens", @"Choose", nil,
+                        file.stringByDeletingLastPathComponent, nil, ^(NSString *path) {
+        cdb_settings_window *s = ws;
+        if (path != nil && s != nil) {
+            cdb_service_set_vault(s.service, path.fileSystemRepresentation);
+        }
+    });
+}
+
+/*
+ * forget_vault: — Stop Managing, after asking.
+ *
+ * Inputs:
+ *   sender — the button (unused)
+ */
+- (void)
+forget_vault:(id)sender
+{
+    __weak cdb_settings_window *ws = self;
+    shared_ui_confirm(self.window, @"Stop managing the Vault database?",
+                      @"It is no longer checked or backed up.  The file and the backups made so far stay "
+                       "where they are.", @"Stop Managing", NO, ^(BOOL confirmed) {
+        cdb_settings_window *s = ws;
+        if (confirmed && s != nil) {
+            cdb_service_set_vault(s.service, NULL);
+        }
     });
 }
 

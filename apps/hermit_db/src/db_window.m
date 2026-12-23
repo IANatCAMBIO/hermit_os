@@ -25,6 +25,7 @@ static NSString * const health_light = @"●";
 typedef struct {
     NSString * __unsafe_unretained tab;            /* the switch's segment  */
     NSString * __unsafe_unretained holds;          /* the plate's third label */
+    NSString * __unsafe_unretained peers_tip;      /* its connections' tooltip */
     NSString * __unsafe_unretained restore_warning; /* asked before one     */
 } which_words;
 
@@ -32,6 +33,9 @@ static const which_words words_of[cdb_which_count] = {
     [cdb_shared] = {
         .tab        = @"Shared Data",
         .holds      = @"Data:",
+        .peers_tip  = @"Every process of yours that has the database file, or its write-ahead log, open right "
+                       "now, found by looking through their open files.  A crashed app is never listed: macOS "
+                       "closes its files and releases its locks.",
         .restore_warning =
             @"It replaces the database Notes, Tasks and Browser share: anything changed since then "
              "will not be in it.  The current database is backed up first, then moved, untouched, into a "
@@ -40,6 +44,9 @@ static const which_words words_of[cdb_which_count] = {
     [cdb_vault] = {
         .tab        = @"Vault",
         .holds      = @"Format:",
+        .peers_tip  = @"Every process of yours that has the file open, and the KeePass apps that are running: "
+                       "one reads the file, closes it and keeps the unlocked copy in memory, so it may have it "
+                       "unlocked.",
         .restore_warning =
             @"It replaces the Vault database: passwords saved since then will not be in it, and it opens "
              "with the master password it had at the time.  The current file is kept in the backup folder "
@@ -50,12 +57,12 @@ static const which_words words_of[cdb_which_count] = {
 /* ── Small builders ─────────────────────────────────────────────────────── */
 
 /*
- * plate_type — the plate's text at the status size (shared_look_status_font),
+ * plate_type — a grid's text at the status size (shared_look_status_font),
  * applied after the window's shared_ui_use_ui_font; the copy links keep
  * their own attributed titles.
  *
  * Inputs:
- *   root — the plate's grid, or a view inside it
+ *   root — the plate's or the backups' grid, or a view inside it
  */
 static void
 plate_type(NSView *root)
@@ -66,25 +73,6 @@ plate_type(NSView *root)
     for (NSView *v in root.subviews) {
         plate_type(v);
     }
-}
-
-/*
- * small_button — a small push button (Vault's sit under the lines they act
- * on, so they are quiet).
- *
- * Inputs:
- *   title  — its title
- *   target — the receiver
- *   action — the selector
- *
- * Output: the button.
- */
-static NSButton *
-small_button(NSString *title, id target, SEL action)
-{
-    NSButton *button = [NSButton buttonWithTitle:title target:target action:action];
-    button.controlSize = NSControlSizeSmall;
-    return button;
 }
 
 /*
@@ -105,25 +93,6 @@ row(NSArray<NSView *> *views)
 }
 
 /*
- * trailing_row — views side by side at the row's right end, however wide
- * it is made.
- *
- * Inputs:
- *   views — the views
- *
- * Output: the stack.
- */
-static NSStackView *
-trailing_row(NSArray<NSView *> *views)
-{
-    NSStackView *stack = row(@[]);
-    for (NSView *v in views) {
-        [stack addView:v inGravity:NSStackViewGravityTrailing];
-    }
-    return stack;
-}
-
-/*
  * indented — a view moved right under its heading.
  *
  * Inputs:
@@ -140,6 +109,44 @@ indented(NSView *view, CGFloat inset)
     return stack;
 }
 
+/*
+ * wrapped_value — an empty value beside a label in a grid, wrapped.
+ *
+ * Inputs:
+ *   ident — its identifier
+ *   width — where it wraps, until the window is fitted
+ *
+ * Output: the label.
+ */
+static NSTextField *
+wrapped_value(NSString *ident, CGFloat width)
+{
+    NSTextField *field = [NSTextField wrappingLabelWithString:@""];
+    field.identifier              = ident;
+    field.selectable              = YES;
+    field.preferredMaxLayoutWidth = width;
+    return field;
+}
+
+/*
+ * fact_grid — labels and their values, a line each.
+ *
+ * Inputs:
+ *   cells — the lines: a label and a value each
+ *
+ * Output: the grid.
+ */
+static NSGridView *
+fact_grid(NSArray<NSArray<NSView *> *> *cells)
+{
+    NSGridView *grid = [NSGridView gridViewWithViews:cells];
+    grid.rowSpacing    = cdb_look_plate_row_gap;
+    grid.columnSpacing = cdb_look_plate_col_gap;
+    grid.rowAlignment  = NSGridRowAlignmentFirstBaseline;
+    grid.translatesAutoresizingMaskIntoConstraints = NO;
+    return grid;
+}
+
 /* ── The window ─────────────────────────────────────────────────────────── */
 
 @interface cdb_window () <NSWindowDelegate, NSToolbarDelegate>
@@ -148,8 +155,6 @@ indented(NSView *view, CGFloat inset)
 @property (nonatomic, strong) NSSegmentedControl *which_switch;
 @property (nonatomic, strong) NSTextField *holds_label;   /* Data: or Format:      */
 @property (nonatomic, strong) NSButton    *path_copy;
-@property (nonatomic, strong) NSButton    *vault_choose;  /* the Vault database only */
-@property (nonatomic, strong) NSButton    *vault_forget;
 @property (nonatomic, strong) NSStackView *column;        /* everything, for its height */
 @property (nonatomic, assign) CGFloat      fitted_w;      /* the window's, when last fitted */
 @property (nonatomic, strong) NSTextField *led;
@@ -160,11 +165,16 @@ indented(NSView *view, CGFloat inset)
 @property (nonatomic, strong) NSTextField *sha;
 @property (nonatomic, strong) NSButton    *sha_copy;      /* copies the whole digest */
 @property (nonatomic, copy)   NSString    *sha_full;
-@property (nonatomic, strong) NSTextField *backup_path;
-@property (nonatomic, strong) NSTextField *peers;         /* who has the file open  */
-@property (nonatomic, strong) NSTextField *leftovers;     /* what a crash left      */
+@property (nonatomic, strong) NSGridView  *backup_grid;   /* the lines under Backups */
+@property (nonatomic, strong) NSTextField *backup_when;
+@property (nonatomic, strong) NSTextField *backup_where;
+@property (nonatomic, strong) NSTextField *backup_last;   /* the recovery point    */
+@property (nonatomic, strong) NSTextField *backup_note;   /* in the grid's place while there is no open database */
+@property (nonatomic, strong) NSStackView *connections;   /* both databases', under Connections */
+@property (nonatomic, copy)   NSArray<NSTextField *> *peers;      /* by cdb_which: who has the file open */
+@property (nonatomic, copy)   NSArray<NSTextField *> *leftovers;  /* by cdb_which: what a crash left */
 @property (nonatomic, strong) NSTimer     *peer_timer;    /* the scan while shown   */
-@property (nonatomic, strong) NSStackView *plate_box;     /* the plate and Vault's buttons */
+@property (nonatomic, strong) NSStackView *plate_box;     /* the plate and the switch */
 @property (nonatomic, strong) NSGridView  *plate_grid;    /* the plate's lines      */
 @end
 
@@ -201,7 +211,6 @@ init_with_service:(cdb_service *)service
                                                                 target:self action:@selector(which_switched:)];
     self.which_switch.identifier      = @"which";
     self.which_switch.selectedSegment = self.which;
-    [rows addObject:self.which_switch];
     NSMutableArray<NSView *> *headings = [NSMutableArray array];
     NSMutableArray<NSView *> *ends     = [NSMutableArray array];   /* last row of a section */
     [headings addObject:[self add_database:rows]];
@@ -216,8 +225,6 @@ init_with_service:(cdb_service *)service
     stack.alignment   = NSLayoutAttributeLeading;
     stack.spacing     = cdb_look_row_gap;
     stack.edgeInsets  = NSEdgeInsetsMake(cdb_look_margin_top, cdb_look_margin, cdb_look_margin, cdb_look_margin);
-    [stack setCustomSpacing:cdb_look_switch_gap afterView:self.which_switch];
-    [self.which_switch.centerXAnchor constraintEqualToAnchor:stack.centerXAnchor].active = YES;
     for (NSView *v in headings) {
         [stack setCustomSpacing:cdb_look_heading_gap afterView:v];
     }
@@ -230,6 +237,8 @@ init_with_service:(cdb_service *)service
 
     shared_ui_use_ui_font(stack);
     plate_type(self.plate_grid);
+    plate_type(self.backup_grid);
+    plate_type(self.connections);
     self.sha.font = [NSFont monospacedSystemFontOfSize:shared_look_status_font weight:NSFontWeightRegular];
     /* The digest arrives from a worker after the window is sized: the line
      * is as wide as its head…tail form from the start, so it cannot widen
@@ -267,8 +276,12 @@ fit
     for (NSTextField *field in @[self.db_path, self.db_data]) {
         field.preferredMaxLayoutWidth = cdb_look_path_w + extra;
     }
-    for (NSTextField *field in @[self.backup_path, self.peers, self.leftovers]) {
-        field.preferredMaxLayoutWidth = cdb_look_text_w + extra;
+    for (NSTextField *field in @[self.backup_when, self.backup_where, self.backup_last]) {
+        field.preferredMaxLayoutWidth = cdb_look_backup_w + extra;
+    }
+    self.backup_note.preferredMaxLayoutWidth = cdb_look_text_w + extra;
+    for (NSTextField *field in [self.peers arrayByAddingObjectsFromArray:self.leftovers]) {
+        field.preferredMaxLayoutWidth = cdb_look_text_w - cdb_look_indent + extra;
     }
     [self.column layoutSubtreeIfNeeded];
     CGFloat height = self.column.fittingSize.height;
@@ -348,8 +361,8 @@ willBeInsertedIntoToolbar:(BOOL)inserted
 /* ── Sections ─────────────────────────────────────────────────────────── */
 
 /*
- * add_database: — the health plate and, for the Vault database, the buttons
- * that say which file it is.
+ * add_database: — the health plate, and the switch under it that turns it
+ * between the databases.
  *
  * Inputs:
  *   rows — the column to append to
@@ -359,25 +372,20 @@ willBeInsertedIntoToolbar:(BOOL)inserted
 - (NSView *)
 add_database:(NSMutableArray<NSView *> *)rows
 {
-    NSTextField *head = shared_ui_heading(@"Database");
+    NSTextField *head = shared_ui_heading(@"Databases");
     [rows addObject:head];
 
     self.led    = [NSTextField labelWithString:health_light];
     self.led.textColor = NSColor.tertiaryLabelColor;
     self.health = [NSTextField labelWithString:@""];
     self.health.identifier = @"health";
-    self.db_path = [NSTextField wrappingLabelWithString:@""];
-    self.db_path.selectable = YES;
-    self.db_path.preferredMaxLayoutWidth = cdb_look_path_w;
-    self.db_data = [NSTextField wrappingLabelWithString:@""];
-    self.db_data.preferredMaxLayoutWidth = cdb_look_path_w;
-    self.db_data.identifier = @"data";
+    self.db_path = wrapped_value(@"path", cdb_look_path_w);
+    self.db_data = wrapped_value(@"data", cdb_look_path_w);
     self.db_size = [NSTextField labelWithString:@""];
     self.sha      = [NSTextField labelWithString:@"—"];
     self.sha_copy = shared_ui_copy_link(self, @selector(copy_sha:));
     self.path_copy   = shared_ui_copy_link(self, @selector(copy_path:));
     self.holds_label = [NSTextField labelWithString:@""];
-    self.db_path.identifier = @"path";
 
     NSArray<NSArray<NSView *> *> *cells = @[
         @[[NSTextField labelWithString:@"Health:"],           row(@[self.led, self.health])],
@@ -387,11 +395,7 @@ add_database:(NSMutableArray<NSView *> *)rows
         @[[NSTextField labelWithString:@"Size on disk:"],     self.db_size],
         @[[NSTextField labelWithString:@"SHA-256:"],          row(@[self.sha, self.sha_copy])],
     ];
-    NSGridView *grid = self.plate_grid = [NSGridView gridViewWithViews:cells];
-    grid.rowSpacing    = cdb_look_plate_row_gap;
-    grid.columnSpacing = cdb_look_plate_col_gap;
-    grid.rowAlignment  = NSGridRowAlignmentFirstBaseline;
-    grid.translatesAutoresizingMaskIntoConstraints = NO;
+    NSGridView *grid = self.plate_grid = fact_grid(cells);
 
     NSBox *plate = [[NSBox alloc] initWithFrame:NSZeroRect];
     plate.boxType            = NSBoxCustom;
@@ -409,27 +413,22 @@ add_database:(NSMutableArray<NSView *> *)rows
         [grid.trailingAnchor constraintLessThanOrEqualToAnchor:plate.contentView.trailingAnchor],
     ]];
 
-    self.vault_choose = small_button(@"Choose Database…", self, @selector(choose_vault:));
-    self.vault_choose.identifier = @"vault-choose";
-    self.vault_choose.toolTip = @"Say which KeePass file is the Vault database.  It is left where it is.";
-    self.vault_forget = small_button(@"Stop Managing", self, @selector(forget_vault:));
-    self.vault_forget.identifier = @"vault-forget";
-    self.vault_forget.toolTip = @"Stop checking and backing this file up.  The file and its backups stay.";
-    NSStackView *plate_buttons = trailing_row(@[self.vault_forget, self.vault_choose]);
-    NSStackView *plate_box = self.plate_box = [NSStackView stackViewWithViews:@[plate, plate_buttons]];
+    NSStackView *plate_box = self.plate_box = [NSStackView stackViewWithViews:@[plate, self.which_switch]];
     plate_box.orientation = NSUserInterfaceLayoutOrientationVertical;
     plate_box.alignment   = NSLayoutAttributeTrailing;
-    plate_box.spacing     = 5;
+    plate_box.spacing     = cdb_look_switch_gap;
     plate_box.edgeInsets  = NSEdgeInsetsMake(0, cdb_look_indent, 0, 0);
     [plate.leadingAnchor constraintEqualToAnchor:plate_box.leadingAnchor constant:cdb_look_indent].active = YES;
+    [self.which_switch.leadingAnchor constraintEqualToAnchor:plate.leadingAnchor].active = YES;
     [rows addObject:plate_box];
 
     return head;
 }
 
 /*
- * add_backups: — where backups go and when the last was made.  The schedule
- * is in Settings.
+ * add_backups: — how often backups are made, where they go and the newest
+ * one of each database, a labelled line each; or, with no open database to
+ * tell of, a note in their place.  The schedule is set in Settings.
  *
  * Inputs:
  *   rows — the column to append to
@@ -441,18 +440,26 @@ add_backups:(NSMutableArray<NSView *> *)rows
 {
     NSTextField *head = shared_ui_heading(@"Backups");
     [rows addObject:head];
-    self.backup_path = shared_ui_note(@"", cdb_look_text_w);
-    self.backup_path.identifier = @"backup-path";
-    [rows addObject:indented(self.backup_path, cdb_look_indent)];
+    self.backup_when  = wrapped_value(@"backup-when", cdb_look_backup_w);
+    self.backup_where = wrapped_value(@"backup-where", cdb_look_backup_w);
+    self.backup_last  = wrapped_value(@"backup-last", cdb_look_backup_w);
+    self.backup_grid  = fact_grid(@[
+        @[[NSTextField labelWithString:@"When:"],           self.backup_when],
+        @[[NSTextField labelWithString:@"Where:"],          self.backup_where],
+        @[[NSTextField labelWithString:@"Recovery Point:"], self.backup_last],
+    ]);
+    self.backup_note = shared_ui_note(@"", cdb_look_text_w);
+    self.backup_note.identifier = @"backup-note";
+    [rows addObject:indented([NSStackView stackViewWithViews:@[self.backup_grid, self.backup_note]], cdb_look_indent)];
     return head;
 }
 
 /*
- * add_connections: — who has the database open, and what a crash left.
- * A connection does not outlive its process, so the first line is the
- * whole truth about who is connected; the second names what CAN be left
- * behind — log content, a backup claim, an unfinished backup folder — and
- * is hidden when nothing is.
+ * add_connections: — under each database's name, who has it open and what
+ * a crash left.  A connection does not outlive its process, so the list is
+ * the whole truth about who is connected; the line after it names what CAN
+ * be left behind — log content, a backup claim, an unfinished backup folder
+ * — and is hidden when nothing is.
  *
  * Inputs:
  *   rows — the column to append to
@@ -464,19 +471,34 @@ add_connections:(NSMutableArray<NSView *> *)rows
 {
     NSTextField *head = shared_ui_heading(@"Connections");
     [rows addObject:head];
-    self.peers = shared_ui_note(@"", cdb_look_text_w);
-    self.peers.identifier = @"peers";
-    self.peers.textColor  = NSColor.labelColor;
-    self.peers.toolTip = @"Every process of yours that has the database file, or its write-ahead log, "
-                          "open right now, found by looking through their open files.  A crashed app "
-                          "is never listed: macOS closes its files and releases its locks.";
-    self.leftovers = shared_ui_note(@"", cdb_look_text_w);
-    self.leftovers.identifier = @"leftovers";
-    /* One row, so the gap after the section stays when the second line is hidden. */
-    NSStackView *lines = [NSStackView stackViewWithViews:@[self.peers, self.leftovers]];
+    NSStackView *lines = self.connections = [NSStackView stackViewWithViews:@[]];
     lines.orientation = NSUserInterfaceLayoutOrientationVertical;
     lines.alignment   = NSLayoutAttributeLeading;
-    lines.spacing     = cdb_look_row_gap;
+    lines.spacing     = cdb_look_plate_row_gap;
+    NSMutableArray<NSTextField *> *peers     = [NSMutableArray array];
+    NSMutableArray<NSTextField *> *leftovers = [NSMutableArray array];
+    for (cdb_which which = 0; which < cdb_which_count; which++) {
+        NSString    *tab  = words_of[which].tab;
+        NSTextField *who  = shared_ui_note(@"", cdb_look_text_w - cdb_look_indent);
+        NSTextField *left = shared_ui_note(@"", cdb_look_text_w - cdb_look_indent);
+        who.textColor   = NSColor.labelColor;
+        who.toolTip     = words_of[which].peers_tip;
+        who.identifier  = [@"peers-" stringByAppendingString:tab];
+        left.identifier = [@"leftovers-" stringByAppendingString:tab];
+        [peers addObject:who];
+        [leftovers addObject:left];
+        /* One view, so the gap after it stays when the leftovers are hidden. */
+        NSStackView *facts = [NSStackView stackViewWithViews:@[who, left]];
+        facts.orientation = NSUserInterfaceLayoutOrientationVertical;
+        facts.alignment   = NSLayoutAttributeLeading;
+        facts.spacing     = cdb_look_plate_row_gap;
+        NSStackView *block = indented(facts, cdb_look_indent);
+        [lines addArrangedSubview:[NSTextField labelWithString:[tab stringByAppendingString:@":"]]];
+        [lines addArrangedSubview:block];
+        [lines setCustomSpacing:cdb_look_heading_gap afterView:block];
+    }
+    self.peers     = peers;
+    self.leftovers = leftovers;
     [rows addObject:indented(lines, cdb_look_indent)];
     return head;
 }
@@ -489,22 +511,18 @@ add_connections:(NSMutableArray<NSView *> *)rows
 - (void)
 refresh
 {
-    BOOL vault   = self.which == cdb_vault;
     BOOL managed = cdb_service_path(self.service, self.which) != NULL;
-    self.vault_choose.hidden  = !vault;
-    self.vault_forget.hidden  = !vault || !managed;
-    self.vault_choose.superview.hidden = !vault;
-    self.vault_choose.enabled = self.vault_forget.enabled = !cdb_service_busy(self.service, cdb_vault) &&
-                                                            cdb_service_db(self.service) != NULL;
-    self.path_copy.hidden     = !managed;
+    self.path_copy.hidden = !managed;
     if (cdb_service_db(self.service) == NULL || cdb_service_restoring(self.service, self.which)) {
         [self refresh_closed];
     } else if (!managed) {
         [self refresh_unmanaged];
     } else {
         [self refresh_plate];
-        [self refresh_backup];
-        [self refresh_connections];
+    }
+    [self refresh_backup];
+    for (cdb_which which = 0; which < cdb_which_count; which++) {
+        [self refresh_connections:which];
     }
     [self.window.toolbar validateVisibleItems];
     [self fit];
@@ -523,8 +541,8 @@ show_which:(cdb_which)which
 }
 
 /*
- * which_switched: — the switch at the top: the other database, its size,
- * digest and connections read again.
+ * which_switched: — the switch under the plate: the other database, its size
+ * and digest read again.
  *
  * Inputs:
  *   sender — the switch
@@ -534,20 +552,18 @@ which_switched:(NSSegmentedControl *)sender
 {
     [self show_which:(cdb_which)sender.selectedSegment];
     cdb_service_probe(self.service, self.which);
-    [self scan_peers:nil];
 }
 
 /*
- * refresh_blank:path:note: — the window when there is no open database to
- * tell of: the plate's facts are dashes.
+ * refresh_blank:path: — the plate when there is no open database to tell
+ * of: its facts are dashes.
  *
  * Inputs:
  *   health — the health line
  *   path   — the path line
- *   note   — the line under Backups
  */
 - (void)
-refresh_blank:(NSString *)health path:(NSString *)path note:(NSString *)note
+refresh_blank:(NSString *)health path:(NSString *)path
 {
     self.led.textColor       = NSColor.tertiaryLabelColor;
     self.health.stringValue  = health;
@@ -556,13 +572,10 @@ refresh_blank:(NSString *)health path:(NSString *)path note:(NSString *)note
     self.db_data.stringValue = @"\u2014";
     self.db_size.stringValue = @"\u2014";
     [self show_sha:nil];
-    self.backup_path.stringValue = note;
-    self.leftovers.stringValue   = @"";
-    self.leftovers.hidden        = YES;
 }
 
 /*
- * refresh_closed — the window while a restore of the database shown runs,
+ * refresh_closed — the plate while a restore of the database shown runs,
  * or while the shared database, which holds the settings of both, is
  * closed (its restore, or it would not open again).
  */
@@ -572,14 +585,11 @@ refresh_closed
     cdb_service *s         = self.service;
     BOOL         restoring = cdb_service_restoring(s, cdb_shared) || cdb_service_restoring(s, self.which);
     const char  *path      = cdb_service_path(s, self.which);
-    [self refresh_blank:restoring ? @"Restoring\u2026" : @"Closed"
-                   path:path != NULL ? @(path) : @"\u2014"
-                   note:restoring ? @"The database is closed until the restore ends."
-                                  : @"The database is closed: quit " @CDB_APP_NAME @" and start it again."];
+    [self refresh_blank:restoring ? @"Restoring\u2026" : @"Closed" path:path != NULL ? @(path) : @"\u2014"];
 }
 
 /*
- * refresh_unmanaged — the Vault database's side before one is chosen, or
+ * refresh_unmanaged — the Vault database's plate before one is chosen, or
  * while the first is being read.
  */
 - (void)
@@ -587,10 +597,8 @@ refresh_unmanaged
 {
     BOOL reading = cdb_service_checking(self.service, self.which);
     [self refresh_blank:reading ? @"Checking\u2026" : @"Not managed"
-                   path:@"None chosen yet"
-                   note:@"Choose the KeePass file (.kdbx) Vault opens to have it checked and backed up.  It is "
-                         "left where it is, and no password is needed."];
-    self.peers.stringValue = @"\u2014";
+                   path:@"None chosen yet.  Choose the KeePass file Vault opens in Settings ▸ Vault to have it checked "
+                         "and backed up."];
 }
 
 /*
@@ -665,63 +673,109 @@ show_sha:(NSString *)full
 }
 
 /*
- * refresh_backup — where backups land, with a warning when that folder goes
- * with the database's, and what the last pass did (cdb_last_backup_words).
+ * refresh_backup — for both databases: how often backups are made
+ * (cdb_cadence_words; Vault's are made when the shared database's are),
+ * where they land, with a warning when that folder goes with a database's,
+ * and what each one's last pass did (cdb_last_backup_words).  A note stands
+ * in their place while the shared database, which holds all of it, is closed.
  */
 - (void)
 refresh_backup
 {
     cdb_service *s  = self.service;
     shared_db   *db = cdb_service_db(s);
-    BOOL         on = cdb_policy_value(db, SHARED_SETTING_BACKUP_ENABLED) != 0;
+    self.backup_grid.hidden = db == NULL;
+    self.backup_note.hidden = db != NULL;
+    if (db == NULL) {
+        self.backup_note.stringValue = cdb_service_restoring(s, cdb_shared)
+            ? @"The shared database is closed until the restore ends."
+            : @"The shared database is closed: quit " @CDB_APP_NAME @" and start it again.";
+        return;
+    }
+
+    if (cdb_policy_value(db, SHARED_SETTING_BACKUP_ENABLED) != 0) {
+        int64_t made = cdb_backup_time(db, cdb_shared, SHARED_SETTING_BACKUP_LAST_AT);
+        int64_t same = cdb_backup_time(db, cdb_shared, SHARED_SETTING_BACKUP_SAME_AT);
+        char *cadence = cdb_cadence_words(cdb_policy_value(db, SHARED_SETTING_BACKUP_INTERVAL_MIN),
+                                          MAX(made, same));
+        self.backup_when.stringValue = @(cadence);
+        free(cadence);
+    } else {
+        self.backup_when.stringValue = @"Automatic backups are off";
+    }
 
     char *why = NULL;
     char *dir = shared_db_backup_dir(db, &why);
-    if (dir == NULL) {
-        self.backup_path.stringValue = [NSString stringWithFormat:@"No backup folder: %@",
-                                        why != NULL ? @(why) : @"unknown error"];
-        free(why);
-        return;
+    NSMutableArray<NSString *> *beside = [NSMutableArray array];   /* databases lost with the folder */
+    NSMutableArray<NSString *> *last   = [NSMutableArray array];   /* each one's last backup         */
+    for (cdb_which which = 0; which < cdb_which_count; which++) {
+        const char *path = cdb_service_path(s, which);
+        if (path == NULL) {
+            continue;
+        }
+        NSString *db_dir = @(path).stringByDeletingLastPathComponent;
+        if (dir != NULL && cdb_path_inside(dir, db_dir.fileSystemRepresentation)) {
+            [beside addObject:words_of[which].tab];
+        }
+        char *words = cdb_last_backup_words(db, which, (int64_t)time(NULL));
+        [last addObject:[NSString stringWithFormat:@"%@: %s", words_of[which].tab, words]];
+        free(words);
     }
-    NSString *db_dir = @(cdb_service_path(s, self.which)).stringByDeletingLastPathComponent;
-    NSString *text   = [NSString stringWithFormat:on ? @"Backing up to %s"
-                                                     : @"Automatic backups are off.  Back Up Now copies to %s", dir];
-    if (cdb_path_inside(dir, db_dir.fileSystemRepresentation)) {
-        text = [text stringByAppendingString:@"\n⚠ alongside the database — change it in Settings to survive losing "
-                                              "that folder"];
+    self.backup_last.stringValue = [last componentsJoinedByString:@"\n"];
+    if (dir == NULL) {
+        self.backup_where.stringValue = [NSString stringWithFormat:@"No backup folder: %@",
+                                         why != NULL ? @(why) : @"unknown error"];
+    } else if (beside.count > 0) {
+        self.backup_where.stringValue = [NSString stringWithFormat:@"%s\n⚠ alongside the %@ database%s — change it "
+                                         "in Settings to survive losing that folder", dir,
+                                         [beside componentsJoinedByString:@" and "], beside.count == 1 ? "" : "s"];
+    } else {
+        self.backup_where.stringValue = @(dir);
     }
     free(dir);
-    char *last = cdb_last_backup_words(db, self.which, (int64_t)time(NULL));
-    text = [text stringByAppendingFormat:@"\n%s", last];
-    free(last);
-    self.backup_path.stringValue = text;
+    free(why);
 }
 
 /*
- * refresh_connections — who has the database open, from the last scan,
- * and what a crash left behind, read now.
+ * refresh_connections: — who has a database open, from the last scan, and
+ * what a crash left behind, read now.
+ *
+ * Inputs:
+ *   which — the database
  */
 - (void)
-refresh_connections
+refresh_connections:(cdb_which)which
 {
-    cdb_service     *s     = self.service;
-    size_t           count = 0;
-    const cdb_peer  *peers = cdb_service_peers(s, self.which, &count);
-    if (peers == NULL && cdb_service_scanning(s, self.which)) {
-        self.peers.stringValue = @"Looking for apps with the database open\u2026";
+    cdb_service *s    = self.service;
+    shared_db   *db   = cdb_service_db(s);
+    const char  *path = cdb_service_path(s, which);
+    NSTextField *who  = self.peers[which];
+    NSTextField *left = self.leftovers[which];
+    if (path == NULL) {
+        who.stringValue = @"None chosen yet";
+    } else if (!cdb_service_scanned(s, which)) {
+        who.stringValue = @"Looking for apps with the database open\u2026";
     } else {
-        char *who = cdb_peers_words(peers, count);
-        self.peers.stringValue = @(who);
-        free(who);
+        size_t          count = 0;
+        const cdb_peer *peers = cdb_service_peers(s, which, &count);
+        char           *list  = cdb_peers_list(peers, count);
+        who.stringValue = @(list);
+        free(list);
     }
 
-    cdb_leftovers left;
-    int64_t       now = (int64_t)time(NULL);
-    cdb_leftovers_read(cdb_service_db(s), self.which, cdb_service_path(s, self.which), now, &left);
-    char *text = cdb_leftovers_words(&left, cdb_service_backing_up(s, self.which), now);
-    self.leftovers.stringValue = @(text);
-    self.leftovers.hidden      = text[0] == '\0';
-    free(text);
+    left.stringValue = @"";
+    if (path != NULL && db != NULL) {
+        cdb_leftovers found;
+        int64_t       now = (int64_t)time(NULL);
+        cdb_leftovers_read(db, which, path, now, &found);
+        if (which != cdb_shared) {
+            found.unfinished_backups = 0;    /* one folder for both: said once */
+        }
+        char *text = cdb_leftovers_words(&found, cdb_service_backing_up(s, which), now);
+        left.stringValue = @(text);
+        free(text);
+    }
+    left.hidden = left.stringValue.length == 0;
 }
 
 /*
@@ -750,10 +804,13 @@ show_below:(NSView *)anchor
     [NSApp activate];
     [self showWindow:nil];
     [win makeKeyAndOrderFront:nil];
+    /* macOS may turn the activation down, which would leave the window
+     * behind another app's: raise it regardless.                         */
+    [win orderFrontRegardless];
 }
 
 /*
- * scan_peers: — the scan for the processes holding the database open,
+ * scan_peers: — the scan for the processes holding either database open,
  * while anything of the window can be seen; the list lands through the
  * service's state_changed.
  *
@@ -764,7 +821,9 @@ show_below:(NSView *)anchor
 scan_peers:(id)sender
 {
     if (sender == nil || (self.window.occlusionState & NSWindowOcclusionStateVisible)) {
-        cdb_service_scan_peers(self.service, self.which);
+        for (cdb_which which = 0; which < cdb_which_count; which++) {
+            cdb_service_scan_peers(self.service, which);
+        }
     }
 }
 
@@ -811,53 +870,6 @@ copy_path:(id)sender
 {
     [NSPasteboard.generalPasteboard clearContents];
     [NSPasteboard.generalPasteboard setString:@(cdb_service_path(self.service, self.which)) forType:NSPasteboardTypeString];
-}
-
-/*
- * choose_vault: — Choose Database…: pick the KeePass file, starting in the
- * folder of the one Vault opened last, and have the service take it on.
- *
- * Inputs:
- *   sender — the button (unused)
- */
-- (void)
-choose_vault:(id)sender
-{
-    const char *now  = cdb_service_path(self.service, cdb_vault);
-    NSString   *file = now != NULL ? @(now) : nil;
-    if (file == nil) {
-        NSString *last = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("LastDatabasePath"),
-                                                                     CFSTR(CDB_VAULT_BUNDLE_ID)));
-        file = [last isKindOfClass:NSString.class] ? [NSURL URLWithString:last].path : nil;
-    }
-    __weak cdb_window *ws = self;
-    shared_ui_pick_path(SharedPickOpenFile, @"Choose the KeePass file (.kdbx) Vault opens", @"Choose", nil,
-                        file.stringByDeletingLastPathComponent, nil, ^(NSString *path) {
-        cdb_window *s = ws;
-        if (path != nil && s != nil) {
-            cdb_service_set_vault(s.service, path.fileSystemRepresentation);
-        }
-    });
-}
-
-/*
- * forget_vault: — Stop Managing, after asking.
- *
- * Inputs:
- *   sender — the button (unused)
- */
-- (void)
-forget_vault:(id)sender
-{
-    __weak cdb_window *ws = self;
-    shared_ui_confirm(self.window, @"Stop managing the Vault database?",
-                      @"It is no longer checked or backed up.  The file and the backups made so far stay "
-                       "where they are.", @"Stop Managing", NO, ^(BOOL confirmed) {
-        cdb_window *s = ws;
-        if (confirmed && s != nil) {
-            cdb_service_set_vault(s.service, NULL);
-        }
-    });
 }
 
 /*

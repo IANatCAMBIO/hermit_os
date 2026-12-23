@@ -1,8 +1,9 @@
 /*
  * settings_window.h — Settings: the backups' schedule and folder, one set
- * for both databases, and whether the app starts at login.  The schedule is
- * kept in the shared database's shared_settings, where the backups read it,
- * so the controls are off while that database is closed.  Main thread only.
+ * for both databases, which file the Vault database is, and whether the app
+ * starts at login.  The schedule and the Vault file's path are kept in the
+ * shared database's shared_settings, where the backups read them, so the
+ * controls are off while that database is closed.  Main thread only.
  */
 
 #import "shared_settings.h"

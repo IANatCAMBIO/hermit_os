@@ -18,7 +18,8 @@ in [BUILD.md](BUILD.md).
 ## The lantern and its menu
 
 The lantern in the menu bar is the whole of the app's presence. A **left
-click** opens the window under it, or closes it when it is up. A
+click** opens the window under it, in front of every other app, or closes
+it when it is on screen, even behind another app's window. A
 **right click** (or ⌃-click) opens the menu:
 
 | Item | Does |
@@ -42,9 +43,10 @@ The toolbar has Check Databases Now, Back Up Now, Restore from Backup… and, at
 the right, Settings…. A wider window shows long paths on fewer lines; its
 height is its content's.
 
-**Shared Data | Vault**, the switch at the top, says which database
-everything under it is about: the one Notes, Tasks and Browser share, or
-Vault's (see [The Vault database](#the-vault-database)).
+**Shared Data | Vault**, the switch under the plate, says which database
+the plate is about: the one Notes, Tasks and Browser share, or
+Vault's (see [The Vault database](#the-vault-database)). Backups and
+Connections cover both and stay as they are.
 
 **The plate** states facts about the file and never changes it:
 
@@ -56,12 +58,16 @@ Vault's (see [The Vault database](#the-vault-database)).
 | Size on disk | the file's size, free pages included |
 | SHA-256 | the file's fingerprint as it stands, shortened; the tooltip and **copy** have the whole of it. A database in use changes with the next edit, so this moves. |
 
-**Backups** names the folder the copies go to, warns when that folder is
-inside the database's own, says when the last backup was made, and repeats why
-the last pass failed if it did.
+**Backups** has three lines:
 
-**Connections** says who has the database open and what a crash left
-behind (see [Connections](#connections)).
+| Line | Meaning |
+|---|---|
+| When | how often backups are made, as set in Settings: *Backs up once every day @ 13:24*. The interval counts from the last pass, so the time is that pass's and moves when you use Back Up Now or the app was not running when one was due. Only a schedule of whole days shows a time. |
+| Where | the folder the copies go to, with a warning when it is inside the folder of either database |
+| Recovery Point | for each database, when the last backup was made, and why the last pass failed if it did |
+
+**Connections** lists, under each database's name, who has it open and what
+a crash left behind (see [Connections](#connections)).
 
 ## Settings
 
@@ -70,6 +76,10 @@ the one schedule, which covers both databases. *Every _n_ minutes, keeping _m_
 of each* sets the interval (0 backs up only on Back Up Now) and the retention
 (at least 1). *Change Folder…* picks where the copies go. While the shared
 database is closed (during its restore) these controls are off.
+
+**Vault.** Names the file that is the Vault database. *Choose Database…*
+picks it and *Stop Managing* forgets it (see
+[The Vault database](#the-vault-database)).
 
 **General.** *Start Hermit OS Database Manager at login* registers the app as a
 login item (see [Starting at login](#starting-at-login)).
@@ -80,7 +90,7 @@ opened.
 
 ## Connections
 
-**Open in …** lists every process of yours that has the database file,
+**Shared Data** lists every process of yours that has the database file,
 or its write-ahead log, open right now: Notes, Tasks, this app, an
 agent's `python3` or `sqlite3`, each with its process id. It is found by
 looking through the open files of your processes (libproc), refreshed
@@ -92,7 +102,7 @@ but open files and advisory locks inside one process; when that process
 crashes, macOS closes the files and releases the locks, and the next
 opener recovers the file from its journal. So the list above is the
 whole truth about who is connected. What a crash or an interruption
-*can* leave behind, the second line reports:
+*can* leave behind, a line under the list reports:
 
 | Left behind | Meaning | What happens |
 |---|---|---|
@@ -100,7 +110,8 @@ whole truth about who is connected. What a crash or an interruption
 | a backup claim | a backup pass claimed its turn (`backup_claim_at`) and never wrote `backup_last_at` | ignored once ten minutes old; a live one may belong to a pass in another process |
 | an unfinished backup folder | `.in-progress-…` in the backup folder, from a pass that died mid-copy | swept by the next pass once it is an hour old |
 
-When there is nothing, there is no second line.
+When there is nothing, there is no such line. An unfinished backup folder is
+reported under Shared Data, as both databases use the one folder.
 
 ## The integrity check
 
@@ -231,7 +242,7 @@ own, `.kdbx`, encrypted with your master password. It stays separate from
 the shared database; the app looks after it beside it, from the outside:
 it never decrypts it and never asks for the password.
 
-**Choosing it.** On the window's **Vault** side, **Choose Database…**
+**Choosing it.** In **Settings ▸ Vault**, **Choose Database…**
 opens in the folder of the file Vault opened last. Pick the file you
 already use, wherever it is; it is not moved or changed. A file that is not
 a KeePass file is refused. **Stop Managing** forgets it; the file and its
@@ -256,7 +267,7 @@ two of Vault recording something:
 
 | Health says | It means |
 |---|---|
-| *Contents verified — 13:24 today* | the file is, byte for byte, what Vault opened then and found sound |
+| *Contents verified — today @ 13:24* | the file is, byte for byte, what Vault opened then and found sound |
 | *Structure intact — changed since verified* | the file is complete, but not what Vault last verified: another device or app saved it, or it was damaged. Unlock it in Vault to find out |
 | *Structure intact — checked …* | the file is complete; Vault has never verified it (always so for KDBX 3 and KeePass 1, whose format proves too little) |
 | *Problems found — …* | the file is incomplete, or Vault found its contents damaged |
@@ -302,9 +313,9 @@ before the current version is put in its place, so the change is not lost:
 open that file in Vault to get it out. Nothing deletes it.
 
 **Connections.** Vault reads the file, closes it, and keeps the unlocked
-copy in memory, so it does not show as having the file open. The window
-therefore names the KeePass apps that are running (Vault, MacPass,
-KeePassXC, Strongbox) and *may* have it unlocked.
+copy in memory, so it does not show as having the file open. The list under
+Vault therefore includes the KeePass apps that are running (Vault, MacPass,
+KeePassXC, Strongbox), which *may* have it unlocked.
 
 **Restoring.** Quit Vault first: the restore is refused while a KeePass
 app is running, since it would save its own copy over the restored one.
