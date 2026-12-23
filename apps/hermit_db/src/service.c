@@ -856,6 +856,15 @@ cdb_service_check_now(cdb_service *s, cdb_which which)
 }
 
 /*
+ * cdb_service_busy — see service.h.
+ */
+bool
+cdb_service_busy(cdb_service *s, cdb_which which)
+{
+    return file_busy(&s->files[which]);
+}
+
+/*
  * cdb_service_backup_now — see service.h.
  */
 void

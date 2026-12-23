@@ -5,14 +5,30 @@
 #import "app_delegate.h"
 #import "db_window.h"
 
-#import <ServiceManagement/ServiceManagement.h>
-
+#import "settings_window.h"
+#import "shared_commands.h"
 #import "shared_menus.h"
 #import "shared_ui.h"
 
 #include "identity.h"
 #include "service.h"
 
+/* Every command: the lantern's menu, the menu bar and the window's toolbar
+ * are made from this table. */
+static const shared_command_t commands[] = {
+    { @"show-window", @"Show Database Window", @"", 0, SharedCommandScopeApp, nil, nil },
+    { @"check", @"Check Databases Now", @"r", NSEventModifierFlagCommand, SharedCommandScopeApp, @"checkmark.shield",
+      @"Check both databases, and read their sizes and SHA-256 again.  No password is needed for Vault's: Vault "
+       "verifies the contents itself when it unlocks or saves the file." },
+    { @"backup", @"Back Up Now", @"b", NSEventModifierFlagCommand, SharedCommandScopeApp, @"externaldrive.badge.plus",
+      @"Back up both databases now, whatever the schedule" },
+    { @"restore", @"Restore from Backup…", @"", 0, SharedCommandScopeApp, @"clock.arrow.circlepath",
+      @"Put back a backup you choose: the shared data, the Vault database or the apps’ files.  What it replaces is "
+       "kept." },
+    { @"settings", @"Settings…", @",", NSEventModifierFlagCommand, SharedCommandScopeApp, @"gearshape",
+      @"The backups’ schedule and folder, and starting at login" },
+    { @"about", @"About " @CDB_APP_NAME, @"", 0, SharedCommandScopeApp, nil, nil },
+};
 
 /* The About panel's credits. */
 static NSString * const about_motto = @"The database your apps share, and Vault's, looked after.";
@@ -20,17 +36,18 @@ static NSString * const about_motto = @"The database your apps share, and Vault'
 /* The menu bar item's artwork: the lantern, at the menu bar's icon size. */
 static const CGFloat item_icon_size = 18.0;
 
-@interface cdb_app_delegate ()
+@interface cdb_app_delegate () <NSUserInterfaceValidations>
 @property (nonatomic, strong) NSStatusItem *status_item;
 @property (nonatomic, strong) NSMenu       *item_menu;       /* on a right or ⌃ click */
 @property (nonatomic, strong) cdb_window   *window;
+@property (nonatomic, strong) cdb_settings_window *settings;  /* nil until first shown */
 @property (nonatomic, assign) cdb_service  *service;         /* owned; NULL before start */
 @end
 
 /* ── The service's hooks ────────────────────────────────────────────────── */
 
 /*
- * hook_state_changed — a fact the window shows moved: repaint it, if it is
+ * hook_state_changed — a fact the windows show moved: repaint those that are
  * up. One that is hidden is read afresh when it is shown.
  *
  * Inputs:
@@ -43,6 +60,9 @@ hook_state_changed(cdb_service *service, void *ctx)
     cdb_app_delegate *d = (__bridge cdb_app_delegate *)ctx;
     if (d.window.window.isVisible || d.window.window.isMiniaturized) {
         [d.window refresh];
+    }
+    if (d.settings.window.isVisible) {
+        [d.settings refresh];
     }
 }
 
@@ -80,6 +100,7 @@ hook_problem(cdb_service *service, const char *title, const char *message, void 
 - (void)
 applicationDidFinishLaunching:(NSNotification *)n
 {
+    shared_commands_install(commands, sizeof(commands) / sizeof(commands[0]));
     [self build_menu_bar];
     shared_ui_quit_on_signals(nil);
 
@@ -120,19 +141,9 @@ build_status_item
     button.toolTip = @CDB_APP_NAME;
 
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@CDB_APP_NAME];
-    [menu addItemWithTitle:@"Show Database Window" action:@selector(show_window:) keyEquivalent:@""];
-    [menu addItemWithTitle:@"Check Databases Now" action:@selector(check_now:) keyEquivalent:@""];
-    [menu addItemWithTitle:@"Back Up Now" action:@selector(backup_now:) keyEquivalent:@""];
-    [menu addItemWithTitle:@"Restore from Backup\u2026" action:@selector(restore_from_backup:) keyEquivalent:@""];
-    [menu addItem:NSMenuItem.separatorItem];
-    [menu addItemWithTitle:@"About " @CDB_APP_NAME action:@selector(show_about:) keyEquivalent:@""];
-    [menu addItem:NSMenuItem.separatorItem];
+    shared_command_add_items(menu, @[@"show-window", @"check", @"backup", @"restore", shared_command_rule,
+                                     @"settings", shared_command_rule, @"about", shared_command_rule]);
     [menu addItemWithTitle:@"Quit " @CDB_APP_NAME action:@selector(terminate:) keyEquivalent:@"q"];
-    for (NSMenuItem *item in menu.itemArray) {
-        if (item.action != @selector(terminate:)) {
-            item.target = self;
-        }
-    }
     self.item_menu = menu;
 }
 
@@ -147,9 +158,9 @@ build_menu_bar
     NSMenu *bar = [[NSMenu alloc] initWithTitle:@""];
 
     NSMenu *app_menu = shared_menu_add(bar, @CDB_APP_NAME);
-    [app_menu addItemWithTitle:@"About " @CDB_APP_NAME action:@selector(show_about:) keyEquivalent:@""].target = self;
-    [app_menu addItem:NSMenuItem.separatorItem];
+    shared_command_add_items(app_menu, @[@"about", shared_command_rule, @"settings", shared_command_rule]);
     shared_menu_add_app_items(app_menu, @CDB_APP_NAME);
+    shared_command_add_items(shared_menu_add(bar, @"Database"), @[@"check", @"backup", @"restore"]);
 
     shared_menu_add_edit_items(shared_menu_add(bar, @"Edit"));
     shared_menu_add_window_menu(bar, @[
@@ -187,90 +198,170 @@ item_clicked:(id)sender
     }
 }
 
+/* ── Commands ───────────────────────────────────────────────────────────── */
+
 /*
- * show_window: — the menu's Show Database Window.
+ * run_show_window — Show Database Window.
  *
- * Inputs:
- *   sender — the item (unused)
+ * Inputs (as each of these):
+ *   target — the delegate
+ *   sender — the item
  */
-- (void)
-show_window:(id)sender
+static void
+run_show_window(id target, id sender)
 {
-    [self.window show_below:self.status_item.button];
+    cdb_app_delegate *d = target;
+    [d.window show_below:d.status_item.button];
 }
 
 /*
- * check_now: — the menu's Check Databases Now: the integrity check of
- * both, the verdicts in the window (and a tool panel when one is bad).
- *
- * Inputs:
- *   sender — the item (unused)
+ * run_check — Check Databases Now: both, the verdicts in the window (and a
+ * tool panel when one is bad).
  */
-- (void)
-check_now:(id)sender
+static void
+run_check(id target, id sender)
 {
-    cdb_service_check_now(self.service, cdb_shared);
-    cdb_service_check_now(self.service, cdb_vault);
+    cdb_app_delegate *d = target;
+    cdb_service_check_now(d.service, cdb_shared);
+    cdb_service_check_now(d.service, cdb_vault);
 }
 
 /*
- * backup_now: — the menu's Back Up Now, for both databases.
- *
- * Inputs:
- *   sender — the item (unused)
+ * run_backup — Back Up Now: both; the window says when they land.
  */
-- (void)
-backup_now:(id)sender
+static void
+run_backup(id target, id sender)
 {
-    cdb_service_backup_now(self.service);
+    cdb_app_delegate *d = target;
+    cdb_service_backup_now(d.service);
+    [d.window refresh];
 }
 
 /*
- * restore_from_backup: — the menu's Restore from Backup…: the window
- * comes up under the item, then its Restore… runs (choose, confirm) for
- * the database it shows.
- *
- * Inputs:
- *   sender — the item (unused)
+ * run_restore — Restore from Backup…: over the window, brought up first if
+ * it is not.
  */
-- (void)
-restore_from_backup:(id)sender
+static void
+run_restore(id target, id sender)
 {
-    [self.window show_below:self.status_item.button];
-    [self.window restore_from_backup:sender];
+    cdb_app_delegate *d = target;
+    if (!d.window.window.isVisible) {
+        run_show_window(d, sender);
+    }
+    [d.window restore_from_backup:sender];
 }
 
 /*
- * validateMenuItem: — the item menu's actions that need the database open
- * are off while it is closed (a restore running).
+ * run_settings — Settings….
+ */
+static void
+run_settings(id target, id sender)
+{
+    cdb_app_delegate *d = target;
+    if (d.settings == nil) {
+        d.settings = [[cdb_settings_window alloc] init_with_service:d.service];
+    }
+    [NSApp activate];
+    [d.settings refresh];
+    [d.settings showWindow:nil];
+}
+
+/*
+ * run_about — the standard About panel, as the other apps show it.
+ */
+static void
+run_about(id target, id sender)
+{
+    [NSApp activate];
+    shared_ui_show_about(about_motto, nil);
+}
+
+/*
+ * may_check — while the shared database is open (it is closed during its
+ * restore) and neither is being checked.
+ *
+ * Inputs (as each of these):
+ *   target — the delegate
+ *   item   — the item
+ *   state  — its look, left as it is
+ *
+ * Output: YES when the command can run.
+ */
+static BOOL
+may_check(id target, id item, SharedCommandState *state)
+{
+    cdb_service *s = ((cdb_app_delegate *)target).service;
+    return s != NULL && cdb_service_db(s) != NULL &&
+           !cdb_service_checking(s, cdb_shared) &&
+           !cdb_service_checking(s, cdb_vault);
+}
+
+/*
+ * may_back_up — while the shared database is open and no backup is running.
+ */
+static BOOL
+may_back_up(id target, id item, SharedCommandState *state)
+{
+    cdb_service *s = ((cdb_app_delegate *)target).service;
+    return s != NULL && cdb_service_db(s) != NULL && !cdb_service_backing_up(s, cdb_shared) &&
+           !cdb_service_backing_up(s, cdb_vault);
+}
+
+/*
+ * may_restore — while the shared database is open and nothing is reading or
+ * replacing either file.
+ */
+static BOOL
+may_restore(id target, id item, SharedCommandState *state)
+{
+    cdb_service *s = ((cdb_app_delegate *)target).service;
+    return s != NULL && cdb_service_db(s) != NULL && !cdb_service_busy(s, cdb_shared) &&
+           !cdb_service_busy(s, cdb_vault);
+}
+
+/*
+ * is_running — once the service has started.
+ */
+static BOOL
+is_running(id target, id item, SharedCommandState *state)
+{
+    return ((cdb_app_delegate *)target).service != NULL;
+}
+
+static const shared_command_handler_t handlers[] = {
+    { @"show-window", run_show_window, is_running },
+    { @"check", run_check, may_check },
+    { @"backup", run_backup, may_back_up },
+    { @"restore", run_restore, may_restore },
+    { @"settings", run_settings, is_running },
+    { @"about", run_about, NULL },
+};
+static const size_t handler_count = sizeof(handlers) / sizeof(handlers[0]);
+
+/*
+ * run_app_command: — run the command an item stands for.
+ *
+ * Inputs:
+ *   sender — the item
+ */
+- (void)
+run_app_command:(id)sender
+{
+    shared_command_run(handlers, handler_count, self, sender);
+}
+
+/*
+ * validateUserInterfaceItem: — whether an item's command can run now.
  *
  * Inputs:
  *   item — the item
  *
- * Output: NO for Check, Back Up and Restore while the database is closed.
+ * Output: YES when it can.
  */
 - (BOOL)
-validateMenuItem:(NSMenuItem *)item
+validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item
 {
-    if (item.action == @selector(check_now:) || item.action == @selector(backup_now:) ||
-        item.action == @selector(restore_from_backup:)) {
-        return self.service != NULL && cdb_service_db(self.service) != NULL;
-    }
-    return YES;
-}
-
-/*
- * show_about: — the standard About panel, as the other apps show it: the
- * lantern, the motto, "Hermit OS · BSD License", and "built <date>".
- *
- * Inputs:
- *   sender — the item (unused)
- */
-- (void)
-show_about:(id)sender
-{
-    [NSApp activate];
-    shared_ui_show_about(about_motto, nil);
+    return shared_command_validate(handlers, handler_count, self, item, NULL);
 }
 
 /* ── Quit ────────────────────────────────────────────────────────────────── */

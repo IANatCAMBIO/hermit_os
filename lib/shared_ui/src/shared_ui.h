@@ -566,6 +566,48 @@ NSTextField *shared_ui_note(NSString *text, CGFloat width);
 NSButton *shared_ui_link(NSString *title, id target, SEL action);
 
 /*
+ * shared_ui_number_field — a small right-aligned field for a whole number,
+ * shared_look_number_w wide.  Its action is sent when editing ends by any
+ * route (Return, Tab, a click elsewhere), so a typed value is not lost by
+ * leaving the field.
+ *
+ * Inputs:
+ *   target — receives the action
+ *   action — sent when editing ends
+ *
+ * Output: the field.
+ */
+NSTextField *shared_ui_number_field(id target, SEL action);
+
+/*
+ * shared_ui_stepper — the stepper beside a number field.  It holds the
+ * pair's range, and its last valid value while the field shows half-typed
+ * text.  It does not wrap.
+ *
+ * Inputs:
+ *   min, max — the range
+ *   step     — what one click adds or takes away
+ *   target   — receives the action
+ *   action   — sent on each click
+ *
+ * Output: the stepper.
+ */
+NSStepper *shared_ui_stepper(NSInteger min, NSInteger max, NSInteger step, id target, SEL action);
+
+/*
+ * shared_ui_show_number — bring a number field and its stepper to one value,
+ * held to the stepper's range.
+ *
+ * Inputs:
+ *   value   — the value wanted (a typed one may be out of range)
+ *   field   — the field
+ *   stepper — the stepper
+ *
+ * Output: the value shown.
+ */
+NSInteger shared_ui_show_number(NSInteger value, NSTextField *field, NSStepper *stepper);
+
+/*
  * shared_ui_copy_link — a borderless "copy" link to sit beside a value
  * (a path, a digest), as in the Files app's Get Info: shared_ui_link
  * worded "copy".

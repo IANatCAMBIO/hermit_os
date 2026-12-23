@@ -243,8 +243,20 @@ bool cdb_service_scanning(cdb_service *service, cdb_which which);
 void cdb_service_scan_peers(cdb_service *service, cdb_which which);
 
 /*
+ * cdb_service_busy — whether a pass over a database is running, so that no
+ * restore, and no other file, can take its place now.
+ *
+ * Inputs:
+ *   service — the service
+ *   which   — the database
+ *
+ * Output: true while a check, probe, backup or restore of it is.
+ */
+bool cdb_service_busy(cdb_service *service, cdb_which which);
+
+/*
  * cdb_service_probe — read the file's size and digest again on a worker
- * (the window opening, or Update's plate refresh); state_changed when
+ * (the window opening, or a check); state_changed when
  * they land.  A probe already running is left to finish; a newer one
  * outdates it.  For the Vault database it is the whole check
  * (cdb_service_check_now), so that the verdict is never about contents
@@ -257,7 +269,7 @@ void cdb_service_scan_peers(cdb_service *service, cdb_which which);
 void cdb_service_probe(cdb_service *service, cdb_which which);
 
 /*
- * cdb_service_check_now — Update: the integrity check on a worker, then
+ * cdb_service_check_now — Check Now: the integrity check on a worker, then
  * the probe.  Ignored while a check is running.  Its verdict lands in
  * the health, and reaches the problem hook when anything is wrong.
  *

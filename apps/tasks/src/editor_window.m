@@ -298,33 +298,6 @@ time_text(NSDatePicker *picker)
 }
 
 /*
- * count_stepper — the stepper beside a count field.  It holds the count's
- * last valid value: the field may show half-typed text, the stepper never
- * does.
- *
- * Inputs:
- *   min, max — the range
- *   target   — the editor
- *   action   — sent when the arrows change the value
- *
- * Output:
- *   new stepper.
- */
-static NSStepper *
-count_stepper(int min, int max, id target, SEL action)
-{
-    NSStepper *stepper = [[NSStepper alloc] initWithFrame:NSZeroRect];
-
-    stepper.minValue   = min;
-    stepper.maxValue   = max;
-    stepper.increment  = 1;
-    stepper.valueWraps = NO;
-    stepper.target     = target;
-    stepper.action     = action;
-    return stepper;
-}
-
-/*
  * list_scroll — put a one-column list table in a bordered scroll view of
  * the lists' fixed height.
  *
@@ -1124,7 +1097,7 @@ build_recurrence
     self.every_field = entry_field(@"", count_field_w,
         @"How often this task comes back, counted from its due date.  Completing an "
         @"iteration moves the due date on by this much.", self);
-    self.every_stepper = count_stepper(TASK_EDIT_EVERY_MIN, TASK_EDIT_EVERY_MAX, self,
+    self.every_stepper = shared_ui_stepper(TASK_EDIT_EVERY_MIN, TASK_EDIT_EVERY_MAX, 1, self,
                                        @selector(stepper_changed:));
     self.unit_popup = tasks_popup_button(units, self, @selector(recur_control_changed:));
     NSStackView *every = row_stack(@[form_label(@"Repeat every"), self.every_field,

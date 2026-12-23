@@ -16,7 +16,7 @@
 static const double cdb_look_first_poll_s = 5.0;
 
 /* How often the integrity check runs on its own, after the one at launch
- * (Update runs it at any time).  Once a day: PRAGMA integrity_check walks
+ * (Check Now runs it at any time).  Once a day: PRAGMA integrity_check walks
  * every page, so it is not something to run every minute.                   */
 static const double cdb_look_check_interval_s = 24.0 * 60.0 * 60.0;
 
@@ -30,7 +30,7 @@ static const double cdb_look_peer_scan_s = 5.0;
 
 /* ── The window (db_window.h) ─────────────────────────────────────────────── */
 
-static const double cdb_look_window_w     = 432.0;  /* the content, whichever database it shows */
+static const double cdb_look_window_w     = 432.0;  /* the content at its narrowest */
 static const double cdb_look_text_w       = 380.0;  /* wrapped text: window_w less the margins and indent */
 static const double cdb_look_path_w       = 220.0;  /* the path and the format, wrapped in the plate */
 static const double cdb_look_switch_gap   = 14.0;   /* under the switch between the databases */
@@ -45,7 +45,6 @@ static const double cdb_look_plate_pad_v  = 8.0;
 static const double cdb_look_plate_radius = 6.0;
 static const double cdb_look_plate_col_gap = 8.0;   /* a plate label to its value            */
 static const double cdb_look_plate_row_gap = 2.0;
-static const double cdb_look_number_w     = 52.0;   /* the interval and retention fields     */
 static const double cdb_look_below_item   = 4.0;    /* the window's top, under the menu bar item */
 
 /* How much of the 64-character digest the plate shows: enough to compare

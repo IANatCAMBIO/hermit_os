@@ -27,8 +27,8 @@ keeper, whether or not Notes or Tasks happens to be running.
   runs one SQLite)
 
 **Clone and build.** The app compiles in the `shared_data` module (the
-database itself) and two files of `shared_ui` (the tool panel and a few
-AppKit helpers), both from `lib/` in the Hermit OS repository:
+database itself) and `shared_ui` (the interface parts all the apps have in
+common), both from `lib/` in the Hermit OS repository:
 
 ```sh
 git clone https://github.com/IANatCAMBIO/hermit_os.git
@@ -78,7 +78,7 @@ backup at once. If the file is in iCloud Drive, macOS may ask once whether
 the app may read files there.
 
 **Start at login.** A keeper that is not running makes no backups. The
-window's **Launch** section (or System Settings ▸ General ▸ Login Items)
+checkbox in **Settings > General** (or System Settings ▸ General ▸ Login Items)
 registers the app as a login item. macOS may ask you to allow it the
 first time.
 
@@ -93,7 +93,7 @@ with a notice: a lock file beside the database says who has it.
 
 Everything is reversible.
 
-1. Open the window from the lantern and turn off **Start at login**, or
+1. Turn off starting at login in **Settings > General**, or
    remove Hermit OS Database Manager under System Settings ▸ General ▸ Login Items.
 2. Quit it from the lantern's menu (right-click or ⌃-click ▸ Quit).
 3. Delete `~/Applications/hermit_db.app`.
@@ -110,9 +110,9 @@ and the Vault backups. The Vault database itself is not in it.
   only lock on being its keeper.
 - **Integrity checked without being asked** — `PRAGMA integrity_check` and
   `PRAGMA foreign_key_check`, plus the cross-table rules the two apps rely
-  on, at launch and daily; **Update** runs them now. A problem is shown
+  on, at launch and daily; **Check Databases Now** runs them now. A problem is shown
   the moment it is found.
-- **Hourly verified backups** — `VACUUM INTO` copies, verified before they
+- **Daily verified backups** — `VACUUM INTO` copies, verified before they
   count, named in UTC, the oldest removed only after a new one is good;
   the policy lives in the database itself.
 - **Restore in place, with a way back** — choose a backup and it becomes
@@ -130,8 +130,7 @@ and the Vault backups. The Vault database itself is not in it.
   name and pid, and a plain account of what a crash can leave behind
   (nothing that is a connection: log content, a backup claim, an
   unfinished backup folder).
-- **A window, not a Settings tab** — everything the Database section of
-  the two apps' Settings used to show, under the lantern.
+- **Out of the way** — a lantern in the menu bar, its window under it.
 - **An agent skill for the same file** — `skill/` is the `hermit_data`
   skill: the schema, the note format, tested SQL recipes, first aid, and
   Python scripts that change notes and action items exactly as the apps

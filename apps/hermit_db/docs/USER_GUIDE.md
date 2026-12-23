@@ -5,6 +5,7 @@ in [BUILD.md](BUILD.md).
 
 - [The lantern and its menu](#the-lantern-and-its-menu)
 - [The window](#the-window)
+- [Settings](#settings)
 - [Connections](#connections)
 - [The integrity check](#the-integrity-check)
 - [Backups](#backups)
@@ -23,24 +24,27 @@ click** opens the window under it, or closes it when it is up. A
 | Item | Does |
 |---|---|
 | Show Database Window | the window, under the lantern |
-| Check Databases Now | the integrity check of both databases, now (as **Update** in the window) |
-| Back Up Now | one backup pass of each database, whatever the schedule |
-| Restore from Backup… | the window, then its **Restore…** for the database it shows (see [Restoring a backup](#restoring-a-backup)) |
+| Check Databases Now (⌘R) | the integrity check of both databases, now, and their sizes and SHA-256 read again |
+| Back Up Now (⌘B) | one backup pass of each database, whatever the schedule |
+| Restore from Backup… | the window, then the choice of a backup (see [Restoring a backup](#restoring-a-backup)) |
+| Settings… (⌘,) | the backups' schedule and folder, and starting at login (see [Settings](#settings)) |
 | About Hermit OS Database Manager | the About panel: version and build date |
 | Quit Hermit OS Database Manager | stops the daemon: no backups or checks until it runs again |
+
+The shortcuts work while one of the app's windows is in front.
 
 Hovering the lantern shows the latest event: the last backup made, the last
 check's verdict, or why the last pass failed.
 
 ## The window
 
-One column, the Database section the Notes and Tasks Settings windows
-used to have, moved here.
+The toolbar has Check Databases Now, Back Up Now, Restore from Backup… and, at
+the right, Settings…. A wider window shows long paths on fewer lines; its
+height is its content's.
 
 **Shared Data | Vault**, the switch at the top, says which database
 everything under it is about: the one Notes, Tasks and Browser share, or
-Vault's (see [The Vault database](#the-vault-database)). The
-backup settings are the same on both sides: there is one set of them.
+Vault's (see [The Vault database](#the-vault-database)).
 
 **The plate** states facts about the file and never changes it:
 
@@ -52,27 +56,27 @@ backup settings are the same on both sides: there is one set of them.
 | Size on disk | the file's size, free pages included |
 | SHA-256 | the file's fingerprint as it stands, shortened; the tooltip and **copy** have the whole of it. A database in use changes with the next edit, so this moves. |
 
-**Update** runs the integrity check and re-reads every line.
-
-**Back up both databases automatically** is the master switch for the one
-schedule. **Every _n_ minutes, keeping _m_ of each** sets the interval (0
-backs up only on Back Up Now) and the retention (at least 1). The line
-under them names the folder the copies go to, warns when that folder is
-inside the database's own, says when the last backup was made, and
-repeats why the last pass failed if it did. **Change Folder…** picks the
-destination; **Back Up Now** backs up both databases regardless of the
-schedule.
+**Backups** names the folder the copies go to, warns when that folder is
+inside the database's own, says when the last backup was made, and repeats why
+the last pass failed if it did.
 
 **Connections** says who has the database open and what a crash left
 behind (see [Connections](#connections)).
 
-**Start Hermit OS Database Manager at login** registers the app as a login item
-(see [Starting at login](#starting-at-login)).
+## Settings
 
-The line at the bottom shows the latest event.
+**Backups.** *Back up both databases automatically* is the master switch for
+the one schedule, which covers both databases. *Every _n_ minutes, keeping _m_
+of each* sets the interval (0 backs up only on Back Up Now) and the retention
+(at least 1). *Change Folder…* picks where the copies go. While the shared
+database is closed (during its restore) these controls are off.
 
-Every control writes through at once: the policy goes into the database's
-own `shared_settings` table, so it holds wherever that file is opened.
+**General.** *Start Hermit OS Database Manager at login* registers the app as a
+login item (see [Starting at login](#starting-at-login)).
+
+Every control writes through at once: the backup policy goes into the
+database's own `shared_settings` table, so it holds wherever that file is
+opened.
 
 ## Connections
 
@@ -108,7 +112,7 @@ uid counter is ahead of every uid, no subtask of a subtask, every tag is
 carried by something, both change counters exist).
 
 It runs at launch, once a day while the app is running, and on
-**Update** or **Check Databases Now**. It runs on a read-only connection
+**Check Databases Now**. It runs on a read-only connection
 of its own and writes nothing: a verdict stamped into the file would make
 the check change the file it measured, and the fingerprint beside it
 move. So the verdict lives in memory for the life of the process and
@@ -116,7 +120,7 @@ does not survive a restart — the plate says "Not checked" until the
 launch check lands.
 
 A check that finds problems, or cannot run, is shown in a panel at once,
-whoever asked for it. One that passes is a line in the status bar and
+whoever asked for it. One that passes shows on the plate and in
 the lantern's tooltip.
 
 ## Backups
@@ -171,7 +175,7 @@ backup. The policy keys are `backup_enabled`, `backup_interval_min`,
 
 ## Restoring a backup
 
-One **Restore…** puts back any of the backups: it tells by the file you
+**Restore from Backup…** puts back any of the backups: it tells by the file you
 choose whether that is the shared data, the Vault database
 ([its own rules](#the-vault-database)) or the apps' files, and asks before
 it does anything.
@@ -180,13 +184,13 @@ it does anything.
 first. What is there now moves into a `pre-restore-files-…` folder beside the
 database, which nothing deletes.
 
-**The shared data:** **Restore…** in the window (or **Restore from Backup…**
-in the lantern's menu) replaces the database with a copy you choose, in place: the file
+**The shared data:** **Restore from Backup…**, in the toolbar or the lantern's
+menu, replaces the database with a copy you choose, in place: the file
 keeps its path, so Notes, Tasks and Browser open the restored data
 without being pointed anywhere.
 
 1. Quit Notes, Tasks and Browser.
-2. Press **Restore…** and choose a file. The panel opens in the backup
+2. Choose **Restore from Backup…**, then a file. The panel opens in the backup
    folder; the names carry the time in UTC, the Date Modified column in
    local time. Any shared database file will do, including one a restore
    moved aside.
@@ -212,9 +216,8 @@ What happens, in order:
 6. the copy takes the database's place, and the app opens it and runs the
    integrity check.
 
-While it runs, the window shows **Restoring…**, Back Up Now, Update and
-Restore… are off, and Quit is refused until it ends. The outcome is the status
-line; a failure is also shown in a panel. A backup made by an older
+While it runs, the window shows **Restoring…**, the commands are off, and Quit
+is refused until it ends. A failure is shown in a panel. A backup made by an older
 version of the apps is migrated when it is opened, after a backup of its
 own.
 
@@ -236,7 +239,7 @@ backups stay. If it is in iCloud Drive, macOS may ask whether the app may
 read files there, and a file iCloud has evicted is downloaded when it is
 checked.
 
-**The check** runs at launch, daily, on Update, and when a backup fails.
+**The check** runs at launch, daily, on Check Databases Now, and when a backup fails.
 Without the password it can tell whether the file is complete:
 
 | Format | What is checked |
@@ -291,7 +294,7 @@ its own.
 With the backup folder in iCloud Drive, a KeePass app on a phone can open
 `Master.kdbx` there and keep opening the same file. It is brought up to date
 within a minute or so of a change to the Vault database, never from a
-damaged file, and only while **Back up** is on.
+damaged file, and only while automatic backups are on.
 
 **Use it for reading only.** Nothing done to it comes back to the Vault
 database. If it was changed there, it is renamed `changed-Master-….kdbx`
@@ -305,7 +308,7 @@ KeePassXC, Strongbox) and *may* have it unlocked.
 
 **Restoring.** Quit Vault first: the restore is refused while a KeePass
 app is running, since it would save its own copy over the restored one.
-Then **Restore…** and choose a backup; the question that follows says
+Then **Restore from Backup…** and choose a backup; the question that follows says
 whether Vault verified its contents. It must be complete, and not one Vault
 found damaged; the current file,
 damaged or not, is copied into the backup folder as `pre-restore-…`, which
@@ -344,12 +347,12 @@ database, the login item is macOS's.
 ## Starting at login
 
 The daemon makes backups and runs checks only while it is running, so
-the window's **Launch** section registers it as a login item through
+**Settings > General** registers it as a login item through
 `SMAppService`. macOS ties the registration to the bundle that made it:
 register from the installed copy in `~/Applications`, not from a `make
 run` in the source tree. The first registration may need your approval
 under System Settings ▸ General ▸ Login Items; the checkbox shows the
-real state after the attempt. Turning it off there, or in the window,
+real state after the attempt. Turning it off there, or in Settings,
 unregisters it.
 
 ## Running from the source tree

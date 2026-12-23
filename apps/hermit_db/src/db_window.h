@@ -7,12 +7,11 @@
  * about; the controls are the same ones.  For the Vault database, Choose
  * Database… says which file it is and Stop Managing forgets it.
  *
- * The plate (health, the file, what it holds, its size and digest) and
- * Update; the rotating backups (the switch, the schedule, where they
- * land, Change Folder…, Restore…, Back Up Now); who has the database open and what
- * a crash left behind; and whether the app starts at login.  Every control writes through
- * at once — the policy to shared_settings, where the backups read it — so
- * there is no OK or Apply.  Main thread only.
+ * The plate says how the database is (health, the file, what it holds, its
+ * size and digest); under it, where its backups go and when the last was
+ * made, and who has it open or left something behind.  The toolbar has the
+ * commands; the backups' schedule is in Settings (settings_window.h).  The
+ * window can be made wider; its height is its content's.  Main thread only.
  */
 
 #import <Cocoa/Cocoa.h>
@@ -34,7 +33,7 @@
 
 /*
  * refresh — every line from the service: the plate, the backup line, the
- * buttons' state.  Called when the service says a fact
+ * toolbar's state.  Called when the service says a fact
  * moved and whenever the window is shown.
  */
 - (void)refresh;

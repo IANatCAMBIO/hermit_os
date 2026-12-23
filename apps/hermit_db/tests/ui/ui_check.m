@@ -2,7 +2,7 @@
  * ui_check.m — the window (src/db_window.h) built in-process on a scratch
  * database: its chrome (a titled window, no header bar), every line of
  * the plate filled once the launch check lands, the backup line's folder
- * and warning, the login row, the Vault side with and without a file; light and dark PNG
+ * and warning, the commands, Settings, the Vault side with and without a file; light and dark PNG
  * snapshots; the window released on close.  Needs no Screen Recording or
  * Accessibility permission.
  *
@@ -11,12 +11,45 @@
 
 #import <Cocoa/Cocoa.h>
 
+#import "app_delegate.h"
 #import "db_window.h"
+#import "settings_window.h"
+#import "shared_commands.h"
 
 #include "check.h"
 #include "vault_proof.h"
 #include "identity.h"
 #include "service.h"
+
+/* What the test asks of the delegate beyond its header. */
+@interface cdb_app_delegate ()
+- (cdb_service *)service;
+- (cdb_window *)window;
+- (void)setWindow:(cdb_window *)window;
+- (cdb_settings_window *)settings;
+- (void)run_app_command:(id)sender;
+@end
+
+/*
+ * item_enabled — a toolbar item's state, validated now.
+ *
+ * Inputs:
+ *   window — the window
+ *   ident  — the item's identifier
+ *
+ * Output: true when it can be clicked.
+ */
+static bool
+item_enabled(NSWindow *window, NSString *ident)
+{
+    for (NSToolbarItem *item in window.toolbar.items) {
+        if ([item.itemIdentifier isEqualToString:ident]) {
+            [item validate];
+            return item.enabled;
+        }
+    }
+    return false;
+}
 
 /*
  * view_with_identifier — the first view under `root` with an identifier.
@@ -106,11 +139,14 @@ main(int argc, char *argv[])
     [NSApplication sharedApplication];
     NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
 
-    cdb_service_hooks hooks = { 0 };
-    char             *err   = NULL;
-    cdb_service      *s     = cdb_service_start(&hooks, NULL, &err);
+    cdb_app_delegate *delegate = [[cdb_app_delegate alloc] init];
+    NSApp.delegate = delegate;
+    @autoreleasepool {               /* or its leftovers would hold the window */
+        [delegate applicationDidFinishLaunching:[NSNotification notificationWithName:@"test" object:nil]];
+    }
+    cdb_service *s = delegate.service;
     if (s == NULL) {
-        fprintf(stderr, "cannot start the service: %s\n", err != NULL ? err : "?");
+        fprintf(stderr, "the service did not start\n");
         return 2;
     }
 
@@ -119,7 +155,7 @@ main(int argc, char *argv[])
      * has gone.                                                            */
     __weak NSWindow *weak_win = nil;
     @autoreleasepool {
-        cdb_window *controller = [[cdb_window alloc] init_with_service:s];
+        cdb_window *controller = delegate.window;
         NSWindow   *win        = controller.window;
         [controller showWindow:nil];
 
@@ -128,15 +164,17 @@ main(int argc, char *argv[])
               (win.styleMask & NSWindowStyleMaskFullSizeContentView) == 0 && win.titleVisibility == NSWindowTitleVisible,
               "chrome: an ordinary title bar, no header bar");
         check(![win isKindOfClass:NSPanel.class], "chrome: a window, not a panel");
+        check(win.toolbar.items.count == 5 && win.toolbarStyle == NSWindowToolbarStyleExpanded &&
+              win.toolbar.displayMode == NSToolbarDisplayModeIconOnly && !win.toolbar.allowsUserCustomization,
+              "chrome: the toolbar");
 
         NSView *root = win.contentView;
         NSTextField *health = (NSTextField *)view_with_identifier(root, @"health");
         NSTextField *data   = (NSTextField *)view_with_identifier(root, @"data");
         NSTextField *backup = (NSTextField *)view_with_identifier(root, @"backup-path");
-        NSButton    *login  = (NSButton *)view_with_identifier(root, @"login");
         NSTextField *peers  = (NSTextField *)view_with_identifier(root, @"peers");
         NSTextField *left   = (NSTextField *)view_with_identifier(root, @"leftovers");
-        check(health && data && backup && login && peers && left, "plate: every line is present");
+        check(health && data && backup && peers && left, "plate: every line is present");
         check([health.stringValue isEqualToString:@"Checking…"], "plate: the launch check shows as Checking…");
         check(view_with_identifier(root, @"status") == nil, "status: there is no status line");
 
@@ -153,6 +191,15 @@ main(int argc, char *argv[])
               "backups: the default folder beside the database, with its warning, and no backup yet");
         NSString *db_dir = @(path).stringByDeletingLastPathComponent;
         check([backup.stringValue containsString:db_dir], "backups: the folder named is the sandbox's");
+        check(item_enabled(win, @"check") && item_enabled(win, @"backup") && item_enabled(win, @"restore") &&
+              item_enabled(win, @"settings"), "commands: all can run once the check is done");
+        cdb_service_check_now(s, cdb_shared);
+        check(!item_enabled(win, @"check") && !item_enabled(win, @"restore") && item_enabled(win, @"settings"),
+              "commands: no check or restore during a check");
+        end = CFAbsoluteTimeGetCurrent() + 20.0;
+        while (cdb_service_busy(s, cdb_shared) && CFAbsoluteTimeGetCurrent() < end) {
+            check_pump(NULL, 0.05);
+        }
         cdb_service_scan_peers(s, cdb_shared);
         end = CFAbsoluteTimeGetCurrent() + 20.0;
         while (cdb_service_scanning(s, cdb_shared) && CFAbsoluteTimeGetCurrent() < end) {
@@ -168,6 +215,54 @@ main(int argc, char *argv[])
         win.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
         check(snapshot(win, dir, @"window-dark"), "snapshot: dark");
         win.appearance = nil;
+
+        /* A wider window: the path takes fewer lines. */
+        CGFloat narrow_h = NSHeight(win.frame), edge = NSMaxY(win.frame);
+        [win setFrame:NSMakeRect(NSMinX(win.frame), NSMinY(win.frame), 900, narrow_h) display:YES];
+        check(NSWidth(win.frame) == 900 && NSHeight(win.frame) < narrow_h && NSMaxY(win.frame) == edge,
+              "resize: wider is lower, the top edge kept");
+        check(all_text_fits(win.contentView), "resize: no text is cut off");
+        check(snapshot(win, dir, @"window-wide"), "snapshot: wide");
+        [win setFrame:NSMakeRect(NSMinX(win.frame), NSMinY(win.frame), win.minSize.width, NSHeight(win.frame))
+              display:YES];
+        check(NSHeight(win.frame) == narrow_h, "resize: and back");
+
+        /* Settings: the schedule reaches the database, and the window follows. */
+        [delegate run_app_command:shared_command_menu_item(@"settings", nil)];
+        cdb_settings_window *settings = delegate.settings;
+        NSView    *pane   = settings.window.contentView;
+        NSButton  *on     = (NSButton *)view_with_identifier(pane, @"backup-on");
+        NSControl *keep   = (NSControl *)view_with_identifier(pane, @SHARED_SETTING_BACKUP_KEEP);
+        NSControl *folder = (NSControl *)view_with_identifier(pane, @"folder");
+        check(settings.window.isVisible && settings.window.toolbar == nil, "settings: shown, without a toolbar");
+        check(on.state == NSControlStateValueOn && keep.enabled && keep.integerValue == SHARED_BACKUP_KEEP_DEFAULT,
+              "settings: backups are on, with the usual number kept");
+        check([folder.stringValue hasPrefix:@"In /"], "settings: the folder is named");
+        NSControl *interval = (NSControl *)view_with_identifier(pane, @SHARED_SETTING_BACKUP_INTERVAL_MIN);
+        check([interval.stringValue isEqualToString:@"1440"], "settings: a day, in plain digits");
+        [interval sendAction:interval.action to:interval.target];
+        check(cdb_policy_value(cdb_service_db(s), SHARED_SETTING_BACKUP_INTERVAL_MIN) == 1440,
+              "settings: and it is read back as it is shown");
+        keep.integerValue = 100000;
+        [keep sendAction:keep.action to:keep.target];
+        check(keep.integerValue == SHARED_BACKUP_KEEP_MAX &&
+              cdb_policy_value(cdb_service_db(s), SHARED_SETTING_BACKUP_KEEP) == SHARED_BACKUP_KEEP_MAX,
+              "settings: a number is held to its range and stored");
+        check(all_text_fits(pane), "layout: settings: no text is cut off");
+        check(snapshot(settings.window, dir, @"settings-backups"), "snapshot: Settings, Backups");
+        [on performClick:nil];
+        check(cdb_policy_value(cdb_service_db(s), SHARED_SETTING_BACKUP_ENABLED) == 0 && !keep.enabled,
+              "settings: backups off");
+        [controller refresh];
+        check([backup.stringValue hasPrefix:@"Automatic backups are off."], "backups: the window says so");
+        [on performClick:nil];
+        [settings show_section:@"general"];
+        check_pump(NULL, 0.5);
+        check(view_with_identifier(pane, @"login") != nil, "settings: starting at login");
+        check(all_text_fits(pane), "layout: settings, general: no text is cut off");
+        check(snapshot(settings.window, dir, @"settings-general"), "snapshot: Settings, General");
+        [settings close];
+        [controller refresh];
 
         /* The Vault side: nothing chosen, then a file. */
         NSTextField *file   = (NSTextField *)view_with_identifier(root, @"path");
@@ -227,9 +322,11 @@ main(int argc, char *argv[])
 
         weak_win = win;
         [win close];
+        delegate.window = nil;
     }
     check_pump(NULL, 0.2);
     check(weak_win == nil, "lifetime: the closed window is released");
-    cdb_service_stop(s);
+    check([delegate applicationShouldTerminate:NSApp] == NSTerminateNow && delegate.service == NULL,
+          "quit: the service stops");
     return check_result();
 }

@@ -17,8 +17,7 @@
 
 /* ── Metrics and limits ─────────────────────────────────────────────── */
 
-/* The Cleanup retention's number field and its stepper. */
-static const CGFloat   number_field_w       = 52.0;  /* a number field, as Notes' */
+/* The Cleanup retention's row. */
 static const CGFloat   stepper_gap          = 2.0;   /* a field to its stepper */
 
 /* ── The Appearance options ─────────────────────────────────────────── */
@@ -47,59 +46,6 @@ static const option_spec_t appearance_options[] = {
 #define APPEARANCE_OPTION_COUNT (sizeof(appearance_options) / sizeof(appearance_options[0]))
 
 /* ── View factories ─────────────────────────────────────────────────── */
-
-/*
- * number_field — a right-aligned field for a small whole number.  Its
- * action is sent when editing ends by any route (Return, Tab, a click
- * elsewhere), so a typed value is not lost by leaving the field.
- *
- * Inputs:
- *   width  — the field's width in points
- *   target — receives the action
- *   action — sent when editing ends
- *
- * Output:
- *   configured field.
- */
-static NSTextField *
-number_field(CGFloat width, id target, SEL action)
-{
-    NSTextField *field = [NSTextField textFieldWithString:@""];
-
-    field.alignment = NSTextAlignmentRight;
-    field.target    = target;
-    field.action    = action;
-    field.cell.sendsActionOnEndEditing = YES;
-    [field.widthAnchor constraintEqualToConstant:width].active = YES;
-    return field;
-}
-
-/*
- * number_stepper — the stepper beside a number_field.  It also holds the
- * pair's range, which is what a typed value is clamped to.
- *
- * Inputs:
- *   lo, hi — the range
- *   step   — what one click adds or takes away
- *   target — receives the action
- *   action — sent on each click
- *
- * Output:
- *   configured stepper.
- */
-static NSStepper *
-number_stepper(NSInteger lo, NSInteger hi, NSInteger step, id target, SEL action)
-{
-    NSStepper *stepper = [[NSStepper alloc] initWithFrame:NSZeroRect];
-
-    stepper.minValue   = lo;
-    stepper.maxValue   = hi;
-    stepper.increment  = step;
-    stepper.valueWraps = NO;
-    stepper.target     = target;
-    stepper.action     = action;
-    return stepper;
-}
 
 /*
  * button_row — push buttons hugging the right edge of a full-width row, in
@@ -281,12 +227,12 @@ retention_row
         if (task_cleanup_units()[i] == unit) chosen = (NSInteger)i;
     }
 
-    self.cleanup_field   = number_field(number_field_w, self, @selector(retention_changed:));
-    self.cleanup_stepper = number_stepper(TASK_CLEANUP_AFTER_MIN, TASK_CLEANUP_AFTER_MAX, 1,
-                                          self, @selector(retention_changed:));
+    self.cleanup_field   = shared_ui_number_field(self, @selector(retention_changed:));
+    self.cleanup_stepper = shared_ui_stepper(TASK_CLEANUP_AFTER_MIN, TASK_CLEANUP_AFTER_MAX, 1,
+                                             self, @selector(retention_changed:));
     self.cleanup_unit    = tasks_popup_button(units, self, @selector(retention_changed:));
     [self.cleanup_unit selectItemAtIndex:chosen];
-    [self show_number:after field:self.cleanup_field stepper:self.cleanup_stepper];
+    shared_ui_show_number(after, self.cleanup_field, self.cleanup_stepper);
 
     self.cleanup_field.toolTip =
         @"How long a completed task is kept. Months and years are calendar months and "
@@ -615,28 +561,6 @@ toggle_option:(NSButton *)sender
 /* ── Cleanup ─────────────────────────────────────────────────────────── */
 
 /*
- * show_number:field:stepper: — bring a field and its stepper to one value,
- * held to the stepper's range.
- *
- * Inputs:
- *   value   — the value wanted (a typed one may be out of range)
- *   field   — the pair's field
- *   stepper — the pair's stepper, which holds the range
- *
- * Output:
- *   the value shown.
- */
-- (NSInteger)
-show_number:(NSInteger)value field:(NSTextField *)field stepper:(NSStepper *)stepper
-{
-    NSInteger shown = MAX((NSInteger)stepper.minValue, MIN((NSInteger)stepper.maxValue, value));
-
-    field.integerValue   = shown;
-    stepper.integerValue = shown;
-    return shown;
-}
-
-/*
  * cutoff_text — the date a task has to have been completed before to be
  * old enough to go, as a date rather than as "6 months": the phrase the
  * setting is written in cannot say whether that is before or after the
@@ -757,9 +681,7 @@ retention_changed:(NSControl *)sender
 {
     NSInteger after = sender == self.cleanup_unit
         ? self.cleanup_stepper.integerValue
-        : [self show_number:sender.integerValue
-                      field:self.cleanup_field
-                    stepper:self.cleanup_stepper];
+        : shared_ui_show_number(sender.integerValue, self.cleanup_field, self.cleanup_stepper);
     NSInteger unit = self.cleanup_unit.indexOfSelectedItem;
 
     task_cleanup_policy_set((gint)after,

@@ -35,7 +35,7 @@ static const char * const month_names[12] = {
 #define DETAIL_PASSED    "PRAGMA integrity_check and PRAGMA foreign_key_check " \
                          "both passed against this file."
 #define DETAIL_SILENT    "The check gave no further detail."
-#define DETAIL_UNCHECKED "Nothing has verified this database yet.  Press Update."
+#define DETAIL_UNCHECKED "Nothing has verified this database yet.  Choose Check Databases Now."
 #define DETAIL_PROVED    "The file is complete, and Vault opened exactly these bytes with your " \
                          "key and found every block of the contents sound: %s."
 #define DETAIL_OUTDATED  "The file is complete, but it has changed since Vault last verified its " \

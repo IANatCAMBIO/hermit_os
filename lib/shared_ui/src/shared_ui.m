@@ -1060,6 +1060,52 @@ shared_ui_link(NSString *title, id target, SEL action)
 }
 
 /*
+ * shared_ui_number_field — see shared_ui.h.
+ */
+NSTextField *
+shared_ui_number_field(id target, SEL action)
+{
+    NSTextField *field = [NSTextField textFieldWithString:@""];
+
+    field.alignment = NSTextAlignmentRight;
+    field.target    = target;
+    field.action    = action;
+    field.cell.sendsActionOnEndEditing = YES;
+    [field.widthAnchor constraintEqualToConstant:shared_look_number_w].active = YES;
+    return field;
+}
+
+/*
+ * shared_ui_stepper — see shared_ui.h.
+ */
+NSStepper *
+shared_ui_stepper(NSInteger min, NSInteger max, NSInteger step, id target, SEL action)
+{
+    NSStepper *stepper = [[NSStepper alloc] initWithFrame:NSZeroRect];
+
+    stepper.minValue   = min;
+    stepper.maxValue   = max;
+    stepper.increment  = step;
+    stepper.valueWraps = NO;
+    stepper.target     = target;
+    stepper.action     = action;
+    return stepper;
+}
+
+/*
+ * shared_ui_show_number — see shared_ui.h.
+ */
+NSInteger
+shared_ui_show_number(NSInteger value, NSTextField *field, NSStepper *stepper)
+{
+    NSInteger shown = MAX((NSInteger)stepper.minValue, MIN((NSInteger)stepper.maxValue, value));
+
+    field.stringValue    = [NSString stringWithFormat:@"%ld", (long)shown];   /* no "1,440" */
+    stepper.integerValue = shown;
+    return shown;
+}
+
+/*
  * shared_ui_copy_link — a "copy" link.
  * Inputs/output are documented in shared_ui.h.
  */

@@ -151,6 +151,8 @@ static const double shared_look_day_planner_resize_h    = 8.0;    /* a block's e
 static const double shared_look_day_planner_block_inset = 2.0;    /* a block's left/right inset        */
 static const double shared_look_day_planner_time_w      = 2.0;    /* the current-time line's height    */
 
+static const double shared_look_number_w = 52.0;   /* shared_ui_number_field's width */
+
 /* ── Settings windows (shared_settings.h) ──────────────────────────────────── */
 
 static const double shared_look_settings_w       = 560.0; /* the window's width at its narrowest  */
