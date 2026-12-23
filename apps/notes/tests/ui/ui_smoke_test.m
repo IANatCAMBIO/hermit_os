@@ -2009,12 +2009,14 @@ test_drop_last_line(void)
 
         check(!app.drop_files_last_line, "dropped files go where they are dropped by default");
         on_note_view_drop_files(view, @[file], NSMakePoint(300, 36));    /* the title line */
+        on_note_view_finish_inserts(view);
         check(on_document_block(doc, text_line(0))->text->objects->len == 1 &&
               on_document_block(doc, last)->text->objects->len == 0,
               "a drop lands on the line it was dropped on");
 
         app.drop_files_last_line = TRUE;
         on_note_view_drop_files(view, @[file], NSMakePoint(300, 36));
+        on_note_view_finish_inserts(view);
         const OnText *end = on_document_block(doc, last)->text;
         check(on_document_block(doc, text_line(0))->text->objects->len == 1 && end->objects->len == 1 &&
               g_array_index(end->objects, OnInlineObject, 0).offset == end->text->len - ON_OBJ_CHAR_LEN,

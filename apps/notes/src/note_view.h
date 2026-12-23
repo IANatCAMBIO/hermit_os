@@ -166,7 +166,7 @@ void on_note_view_toggle_paragraph(NotesNoteView *view, guint32 flag);
 void on_note_view_insert_image(NotesNoteView *view, NSURL *url);
 
 /*
- * on_note_view_finish_inserts — put the pictures still being read into the
+ * on_note_view_finish_inserts — put the files still being read into the
  * note now, waiting for them: the note is about to be saved and closed.
  *
  * Inputs:

@@ -22,8 +22,10 @@
 #include "note_edit.h"
 #include "utf_index.h"
 
+#include <copyfile.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -1555,43 +1557,60 @@ picture_png(NSURL *url)
 }
 
 /*
- * file_store — store a file in a note_file row of the note (streamed, at
- * once).
+ * note_local_copy — a file copied to the temporary folder, for as long as
+ * this lives.
+ */
+@interface note_local_copy : NSObject
+@property (nonatomic, strong) NSURL *url;
+@end
+
+@implementation note_local_copy
+
+/*
+ * dealloc — the copy goes too.
+ */
+- (void)
+dealloc
+{
+    if (_url != nil) unlink(_url.fileSystemRepresentation);
+}
+
+@end
+
+/*
+ * read_file — get a file ready to go into a note.  Blocks for as long as the
+ * file's volume takes (a server, a file still in iCloud): off the main
+ * thread.  A file is copied rather than stored at once, because a save
+ * drops every stored file its note does not name yet; the copy is a clone
+ * on this Mac's own disk.
  *
  * Inputs:
- *   v      — the view (its database and note)
- *   url    — the file
- *   reason — receives why it was not stored (a short phrase)
+ *   url — the file
  *
- * Output: the row's id, or 0 with *reason set: a folder, an unreadable file,
- *         one over ON_FILE_MAX_BYTES, a view with no note.
+ * Output: a picture's PNG bytes (NSData), any other file's note_local_copy,
+ *         or why it cannot be attached (NSString, a short phrase).
  */
-static gint64
-file_store(NotesNoteView *v, NSURL *url, NSString **reason)
+static id
+read_file(NSURL *url)
 {
+    if (is_picture(url)) {
+        NSData *png = picture_png(url);
+        if (png != nil) return png;
+    }
     NSNumber *is_dir = nil, *size = nil;
     [url getResourceValue:&is_dir forKey:NSURLIsDirectoryKey error:NULL];
     [url getResourceValue:&size forKey:NSURLFileSizeKey error:NULL];
-    if (is_dir.boolValue) {
-        *reason = @"a folder cannot be attached";
-        return 0;
-    }
-    if (size == nil) {
-        *reason = @"it could not be read";
-        return 0;
-    }
-    if (size.unsignedLongLongValue > ON_FILE_MAX_BYTES) {
-        *reason = [NSString stringWithFormat:@"it is over %d MB", ON_FILE_MAX_BYTES / 1000000];
-        return 0;
-    }
-    if (v.note_id == 0) {
-        *reason = @"this note cannot take files";
-        return 0;
-    }
-    gint64 id = on_db_note_file_add(v.app->db, v.note_id, url.fileSystemRepresentation,
-                                    url.lastPathComponent.UTF8String);
-    if (id == 0) *reason = @"it could not be stored";
-    return id;
+    if (is_dir.boolValue) return @"a folder cannot be attached";
+    if (size == nil) return @"it could not be read";
+    if (size.unsignedLongLongValue > ON_FILE_MAX_BYTES)
+        return [NSString stringWithFormat:@"it is over %d MB", ON_FILE_MAX_BYTES / 1000000];
+    note_local_copy *copy = [[note_local_copy alloc] init];
+    copy.url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
+                                       [@"note_file_" stringByAppendingString:NSUUID.UUID.UUIDString]]];
+    if (copyfile(url.fileSystemRepresentation, copy.url.fileSystemRepresentation, NULL,
+                 COPYFILE_DATA | COPYFILE_CLONE) != 0)
+        return @"it could not be read";
+    return copy;
 }
 
 /*
@@ -1602,36 +1621,46 @@ file_store(NotesNoteView *v, NSURL *url, NSString **reason)
  * notice.
  *
  * Inputs:
- *   v    — the view
- *   urls — the files, in order
- *   pngs — the pictures among them, read (picture_png)
+ *   v     — the view
+ *   urls  — the files, in order
+ *   files — each of them as read_file returned it, in the same order
  *
  * Output: none.
  */
 static void
-insert_read_files(NotesNoteView *v, NSArray<NSURL *> *urls, NSDictionary<NSURL *, NSData *> *pngs)
+insert_read_files(NotesNoteView *v, NSArray<NSURL *> *urls, NSArray *files)
 {
     NSMutableArray<NSString *> *refused = [NSMutableArray array];
     OnBlock *tiles = NULL;               /* the run of files being gathered  */
     on_document_begin_group(v.doc);
-    for (NSURL *url in urls) {
-        NSData *png = pngs[url];
-        if (png != nil) {
+    for (NSUInteger k = 0; k < urls.count; k++) {
+        id file = files[k];
+        if ([file isKindOfClass:NSData.class]) {
             if (tiles != NULL) insert_block_at_caret(v, tiles);
             tiles = NULL;
-            insert_block_at_caret(v, image_block(png));
+            insert_block_at_caret(v, image_block(file));
             continue;
         }
+        const char *name = urls[k].lastPathComponent.UTF8String;
         NSString *reason = nil;
-        gint64    id     = file_store(v, url, &reason);
-        if (id == 0) {
-            [refused addObject:[NSString stringWithFormat:@"%@ — %@", url.lastPathComponent, reason]];
+        gint64    row    = 0;
+        if ([file isKindOfClass:NSString.class]) {
+            reason = file;
+        } else if (v.note_id == 0) {
+            reason = @"this note cannot take files";
+        } else {
+            row = on_db_note_file_add(v.app->db, v.note_id,
+                                      ((note_local_copy *)file).url.fileSystemRepresentation, name);
+            if (row == 0) reason = @"it could not be stored";
+        }
+        if (reason != nil) {
+            [refused addObject:[NSString stringWithFormat:@"%@ — %@", urls[k].lastPathComponent, reason]];
             continue;
         }
         if (tiles == NULL) tiles = on_block_new_text(ON_BLOCK_PARA);
         gsize at = tiles->text->text->len;
         on_text_append(tiles->text, ON_OBJ_CHAR, ON_OBJ_CHAR_LEN, 0);
-        on_text_add_file(tiles->text, at, id, url.lastPathComponent.UTF8String);
+        on_text_add_file(tiles->text, at, row, name);
     }
     if (tiles != NULL) insert_block_at_caret(v, tiles);
     on_document_end_group(v.doc);
@@ -1641,8 +1670,8 @@ insert_read_files(NotesNoteView *v, NSArray<NSURL *> *urls, NSDictionary<NSURL *
 }
 
 /*
- * insert_files — insert_read_files, once the pictures among the files have
- * been read (insert_later).  Files with no picture among them go in at once.
+ * insert_files — insert_read_files, once the files have been read
+ * (insert_later).
  *
  * Inputs:
  *   v    — the view
@@ -1653,22 +1682,16 @@ insert_read_files(NotesNoteView *v, NSArray<NSURL *> *urls, NSDictionary<NSURL *
 static void
 insert_files(NotesNoteView *v, NSArray<NSURL *> *urls)
 {
-    NSArray<NSURL *> *pictures = [urls filteredArrayUsingPredicate:
-        [NSPredicate predicateWithBlock:^BOOL(NSURL *url, NSDictionary *bindings) { return is_picture(url); }]];
-    if (pictures.count == 0) {
-        insert_read_files(v, urls, @{});
-        return;
-    }
     __weak NotesNoteView *wv = v;
     insert_later(v, ^id {
-        NSMutableDictionary<NSURL *, NSData *> *pngs = [NSMutableDictionary dictionary];
-        for (NSURL *url in pictures) {
+        NSMutableArray *files = [NSMutableArray arrayWithCapacity:urls.count];
+        for (NSURL *url in urls) {
             @autoreleasepool {
-                pngs[url] = picture_png(url);
+                [files addObject:read_file(url)];
             }
         }
-        return pngs;
-    }, ^(id pngs) { insert_read_files(wv, urls, pngs); });
+        return files;
+    }, ^(id files) { insert_read_files(wv, urls, files); });
 }
 
 /*
