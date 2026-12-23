@@ -13,22 +13,7 @@
 #import <Cocoa/Cocoa.h>
 #import "browser_view.h"
 #import "util.h"
-
-static int failures;
-
-/*
- * check — records one test result and prints it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description
- */
-static void
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) failures++;
-}
+#import "test_check.h"
 
 /*
  * column_offered — whether files_sort_columns() offers a column.
@@ -123,7 +108,6 @@ main(void)
 
         [ud removePersistentDomainForName:NSProcessInfo.processInfo.processName];
 
-        printf("%s\n", failures ? "FAILED" : "all passed");
-        return failures ? 1 : 0;
+        return check_result();
     }
 }

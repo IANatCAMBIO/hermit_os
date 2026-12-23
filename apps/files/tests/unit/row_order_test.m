@@ -14,22 +14,7 @@
 #import <Cocoa/Cocoa.h>
 #import "browser_view.h"
 #import "util.h"
-
-static int failures;
-
-/*
- * check — records one test result and prints it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description
- */
-static void
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) failures++;
-}
+#import "test_check.h"
 
 /*
  * pump — runs the main run loop, so the listing's background work lands.
@@ -186,7 +171,6 @@ main(void)
         [NSUserDefaults.standardUserDefaults
             removePersistentDomainForName:NSBundle.mainBundle.bundleIdentifier
                                           ?: NSProcessInfo.processInfo.processName];
-        printf("%s\n", failures ? "FAILED" : "all passed");
-        return failures ? 1 : 0;
+        return check_result();
     }
 }

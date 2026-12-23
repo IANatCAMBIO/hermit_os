@@ -11,7 +11,7 @@
  * Nothing here deletes anything: the scanner only reports.
  */
 
-#include "../check.h"
+#include "test_check.h"
 #include "orphan.h"
 #include "scan.h"
 #include "util.h"
@@ -513,5 +513,5 @@ main(void)
             printf("  note: could not remove %s\n", home);
     }
 
-    return check_summary();
+    return check_result();
 }

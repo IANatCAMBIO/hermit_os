@@ -29,8 +29,8 @@ all: $(OBJS) $(TEST_BIN)
 build/%.o: src/%.m Makefile | build
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-build/shared_ui_test.o: tests/shared_ui_test.m tests/check.h Makefile | build
-	$(CC) $(CFLAGS) -I tests -c -o $@ $<
+build/shared_ui_test.o: tests/shared_ui_test.m ../test/test_check.h Makefile | build
+	$(CC) $(CFLAGS) -I ../test -c -o $@ $<
 
 $(TEST_BIN): build/shared_ui_test.o $(OBJS)
 	$(CC) -o $@ $^ $(LDFLAGS)

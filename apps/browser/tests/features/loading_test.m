@@ -29,7 +29,7 @@ wait_loaded(browser_window *tab)
 {
     __block BOOL done = NO;
     [tab when_loaded:^(BOOL ok) { (void)ok; done = YES; }];
-    check(check_wait(^int { return done; }, 15), "load: it ends");
+    check(check_wait(^bool { return done; }, 15), "load: it ends");
 }
 
 /*
@@ -89,7 +89,7 @@ main(void)
         /* Asked of the page itself: web_view.URL is the stopped load's. */
         __block NSString *shown = nil;
         [tab.web_view evaluateJavaScript:@"location.hostname" completionHandler:^(id value, NSError *error) { (void)error; shown = value; }];
-        check(check_wait(^int { return shown != nil; }, 5) && [shown isEqualToString:@"127.0.0.1"]
+        check(check_wait(^bool { return shown != nil; }, 5) && [shown isEqualToString:@"127.0.0.1"]
               && [[tab valueForKey:@"current_host"] isEqualToString:shown], "host: a load that is stopped does not change it");
         [tab load_url:other];
         wait_loaded(tab);

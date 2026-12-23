@@ -25,5 +25,5 @@ test-unit: build/game_test
 	build/game_test
 	@echo "test-unit: ok"
 
-build/game_test: tests/unit/game_test.c build/game.o $(MAKEFILES_USED) | build
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< build/game.o
+build/game_test: tests/unit/game_test.c $(CHECK_H) build/game.o $(MAKEFILES_USED) | build
+	$(CC) $(CFLAGS) $(TEST_FLAGS) $(LDFLAGS) -o $@ $< build/game.o

@@ -112,11 +112,11 @@ ACID3_SRC    = tests/features/acid3_test.m
 FEATURE_BINS = $(patsubst tests/features/%.m,build/feature_%,$(filter-out $(ACID3_SRC),$(wildcard tests/features/*_test.m)))
 UI_CHECK     = build/ui_check.app
 
-build/unit_%: tests/unit/%.c tests/check.h $(CORE_OBJS) $(MAKEFILES_USED) | build
-	$(CC) $(CFLAGS) -I tests $(LDFLAGS) -o $@ $< $(CORE_OBJS) $(CORE_LIBS)
+build/unit_%: tests/unit/%.c $(CHECK_H) $(CORE_OBJS) $(MAKEFILES_USED) | build
+	$(CC) $(CFLAGS) $(TEST_FLAGS) $(LDFLAGS) -o $@ $< $(CORE_OBJS) $(CORE_LIBS)
 
-build/feature_%: tests/features/%.m tests/check.h $(APP_OBJS) $(MAKEFILES_USED) | build
-	$(CC) $(MFLAGS) -I tests $(LDFLAGS) -o $@ $< $(APP_OBJS) $(LDLIBS)
+build/feature_%: tests/features/%.m $(CHECK_H) $(APP_OBJS) $(MAKEFILES_USED) | build
+	$(CC) $(MFLAGS) $(TEST_FLAGS) $(LDFLAGS) -o $@ $< $(APP_OBJS) $(LDLIBS)
 
 # A native plugin for the plugin feature test, built as a plugin author
 # would build one (src/plugin_api.h); the test is told where it is.
@@ -125,9 +125,9 @@ TEST_PLUGIN = build/libtest_plugin.dylib
 $(TEST_PLUGIN): tests/features/test_plugin.c src/plugin_api.h $(MAKEFILES_USED) | build
 	$(CC) $(CFLAGS) $(LDFLAGS) -dynamiclib -o $@ $<
 
-$(UI_CHECK): tests/ui/ui_check.m tests/check.h $(APP_OBJS) $(BUNDLE) $(MAKEFILES_USED) | build
+$(UI_CHECK): tests/ui/ui_check.m $(CHECK_H) $(APP_OBJS) $(BUNDLE) $(MAKEFILES_USED) | build
 	@rm -rf $@ && mkdir -p $@/Contents/MacOS
-	$(CC) $(MFLAGS) -I tests $(LDFLAGS) -o $@/Contents/MacOS/ui_check $< $(APP_OBJS) $(LDLIBS)
+	$(CC) $(MFLAGS) $(TEST_FLAGS) $(LDFLAGS) -o $@/Contents/MacOS/ui_check $< $(APP_OBJS) $(LDLIBS)
 	@ln -s $(CURDIR)/$(RSRC) $@/Contents/Resources
 	@plutil -create xml1 $@/Contents/Info.plist
 	@plutil -insert CFBundleExecutable -string ui_check $@/Contents/Info.plist

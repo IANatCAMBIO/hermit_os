@@ -346,7 +346,7 @@ main(int argc, const char *argv[])
             /* A new window shows the bundled start page, not the home page,
              * with the keyboard in the empty address field. */
             [second show_start_page];
-            check(check_wait(^int { return !second.web_view.loading && [second.web_view.title isEqualToString:@"New Tab"]; }, 10)
+            check(check_wait(^bool { return !second.web_view.loading && [second.web_view.title isEqualToString:@"New Tab"]; }, 10)
                   && second.current_url.length == 0,
                   "browser window: a new window shows the start page, its address empty (about:blank)");
             NSTextField *new_address = [second valueForKey:@"address"];
@@ -355,7 +355,7 @@ main(int argc, const char *argv[])
                   && new_editor.selectedRange.location == 0 && new_editor.selectedRange.length == new_editor.string.length,
                   "browser window: the start page leaves the keyboard in the address field, its text selected");
             [second.window close];
-            check(check_wait(^int { return [browser_window all_windows].count == 1; }, 2), "browser window: the closed second window leaves the list");
+            check(check_wait(^bool { return [browser_window all_windows].count == 1; }, 2), "browser window: the closed second window leaves the list");
             check(tab.window.minSize.width >= 400, "browser window: a minimum size");
             check(tab.web_view != nil && tab.web_view.superview != nil, "browser window: the web view is in it");
             [tab load_url:[NSURL fileURLWithPath:page]];
@@ -380,7 +380,7 @@ main(int argc, const char *argv[])
                   && back_item.action == @selector(run_command:) && !back_item.showsIndicator,
                   "browser window: Back and Forward run their commands and hold a menu");
             [tab load_url:[NSURL URLWithString:[[NSURL fileURLWithPath:page].absoluteString stringByAppendingString:@"?second"]]];
-            check(check_wait(^int { return !tab.web_view.loading && tab.web_view.canGoBack; }, 10), "browser window: a second page loaded");
+            check(check_wait(^bool { return !tab.web_view.loading && tab.web_view.canGoBack; }, 10), "browser window: a second page loaded");
             [back_item.menu.delegate menuNeedsUpdate:back_item.menu];
             [forward_item.menu.delegate menuNeedsUpdate:forward_item.menu];
             NSMenuItem *earlier = back_item.menu.numberOfItems == 1 ? back_item.menu.itemArray[0] : nil;
@@ -388,7 +388,7 @@ main(int argc, const char *argv[])
                   && ![earlier.toolTip hasSuffix:@"?second"] && forward_item.menu.numberOfItems == 0,
                   "browser window: Back's menu lists the earlier page by title, Forward's is empty");
             [NSApp sendAction:earlier.action to:earlier.target from:earlier];
-            check(check_wait(^int { return !tab.web_view.loading && tab.web_view.canGoForward; }, 10)
+            check(check_wait(^bool { return !tab.web_view.loading && tab.web_view.canGoForward; }, 10)
                   && ![tab.current_url hasSuffix:@"?second"], "browser window: choosing a page from Back's menu goes there");
             [forward_item.menu.delegate menuNeedsUpdate:forward_item.menu];
             check(forward_item.menu.numberOfItems == 1 && [forward_item.menu.itemArray[0].toolTip hasSuffix:@"?second"],
@@ -884,20 +884,20 @@ main(int argc, const char *argv[])
             NSString *site = @"https://site.example/";
             /* Not the page's own address: a reload of a string loaded twice at one address brings back the first. */
             [shield_tab.web_view loadHTMLString:@"<title>Shielded</title><p>s</p>" baseURL:[NSURL URLWithString:@"https://site.example/start"]];
-            check(check_wait(^int { return !shield_tab.load_pending && [shield_tab.current_host isEqualToString:@"site.example"]; }, 5),
+            check(check_wait(^bool { return !shield_tab.load_pending && [shield_tab.current_host isEqualToString:@"site.example"]; }, 5),
                   "shield: a page on a host loaded");
             __block WKContentRuleList *test_rules = nil;
             WKContentRuleListStore *rule_store = [WKContentRuleListStore storeWithURL:[NSURL fileURLWithPath:[NSString stringWithFormat:@"%s/rules", scratch]]];
             [rule_store compileContentRuleListForIdentifier:@"ui-check" encodedContentRuleList:
                  @"[{\"trigger\":{\"url-filter\":\"blocked\\\\.example\"},\"action\":{\"type\":\"block\"}}]"
                                      completionHandler:^(WKContentRuleList *list, NSError *error) { test_rules = list; }];
-            check(check_wait(^int { return test_rules != nil; }, 5), "shield: a test rule list compiled");
+            check(check_wait(^bool { return test_rules != nil; }, 5), "shield: a test rule list compiled");
             [shield_tab.web_view.configuration.userContentController addContentRuleList:test_rules];
             NSString *shield_page = @"<title>Shielded</title><img src=\"https://blocked.example/ad.png?v=1\">"
                                     @"<div id=\"ad\" style=\"height:40px\">ad</div><p class=\"promo big\">promo</p>"
                                     @"<section class=\"box\"><b>bold</b></section>";
             [shield_tab.web_view loadHTMLString:shield_page baseURL:[NSURL URLWithString:site]];
-            check(check_wait(^int { return !shield_tab.load_pending && shield_tab.page_report.blocked == 1; }, 5),
+            check(check_wait(^bool { return !shield_tab.load_pending && shield_tab.page_report.blocked == 1; }, 5),
                   "shield: WebKit reports the blocked image to the tab's page report");
             check([shield_tab.page_report.hosts isEqualToArray:@[@"blocked.example"]]
                   && [shield_tab.page_report.items isEqualToArray:@[@"https://blocked.example/ad.png"]],
@@ -968,18 +968,18 @@ main(int argc, const char *argv[])
              * loaded again after. */
             [rows[0] performClick:nil];
             check_spin(0.5);   /* the reload under way */
-            check(check_wait(^int { return !shield_tab.load_pending && !context.adblock.busy; }, 10)
+            check(check_wait(^bool { return !shield_tab.load_pending && !context.adblock.busy; }, 10)
                   && [context.adblock allows_item:@"https://blocked.example/ad.png" on_site:@"site.example"]
                   && [row_label(item_rows().firstObject).stringValue isEqualToString:@"/ad.png  allowed by you"]
                   && item_rows().firstObject.state == NSControlStateValueOff,
                   "shield: unticking a blocked item allows it on the site; it stays listed, marked as the user's choice");
             [item_rows().firstObject performClick:nil];
             check_spin(0.5);
-            check(check_wait(^int { return !shield_tab.load_pending && !context.adblock.busy; }, 10)
+            check(check_wait(^bool { return !shield_tab.load_pending && !context.adblock.busy; }, 10)
                   && [context.adblock allowed_items_on_site:@"site.example"].count == 0,
                   "shield: ticking it again hands the item back to the lists");
             [shield_tab.web_view loadHTMLString:shield_page baseURL:[NSURL URLWithString:site]];
-            check(check_wait(^int { return !shield_tab.load_pending; }, 5), "shield: the page loaded again");
+            check(check_wait(^bool { return !shield_tab.load_pending; }, 5), "shield: the page loaded again");
 
             /* The element picker: the page's own events are dispatched
              * from the client world, where the picker listens; a click
@@ -990,7 +990,7 @@ main(int argc, const char *argv[])
                 __block BOOL answered = NO;
                 [shield_tab.web_view callAsyncJavaScript:js arguments:args inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld
                                        completionHandler:^(id value, NSError *error) { result = value; answered = YES; }];
-                check_wait(^int { return answered; }, 5);
+                check_wait(^bool { return answered; }, 5);
                 return result;
             };
             NSString *pick_js = @"if (typeof window.browser_picker_done !== 'function') { return false; }"
@@ -1008,12 +1008,12 @@ main(int argc, const char *argv[])
             check_spin(0.2);
             check([page_js(pick_js, @{ @"q": @"section.box b" }) boolValue], "picker: a third pick");
             NSArray<NSString *> *picked = @[@"#ad", @"p.promo.big", @"section.box > b:nth-of-type(1)"];
-            check(check_wait(^int { return [[context.adblock hidden_on_site:@"site.example"] isEqualToArray:picked]; }, 5),
+            check(check_wait(^bool { return [[context.adblock hidden_on_site:@"site.example"] isEqualToArray:picked]; }, 5),
                   "picker: hidden on the site by id, by tag and class names, and under an ancestor with a class");
             [shield_tab start_element_picker];
             check_spin(0.2);
             page_js(@"document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;", @{});
-            check(check_wait(^int { return [page_js(@"return typeof window.browser_picker_done;", @{}) isEqualToString:@"undefined"]
+            check(check_wait(^bool { return [page_js(@"return typeof window.browser_picker_done;", @{}) isEqualToString:@"undefined"]
                                        || [page_js(@"return window.browser_picker_done === null;", @{}) boolValue]; }, 5)
                   && [context.adblock hidden_on_site:@"site.example"].count == 3,
                   "picker: Esc stops it with nothing hidden");
@@ -1025,12 +1025,12 @@ main(int argc, const char *argv[])
             page_js(@"window.before_reset = true; return true;", @{});
             [restore_button performClick:nil];
             check_spin(0.5);
-            check(check_wait(^int { return !shield_tab.load_pending && [context.adblock hidden_on_site:@"site.example"].count == 0
+            check(check_wait(^bool { return !shield_tab.load_pending && [context.adblock hidden_on_site:@"site.example"].count == 0
                                            && [page_js(@"return window.before_reset === undefined;", @{}) boolValue]; }, 10),
                   "shield: Restore Hidden forgets them and reloads the page (a new document)");
             site_switch = (NSSwitch *)view_of_class(shield_popover.contentViewController.view, NSSwitch.class);
             [site_switch performClick:nil];
-            check(check_wait(^int { return !shield_tab.load_pending && ![context.adblock blocks_host:@"site.example"]; }, 5)
+            check(check_wait(^bool { return !shield_tab.load_pending && ![context.adblock blocks_host:@"site.example"]; }, 5)
                   && shield_popover.shown && site_switch.state == NSControlStateValueOff,
                   "shield: the switch allows the site's ads and reloads, and the popover stays");
             check([shield_tab validateUserInterfaceItem:tab_shield] && tab_shield.image == shared_ui_symbol(@"shield.slash", 0.0),
@@ -1041,7 +1041,7 @@ main(int argc, const char *argv[])
             [context.adblock set_host:@"site.example" blocks:YES];
             [shield_popover close];
             /* Closing animates: the command would close it again rather than open a new one. */
-            check(check_wait(^int { return !shield_popover.shown; }, 2), "shield: the popover closed");
+            check(check_wait(^bool { return !shield_popover.shown; }, 2), "shield: the popover closed");
             /* A transient popover closes itself on the mouse-down of a click
              * outside it, and AppKit does not always count the shield as
              * inside (not while its badge is redrawn as a page loads): the
@@ -1062,7 +1062,7 @@ main(int argc, const char *argv[])
             [toggled close];   /* what the transient behaviour does on the mouse-down */
             dequeue_click(NSEventTypeLeftMouseUp, 4242);
             [shield_tab run_command:shared_command_menu_item(@"content-blocker", nil)];
-            check(check_wait(^int { return !toggled.shown; }, 2) && [shield_tab valueForKey:@"blocker_popover"] == toggled,
+            check(check_wait(^bool { return !toggled.shown; }, 2) && [shield_tab valueForKey:@"blocker_popover"] == toggled,
                   "shield: the click whose mouse-down closed the popover does not open it again");
             dequeue_click(NSEventTypeLeftMouseUp, 4243);
             [shield_tab run_command:shared_command_menu_item(@"content-blocker", nil)];
@@ -1070,7 +1070,7 @@ main(int argc, const char *argv[])
             NSPopover *reopened = [shield_tab valueForKey:@"blocker_popover"];
             check(reopened != toggled && reopened.shown, "shield: the next click opens it");
             [reopened close];
-            check(check_wait(^int { return !reopened.shown; }, 2), "shield: closed again");
+            check(check_wait(^bool { return !reopened.shown; }, 2), "shield: closed again");
 
             /* A busy page: items from three hosts, some with paths longer
              * than the popover is wide, more rows than fit before the list
@@ -1085,11 +1085,11 @@ main(int argc, const char *argv[])
                 }
             }
             /* Blocking the site again re-applied the blocker's own (empty) set over the test's list. */
-            check_wait(^int { return !context.adblock.busy; }, 10);
+            check_wait(^bool { return !context.adblock.busy; }, 10);
             check_spin(0.3);
             [shield_tab.web_view.configuration.userContentController addContentRuleList:test_rules];
             [shield_tab.web_view loadHTMLString:busy_page baseURL:[NSURL URLWithString:site]];
-            check(check_wait(^int { return !shield_tab.load_pending && shield_tab.page_report.blocked == 12; }, 5),
+            check(check_wait(^bool { return !shield_tab.load_pending && shield_tab.page_report.blocked == 12; }, 5),
                   "shield: a busy page's twelve blocked items reported");
             [shield_tab run_command:shared_command_menu_item(@"content-blocker", nil)];
             check_spin(0.3);
@@ -1138,7 +1138,7 @@ main(int argc, const char *argv[])
              * blocker has none to compile). */
             NSString *gone = @"https://blocked.example/gone.png";
             [context.adblock set_item:gone allowed:YES on_site:@"site.example"];
-            check_wait(^int { return !context.adblock.busy; }, 60);
+            check_wait(^bool { return !context.adblock.busy; }, 60);
             NSButton *(^row_for)(NSString *) = ^NSButton *(NSString *path) {
                 for (NSButton *check_box in item_rows()) {
                     if ([row_label(check_box).stringValue hasPrefix:path]) {
@@ -1158,10 +1158,10 @@ main(int argc, const char *argv[])
             check([context.adblock allows_item:gone on_site:@"site.example"] && row_for(@"/gone.png").state == NSControlStateValueOff,
                   "shield: a second click on the same row unticks the same item: allowed again");
             [context.adblock set_item:gone allowed:NO on_site:@"site.example"];
-            check_wait(^int { return !context.adblock.busy; }, 60);
+            check_wait(^bool { return !context.adblock.busy; }, 60);
             [shield_popover close];
             [shield_tab.window close];
-            check(check_wait(^int { return [browser_window all_windows].count == 1; }, 2), "shield: its tab closed");
+            check(check_wait(^bool { return [browser_window all_windows].count == 1; }, 2), "shield: its tab closed");
 
             /* A second tab, private, joins no ordinary group. */
             browser_window *tab2 = [tab open_tab_with_url:[NSURL fileURLWithPath:page] in_front:NO];
@@ -1247,7 +1247,7 @@ main(int argc, const char *argv[])
             [NSNotificationCenter.defaultCenter removeObserver:resize_watch];
             [NSNotificationCenter.defaultCenter removeObserver:resize_watch2];
             [tab3.window close];
-            check(check_wait(^int { return [browser_window all_windows].count == 1; }, 2), "tabs: the closed one is gone");
+            check(check_wait(^bool { return [browser_window all_windows].count == 1; }, 2), "tabs: the closed one is gone");
             [tab.window close];
             check_spin(0.3);
         }
@@ -1657,11 +1657,11 @@ main(int argc, const char *argv[])
                 NSHTTPCookieValue: @"value-123", NSHTTPCookieExpires: [NSDate dateWithTimeIntervalSinceNow:3600] }];
             __block BOOL cookie_set = NO;
             [WKWebsiteDataStore.defaultDataStore.httpCookieStore setCookie:probe completionHandler:^{ cookie_set = YES; }];
-            check_wait(^int { return cookie_set; }, 5);
+            check_wait(^bool { return cookie_set; }, 5);
             [NSApp sendAction:NSSelectorFromString(@"section_chosen:") to:settings from:tabs[6]];
             id cookies_pane = [settings valueForKey:@"cookies"];
             NSTableView *cookie_table = [cookies_pane valueForKey:@"table"];
-            check_wait(^int { return cookie_table.numberOfRows > 0; }, 5);
+            check_wait(^bool { return cookie_table.numberOfRows > 0; }, 5);
             NSInteger probe_row = -1;
             for (NSInteger r = 0; r < cookie_table.numberOfRows; r++) {
                 NSTableCellView *name = [cookie_table viewAtColumn:1 row:r makeIfNecessary:YES];
@@ -1679,7 +1679,7 @@ main(int argc, const char *argv[])
             NSButton *remove_cookie = [cookies_pane valueForKey:@"remove_button"];
             [NSApp sendAction:remove_cookie.action to:remove_cookie.target from:remove_cookie];
             __block BOOL gone = NO;
-            check_wait(^int {
+            check_wait(^bool {
                 [WKWebsiteDataStore.defaultDataStore.httpCookieStore getAllCookies:^(NSArray<NSHTTPCookie *> *all) {
                     gone = [[all valueForKey:@"name"] indexOfObject:@"probe"] == NSNotFound;
                 }];

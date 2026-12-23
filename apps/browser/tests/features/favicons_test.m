@@ -20,7 +20,7 @@ static void
 load(WKWebView *view, NSString *path, NSString *dir)
 {
     [view loadFileURL:[NSURL fileURLWithPath:path] allowingReadAccessToURL:[NSURL fileURLWithPath:dir]];
-    check_wait(^int { return !view.loading && view.title != nil; }, 10);
+    check_wait(^bool { return !view.loading && view.title != nil; }, 10);
     check_spin(0.2);
 }
 
@@ -75,9 +75,9 @@ main(void)
         if (port > 0) {
             NSString *base = [NSString stringWithFormat:@"http://127.0.0.1:%ld/", (long)port];
             [view loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[base stringByAppendingString:@"with.html"]]]];
-            check_wait(^int { return !view.loading && [view.title isEqualToString:@"With icon"]; }, 10);
+            check_wait(^bool { return !view.loading && [view.title isEqualToString:@"With icon"]; }, 10);
             [favicons fetch_for_web_view:view persist:YES];
-            check(check_wait(^int { return [favicons icon_for_url:base] != nil; }, 10), "fetch: the page's icon link was fetched and kept");
+            check(check_wait(^bool { return [favicons icon_for_url:base] != nil; }, 10), "fetch: the page's icon link was fetched and kept");
             NSImage *icon = [favicons icon_for_url:[base stringByAppendingString:@"other/page?x=1"]];
             check(icon != nil && icon.size.width == browser_look_favicon, "lookup: any URL of the host finds it, at the list size");
             NSString *file = [store_dir stringByAppendingPathComponent:@"127.0.0.1.png"];
@@ -88,13 +88,13 @@ main(void)
             check(centre.redComponent > 0.9 && centre.greenComponent < 0.1, "disk: the icon's pixels");
             browser_favicons *again = [[browser_favicons alloc] init_with_directory:store_dir];
             check([again icon_for_url:base] == nil, "disk: a fresh store answers from memory first (nothing yet)");
-            check(check_wait(^int { return [again icon_for_url:base] != nil; }, 10), "disk: then reads it back in the background");
+            check(check_wait(^bool { return [again icon_for_url:base] != nil; }, 10), "disk: then reads it back in the background");
 
             /* A page without an icon on another "host" (the loopback name):
              * /favicon.ico is tried and is a 404, so nothing is kept. */
             NSString *base2 = [NSString stringWithFormat:@"http://localhost:%ld/", (long)port];
             [view loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[base2 stringByAppendingString:@"without.html"]]]];
-            check_wait(^int { return !view.loading && [view.title isEqualToString:@"No icon"]; }, 10);
+            check_wait(^bool { return !view.loading && [view.title isEqualToString:@"No icon"]; }, 10);
             [favicons fetch_for_web_view:view persist:YES];
             check_spin(1.0);
             check([favicons icon_for_url:base2] == nil && ![NSFileManager.defaultManager fileExistsAtPath:[store_dir stringByAppendingPathComponent:@"localhost.png"]],
@@ -114,13 +114,13 @@ main(void)
                                     [base2 stringByAppendingString:@"without.html"], @"file:///tmp/x.html"]
                          progress:record];
             check(got_total == 2, "batch: one entry per http host, file: left out");
-            check(check_wait(^int { return got_done == got_total; }, 15), "batch: every host finished");
+            check(check_wait(^bool { return got_done == got_total; }, 15), "batch: every host finished");
             check(got_fetched == 1 && got_missing == 1, "batch: the page's icon fetched, the site without one counted");
             check([NSFileManager.defaultManager fileExistsAtPath:[batch_dir stringByAppendingPathComponent:@"127.0.0.1.png"]],
                   "batch: the icon is kept on disk");
             got_total = 99;
             [batch fetch_for_urls:@[[base stringByAppendingString:@"with.html"]] progress:record];
-            check(check_wait(^int { return got_done == got_total; }, 10) && got_fetched == 0 && got_missing == 0,
+            check(check_wait(^bool { return got_done == got_total; }, 10) && got_fetched == 0 && got_missing == 0,
                   "batch: a site that has its icon is not fetched again");
             [server terminate];
         }

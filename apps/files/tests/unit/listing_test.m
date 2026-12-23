@@ -11,26 +11,11 @@
 #import <Cocoa/Cocoa.h>
 #import "dir_listing.h"
 #import "util.h"
+#import "test_check.h"
 #include <sys/stat.h>
 #include <unistd.h>
 #include <sys/mount.h>
 #include <sys/param.h>
-
-static int failures;
-
-/*
- * check — records one test result and prints it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description
- */
-static void
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) failures++;
-}
 
 /*
  * same — compares two values that may each be nil.
@@ -269,7 +254,6 @@ main(void)
         check(files_item_at_url(missing) == nil, @"and has no record of its own");
 
         [fm removeItemAtURL:root error:nil];
-        printf("%s\n", failures ? "FAILED" : "all passed");
-        return failures ? 1 : 0;
+        return check_result();
     }
 }

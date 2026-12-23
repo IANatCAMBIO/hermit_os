@@ -81,7 +81,6 @@ resources/
   stub_icon.png the stubs' icon, shipped in AppCleaner.app; the CLI reads it
                 from the app installed in INSTALL_DIR
 tests/
-  check.h       the assertion harness the unit tests share
   unit/orphan_test.c  checks for orphan.c and the helpers it uses
   unit/stub_test.c    checks for stub.c: identity, the bundle, the stub marker
 VERSION         the bundle version; edit it to change it

@@ -3026,7 +3026,7 @@ check_reminders(TaskApp *app, NSString *dir)
                              first, 29 + day];
             tasks_notify_add(app, first, key, @"Pay the invoice", @"Overdue");
         }
-        check(wait_for(^BOOL{ return reminder_panel().visible; }),
+        check(wait_for(^bool { return reminder_panel().visible; }),
               "reminders: the panel opens on the first reminder");
 
         NSWindow *panel = reminder_panel();
@@ -3042,7 +3042,7 @@ check_reminders(TaskApp *app, NSString *dir)
         tasks_notify_add(app, second, @"sched:0:0", @"File the report", @"Due today");
         items = [panel.windowController valueForKey:@"items"];
         check(items.count == 2, "reminders: a reminder for another task adds a row");
-        check(wait_for(^BOOL{ return [panel.title isEqualToString:@"Tasks - 2 Reminders"]; }),
+        check(wait_for(^bool { return [panel.title isEqualToString:@"Tasks - 2 Reminders"]; }),
               "reminders: the title pluralises");
 
         check(snapshot(panel, dir, @"reminders"), "snapshot: reminders, one with a repeat badge");

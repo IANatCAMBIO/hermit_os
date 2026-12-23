@@ -49,10 +49,10 @@ test-features:
 # from a throwaway bundle under build/ holding the viewer as the app does.
 UI_CHECK = build/ui_check.app/Contents
 
-$(UI_CHECK)/MacOS/ui_check: tests/ui/ui_check.m $(filter-out build/main.o,$(OBJS)) $(VIEWER) $(VENDOR) $(MAKEFILES_USED) | build
+$(UI_CHECK)/MacOS/ui_check: tests/ui/ui_check.m $(CHECK_H) $(filter-out build/main.o,$(OBJS)) $(VIEWER) $(VENDOR) $(MAKEFILES_USED) | build
 	@rm -rf build/ui_check.app && mkdir -p $(@D)
 	$(call copy_viewer,$(UI_CHECK)/Resources)
-	$(CC) $(MFLAGS) $(LDFLAGS) -o $@ $< $(filter %.o,$^) $(LDLIBS)
+	$(CC) $(MFLAGS) $(TEST_FLAGS) $(LDFLAGS) -o $@ $< $(filter %.o,$^) $(LDLIBS)
 
 test-ui: $(UI_CHECK)/MacOS/ui_check
 	$<

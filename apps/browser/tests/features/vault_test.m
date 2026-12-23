@@ -111,7 +111,7 @@ run_js(WKWebView *view, NSString *script)
         result = [value description] ?: error.localizedDescription;
         done   = 1;
     }];
-    check_wait(^int { return done; }, 5);
+    check_wait(^bool { return done; }, 5);
     return result;
 }
 
@@ -137,7 +137,7 @@ static NSString *
 button_at(browser_window *tab, NSString *doc, NSString *field)
 {
     __block NSString *at = @"";
-    check_wait(^int {
+    check_wait(^bool {
         at = run_js(tab.web_view, [NSString stringWithFormat:button_script, doc, field]);
         return at.length > 0;
     }, 0.7);
@@ -159,7 +159,7 @@ open_page(browser_window *tab, NSString *body, NSString *base)
                                   @"<script>var sent=0;addEventListener('submit',e=>{sent++;e.preventDefault()})</script>", body]
                          baseURL:[NSURL URLWithString:base]];
     check_spin(0.1);
-    check_wait(^int { return !tab.web_view.loading; }, 10);
+    check_wait(^bool { return !tab.web_view.loading; }, 10);
 }
 
 /*
@@ -206,7 +206,7 @@ menu_after(browser_window *tab, NSString *field)
 {
     popped = nil;
     click_at(tab, button_at(tab, @"document", field), 0, 0);
-    check_wait(^int { return popped != nil; }, 2);
+    check_wait(^bool { return popped != nil; }, 2);
     return [[popped.itemArray valueForKey:@"title"] componentsJoinedByString:@", "] ?: @"";
 }
 
@@ -229,7 +229,7 @@ choose(NSInteger index)
 static BOOL
 wait_js(browser_window *tab, NSString *script, NSString *value)
 {
-    return check_wait(^int { return [run_js(tab.web_view, script) isEqualToString:value]; }, 3);
+    return check_wait(^bool { return [run_js(tab.web_view, script) isEqualToString:value]; }, 3);
 }
 
 int
@@ -341,7 +341,7 @@ main(void)
         open_page(tab, login, site);
         popped = nil;
         [(browser_vault_tab *)[tab valueForKey:@"vault"] fill];
-        check(check_wait(^int { return popped != nil; }, 2), "command: a menu");
+        check(check_wait(^bool { return popped != nil; }, 2), "command: a menu");
         choose(0);
         check(wait_js(tab, @"u.value", @"ann") && wait_js(tab, @"p.value", secret), "command: the user name and password together");
 
@@ -368,7 +368,7 @@ main(void)
               "frames: an IP address is only itself");
         single = YES;
         open_page(tab, [NSString stringWithFormat:@"<iframe id=f style='border:0;position:absolute;left:40px;top:50px;width:500px' srcdoc=\"%@\"></iframe>", login], site);
-        check_wait(^int { return [run_js(tab.web_view, @"!!(f.contentDocument && f.contentDocument.getElementById('p'))") isEqualToString:@"1"]; }, 5);
+        check_wait(^bool { return [run_js(tab.web_view, @"!!(f.contentDocument && f.contentDocument.getElementById('p'))") isEqualToString:@"1"]; }, 5);
         click_at(tab, button_at(tab, @"f.contentDocument", @"p"), 40, 50);
         check(wait_js(tab, @"f.contentDocument.getElementById('p').value", secret), "frames: a button in the page's own frame fills it");
         check([asked.lastObject[@"host"] isEqual:@"login.example.com"], "frames: the site asked about is the page's");

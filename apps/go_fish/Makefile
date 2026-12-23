@@ -65,5 +65,5 @@ test-unit: build/switcher_test
 	build/switcher_test
 	@echo "test-unit: ok"
 
-build/switcher_test: tests/unit/switcher_test.m build/switcher.o $(MAKEFILES_USED) | build
-	$(CC) $(MFLAGS) $(LDFLAGS) -framework Foundation -o $@ $< build/switcher.o
+build/switcher_test: tests/unit/switcher_test.m $(CHECK_H) build/switcher.o $(MAKEFILES_USED) | build
+	$(CC) $(MFLAGS) $(TEST_FLAGS) $(LDFLAGS) -framework Foundation -o $@ $< build/switcher.o

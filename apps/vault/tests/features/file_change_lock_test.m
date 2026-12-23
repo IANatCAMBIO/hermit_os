@@ -40,7 +40,7 @@ static BOOL
 ask(MPDocument *document)
 {
     [document presentedItemDidChange];
-    return check_wait(^BOOL {
+    return check_wait(^bool {
         return document.windowForSheet.attachedSheet != nil;
     }, 10.0);
 }
@@ -67,9 +67,9 @@ main(int argc, const char *argv[])
         NSArray *(^titles)(void) = ^{
             return [document.tree.allEntries valueForKey:@"title"];
         };
-        BOOL (^locks)(void) = ^BOOL {
+        BOOL (^locks)(void) = ^bool {
             [document lockDatabase:nil];
-            return check_wait(^BOOL {
+            return check_wait(^bool {
                 return document.encrypted;
             }, 30.0);
         };

@@ -43,36 +43,7 @@
 #import "mounts_panel.h"
 #import "default_apps_panel.h"
 #import "util.h"
-
-static int failures;
-
-/*
- * check — records one result and prints it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description, printed either way
- */
-static void
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) failures++;
-}
-
-/*
- * spin — runs the main run loop for a while, so the layout, the background
- * folder listing and anything else queued on the main queue can finish
- * before a window is measured or rendered.
- *
- * Inputs:
- *   seconds — how long to run
- */
-static void
-spin(double seconds)
-{
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, false);
-}
+#import "test_check.h"
 
 /*
  * snapshot — renders a window, title bar and toolbar included, to a PNG.
@@ -93,7 +64,7 @@ snapshot(NSWindow *window, NSString *dir, NSString *name)
 
     [window layoutIfNeeded];
     [window display];
-    spin(0.2);
+    check_spin(0.2);
 
     NSBitmapImageRep *rep =
         [frame_view bitmapImageRepForCachingDisplayInRect:frame_view.bounds];
@@ -179,7 +150,7 @@ check_browser_window(NSURL *folder, NSString *dir)
         }
         /* The listing runs on a background queue; give it time to come
          * back and the table time to lay the rows out. */
-        spin(0.6);
+        check_spin(0.6);
 
         check_title_bar(window, @"browser");
 
@@ -209,7 +180,7 @@ check_browser_window(NSURL *folder, NSString *dir)
     /* Closing releases the window; the controller goes with the last
      * reference to it. Spin first: AppKit holds a window briefly after a
      * close, through the autorelease pool it closed in. */
-    spin(0.3);
+    check_spin(0.3);
 
     check(weak_window == nil,     @"browser: the window is released when it closes");
     check(weak_controller == nil, @"browser: the controller is released with it");
@@ -233,7 +204,7 @@ check_panel(NSWindow *window, NSString *label, NSString *dir)
     if (!window) {
         return;
     }
-    spin(0.3);
+    check_spin(0.3);
     check_title_bar(window, label);
     check_snapshots(window, dir, label);
     [window close];
@@ -306,7 +277,6 @@ main(int argc, const char *argv[])
                                           ?: NSProcessInfo.processInfo.processName];
 
         printf("snapshots in %s\n", dir.UTF8String);
-        printf("%s\n", failures ? "FAILED" : "all passed");
-        return failures ? 1 : 0;
+        return check_result();
     }
 }

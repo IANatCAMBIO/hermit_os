@@ -32,7 +32,8 @@ Browser and Vault say when Browser fills a sign-in from Vault,
 sound, and `make`,
 the Makefile fragments they include: `app.mk` (building, signing,
 installing and checking an app), `tweak.mk` (the same for a mod) and
-`app_icon.mk` (the icon). [mods/](mods) holds
+`app_icon.mk` (the icon). `test` is the harness every test program
+uses. [mods/](mods) holds
 optional system tweaks (a classic cursor, title bar and window-corner
 tweaks) and a vendored copy of the Ammonia tweak loader they run under.
 

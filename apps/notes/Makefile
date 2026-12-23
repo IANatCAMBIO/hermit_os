@@ -117,8 +117,8 @@ build/test_document: tests/unit/test_document.c src/document.c src/bnbf.c \
 	$(CC) -std=c11 -O2 -Wall -Wextra -I src $(GLIB_CFLAGS) $(LDFLAGS) -o $@ \
 	    tests/unit/test_document.c src/document.c src/bnbf.c $(GLIB_LIBS)
 
-build/%_test.o: tests/unit/%_test.c $(MAKEFILES_USED) | build
-	$(CC) $(CFLAGS) -I tests -c -o $@ $<
+build/%_test.o: tests/unit/%_test.c $(CHECK_H) $(MAKEFILES_USED) | build
+	$(CC) $(CFLAGS) $(TEST_FLAGS) -c -o $@ $<
 
 build/%_test: build/%_test.o $(CORE_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(CORE_LIBS)
@@ -133,11 +133,11 @@ FEATURE_TEST_SRCS = $(wildcard tests/features/*_test.m)
 FEATURE_TEST_APPS = $(patsubst tests/features/%.m,build/%.app,$(FEATURE_TEST_SRCS))
 APP_OBJS          = $(CORE_OBJS) $(filter-out build/main.o,$(UI_OBJS))
 
-build/%_test.o: tests/ui/%_test.m $(MAKEFILES_USED) | build
-	$(CC) $(MFLAGS) -I tests -c -o $@ $<
+build/%_test.o: tests/ui/%_test.m $(CHECK_H) $(MAKEFILES_USED) | build
+	$(CC) $(MFLAGS) $(TEST_FLAGS) -c -o $@ $<
 
-build/%_test.o: tests/features/%_test.m $(MAKEFILES_USED) | build
-	$(CC) $(MFLAGS) -I tests -c -o $@ $<
+build/%_test.o: tests/features/%_test.m $(CHECK_H) $(MAKEFILES_USED) | build
+	$(CC) $(MFLAGS) $(TEST_FLAGS) -c -o $@ $<
 
 build/%_test.app: build/%_test.o $(APP_OBJS) $(BUNDLE)
 	@rm -rf $@ && mkdir -p $@/Contents/MacOS

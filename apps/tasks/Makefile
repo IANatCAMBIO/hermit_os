@@ -107,8 +107,8 @@ seed: build/seed
 TEST_SRCS = $(wildcard tests/unit/*_test.c)
 TEST_BINS = $(patsubst tests/unit/%.c,build/%,$(TEST_SRCS))
 
-build/%_test: tests/unit/%_test.c tests/check.h tests/fixture.h $(CORE_OBJS) $(MAKEFILES_USED) | build
-	$(CC) $(CFLAGS) -I tests -c -o $@.o $<
+build/%_test: tests/unit/%_test.c $(CHECK_H) tests/fixture.h $(CORE_OBJS) $(MAKEFILES_USED) | build
+	$(CC) $(CFLAGS) $(TEST_FLAGS) -c -o $@.o $<
 	$(CC) -o $@ $@.o $(LDFLAGS) $(CORE_OBJS) $(CORE_LIBS)
 
 test-unit: $(TEST_BINS)
@@ -130,10 +130,10 @@ UI_CHECK_APP  = build/ui_check.app/Contents
 UI_CHECK_BIN  = $(UI_CHECK_APP)/MacOS/ui_check
 UI_CHECK_OBJS = $(filter-out build/main.o,$(OBJS))
 
-$(UI_CHECK_BIN): tests/ui/ui_check.m tests/check.h $(UI_CHECK_OBJS) $(ICON) $(MAKEFILES_USED) | build
+$(UI_CHECK_BIN): tests/ui/ui_check.m $(CHECK_H) $(UI_CHECK_OBJS) $(ICON) $(MAKEFILES_USED) | build
 	@rm -rf build/ui_check.app && mkdir -p $(UI_CHECK_APP)/MacOS $(UI_CHECK_APP)/Resources
 	@cp $(ICON) $(UI_CHECK_APP)/Resources/
-	$(CC) $(MFLAGS) -I tests -c -o build/ui_check.o $<
+	$(CC) $(MFLAGS) $(TEST_FLAGS) -c -o build/ui_check.o $<
 	$(CC) -o $@ build/ui_check.o $(UI_CHECK_OBJS) $(LDFLAGS) $(LDLIBS)
 
 ui-check: $(UI_CHECK_BIN)

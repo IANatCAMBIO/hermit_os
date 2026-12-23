@@ -51,8 +51,8 @@ install-cli: $(TOOL)
 # scratch directory.  Touches no real data.
 UNIT_BINS = $(patsubst tests/unit/%.c,build/%,$(wildcard tests/unit/*_test.c))
 
-build/%_test: tests/unit/%_test.c tests/check.h $(ENGINE_OBJS) $(MAKEFILES_USED) | build
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< $(ENGINE_OBJS)
+build/%_test: tests/unit/%_test.c $(CHECK_H) $(ENGINE_OBJS) $(MAKEFILES_USED) | build
+	$(CC) $(CFLAGS) $(TEST_FLAGS) $(LDFLAGS) -o $@ $< $(ENGINE_OBJS)
 
 test-unit: $(UNIT_BINS)
 	@for t in $(UNIT_BINS); do echo "== $$t"; ./$$t || exit 1; done

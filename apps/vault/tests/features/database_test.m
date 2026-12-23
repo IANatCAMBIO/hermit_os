@@ -121,7 +121,7 @@ search_results(MPDocument *document, MPDocumentWindowController *controller, NSS
 
     controller.searchField.stringValue = text;
     [document enterSearchWithContext:[[MPEntrySearchContext alloc] initWithString:text flags:MPEntrySearchTitles]];
-    check_wait(^BOOL {
+    check_wait(^bool {
         return results != nil;
     }, 5.0);
     [NSNotificationCenter.defaultCenter removeObserver:observer];
@@ -157,12 +157,12 @@ check_search_timing(MPDocument *document, MPDocumentWindowController *controller
         controller.searchField.stringValue = text;
         [document updateSearch:nil];
     }
-    check_wait(^BOOL { return posted > 1; }, 0.5);
+    check_wait(^bool { return posted > 1; }, 0.5);
     check(posted == 1 && last != nil && last.count == 0, @"search: fast typing is one search, for the last text");
 
     [document updateSearch:nil];
     [document exitSearch:nil];
-    check_wait(^BOOL { return posted > 1; }, 0.5);
+    check_wait(^bool { return posted > 1; }, 0.5);
     check(posted == 1, @"search: one that was ended gives no results");
     controller.searchField.stringValue = @"";
     [NSNotificationCenter.defaultCenter removeObserver:observer];
@@ -249,7 +249,7 @@ check_lock_unlock(MPDocument *document)
 {
     check(!document.isDocumentEdited, @"lock: the saved database has no unsaved changes");
     [document lockDatabase:nil];
-    check(check_wait(^BOOL {
+    check(check_wait(^bool {
         return document.encrypted && document.tree == nil;
     }, 10.0), @"lock: the database locks and its tree is gone");
     if (check_unlock(document)) {
@@ -280,7 +280,7 @@ check_save_and_reopen(MPDocument *document)
         save_error = error;
         done       = YES;
     }];
-    check(check_wait(^BOOL {
+    check(check_wait(^bool {
         return done;
     }, 30.0) && save_error == nil, [NSString stringWithFormat:@"save: Save As writes a new file%@",
                                        save_error ? [@": " stringByAppendingString:save_error.localizedDescription] : @""]);

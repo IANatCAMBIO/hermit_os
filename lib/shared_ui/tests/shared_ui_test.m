@@ -13,7 +13,7 @@
 #import "shared_ui.h"
 #import "shared_tool_panel.h"
 
-#include "check.h"
+#include "test_check.h"
 #include "shared_order.h"
 
 #include <stdlib.h>

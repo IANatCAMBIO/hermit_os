@@ -17,36 +17,13 @@
 #ifndef ON_TEST_CHECK_H
 #define ON_TEST_CHECK_H
 
-#include <CoreFoundation/CoreFoundation.h>
 #include <limits.h>
-#include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <time.h>
 
 #include "identity.h"
 #include "shared_db.h"         /* SHARED_DB_ENV_VAR                  */
-
-static int check_failures;           /* expectations that did not hold       */
-
-/*
- * check — record one expectation.
- *
- * Inputs:
- *   ok   — whether it held
- *   what — what was expected, for the log
- *
- * Output: none; prints "ok   <what>" or "FAIL <what>".
- */
-static inline void
-check(bool ok, const char *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
-    if (!ok) {
-        check_failures++;
-    }
-}
+#include "test_check.h"
 
 /*
  * text_line — the block line `k` of the text a note was made from
@@ -61,20 +38,6 @@ static inline unsigned
 text_line(unsigned k)
 {
     return k + 1;
-}
-
-/*
- * check_result — the program's exit status.
- *
- * Output: 0 when every expectation held, 1 otherwise.
- */
-static inline int
-check_result(void)
-{
-    if (check_failures > 0) {
-        printf("%d check(s) failed\n", check_failures);
-    }
-    return check_failures > 0 ? 1 : 0;
 }
 
 /*
@@ -117,27 +80,6 @@ check_create_db(void)
     shared_db *db = shared_db_open(getenv(SHARED_DB_ENV_VAR), NULL);
     shared_db_close(db);
     return db != NULL;
-}
-
-/*
- * check_pump — run the main run loop, which drains the main dispatch
- * queue, until *done becomes true or the time runs out.  This is how a
- * test waits for anything that completes through on_main_post or a timer.
- *
- * Inputs:
- *   done    — the flag a callback sets; NULL to simply run for `seconds`
- *   seconds — the longest to wait
- *
- * Output: true when *done was set in time.
- */
-static inline bool
-check_pump(const bool *done, double seconds)
-{
-    CFAbsoluteTime end = CFAbsoluteTimeGetCurrent() + seconds;
-    while ((done == NULL || !*done) && CFAbsoluteTimeGetCurrent() < end) {
-        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, true);
-    }
-    return done != NULL && *done;
 }
 
 /*

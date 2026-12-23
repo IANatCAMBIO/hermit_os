@@ -13,6 +13,7 @@
 
 #include "../../src/cocoa.h"
 #include "../../src/switcher.h"
+#import "test_check.h"
 
 #import <Foundation/Foundation.h>
 #include <stdio.h>
@@ -176,19 +177,7 @@ void gf_focusApp(int pid, gf_arrange_t arrange) { gFocusedPID = pid; gFocusArran
 // Assertions
 // =========================================================================
 
-static int gFailures = 0;
-static const char *gCase = "";
-
-static void check(int cond, const char *what) {
-    if (cond) {
-        printf("  ok   %s\n", what);
-    } else {
-        printf("  FAIL %s  [%s]\n", what, gCase);
-        gFailures++;
-    }
-}
-
-#define CASE(name) do { gCase = (name); reset_stubs(); printf("%s\n", (name)); } while (0)
+#define CASE(name) do { reset_stubs(); printf("%s\n", (name)); } while (0)
 
 // Return the switcher to closed state between cases without asserting on it.
 static void close_switcher(void) {
@@ -439,7 +428,6 @@ int main(void) {
         test_by_app_rank_order();
         test_mru_sort_uses_zorder();
 
-        printf("\n%s\n", gFailures ? "FAILED" : "all switcher tests passed");
-        return gFailures ? 1 : 0;
+        return check_result();
     }
 }

@@ -53,7 +53,7 @@ unlock_in_window(MPDocument *document)
 static NSWindow *
 offer_sheet(MPDocumentWindowController *controller, double limit)
 {
-    check_wait(^BOOL {
+    check_wait(^bool {
         return check_button_titled(controller.window.attachedSheet.contentView, @"Upgrade and Save") != nil
             || check_button_titled(controller.window.attachedSheet.contentView, @"Upgrade and Save As…") != nil;
     }, limit);
@@ -98,7 +98,7 @@ check_upgrade_kdbx(void)
         return;
     }
     [upgrade performClick:nil];
-    check(check_wait(^BOOL {
+    check(check_wait(^bool {
         return !document.isDocumentEdited && document.tree.fileVersion.version == kKPKKdbxFileVersion4;
     }, 30.0), @"kdbx: Upgrade and Save saves the database");
     [document close];
@@ -185,7 +185,7 @@ check_upgrade_kdb(void)
         save_error = error;
         done       = YES;
     }];
-    check(check_wait(^BOOL {
+    check(check_wait(^bool {
         return done;
     }, 30.0) && save_error == nil, @"kdb: saved as a new .kdbx file");
     check([document.fileURL isEqual:kdbx_url] && [document.fileType isEqualToString:MPKdbxDocumentUTI],

@@ -7,7 +7,7 @@
  * resources/stub_icon.png, so run it from the app folder (make test-unit).
  */
 
-#include "../check.h"
+#include "test_check.h"
 #include "clean.h"
 #include "stub.h"
 #include "util.h"
@@ -184,5 +184,5 @@ main(void)
     /* The scratch tree is this test's own and holds nothing else. */
     if (remove_recursive(dir) != 0)
         printf("  note: could not remove %s\n", dir);
-    return check_summary();
+    return check_result();
 }

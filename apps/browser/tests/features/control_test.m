@@ -57,7 +57,7 @@ start_curl(NSString *method, NSString *path, NSString *body, NSString *out_file)
 static NSInteger
 finish_curl(NSTask *task, NSString *out_file, NSData **body)
 {
-    check_wait(^int { return !task.isRunning; }, 15);
+    check_wait(^bool { return !task.isRunning; }, 15);
     NSData *code = [[(NSPipe *)task.standardOutput fileHandleForReading] readDataToEndOfFile];
     *body = [NSData dataWithContentsOfFile:out_file] ?: [NSData data];
     [NSFileManager.defaultManager removeItemAtPath:out_file error:NULL];
@@ -237,7 +237,7 @@ main(void)
             NSString *out = [scratch_dir stringByAppendingPathComponent:@"ask"];
             NSTask *click = start_curl(@"POST", [t stringByAppendingString:@"/click"], @"{\"selector\": \"#ask\"}", out);
             __block id dialog = nil;
-            check(check_wait(^int {
+            check(check_wait(^bool {
                 id answer = nil;
                 call(@"GET", [t stringByAppendingString:@"/dialog"], nil, &answer, NULL);
                 dialog = answer[@"dialog"];
@@ -343,7 +343,7 @@ main(void)
         check(!control.listening && access(socket_path.fileSystemRepresentation, F_OK) != 0, "switch: off removes the socket");
         check(call(@"GET", @"/", nil, &json, NULL) == 0, "switch: nothing answers");
         browser_window *driven = [browser_window window_with_id:(NSUInteger)tab];
-        check_wait(^int { return driven.automation_agent == nil; }, 5);
+        check_wait(^bool { return driven.automation_agent == nil; }, 5);
         check(driven != nil && driven.automation_agent == nil, "notice: switching automation off clears it");
 
         for (browser_window *window in [browser_window all_windows]) {

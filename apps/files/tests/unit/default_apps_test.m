@@ -16,22 +16,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "default_apps_panel.h"
 #import "util.h"
-
-static int failures;
-
-/*
- * check — records one test result and prints it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description
- */
-static void
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) failures++;
-}
+#import "test_check.h"
 
 /*
  * type_for_identifier — the listed type with an identifier.
@@ -145,7 +130,6 @@ main(void)
         check([files_app_display_name(nil) isEqualToString:@"None"],
               @"a type no application opens reads \"None\"");
 
-        printf("%s\n", failures ? "FAILED" : "all passed");
-        return failures ? 1 : 0;
+        return check_result();
     }
 }

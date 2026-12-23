@@ -7,22 +7,7 @@
 #import <Cocoa/Cocoa.h>
 #import "git_info.h"
 #import "util.h"
-
-static int failures;
-
-/*
- * check — records one test result and prints it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description
- */
-static void
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) failures++;
-}
+#import "test_check.h"
 
 /*
  * git — runs git in the scratch repository.
@@ -66,6 +51,6 @@ main(void)
         check([names isEqualToSet:[NSSet setWithObject:@"tracked.txt"]], @"the tracked files are listed");
         check(![fm fileExistsAtPath:ran.path], @"... without running the program");
         [fm removeItemAtURL:dir error:NULL];
-        return failures > 0 ? 1 : 0;
+        return check_result();
     }
 }

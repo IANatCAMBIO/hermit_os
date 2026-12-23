@@ -128,6 +128,10 @@ BASE_FLAGS = -O2 -Wall -Wextra -Werror=unguarded-availability \
              $(DEFS) $(PKG_CFLAGS)
 CFLAGS     = -std=c11 $(BASE_FLAGS)
 MFLAGS     = -fobjc-arc $(BASE_FLAGS) -Wno-unused-parameter
+# For test programs: the shared harness, the app's own part of it if it has
+# one, and where a test finds both.
+CHECK_H    = $(HERMIT_ROOT)/lib/test/test_check.h $(wildcard tests/check.h)
+TEST_FLAGS = -I $(HERMIT_ROOT)/lib/test -I tests
 LDFLAGS    = -mmacosx-version-min=$(LINK_MACOS)
 LDLIBS     = $(PKG_LIBS) $(addprefix -framework ,$(FRAMEWORKS))
 

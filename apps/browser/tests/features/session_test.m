@@ -47,7 +47,7 @@ load_and_wait(browser_window *tab, NSURL *url)
     [tab load_url:url];
     __block BOOL done = NO;
     [tab when_loaded:^(BOOL ok) { done = YES; }];
-    check_wait(^int { return done; }, 10);
+    check_wait(^bool { return done; }, 10);
 }
 
 /*
@@ -152,14 +152,14 @@ main(void)
               && [back.window.tabGroup.windows indexOfObject:back.window] < [back.window.tabGroup.windows indexOfObject:waiting.window],
               "restore: a window's tabs together, in order");
         check(NSApp.keyWindow == nil || NSApp.keyWindow == front.window, "restore: the front window is key");
-        check(check_wait(^int { return back.web_view.URL != nil && !back.web_view.loading && back.web_view.canGoBack; }, 10)
+        check(check_wait(^bool { return back.web_view.URL != nil && !back.web_view.loading && back.web_view.canGoBack; }, 10)
               && [back.web_view.backForwardList.backItem.URL isEqual:a], "restore: the selected tab loads, Back list and all");
         check(waiting.web_view.URL == nil && [waiting.window.title hasPrefix:@"Charlie"], "restore: a background tab waits, its title shown");
         [waiting.window makeKeyAndOrderFront:nil];
         /* The window cannot be key in a test process, nor count as visible
          * behind other apps' windows, so it is told as AppKit would tell it. */
         [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidBecomeKeyNotification object:waiting.window];
-        check(check_wait(^int { return [waiting.web_view.URL isEqual:c]; }, 10), "restore: selecting it loads it");
+        check(check_wait(^bool { return [waiting.web_view.URL isEqual:c]; }, 10), "restore: selecting it loads it");
 
         /* A quit: finish writes the tabs, the windows closing after it
          * leave the file alone, and the next launch restores them. */

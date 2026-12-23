@@ -13,7 +13,7 @@
  * VAULT_TEST_DATA naming tests/data.  The preferences of a process live in
  * the domain of its bundle identifier, and cfprefsd ignores HOME, so
  * check_setup refuses to run under Vault's own identifier and empties the
- * test's domain; check_result empties it again.
+ * test's domain; it is emptied again as the test exits.
  */
 
 #ifndef VAULT_TESTS_CHECK_H
@@ -29,52 +29,9 @@
 #import "composite_key.h"
 #import "vault_main_menu.h"
 #import "shared_db.h"
+#import "test_check.h"
 
 #define CHECK_BUNDLE_PREFIX @"io.camb.hermit.vault.test."
-
-static int check_failures;
-
-/*
- * check — record one assertion and print it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — what was checked, printed either way
- *
- * Output: ok, so a caller can skip checks that depend on this one.
- */
-static inline BOOL
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) {
-        check_failures++;
-    }
-    return ok;
-}
-
-/*
- * check_str — record that a string came out as expected, printing both
- * when it did not.  Two nils count as equal.
- *
- * Inputs:
- *   got  — what came out (nil allowed)
- *   want — what should have (nil allowed)
- *   what — what was checked
- *
- * Output: whether they were equal.
- */
-static inline BOOL
-check_str(NSString *got, NSString *want, NSString *what)
-{
-    BOOL ok = (got == nil && want == nil) || [got isEqualToString:want];
-    check(ok, what);
-    if (!ok) {
-        printf("     got  %s\n     want %s\n", got ? got.UTF8String : "(nil)",
-               want ? want.UTF8String : "(nil)");
-    }
-    return ok;
-}
 
 /*
  * check_forget_settings — empty this program's preference domain, so a
@@ -123,23 +80,8 @@ check_setup(void)
     }
     shared_db_close(shared_db_open(shared, NULL));
     check_forget_settings();
+    atexit(check_forget_settings);
     [MPSettingsHelper setupDefaults];
-}
-
-/*
- * check_result — the program's exit status, after emptying its settings.
- *
- * Inputs: none
- * Output: 0 when every check passed, 1 otherwise.
- */
-static inline int
-check_result(void)
-{
-    check_forget_settings();
-    if (check_failures > 0) {
-        printf("%d check(s) failed\n", check_failures);
-    }
-    return check_failures > 0 ? 1 : 0;
 }
 
 /*
@@ -281,42 +223,6 @@ check_unlock(MPDocument *document)
 
     return check(ok && error == nil && !document.encrypted && document.tree != nil,
                  [NSString stringWithFormat:@"%@ unlocks with its password", document.fileURL.lastPathComponent]);
-}
-
-/*
- * check_spin — run the main run loop (and so the main queue) for a while,
- * so timers, layout and queued blocks get to run.
- *
- * Inputs:
- *   seconds — how long to run it
- *
- * Output: none
- */
-static inline void
-check_spin(double seconds)
-{
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, false);
-}
-
-/*
- * check_wait — run the main run loop until a condition holds or a time
- * limit passes.
- *
- * Inputs:
- *   done  — the condition
- *   limit — the most seconds to wait
- *
- * Output: whether the condition held in time.
- */
-static inline BOOL
-check_wait(BOOL (^done)(void), double limit)
-{
-    CFAbsoluteTime deadline = CFAbsoluteTimeGetCurrent() + limit;
-
-    while (!done() && CFAbsoluteTimeGetCurrent() < deadline) {
-        check_spin(0.02);
-    }
-    return done();
 }
 
 /*

@@ -44,7 +44,7 @@ check_argon2_generate_parameters(MPDocument *document)
     NSButton *generate = settings.createKeyDerivationParametersButton;
     [generate performClick:nil];
     check(!generate.enabled, @"settings: Generate Parameters is disabled while it measures");
-    check(check_wait(^BOOL {
+    check(check_wait(^bool {
         return generate.enabled;
     }, 30.0), @"settings: Generate Parameters finishes and is enabled again");
     NSInteger iterations = settings.argon2idIterationsTextField.integerValue;

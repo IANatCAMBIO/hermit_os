@@ -209,7 +209,7 @@ test-build:
 # strings and the entry icons load as they do in Vault.
 TEST_OBJS     = $(filter-out build/main.o,$(OBJS))
 TEST_OBJLIST  = $(TEST_DIR)/objects.list
-TEST_CFLAGS   = $(filter-out -MMD -MP -mmacosx-version-min=%,$(MFLAGS)) -I tests
+TEST_CFLAGS   = $(filter-out -MMD -MP -mmacosx-version-min=%,$(MFLAGS)) $(TEST_FLAGS)
 UNIT_TESTS    = $(patsubst tests/unit/%.m,$(TEST_DIR)/unit_%.app,$(wildcard tests/unit/*_test.m))
 FEATURE_TESTS = $(patsubst tests/features/%.m,$(TEST_DIR)/feature_%.app,$(wildcard tests/features/*_test.m))
 UI_CHECK      = $(TEST_DIR)/ui_check.app
@@ -231,13 +231,13 @@ define test_bundle
 	    plutil -remove $$key $(1)/Contents/Info.plist 2>/dev/null; done; true
 endef
 
-$(TEST_DIR)/unit_%.app: tests/unit/%.m tests/check.h $(TEST_OBJLIST) $(BUNDLE)
+$(TEST_DIR)/unit_%.app: tests/unit/%.m $(CHECK_H) $(TEST_OBJLIST) $(BUNDLE)
 	$(call test_bundle,$@,$<)
 
-$(TEST_DIR)/feature_%.app: tests/features/%.m tests/check.h $(TEST_OBJLIST) $(BUNDLE)
+$(TEST_DIR)/feature_%.app: tests/features/%.m $(CHECK_H) $(TEST_OBJLIST) $(BUNDLE)
 	$(call test_bundle,$@,$<)
 
-$(UI_CHECK): tests/ui/ui_check.m tests/check.h $(TEST_OBJLIST) $(BUNDLE)
+$(UI_CHECK): tests/ui/ui_check.m $(CHECK_H) $(TEST_OBJLIST) $(BUNDLE)
 	$(call test_bundle,$@,$<)
 
 # run_test_bundles: run every test bundle in $(1), each with a fresh scratch

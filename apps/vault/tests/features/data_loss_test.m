@@ -54,7 +54,7 @@ main(int argc, const char *argv[])
         entry.title = @"Edited while saving";
         [document updateChangeCount:NSChangeDone];
         [document _lockDatabaseForDocument:document didSave:YES contextInfo:NULL];
-        check(check_wait(^BOOL {
+        check(check_wait(^bool {
             return document.encrypted;
         }, 30.0), @"lock: the database locks");
         if (check_unlock(document)) {

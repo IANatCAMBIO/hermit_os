@@ -8,24 +8,9 @@
  */
 #import <Cocoa/Cocoa.h>
 #import "util.h"
+#import "test_check.h"
 #include <sys/xattr.h>
 #include <sys/stat.h>
-
-static int failures;
-
-/*
- * check — records one test result and prints it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description
- */
-static void
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) failures++;
-}
 
 /*
  * test_icon — a plain coloured square to use as an icon.
@@ -157,7 +142,6 @@ main(void)
               @"and cannot be given one");
 
         [fm removeItemAtURL:root error:nil];
-        printf("%s\n", failures ? "FAILED" : "all passed");
-        return failures ? 1 : 0;
+        return check_result();
     }
 }

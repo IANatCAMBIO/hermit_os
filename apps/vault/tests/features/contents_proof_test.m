@@ -52,7 +52,7 @@ save(MPDocument *document, NSURL *url, NSSaveOperationType operation)
         saved = error == nil;
         done  = YES;
     }];
-    check_wait(^BOOL {
+    check_wait(^bool {
         return done;
     }, 30.0);
     return saved;

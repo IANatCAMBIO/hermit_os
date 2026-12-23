@@ -8,25 +8,10 @@
  */
 #import <Cocoa/Cocoa.h>
 #import "archive.h"
+#import "test_check.h"
 #include <sys/stat.h>
 #include <sys/xattr.h>
 #include <unistd.h>
-
-static int failures;
-
-/*
- * check — records one test result and prints it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description
- */
-static void
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) failures++;
-}
 
 /*
  * spin_until — runs the main run loop until *done is set.
@@ -309,7 +294,6 @@ main(void)
               @"archive names with brackets, accents and * work");
 
         [fm removeItemAtURL:root error:nil];
-        printf("%s\n", failures ? "FAILED" : "all passed");
-        return failures ? 1 : 0;
+        return check_result();
     }
 }

@@ -106,7 +106,7 @@ blocked_on_site(browser_adblock *adblock)
     [view loadHTMLString:@"<img src=\"https://ads.example/a.png?cb=17\"><img src=\"https://ads.example/b.png\">"
                          @"<img src=\"https://other.example/c.png\">"
                  baseURL:[NSURL URLWithString:@"https://site.example/"]];
-    if (!check_wait(^int { return probe.finished; }, 15)) {
+    if (!check_wait(^bool { return probe.finished; }, 15)) {
         return @"timeout";
     }
     return [[probe.blocked_items.allObjects sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@","];
@@ -124,7 +124,7 @@ blocked_on_site(browser_adblock *adblock)
 static BOOL
 wait_idle(browser_adblock *adblock)
 {
-    return check_wait(^int { return !adblock.busy; }, 60);
+    return check_wait(^bool { return !adblock.busy; }, 60);
 }
 
 /*
@@ -182,7 +182,7 @@ store_idents(WKContentRuleListStore *store)
 {
     __block NSArray<NSString *> *found = nil;
     [store getAvailableContentRuleListIdentifiers:^(NSArray<NSString *> *idents) { found = idents ?: @[]; }];
-    check_wait(^int { return found != nil; }, 10);
+    check_wait(^bool { return found != nil; }, 10);
     return found ?: @[];
 }
 
@@ -238,7 +238,7 @@ main(void)
         [rule_store compileContentRuleListForIdentifier:@"easylist.net"
                                  encodedContentRuleList:@"[{\"trigger\":{\"url-filter\":\"x\"},\"action\":{\"type\":\"block\"}}]"
                                       completionHandler:^(WKContentRuleList *list, NSError *error) { old_compiled = list != nil; }];
-        check(check_wait(^int { return old_compiled; }, 10), "setup: an old per-list rule list in the store");
+        check(check_wait(^bool { return old_compiled; }, 10), "setup: an old per-list rule list in the store");
 
         browser_adblock *adblock = [[browser_adblock alloc] init_with_store:store];
         check(adblock.enabled, "switch: on by default");
@@ -264,7 +264,7 @@ main(void)
         check([stamp_key hasPrefix:@"ublock-filters "] && [stamp_key containsString:@"|easylist "] && [stamp_key hasSuffix:no_allows],
               "stamp: records both lists' texts and no allows");
         check([adblock rule_lists_for_host:@"site.example"].count == 2, "merge: tabs hold one network and one hiding list");
-        check(check_wait(^int { return ![NSFileManager.defaultManager fileExistsAtPath:old_stamp]
+        check(check_wait(^bool { return ![NSFileManager.defaultManager fileExistsAtPath:old_stamp]
                                        && ![store_idents(rule_store) containsObject:@"easylist.net"]; }, 10),
               "merge: the old per-list stamp and rule list are gone");
         check([store_idents(rule_store) containsObject:@"merged.net"], "merge: the merged list is in WebKit's store");
@@ -435,7 +435,7 @@ main(void)
         browser_adblock *first = [[browser_adblock alloc] init_with_store:store];
         check(!first.check_at_launch, "check: the setting is read");
         [first start];
-        check(check_wait(^int { return [local() isEqualToString:v1]; }, 10) && wait_idle(first)
+        check(check_wait(^bool { return [local() isEqualToString:v1]; }, 10) && wait_idle(first)
               && [list_named(first, @"custom-test").status isEqualToString:@"ready"],
               "check off: a list with no text is downloaded all the same");
 
@@ -443,7 +443,7 @@ main(void)
         browser_adblock *asking = [[browser_adblock alloc] init_with_store:store];
         [asking set_check_at_launch:YES];
         [asking start];
-        check(check_wait(^int { return found == 1; }, 10), "ask: newer text found is announced once");
+        check(check_wait(^bool { return found == 1; }, 10), "ask: newer text found is announced once");
         check(asking.updates_waiting.count == 1 && [asking.updates_waiting[0].ident isEqualToString:@"custom-test"]
               && [list_named(asking, @"custom-test").status isEqualToString:@"update available"],
               "ask: only the changed list waits, and says so");
@@ -458,7 +458,7 @@ main(void)
         check(quiet.check_at_launch, "check: the setting is kept");
         [quiet set_update_without_asking:YES];
         [quiet start];
-        check(check_wait(^int { return [local() isEqualToString:v3]; }, 10) && wait_idle(quiet)
+        check(check_wait(^bool { return [local() isEqualToString:v3]; }, 10) && wait_idle(quiet)
               && [list_named(quiet, @"custom-test").status isEqualToString:@"ready"] && found == 1,
               "without asking: newer text is installed and compiled, nothing announced");
 
@@ -466,7 +466,7 @@ main(void)
         browser_adblock *later = [[browser_adblock alloc] init_with_store:store];
         [later set_update_without_asking:NO];
         [later start];
-        check(check_wait(^int { return found == 2; }, 10), "later: announced");
+        check(check_wait(^bool { return found == 2; }, 10), "later: announced");
         [later drop_updates];
         check(later.updates_waiting.count == 0 && [local() isEqualToString:v3]
               && ![list_named(later, @"custom-test").status isEqualToString:@"update available"],

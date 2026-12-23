@@ -81,15 +81,15 @@ UNIT_BINS    = $(patsubst tests/unit/%.c,build/unit_%,$(wildcard tests/unit/*_te
 FEATURE_BINS = $(patsubst tests/features/%.c,build/feature_%,$(wildcard tests/features/*_test.c))
 UI_CHECK     = build/ui_check.app
 
-build/unit_%: tests/unit/%.c tests/check.h $(CORE_OBJS) $(MAKEFILES_USED) | build
-	$(CC) $(CFLAGS) -I tests $(LDFLAGS) -o $@ $< $(CORE_OBJS) $(CORE_LIBS)
+build/unit_%: tests/unit/%.c $(CHECK_H) $(CORE_OBJS) $(MAKEFILES_USED) | build
+	$(CC) $(CFLAGS) $(TEST_FLAGS) $(LDFLAGS) -o $@ $< $(CORE_OBJS) $(CORE_LIBS)
 
-build/feature_%: tests/features/%.c tests/check.h $(CORE_OBJS) $(MAKEFILES_USED) | build
-	$(CC) $(CFLAGS) -I tests $(LDFLAGS) -o $@ $< $(CORE_OBJS) $(CORE_LIBS)
+build/feature_%: tests/features/%.c $(CHECK_H) $(CORE_OBJS) $(MAKEFILES_USED) | build
+	$(CC) $(CFLAGS) $(TEST_FLAGS) $(LDFLAGS) -o $@ $< $(CORE_OBJS) $(CORE_LIBS)
 
-$(UI_CHECK): tests/ui/ui_check.m tests/check.h $(APP_OBJS) $(BUNDLE) $(MAKEFILES_USED) | build
+$(UI_CHECK): tests/ui/ui_check.m $(CHECK_H) $(APP_OBJS) $(BUNDLE) $(MAKEFILES_USED) | build
 	@rm -rf $@ && mkdir -p $@/Contents/MacOS
-	$(CC) $(MFLAGS) -I tests $(LDFLAGS) -o $@/Contents/MacOS/ui_check $< $(APP_OBJS) $(LDLIBS)
+	$(CC) $(MFLAGS) $(TEST_FLAGS) $(LDFLAGS) -o $@/Contents/MacOS/ui_check $< $(APP_OBJS) $(LDLIBS)
 	@ln -s $(CURDIR)/$(RSRC) $@/Contents/Resources
 
 test-unit: $(UNIT_BINS)

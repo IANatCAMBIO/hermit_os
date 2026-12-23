@@ -8,24 +8,7 @@
 #import <WebKit/WebKit.h>
 
 #import "preview_window.h"
-
-static int failures;
-
-/*
- * check — record one result and print it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description
- */
-static void
-check(BOOL ok, const char *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
-    if (!ok) {
-        failures++;
-    }
-}
+#import "test_check.h"
 
 /*
  * evaluate — run a script in the page and wait for its value.
@@ -147,6 +130,6 @@ main(void)
 
         [window close];
         [files removeItemAtPath:dir error:NULL];
-        return failures > 0 ? 1 : 0;
+        return check_result();
     }
 }

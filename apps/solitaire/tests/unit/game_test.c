@@ -2,19 +2,10 @@
  * game_test.c — unit tests for the Klondike rules in game.c.
  */
 #include "game.h"
+#include "test_check.h"
 
-#include <stdio.h>
-#include <string.h>
-
-static int failures;
-
-#define CHECK(cond)                                                       \
-    do {                                                                  \
-        if (!(cond)) {                                                    \
-            fprintf(stderr, "%s:%d: CHECK(%s) failed\n", __FILE__, __LINE__, #cond); \
-            failures++;                                                   \
-        }                                                                 \
-    } while (0)
+/* A check named by its own condition. */
+#define CHECK(cond) check((cond), #cond)
 
 /*
  * card_id — id for a rank and suit.
@@ -223,10 +214,5 @@ main(void)
     test_draw();
     test_moves();
     test_scoring();
-    if (failures > 0) {
-        fprintf(stderr, "%d check(s) failed\n", failures);
-        return 1;
-    }
-    printf("all tests passed\n");
-    return 0;
+    return check_result();
 }

@@ -12,45 +12,10 @@
 #ifndef CDB_TEST_CHECK_H
 #define CDB_TEST_CHECK_H
 
-#include <CoreFoundation/CoreFoundation.h>
-#include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include "shared_db.h"
-
-static int check_failures;           /* expectations that did not hold       */
-
-/*
- * check — record one expectation.
- *
- * Inputs:
- *   ok   — whether it held
- *   what — what was expected, for the log
- */
-static inline void
-check(bool ok, const char *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
-    if (!ok) {
-        check_failures++;
-    }
-}
-
-/*
- * check_result — the program's exit status.
- *
- * Output: 0 when every expectation held, 1 otherwise.
- */
-static inline int
-check_result(void)
-{
-    if (check_failures > 0) {
-        printf("%d check(s) failed\n", check_failures);
-    }
-    return check_failures > 0 ? 1 : 0;
-}
+#include "test_check.h"
 
 /*
  * check_sandbox — the database file the test may use, from the
@@ -70,27 +35,6 @@ check_sandbox(void)
         exit(2);
     }
     return db;
-}
-
-/*
- * check_pump — run the main run loop, which drains the main dispatch
- * queue, until *done becomes true or the time runs out: how a test waits
- * for a pass that hands back to the main thread.
- *
- * Inputs:
- *   done    — the flag a callback sets; NULL to simply run for `seconds`
- *   seconds — the longest to wait
- *
- * Output: true when *done was set in time.
- */
-static inline bool
-check_pump(const bool *done, double seconds)
-{
-    CFAbsoluteTime end = CFAbsoluteTimeGetCurrent() + seconds;
-    while ((done == NULL || !*done) && CFAbsoluteTimeGetCurrent() < end) {
-        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, true);
-    }
-    return done != NULL && *done;
 }
 
 #endif /* CDB_TEST_CHECK_H */

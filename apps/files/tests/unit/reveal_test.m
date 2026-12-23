@@ -8,22 +8,7 @@
  */
 #import <Cocoa/Cocoa.h>
 #import "browser_view.h"
-
-static int failures;
-
-/*
- * check — records one test result and prints it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description
- */
-static void
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) failures++;
-}
+#import "test_check.h"
 
 /*
  * listing — a folder listing to match against, as the file manager hands
@@ -86,7 +71,6 @@ main(void)
         check(files_paths_named(@[], [NSSet setWithObject:@"one.txt"]).count == 0,
               @"an empty folder selects nothing");
 
-        printf("%s\n", failures ? "FAILED" : "all passed");
-        return failures ? 1 : 0;
+        return check_result();
     }
 }

@@ -268,7 +268,7 @@ check_argon2_benchmark(void)
     [kdf iterationsForDelay:0.5 completionHandler:^(uint64_t found) {
         iterations = found;
     }];
-    check(check_wait(^BOOL {
+    check(check_wait(^bool {
         return iterations != UINT64_MAX;
     }, 30.0), @"benchmark: Argon2's benchmark finishes");
     check(iterations > 1, [NSString stringWithFormat:@"benchmark: it finds more than one iteration (%llu)", iterations]);
@@ -284,7 +284,7 @@ check_argon2_benchmark(void)
     [kdf iterationsForDelay:0.5 completionHandler:^(uint64_t found) {
         iterations = found;
     }];
-    check(check_wait(^BOOL {
+    check(check_wait(^bool {
         return iterations != UINT64_MAX;
     }, 10.0) && iterations == 0, @"benchmark: invalid parameters (no threads) give 0");
 }

@@ -8,22 +8,7 @@
  */
 #import <Cocoa/Cocoa.h>
 #import "util.h"
-
-static int failures;
-
-/*
- * check — records one test result and prints it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description
- */
-static void
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) failures++;
-}
+#import "test_check.h"
 
 /*
  * root_of — files_sync_root for a path, as a string for comparison.
@@ -109,7 +94,6 @@ main(void)
                   isEqualToString:@"Mountaineer-ian@burton"],
               @"an account folder's display name is its own name");
 
-        printf("%s\n", failures ? "FAILED" : "all passed");
-        return failures ? 1 : 0;
+        return check_result();
     }
 }

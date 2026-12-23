@@ -8,24 +8,9 @@
 #import "file_ops.h"
 #import "util.h"
 #import "file_jobs.h"
+#import "test_check.h"
 #include <sys/stat.h>
 #include <unistd.h>
-
-static int failures;
-
-/*
- * check — records one test result and prints it.
- *
- * Inputs:
- *   ok   — whether the check passed
- *   what — description
- */
-static void
-check(BOOL ok, NSString *what)
-{
-    printf("%s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
-    if (!ok) failures++;
-}
 
 /*
  * transfer — runs the engine on the main thread's behalf and waits for it.
@@ -397,7 +382,6 @@ main(void)
         for (NSURL *u in e) lchflags(u.fileSystemRepresentation, 0);
         [fm removeItemAtURL:root error:nil];
 
-        printf("%s\n", failures ? "FAILED" : "all passed");
-        return failures ? 1 : 0;
+        return check_result();
     }
 }

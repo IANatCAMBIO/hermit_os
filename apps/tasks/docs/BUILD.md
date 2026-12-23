@@ -183,7 +183,8 @@ The programs, all linked against the core only (no AppKit), include:
 
 They work in scratch folders under `dev/test-data` and refuse to run unless
 `TASKS_DATA_DIR` names the sandbox and `HERMIT_SHARED_DB` a file inside it
-(`tests/check.h`).
+(`tests/check.h`).  The harness itself (`check`, the exit status, running the main loop) is
+`lib/test/test_check.h`, which every Hermit OS app's tests share.
 
 `make ui-check` is the interface's check; see `docs/porting/INTERFACES.md` §9.7.
 

@@ -44,7 +44,7 @@ test_window(void)
 static BOOL
 wait_policy(NSApplicationActivationPolicy want)
 {
-    return check_wait(^BOOL {
+    return check_wait(^bool {
         return NSApp.activationPolicy == want;
     }, 3.0);
 }
@@ -63,7 +63,7 @@ static BOOL
 set_menu_bar_setting(vault_menu_bar *menu_bar, BOOL on)
 {
     [NSUserDefaults.standardUserDefaults setBool:on forKey:kMPSettingsKeyShowInMenuBar];
-    return check_wait(^BOOL {
+    return check_wait(^bool {
         return (menu_bar.status_item != nil) == on;
     }, 3.0);
 }
@@ -102,7 +102,7 @@ main(int argc, const char *argv[])
 
         NSWindow *window = test_window();
         NSButton *yellow = [window standardWindowButton:NSWindowMiniaturizeButton];
-        check(check_wait(^BOOL {
+        check(check_wait(^bool {
             return yellow.target == menu_bar && yellow.action == @selector(minimize_window:);
         }, 3.0), @"window: its Minimize button is taken over");
         check(wait_policy(NSApplicationActivationPolicyRegular), @"dock: with a window open Vault is in the Dock");
