@@ -15,8 +15,8 @@ exists once and the apps cannot drift apart:
   `shared_ui_notice` / `shared_ui_confirm` / `shared_ui_pick_path`,
   `shared_ui_status_label`, `shared_ui_use_ui_font`, `SharedTable`,
   `shared_ui_reload_keeping_selection`,
-  `SharedSplitController`, `shared_ui_emoji_field`, tag labels and
-  formatting.
+  `SharedSplitController`, `shared_ui_emoji_field`, tag labels,
+  formatting, and `shared_ui_show_about`, every app's About panel.
 - `src/shared_favorites.[hm]` — `shared_favorites_bar`, the Favorites bar
   under both library windows' toolbars: the app gives it titles, ids and
   the saved order, and answers a click, a drag into another order and a

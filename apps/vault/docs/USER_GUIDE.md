@@ -14,7 +14,7 @@ The full reference for Vault. See [README.md](../README.md) to install it and
 - [Auto-Type](#auto-type)
 - [Filling Browser](#filling-browser)
 - [The menu bar](#the-menu-bar)
-- [Preferences](#preferences)
+- [Settings](#settings)
 - [Database settings](#database-settings)
 - [Where things are kept](#where-things-are-kept)
 - [Keyboard shortcuts](#keyboard-shortcuts)
@@ -67,7 +67,7 @@ Strongbox and KeePassium use, so the same file opens on other platforms.
   files** for dot-files.
 - **File ▸ Save** (⌘S), **Save As** (⇧⌘S) and **Save a Copy** (⌥⌘S; hold
   ⌥ in the File menu to see it). Saving writes the whole file anew. With
-  **Enable Autosave** on (Preferences ▸ General; on by default), macOS
+  **Enable Autosave** on (Settings ▸ General; on by default), macOS
   saves the database for you as you work.
 - **File ▸ Merge With…** merges another database file into this one,
   keeping the newer version of each entry and the older one in its
@@ -81,7 +81,7 @@ Strongbox and KeePassium use, so the same file opens on other platforms.
 - **If the file changes on disk** while it is open (a sync service
   replaced it), Vault asks whether to merge the changes, keep the other
   version and discard yours, or keep yours and ignore the other; a
-  checkbox makes the answer the default. Preferences ▸ General ▸ If file
+  checkbox makes the answer the default. Settings ▸ General ▸ If file
   changes sets the default. A locked database just reloads.
 
 **File icons and the default app.** A database's icon in Finder, and in
@@ -90,7 +90,7 @@ Vault that is its chest for `.kdbx` and `.kdb` databases, and a key for
 `.keyx` key files. When another KeePass app such as MacPass or
 KeePassXC is installed, macOS may give `.kdbx` files that app's type and
 icon. To make Vault the app for all three, with its icons, click **Make Vault
-the Default App** in Preferences ▸ General ▸ KeePass Files: it sets Vault
+the Default App** in Settings ▸ General ▸ KeePass Files: it sets Vault
 for every type macOS knows `.kdbx`, `.kdb` and `.keyx` by (Vault's, MacPass's, and
 the one a file gets when an app such as KeePassXC claimed only the
 extension). The box says which apps open them now; the button is greyed
@@ -110,7 +110,7 @@ on screen, Vault says to open the database first.
 first: the window keeps its place and asks for the password again. A
 database with no password yet asks you to set one before it locks. Vault
 also locks every open database by itself after the idle time set in
-Preferences ▸ Security, and, as chosen there, when the Mac sleeps (on by
+Settings ▸ Security, and, as chosen there, when the Mac sleeps (on by
 default), the screen sleeps or you log out.
 
 **Saves are checked.** After each save Vault reads the file back from
@@ -124,7 +124,7 @@ Database Manager](../../hermit_db/README.md) learns whether the file and its
 backups are sound. No password, key or content is recorded. Only KDBX 4
 files are recorded; upgrade an older one to have it covered.
 
-**Remember key files.** Preferences ▸ Security ▸ Remember Keyfile for
+**Remember key files.** Settings ▸ Security ▸ Remember Keyfile for
 Databases fills in a database's key file the next time it is opened. The
 preference stores which key file path goes with which database (never the
 key itself), and only for databases that have both a password and a key
@@ -165,12 +165,12 @@ Clicking a row selects it as soon as the button goes down.
 | Copy User Name | ⇧⌘C | |
 | Copy Password | ⌥⌘C | |
 | Copy URL | ⌘U | Item ▸ URL |
-| Open URL | ⇧⌘U | Item ▸ URL; in the browser set in Preferences ▸ Workflow |
+| Open URL | ⇧⌘U | Item ▸ URL; in the browser set in Settings ▸ Workflow |
 
 Double-clicking an entry's user name, password or TOTP copies it;
 double-clicking its URL copies or opens it, and double-clicking its title
-opens the inspector or does nothing (Preferences ▸ Workflow). Copied
-values are cleared from the clipboard after the delay set in Preferences ▸
+opens the inspector or does nothing (Settings ▸ Workflow). Copied
+values are cleared from the clipboard after the delay set in Settings ▸
 Security, when a database is locked (unless the delay is Never), and when
 Vault quits if you choose; something you copied since is left alone; **Prevent Universal
 Clipboard support** keeps them off your other devices. An overlay
@@ -185,7 +185,7 @@ Username, Password, URL, Notes, or Everywhere), and its menu offers two
 special filters: Duplicate Passwords and Expired. The search field's menu
 keeps recent searches until the database is locked; they are never stored
 on disk. Escape, or the field's ✕, ends
-the search. Preferences ▸ Workflow can put the focus in the search field
+the search. Settings ▸ Workflow can put the focus in the search field
 whenever a database is unlocked.
 
 ## The inspector
@@ -198,7 +198,7 @@ The inspector edits the selected entry or group.
   entry has one, and the entry's UUID.
 - **Files**: attachments. Drag files in or click +; right-click one to
   preview, save or delete it. **File ▸ Quicklook** (⌘Y) previews the
-  selected attachment once Preferences ▸ Integration ▸ Enable Quicklook
+  selected attachment once Settings ▸ Integration ▸ Enable Quicklook
   Preview is on; it copies the file to a temporary location for the
   preview.
 - **Autotype**: whether the entry takes part, Obfuscate Autotype, its own
@@ -211,7 +211,7 @@ The inspector edits the selected entry or group.
 Click the icon to choose another: the built-in KeePass icons, icons
 already in the database, an image file dragged onto the grid, or, for an
 entry, **Download Icon**, which fetches the favicon of the entry's URL
-host directly or through DuckDuckGo or Google, as set in Preferences ▸
+host directly or through DuckDuckGo or Google, as set in Settings ▸
 General. **Use Default Icon** resets it; hold ⌥ to delete icons added to
 the database.
 
@@ -222,7 +222,7 @@ an entry's password, makes a random password: a length, which character
 sets (A-Z, a-z, 0-9, #!? and Custom), **Use characters from every group**,
 and the entropy in bits. **Use Password** puts it in the entry; **Copy
 password to pasteboard** also copies it; **Set Default** keeps the
-settings, for all entries or only the selected one. Preferences ▸ Workflow
+settings, for all entries or only the selected one. Settings ▸ Workflow
 generates a password for every new entry, and for entries made from
 templates (both on by default).
 
@@ -249,7 +249,7 @@ reopens the settings.
 Auto-Type types an entry's user name and password into another app, as if
 from the keyboard.
 
-1. Turn it on in **Preferences ▸ Integration ▸ Enable global Autotype**
+1. Turn it on in **Settings ▸ Integration ▸ Enable global Autotype**
    and set its shortcut (⌃⌥M by default).
 2. Give Vault **Accessibility** and **Screen Recording** permission when
    macOS asks (System Settings ▸ Privacy & Security).
@@ -264,7 +264,7 @@ is one and the entry's own otherwise.
 
 **Matching.** An entry matches a window when one of its window
 associations (Inspector ▸ Autotype) matches the window title, `*` being
-any text. Otherwise Preferences ▸ Integration decides: the entry's title
+any text. Otherwise Settings ▸ Integration decides: the entry's title
 (on by default), URL, URL host or tags appearing in the window title.
 Reading other apps' window titles needs **Screen Recording** permission;
 without it, the shortcut finds no matches.
@@ -307,7 +307,7 @@ database and never logs a value.
 
 ## The menu bar
 
-Vault keeps a treasure chest in the menu bar (Preferences ▸ General ▸
+Vault keeps a treasure chest in the menu bar (Settings ▸ General ▸
 Keep Vault in the menu bar; on by default):
 
 - **Minimize** (the yellow button, or Window ▸ Minimize, ⌘M) hides the
@@ -322,7 +322,7 @@ Keep Vault in the menu bar; on by default):
   Database after Launch is on) or the welcome window. Click it again while
   Vault is in front and its windows go back into the menu bar.
 - **Right-click or Control-click** it for its menu: Show Vault, Lock All
-  Databases, Password Generator, Preferences…, About Vault and Quit
+  Databases, Password Generator, Settings…, About Vault and Quit
   Vault.
 
 Hiding a window does not lock its database; Lock All Databases, ⌘L or the
@@ -334,9 +334,9 @@ hidden windows come back, and Minimize puts windows in the Dock. Double-
 clicking a title bar, when System Settings ▸ Desktop & Dock makes that
 minimize, still minimizes to the Dock either way.
 
-## Preferences
+## Settings
 
-Vault ▸ Preferences…, ⌘,. The window is the Settings window every Hermit OS
+Vault ▸ Settings…, ⌘,. The window is the Settings window every Hermit OS
 app shares: a row of tabs at the top (General, Security, Integration,
 Workflow), each an icon over its name. Click one to show its
 settings; the window takes the tab's height and names it in its title.
@@ -407,7 +407,7 @@ settings; the window takes the tab's height and names it in its title.
 | What | Where |
 |---|---|
 | Databases | wherever you save them |
-| Preferences | `~/Library/Preferences/io.camb.hermit.vault.plist` (`defaults read io.camb.hermit.vault`) |
+| Settings | `~/Library/Preferences/io.camb.hermit.vault.plist` (`defaults read io.camb.hermit.vault`) |
 | Browser's socket, while Vault runs | `~/Library/Application Support/Hermit OS/run/vault.sock`, mode 0600 |
 | Quick Look copies | a temporary folder, deleted when the preview closes |
 
@@ -438,8 +438,8 @@ cache.
 | ⌥⌘P | Password Generator |
 | ⌥⌘T | Show or hide the toolbar |
 | ⌘M | Minimize into the menu bar (into the Dock with Keep Vault in the menu bar off) |
-| ⌘, | Preferences |
-| ⌃⌥M | Global Auto-Type (Preferences ▸ Integration) |
+| ⌘, | Settings |
+| ⌃⌥M | Global Auto-Type (Settings ▸ Integration) |
 
 ## Differences from MacPass
 
@@ -465,7 +465,7 @@ Vault is MacPass 0.8.2 with these changes:
   databases, so Vault has none. What they stored in entries stays there,
   and Show Plugin Data shows it. Vault never contacts macpass.app.
 - Fixes: the private-window setting for opening URLs now works (it has no
-  control in Preferences; `defaults write io.camb.hermit.vault
+  control in Settings; `defaults write io.camb.hermit.vault
   UsePrivateBrowsingWhenOpeningURLs -bool YES` turns it on, and only
   Chrome, chosen in Open URLs in, has a private mode Vault knows); Argon2id's
   thread and iteration limits were swapped; settings steppers could

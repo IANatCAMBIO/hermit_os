@@ -4177,7 +4177,7 @@ static void gf_setupMRUTracking(void) {
  *
  * Loaded from its file rather than with imageNamed:, which would also match
  * app_icon.icns for @"app_icon" and keeps the image cached for good. Its size
- * in points follows the file's DPI tag, as the About window relies on.
+ * in points follows the file's DPI tag, as the About panel relies on.
  *
  * Inputs:
  *   name — the file's name without the .png extension
@@ -4192,208 +4192,6 @@ gf_bundle_png(NSString *name)
     NSString *path = [NSBundle.mainBundle pathForResource:name ofType:@"png"];
     return path ? [[NSImage alloc] initWithContentsOfFile:path] : nil;
 }
-
-// =========================================================================
-// About window
-// =========================================================================
-//
-// Reached from the status menu. maui.png is loaded from the bundle's
-// Resources, the version comes from the bundle's Info.plist, and the compile
-// date is the compiler's __DATE__ for this translation unit — cocoa.m is
-// rebuilt whenever any source changes, so it tracks the binary.
-
-// maui.png is drawn at this fraction of its natural pixel size, with its
-// corners rounded by this radius.
-static const CGFloat kAboutImageScale  = 0.85;
-static const CGFloat kAboutImageRadius = 12;
-static NSString *const kAboutLinkURL    = @"https://github.com/IANatCAMBIO/hermit_os";
-static NSString *const kAboutLicenseURL =
-    @"https://opensource.org/license/bsd-3-clause";
-
-@interface GFAboutWindowController : NSObject
-@property (nonatomic, strong) NSWindow *aboutWindow;
-- (void)showAbout:(id)sender;
-@end
-static GFAboutWindowController *gAboutController = nil;
-
-@implementation GFAboutWindowController
-
-// Short version string from Info.plist, so the plist stays the single source
-// of truth. A loose binary has no bundle to read, hence the "dev" fallback.
-- (NSString *)versionString {
-    NSString *v = [[NSBundle mainBundle]
-        objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return v.length ? v : @"dev";
-}
-
-// Secondary-colour caption used for the version and compile-date rows.
-- (NSTextField *)infoLabel:(NSString *)text {
-    NSTextField *f = [NSTextField labelWithString:text];
-    f.font = [NSFont systemFontOfSize:[NSFont smallSystemFontSize]];
-    f.textColor = [NSColor secondaryLabelColor];
-    f.alignment = NSTextAlignmentCenter;
-    return f;
-}
-
-// Caption in which the `linkText` substring is drawn as a hyperlink to `url`.
-// Pass the whole string as linkText for a bare-URL row.
-//
-// An NSTextView rather than an NSTextField: a text field only routes
-// NSLinkAttributeName clicks through its field editor, which does not exist
-// until the field is first responder, so the first click on the link is
-// swallowed making it one. A text view opens the URL on the first click and
-// gives the pointing-hand cursor for free.
-- (NSTextView *)linkLabel:(NSString *)text
-                 linkText:(NSString *)linkText
-                      url:(NSString *)url {
-    NSFont *font = [NSFont systemFontOfSize:[NSFont smallSystemFontSize]];
-    // Centring lives in the attributed string; a text view has no alignment
-    // property of its own to set from the layout pass.
-    NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
-    ps.alignment = NSTextAlignmentCenter;
-    NSMutableAttributedString *as = [[NSMutableAttributedString alloc]
-        initWithString:text
-            attributes:@{NSFontAttributeName           : font,
-                         NSForegroundColorAttributeName: [NSColor secondaryLabelColor],
-                         NSParagraphStyleAttributeName : ps}];
-    NSRange r = [text rangeOfString:linkText];
-    if (r.location != NSNotFound) {
-        [as addAttribute:NSLinkAttributeName
-                   value:[NSURL URLWithString:url]
-                   range:r];
-    }
-
-    NSTextView *tv = [[NSTextView alloc] initWithFrame:NSZeroRect];
-    tv.drawsBackground = NO;
-    tv.editable        = NO;
-    tv.selectable      = YES;   // link tracking is part of selection handling
-    tv.textContainerInset = NSZeroSize;
-    tv.textContainer.lineFragmentPadding = 0;
-    // Styling for the link range. Set here rather than in the attributed
-    // string because a text view paints link ranges from this dictionary and
-    // would otherwise override the colours with its own defaults.
-    tv.linkTextAttributes = @{
-        NSForegroundColorAttributeName: [NSColor linkColor],
-        NSUnderlineStyleAttributeName : @(NSUnderlineStyleSingle),
-        NSCursorAttributeName         : [NSCursor pointingHandCursor]};
-    [tv.textStorage setAttributedString:as];
-    return tv;
-}
-
-- (void)buildWindow {
-    const CGFloat margin = 24;
-
-    NSImage *maui = gf_bundle_png(@"maui");
-    // NSImage.size is in points, which for maui.png's 144-dpi tag is half its
-    // 210x206 pixel size. Scaling from points is what keeps it pixel-crisp on
-    // a Retina display: the 2x backing store asks for exactly the pixels the
-    // file has, where scaling from the pixel count would upsample it.
-    NSSize natural = maui ? maui.size : NSZeroSize;
-    CGFloat imgW = natural.width  * kAboutImageScale;
-    CGFloat imgH = natural.height * kAboutImageScale;
-
-    // Rows are built before the window because its width is driven by the
-    // widest of them — measuring beats guessing a constant that a larger
-    // system font size would silently clip.
-    NSTextField *name = [NSTextField labelWithString:@"Go Fish"];
-    name.font = [NSFont boldSystemFontOfSize:22];
-    name.alignment = NSTextAlignmentCenter;
-
-    NSTextField *ver = [self infoLabel:
-        [NSString stringWithFormat:@"Version: %@", [self versionString]]];
-
-    // __DATE__ space-pads a single-digit day ("Sep  8 2026"); collapse the
-    // padding so the label reads as a normal date.
-    NSString *built = [@(__DATE__) stringByReplacingOccurrencesOfString:@"  "
-                                                             withString:@" "];
-    NSTextField *date = [self infoLabel:
-        [NSString stringWithFormat:@"Compiled %@", built]];
-
-    NSTextView *lic = [self linkLabel:@"Released under the BSD 3-Clause licence."
-                             linkText:@"BSD 3-Clause licence"
-                                  url:kAboutLicenseURL];
-
-    NSTextView *link = [self linkLabel:kAboutLinkURL
-                              linkText:kAboutLinkURL
-                                   url:kAboutLinkURL];
-
-    CGFloat widest = imgW;
-    for (NSTextField *f in @[name, ver, date]) {
-        widest = MAX(widest, ceil(f.fittingSize.width));
-    }
-    for (NSTextView *t in @[lic, link]) {
-        widest = MAX(widest, ceil(t.textStorage.size.width));
-    }
-    const CGFloat W = MAX(300, widest + 2 * margin);
-
-    // Laid out bottom-up: each row records its origin, then advances y past
-    // its own height plus the gap below the row above it. The top gap is
-    // tighter than the side/bottom margin because the title's 28pt row is
-    // already taller than its 22pt glyphs, which adds its own slack above.
-    const CGFloat topGap = 8;
-
-    CGFloat y = margin;
-    CGFloat linkY = y; y += 18 + 14;
-    CGFloat licY  = y; y += 18 + 10;
-    CGFloat dateY = y; y += 16 + 2;
-    CGFloat verY  = y; y += 16 + 12;
-    CGFloat imgY  = y; y += imgH + (imgH > 0 ? 12 : 0);
-    CGFloat nameY = y; y += 28 + topGap;
-
-    const CGFloat H = y;
-
-    NSWindow *win = [[NSWindow alloc]
-        initWithContentRect:NSMakeRect(0, 0, W, H)
-                  styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
-                    backing:NSBackingStoreBuffered
-                      defer:NO];
-    win.title = @"About";
-    [win center];
-    // The controller holds the only strong reference; closing the window must
-    // not deallocate it, or reopening from the menu would crash.
-    win.releasedWhenClosed = NO;
-    [[win standardWindowButton:NSWindowZoomButton] setHidden:YES];
-    [[win standardWindowButton:NSWindowMiniaturizeButton] setHidden:YES];
-    NSView *cv = win.contentView;
-
-    if (maui) {
-        NSImageView *iv = [[NSImageView alloc] initWithFrame:
-            NSMakeRect((W - imgW) / 2, imgY, imgW, imgH)];
-        iv.image = maui;
-        iv.imageScaling = NSImageScaleProportionallyUpOrDown;
-        // The frame matches the image's aspect ratio exactly, so clipping the
-        // layer to a rounded rect rounds the artwork rather than empty
-        // letterbox padding around it.
-        iv.wantsLayer = YES;
-        iv.layer.cornerRadius  = kAboutImageRadius;
-        iv.layer.masksToBounds = YES;
-        [cv addSubview:iv];
-    }
-
-    void (^place)(NSView *, CGFloat, CGFloat) =
-        ^(NSView *v, CGFloat ly, CGFloat h) {
-            v.frame = NSMakeRect(margin, ly, W - 2 * margin, h);
-            [cv addSubview:v];
-        };
-
-    place(name, nameY, 28);
-    place(ver,  verY,  16);
-    place(date, dateY, 16);
-    place(lic,  licY,  18);
-    place(link, linkY, 18);
-
-    self.aboutWindow = win;
-}
-
-- (void)showAbout:(id)sender {
-    if (!self.aboutWindow) [self buildWindow];
-    [self.aboutWindow makeKeyAndOrderFront:nil];
-    // Accessory apps aren't activated by opening a window, so without this
-    // the About window appears behind whatever the user was just using.
-    [NSApp activateIgnoringOtherApps:YES];
-}
-
-@end
 
 // =========================================================================
 // Menu-bar status item
@@ -4422,8 +4220,23 @@ static GFAboutWindowController *gAboutController = nil;
 }
 - (void)minimizeAll:(id)sender { gf_minimizeAll(); }
 - (void)cascadeAll:(id)sender  { gf_cascadeAll();  }
+/*
+ * showAbout: — About…: the About panel every Hermit OS app shows, with
+ * maui.png in its credits. An accessory app is not activated by opening a
+ * window, hence the activation, or it would appear behind the others.
+ *
+ * Inputs:
+ *   sender — the menu item (unused)
+ */
 - (void)showAbout:(id)sender {
-    [gAboutController showAbout:nil];
+    NSTextAttachment *maui = [[NSTextAttachment alloc] init];
+    maui.image = gf_bundle_png(@"maui");
+    NSMutableAttributedString *picture = [[NSAttributedString attributedStringWithAttachment:maui] mutableCopy];
+    NSMutableParagraphStyle *centred = [[NSMutableParagraphStyle alloc] init];
+    centred.alignment = NSTextAlignmentCenter;
+    [picture addAttribute:NSParagraphStyleAttributeName value:centred range:NSMakeRange(0, picture.length)];
+    [NSApp activateIgnoringOtherApps:YES];
+    shared_ui_show_about(nil, maui.image ? picture : nil);
 }
 - (void)showSettings:(id)sender {
     [gSettingsController showSettings:nil];
@@ -4812,7 +4625,7 @@ override_rows
     self.overrideEnableCheck = [NSButton checkboxWithTitle:@"Enable window title overrides"
                                                     target:self action:@selector(toggleOverridesEnabled:)];
 
-    NSTableView *tv = [[NSTableView alloc] initWithFrame:NSZeroRect];
+    NSTableView *tv = [[SharedTable alloc] initWithFrame:NSZeroRect];
     tv.usesAlternatingRowBackgroundColors = YES;
     tv.rowHeight  = 20;
     tv.dataSource = self;
@@ -5122,7 +4935,6 @@ static void installStatusItem(void) {
 
     [menu addItem:[NSMenuItem separatorItem]];
 
-    gAboutController = [GFAboutWindowController new];
     NSMenuItem *aboutItem = [[NSMenuItem alloc] initWithTitle:@"About…"
                                                        action:@selector(showAbout:)
                                                 keyEquivalent:@""];

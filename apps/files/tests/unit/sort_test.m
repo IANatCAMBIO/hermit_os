@@ -1,5 +1,5 @@
 /*
- * sort_test — checks the default sort order (Preferences ▸ View ▸ Default
+ * sort_test — checks the default sort order (Settings ▸ View ▸ Default
  * sort): which columns can be sorted by at all, which of them a default
  * order may name, the direction wording, and that a missing, stale or
  * misspelled preference still resolves to a column the list really sorts

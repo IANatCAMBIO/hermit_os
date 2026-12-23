@@ -22,12 +22,6 @@
 /* CFBundleIdentifier; also the login item's identity (SMAppService).       */
 #define CDB_BUNDLE_ID "io.camb.hermit.db"
 
-/* The app's icon, resources/app_icon.png: the lantern and its glow.  Finder
- * gets it as an .icns through CFBundleIconFile (the Makefile builds that
- * from the PNG); the About panel loads the PNG by this name
- * (shared_ui_app_icon).                                                     */
-#define CDB_APP_ICON "app_icon.png"
-
 /* The menu bar item's artwork, resources/menu_bar_icon.png: the lantern
  * without its glow, filling the image, so it is legible at that size.       */
 #define CDB_MENU_BAR_ICON "menu_bar_icon.png"
@@ -39,9 +33,5 @@
 /* Vault's CFBundleIdentifier: its preferences say which database it opened
  * last, where the panel that chooses one starts.                            */
 #define CDB_VAULT_BUNDLE_ID "io.camb.hermit.vault"
-
-/* The Info.plist key the Makefile stamps with the build time (UTC, ISO
- * 8601), shown in the About panel.                                          */
-#define CDB_BUILD_DATE_KEY "HermitDbBuildDate"
 
 #endif /* CDB_IDENTITY_H */

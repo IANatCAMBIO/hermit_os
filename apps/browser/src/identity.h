@@ -26,10 +26,6 @@
  * rules, plugins (browser_paths.h).                                        */
 #define BROWSER_DATA_DIR_NAME "browser"
 
-/* The Info.plist key the Makefile stamps with the build time (UTC, ISO
- * 8601), shown in the About panel.                                         */
-#define BROWSER_BUILD_DATE_KEY "BrowserBuildDate"
-
 /* The app's artwork, resources/app_icon.png: the Makefile packs it into the
  * .icns (Finder, the Dock) and ships it in Resources, where the Dock tile
  * and the About panel load it by this name.                                */

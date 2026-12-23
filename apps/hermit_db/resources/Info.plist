@@ -5,7 +5,7 @@
     <!-- CFBundleName, CFBundleDisplayName, CFBundleIdentifier,
          CFBundleExecutable and CFBundleIconFile (from src/identity.h),
          CFBundleShortVersionString and CFBundleVersion (from VERSION),
-         LSMinimumSystemVersion and HermitDbBuildDate (UTC, ISO 8601) are
+         LSMinimumSystemVersion and HermitBuildDate (UTC, ISO 8601) are
          added by the Makefile. -->
     <key>CFBundlePackageType</key>
     <string>APPL</string>

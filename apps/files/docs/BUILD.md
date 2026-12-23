@@ -95,7 +95,7 @@ newly created item) finds the rows to select: the names are matched against
 the listing's own URLs, so a folder reached through a symbolic link still
 selects the right item. It touches no files.
 
-`sort_test` checks the default sort order (Preferences ▸ View ▸ Default
+`sort_test` checks the default sort order (Settings ▸ View ▸ Default
 sort): which columns sort at all, which of those a default order may name,
 how each one words its two directions, and that a missing, stale or
 misspelled preference resolves to Date Modified rather than to a column the
@@ -131,7 +131,7 @@ icon written and read back, reverted, and the two shapes it takes on disk —
 a resource fork on a file, an `Icon\r` file inside a folder — plus the
 effect on the shared per-type icon cache.
 
-`ui_check` (`make test-ui`) builds the browser window, Preferences, Get
+`ui_check` (`make test-ui`) builds the browser window, Settings, Get
 Info, All Mounts and Set Default Apps in process, checks each one has a
 real title bar and that the browser's toolbar is expanded, icon-only and
 not user-customisable, renders each in light and dark to
@@ -175,8 +175,8 @@ Hermit OS app shares, `lib/make/app_icon.mk`, which the Makefile includes. Each 
 because sips now and then cannot rename its temporary file into the iconset
 ("Error 13"), which otherwise left a size out of the icon or stopped the
 bundle from assembling with an error pointing somewhere else. Info.plist names it in
-`CFBundleIconFile`, and the app loads the same file for the Dock tile and the
-About panel (`files_app_icon()`). To change the icon, replace the PNG and run
+`CFBundleIconFile`, and the app loads the same file for the Dock tile
+(`files_app_icon()`) and the About panel. To change the icon, replace the PNG and run
 `make`.
 
 ## Version and build date
@@ -188,7 +188,7 @@ e.g. `3.0.0`). When `make` assembles the bundle it copies
 | Key | Value |
 |-----|-------|
 | `CFBundleShortVersionString`, `CFBundleVersion` | contents of `VERSION` |
-| `FilesBuildDate` | time the bundle was assembled, UTC, ISO 8601 |
+| `HermitBuildDate` | time the bundle was assembled, UTC, ISO 8601 |
 
 Files ▸ About Files shows them as "Version 3.0.0 (built <date>)", with the date in
 local time. To release a new version, edit `VERSION` and run `make`; editing
@@ -252,7 +252,7 @@ src/
 ├── default_apps_panel.h/.m — Set Default Apps window: the file types this
 │                             Mac knows (scanned off the main thread) and
 │                             the chooser that repoints one at another app
-├── prefs_window.h/.m       — Preferences window; the View-menu preference
+├── prefs_window.h/.m       — Settings window; the View-menu preference
 │                             list both it and the menu are built from
 └── util.h/.m               — shared helpers: preference keys, other apps'
                               preferences (CFPreferences, or `defaults` for

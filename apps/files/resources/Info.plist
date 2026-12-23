@@ -9,7 +9,7 @@
     <key>CFBundleIdentifier</key>
     <string>io.camb.hermit.files</string>
     <!-- CFBundleExecutable (the Makefile's APP), CFBundleShortVersionString
-         and CFBundleVersion (from VERSION) and FilesBuildDate (UTC,
+         and CFBundleVersion (from VERSION) and HermitBuildDate (UTC,
          ISO 8601) are added by the Makefile. -->
     <key>CFBundlePackageType</key>
     <string>APPL</string>

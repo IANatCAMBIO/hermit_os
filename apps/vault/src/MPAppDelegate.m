@@ -57,12 +57,9 @@
 
 NSString *const MPDidChangeStoredKeyFilesSettings = @"io.camb.hermit.vault.MPDidChangeStoredKeyFilesSettings";
 
-/* The About panel: its lead line, its artwork's size, and the Info.plist
- * key the Makefile stamps with the build time. */
+/* The About panel's lead line. */
 static NSString *const about_quote =
     @"\u201cKeep it secret. Keep it safe.\u201d \u2014 Gandalf, The Fellowship of the Ring";
-static const CGFloat about_icon_size = 128.0;
-static NSString *const build_date_key = @"VaultBuildDate";
 
 /* How long quitting may wait, in seconds, for a database just saved to be read back. */
 static const NSTimeInterval quit_proof_limit = 4.0;
@@ -325,7 +322,7 @@ typedef NS_OPTIONS(NSInteger, MPAppStartupState) {
 show_about:(id)sender
 {
   [NSApp activate];
-  shared_ui_show_about(about_quote, shared_ui_app_icon(@"app_icon.icns", about_icon_size), build_date_key);
+  shared_ui_show_about(about_quote, nil);
 }
 
 - (void)showPreferences:(id)sender {

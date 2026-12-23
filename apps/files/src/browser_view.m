@@ -566,11 +566,9 @@ column_text_widths(NSArray<files_item *> *rows, NSArray<NSString *> *col_ids,
 @implementation FilesTableView
 
 /*
- * mouseDown: — selects the row under a plain left click at once, then lets
- * NSTableView handle the click as usual (drags, double-clicks). A row that
- * is already selected is left alone, so the whole selection can still be
- * dragged (NSTableView narrows it on mouse-up if there was no drag), as are
- * ⌘-, ⇧- and ^-clicks, which extend the selection or open the menu.
+ * mouseDown: — a plain click selects its row at once
+ * (shared_ui_select_on_mouse_down); NSTableView then handles the click as
+ * usual (drags, double-clicks).
  *
  * Inputs:
  *   event — the mouse-down event
@@ -578,13 +576,7 @@ column_text_widths(NSArray<files_item *> *rows, NSArray<NSString *> *col_ids,
 - (void)
 mouseDown:(NSEvent *)event
 {
-    NSEventModifierFlags mods = event.modifierFlags & (NSEventModifierFlagCommand |
-                                                       NSEventModifierFlagShift |
-                                                       NSEventModifierFlagControl);
-    NSInteger row = [self rowAtPoint:[self convertPoint:event.locationInWindow fromView:nil]];
-    if (mods == 0 && event.clickCount == 1 && row >= 0 && ![self isRowSelected:row]) {
-        [self selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)row] byExtendingSelection:NO];
-    }
+    shared_ui_select_on_mouse_down(self, event);
     [super mouseDown:event];
 }
 
@@ -1236,7 +1228,7 @@ dealloc
  * and the Finder comments are read when the Comment column appears.
  *
  * A changed default sort order re-sorts this list, so choosing one in
- * Preferences is visible in the windows already open. Only a change to
+ * Settings is visible in the windows already open. Only a change to
  * the default does: an order the user set by clicking a column header
  * survives every other preference change.
  */
@@ -2612,7 +2604,7 @@ typeSelectStringForTableColumn:(NSTableColumn *)col
  * is scrolled into view, as in Finder.
  *
  * This re-sorts this window only and leaves the default sort order
- * (Preferences ▸ View ▸ Default sort) as it is, so a one-off look at a
+ * (Settings ▸ View ▸ Default sort) as it is, so a one-off look at a
  * folder in another order does not change where every later window starts.
  *
  * Inputs:

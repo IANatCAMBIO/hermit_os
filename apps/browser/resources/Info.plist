@@ -6,7 +6,7 @@
          CFBundleExecutable (the app's identity, defined once in
          src/identity.h), CFBundleShortVersionString and CFBundleVersion
          (from VERSION), LSMinimumSystemVersion (the Makefile's LINK_MACOS),
-         CFBundleIconFile and BrowserBuildDate (UTC, ISO 8601) are added by
+         CFBundleIconFile and HermitBuildDate (UTC, ISO 8601) are added by
          the Makefile. -->
     <key>CFBundlePackageType</key>
     <string>APPL</string>

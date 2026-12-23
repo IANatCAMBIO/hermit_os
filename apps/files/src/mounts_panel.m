@@ -1,5 +1,7 @@
 #import "mounts_panel.h"
+#import "shared_ui.h"
 #import "volume_manager.h"
+#import "shared_ui.h"
 #import "util.h"
 #import <sys/mount.h>
 
@@ -207,7 +209,7 @@ build_table
     scroll.hasHorizontalScroller = YES;
     scroll.autohidesScrollers    = YES;
 
-    self.table = [[NSTableView alloc] initWithFrame:scroll.bounds];
+    self.table = [[SharedTable alloc] initWithFrame:scroll.bounds];
     self.table.style                          = NSTableViewStylePlain;
     self.table.dataSource                     = self;
     self.table.delegate                       = self;

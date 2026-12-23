@@ -41,7 +41,7 @@ static NSString * const about_motto =
 static void
 run_about(id target, id sender)
 {
-    shared_ui_show_about(about_motto, on_ui_app_icon(), @ON_BUILD_DATE_KEY);
+    shared_ui_show_about(about_motto, nil);
 }
 
 /*

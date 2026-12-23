@@ -92,7 +92,7 @@ Compared with Apple's Passwords:
   platform, encrypted with AES-256, ChaCha20 or Twofish, its key derived
   with Argon2. New databases use the current format (KDBX 4, Argon2id),
   and Vault offers to upgrade an older one when you open it. One button
-  in Preferences makes Vault the app for every KeePass file.
+  in Settings makes Vault the app for every KeePass file.
   No account, no cloud of Vault's own
 - **Auto-Type into any app** — a global shortcut types the matching
   entry's user name and password into the frontmost app, following a

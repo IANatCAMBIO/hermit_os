@@ -23,6 +23,7 @@
 #import "MPPickcharsViewController.h"
 #import "NSString+MPComposedCharacterAdditions.h"
 #import "vault_ui.h"
+#import "shared_ui.h"
 
 #import <HNHUi/HNHUi.h>
 
@@ -69,7 +70,7 @@ static NSUserInterfaceItemIdentifier const character_cell_identifier = @"Cell";
     [label setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
   }
 
-  NSTableView *table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 368, 39)];
+  NSTableView *table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 368, 39)];
   table.style = NSTableViewStyleFullWidth;
   table.selectionHighlightStyle = NSTableViewSelectionHighlightStyleNone;
   table.columnAutoresizingStyle = NSTableViewLastColumnOnlyAutoresizingStyle;

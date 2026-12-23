@@ -21,10 +21,8 @@
 #   APP_NAME        the name people see
 #   BUNDLE_NAME     the bundle's and the executable's   (default APP_NAME)
 #   BUNDLE_ID       when resources/Info.plist leaves it out
-#   BUILD_DATE_KEY  Info.plist key for the build time the About panel shows
-#   IDENT           instead of the four above: the prefix of the names in
-#                   src/identity.h (<IDENT>_APP_NAME, _BUNDLE_NAME,
-#                   _BUNDLE_ID, _BUILD_DATE_KEY)
+#   IDENT           instead of the three above: the prefix of the names in
+#                   src/identity.h (<IDENT>_APP_NAME, _BUNDLE_NAME, _BUNDLE_ID)
 #   FRAMEWORKS      the frameworks the app links
 #   PKGS            MacPorts libraries, by pkg-config name
 #   SHARED_UI       the lib/shared_ui modules it uses   (default all)
@@ -59,8 +57,7 @@ ifdef IDENT
 APP_NAME       := $(call ident,$(IDENT)_APP_NAME)
 BUNDLE_NAME    := $(call ident,$(IDENT)_BUNDLE_NAME)
 BUNDLE_ID      := $(call ident,$(IDENT)_BUNDLE_ID)
-BUILD_DATE_KEY := $(call ident,$(IDENT)_BUILD_DATE_KEY)
-ifeq ($(and $(APP_NAME),$(BUNDLE_NAME),$(BUNDLE_ID),$(BUILD_DATE_KEY)),)
+ifeq ($(and $(APP_NAME),$(BUNDLE_NAME),$(BUNDLE_ID)),)
 $(error src/identity.h does not define every name the build reads)
 endif
 endif
@@ -192,8 +189,8 @@ $(APP_BIN):
 	$(CC) $(LDFLAGS) -Wl,-no_adhoc_codesign -o $@ $^ $(LDLIBS)
 
 # begin_bundle: a fresh Resources (so removed files do not linger) with the
-# icon, and Info.plist with the names, the version and the build time (UTC)
-# filled in.  The app's rule then copies its own resources and ends with
+# icon, and Info.plist with the names, the version and the build time (UTC,
+# for the About panel) filled in.  The app's rule then copies its own resources and ends with
 # end_bundle, which signs; codesign rewrites the executable, so the bundle
 # is touched to stay newer than it.
 BUNDLE_DEPS = resources/Info.plist $(ICON) $(MAKEFILES_USED)
@@ -208,8 +205,8 @@ define begin_bundle
 	stamp CFBundleShortVersionString "$(VERSION)"; \
 	stamp CFBundleVersion "$(VERSION)"; \
 	stamp LSMinimumSystemVersion "$(LINK_MACOS)"; \
-	$(if $(BUNDLE_ID),stamp CFBundleIdentifier "$(BUNDLE_ID)";) \
-	$(if $(BUILD_DATE_KEY),stamp $(BUILD_DATE_KEY) "$$(date -u +%Y-%m-%dT%H:%M:%SZ)";)
+	stamp HermitBuildDate "$$(date -u +%Y-%m-%dT%H:%M:%SZ)"; \
+	$(if $(BUNDLE_ID),stamp CFBundleIdentifier "$(BUNDLE_ID)";)
 	@cp -X $(ICON) $(RSRC)/
 endef
 define end_bundle

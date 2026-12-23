@@ -5,7 +5,7 @@
     <!-- CFBundleName, CFBundleDisplayName, CFBundleIdentifier and
          CFBundleExecutable (from src/identity.h), CFBundleShortVersionString
          and CFBundleVersion (from VERSION), LSMinimumSystemVersion (the
-         macOS the linked GLib needs) and NotesBuildDate (UTC, ISO 8601) are
+         macOS the linked GLib needs) and HermitBuildDate (UTC, ISO 8601) are
          added by the Makefile. -->
     <key>CFBundlePackageType</key>
     <string>APPL</string>

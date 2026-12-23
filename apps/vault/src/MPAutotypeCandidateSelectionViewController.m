@@ -27,6 +27,7 @@
 #import "vault_ui.h"
 
 #import "KPKNode+IconImage.h"
+#import "shared_ui.h"
 
 #import <KeePassKit/KeePassKit.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
@@ -86,7 +87,7 @@ static NSUserInterfaceItemIdentifier const candidate_cell_identifier = @"Candida
   column.maxWidth = 1000;
   column.resizingMask = NSTableColumnAutoresizingMask;
 
-  NSTableView *table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 438, 38)];
+  NSTableView *table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 438, 38)];
   [table addTableColumn:column];
   table.headerView = nil;
   table.style = NSTableViewStyleFullWidth;

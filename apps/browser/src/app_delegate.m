@@ -328,7 +328,7 @@ validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item
 static void
 run_about(id target, id sender)
 {
-    shared_ui_show_about(about_lead, browser_app_icon(app_icon_size), @BROWSER_BUILD_DATE_KEY);
+    shared_ui_show_about(about_lead, nil);
 }
 
 /*

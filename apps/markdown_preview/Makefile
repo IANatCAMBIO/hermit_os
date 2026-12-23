@@ -6,7 +6,7 @@ APP_NAME    = Markdown Preview
 BUNDLE_NAME = MarkdownPreview
 FRAMEWORKS  = Cocoa WebKit UniformTypeIdentifiers
 BUILD_CHECK = cd $(RSRC) && test -f viewer.html -a -f viewer.js -a -f vendor/marked.js -a -f vendor/mermaid.js
-SHARED_UI   = shared_menus
+SHARED_UI   = shared_menus shared_ui shared_tool_panel
 include $(HERMIT_ROOT)/lib/make/app.mk
 
 OBJS = $(call objects,$(wildcard src/*.m)) $(SHARED_UI_OBJS)

@@ -120,7 +120,7 @@ Info.plist is Vault's with its own identifier and no document types, and
 whose Resources link to `Vault.app`'s, so strings and icons
 load as they do in Vault. Each runs with `HOME` set to a fresh
 scratch folder, so tests never see your databases.
-Preferences are kept apart differently, since the preferences daemon
+Settings are kept apart differently, since the preferences daemon
 ignores `HOME`: each test has its own identifier
 (`io.camb.hermit.vault.test.<name>`), `tests/check.h` refuses to run under
 any other, and the domain is emptied before and after the run, so
@@ -157,7 +157,7 @@ The sample databases are `tests/data/test_password_1234.kdb` and
 | `tests/features/totp_test.m` | an `otpauth://` URL saved to an entry gives the RFC 6238 test codes |
 | `tests/features/browser_fill_test.m` | what Vault tells Browser: which entries match a site (host or a domain above it, same port; never a lookalike, a shared suffix or an IP address's tail), closest first; nothing while locked; a login or one-time code only for an entry of the site asked about; malformed requests refused |
 | `tests/features/open_panel_test.m` | the open panel accepts every type registered for kdb and kdbx, or any file with "Allow all files"; a file's type comes from its contents |
-| `tests/ui/ui_check.m` | the database window (with its entry and group inspectors), Preferences (every tab), Database Settings (every tab), Password Edit, Password Creator and the welcome window: a real title bar, the database window's toolbar, no overlapping sibling views, no ambiguous layout, release on close, light and dark snapshots in `build/ui` |
+| `tests/ui/ui_check.m` | the database window (with its entry and group inspectors), Settings (every tab), Database Settings (every tab), Password Edit, Password Creator and the welcome window: a real title bar, the database window's toolbar, no overlapping sibling views, no ambiguous layout, release on close, light and dark snapshots in `build/ui` |
 
 ## Output
 

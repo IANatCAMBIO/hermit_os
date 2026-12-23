@@ -14,7 +14,7 @@ The full reference for Files. See [README.md](../README.md) to install it and
 - [Folder sizes](#folder-sizes)
 - [Mounts and volumes](#mounts-and-volumes)
 - [Default apps](#default-apps)
-- [Preferences](#preferences)
+- [Settings](#settings)
 - [Replacing Finder](#replacing-finder)
 - [Keeping Files running](#keeping-files-running)
 - [Keyboard shortcuts](#keyboard-shortcuts)
@@ -26,13 +26,13 @@ The full reference for Files. See [README.md](../README.md) to install it and
   (Finder-style name order), right-click the headers to show or hide
   columns (every list follows). The Permissions and Comment headers do not
   sort, as neither holds a value a list can be put in order by.
-- Default sort (Preferences ▸ View): the column every new window and
+- Default sort (Settings ▸ View): the column every new window and
   folder starts sorted by — Name, Size, Kind, Date Modified or Date
   Created — and its direction, worded for the column ("Newest first",
   "Largest first", "Z → A"). Date Modified, newest first, out of the box.
   Changing it re-sorts the windows already open; clicking a column header
   re-sorts that window alone and leaves the setting as it is.
-- View ▸ Always Show Folders First (on by default; also in Preferences)
+- View ▸ Always Show Folders First (on by default; also in Settings)
   keeps every folder above the files, as Finder does. Turn it off and
   folders take their place among the files in whatever order is in force.
 - Auto-fit columns (View ▸ Auto-Fit Columns, on by default) sizes every
@@ -50,10 +50,10 @@ The full reference for Files. See [README.md](../README.md) to install it and
 - The status bar shows the item count and, on the right, the free and
   total space of the disk being browsed ("10.3 GB (of 245 GB) free"; free
   space counts purgeable space, as Finder does). View ▸ Show Used Disk
-  Space (off by default; also in Preferences) shows the space used instead
+  Space (off by default; also in Settings) shows the space used instead
   ("234.8 GB (of 245 GB) used"). A spinner at its left shows while a slow
   folder (e.g. a File Provider mount) is still loading.
-- View ▸ Show Full Path in Title (on by default; also in Preferences)
+- View ▸ Show Full Path in Title (on by default; also in Settings)
   titles the window with the active pane's full path instead of just the
   folder name.
 - Type-select: with the list focused, typing a letter jumps the selection
@@ -136,7 +136,7 @@ bookmark and ☆ when it is not; click it to toggle. Drag a bookmark along
 the bar to reorder it, and right-click it to remove it. When the window is
 too narrow for every bookmark, scroll over the bar (mouse wheel or
 trackpad) to move along it. View ▸ Show Bookmarks Bar or the same checkbox
-in Preferences ▸ View (on by default) hides or shows it in every window.
+in Settings ▸ View (on by default) hides or shows it in every window.
 
 The Trash bookmark shows a full can when there is anything in the Trash
 and an empty one when there is not. It follows an app-wide watcher on the
@@ -155,7 +155,7 @@ Bookmarks section listing every bookmark in bar order.
 - Collapsible info sidebar with a Quick Look thumbnail and file details.
 - Get Info panel (⌘I): kind, the app that opens the file, size, dates,
   owner/group, editable permissions, Locked flag, rename, and SHA-256 /
-  MD5 checksums (Preferences ▸ Show Hashes in Get Info, off by default).
+  MD5 checksums (Settings ▸ Show Hashes in Get Info, off by default).
 - **change** — the link after the Opens with: value opens
   [Set Default Apps](#default-apps) with this file's type found and
   selected, ready to point it at another application. It is not shown for
@@ -199,7 +199,7 @@ so a slow volume still cannot freeze the window.
 
 macOS 26 puts an app icon that does not fill the rounded square itself
 inside a gray rounded square, which boxes every shaped Hermit OS icon. It
-draws an item's own icon as it is, though, so with **Preferences ▸
+draws an item's own icon as it is, though, so with **Settings ▸
 Integration ▸ Show Hermit OS apps in their own icon shape** on (the
 default) Files gives each Hermit OS app the icon it ships as its own icon.
 The app then shows its real shape in Files, in Finder and, from its next
@@ -250,8 +250,8 @@ Git features need Xcode or the Command Line Tools and are off without them.
 Copy, cut and paste, and drag and drop (moves by default; hold ⌥ to copy),
 with a progress panel (status line, progress bars, transfer log, cancel),
 Keep Both / Replace prompts, and optional SHA-256 verification (View ▸
-Validate Copies with SHA-256, also in Preferences ▸ Move/Copy). View ▸
-Simple Copies (off by default; also in Preferences ▸ Move/Copy) skips the
+Validate Copies with SHA-256, also in Settings ▸ Move/Copy). View ▸
+Simple Copies (off by default; also in Settings ▸ Move/Copy) skips the
 panel: transfers run silently, keeping both on name clashes, and only
 errors are shown.
 
@@ -384,7 +384,7 @@ are shown, and the status bar says when there are more.
 
 ## Folder sizes
 
-View ▸ Show Folder Sizes (off by default; also in Preferences): the Size
+View ▸ Show Folder Sizes (off by default; also in Settings): the Size
 column shows each folder's total — every file inside it, at any depth,
 added up (symbolic links not followed, other volumes not entered). Totals
 are counted in the background, one folder at a time, and fill in as they
@@ -471,9 +471,9 @@ The list is re-read every time the window opens and after every change, so
 it shows the defaults as they are now even if Finder or another app
 changed one.
 
-## Preferences
+## Settings
 
-Files ▸ Preferences…, ⌘,. The window is the Settings window every Hermit OS
+Files ▸ Settings…, ⌘,. The window is the Settings window every Hermit OS
 app shares: a row of tabs at the top, each an icon over its name; click one
 to show its settings. The window takes the tab's height and names it in its
 title.
@@ -484,7 +484,7 @@ title.
 | Move/Copy | Simple Copies; Validate Copies with SHA-256 |
 | Integration | Default file browser (Set Files as default / Set Finder as default — each opens a change log, and the ⓘ beside the current choice lists what follows the default); Keep Files running for faster startup; Show Hermit OS apps in their own icon shape ([Hermit OS apps in their own shape](#hermit-os-apps-in-their-own-shape)) |
 
-Default applications per file type are not in Preferences: they are a
+Default applications per file type are not in Settings: they are a
 system-wide setting with a window of their own (see
 [Default apps](#default-apps)).
 
@@ -558,7 +558,7 @@ current choice re-checks and repairs every setting.
 ## Keeping Files running
 
 By default Files quits when its last window closes, so the next "Show in
-Finder" or opened folder has to launch it again. Turn on **Preferences ▸
+Finder" or opened folder has to launch it again. Turn on **Settings ▸
 Keep Files running for faster startup** (off by default) to have Files
 behave like Finder:
 
@@ -591,7 +591,7 @@ folder.
 | Cut            | ⌘X                 |
 | Paste          | ⌘V                 |
 | New Window     | ⌘N                 |
-| Preferences    | ⌘,                 |
+| Settings    | ⌘,                 |
 | Open the chooser for the selected file type | Return (Set Default Apps window) |
 | Find (search)  | ⌘F                 |
 | New File       | ⌥⌘N                |

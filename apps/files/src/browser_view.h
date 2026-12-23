@@ -22,7 +22,7 @@ BOOL files_column_sorts(NSString *col_id);
  * files_sort_columns — the file-list columns a default sort order can name,
  * in header order. Those are the sortable columns (files_column_sorts)
  * bar Git, which is left out because it exists only inside a repository.
- * Preferences builds its Default sort menu from this, so the choices and
+ * Settings builds its Default sort menu from this, so the choices and
  * the sorting cannot disagree.
  *
  * Output: array of @[title, column identifier] pairs, never empty.

@@ -135,7 +135,7 @@ through `plutil`; nothing else spells them.  To rename the app, change them
 there and run `make clean && make`.
 
 The version is the one line in `VERSION`.  The build time is written to
-`Info.plist` as `TasksBuildDate` and shown in the About panel.
+`Info.plist` as `HermitBuildDate` and shown in the About panel.
 
 ## Compiler flags
 

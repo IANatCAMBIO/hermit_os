@@ -13,7 +13,7 @@
 extern NSString * const files_pref_show_hidden;     /* list dotfiles/hidden items */
 extern NSString * const files_pref_auto_fit;        /* auto-fit table columns (default on) */
 extern NSString * const files_pref_hash_validation; /* SHA-256 verify copies */
-extern NSString * const files_pref_show_hashes;     /* hashes in Get Info (Preferences ▸ View) */
+extern NSString * const files_pref_show_hashes;     /* hashes in Get Info (Settings ▸ View) */
 extern NSString * const files_pref_large_rows;      /* double-height file rows */
 extern NSString * const files_pref_simple_copies;   /* copy/move without the progress panel */
 extern NSString * const files_pref_default_viewer;  /* Files replaces Finder as file viewer (default on) */
@@ -33,7 +33,7 @@ extern NSString * const files_pref_hermit_app_icons;     /* installed Hermit OS 
  * Comment hidden. */
 extern NSString * const files_pref_hidden_columns;
 
-/* NSUserDefaults keys for the order a file list starts in (Preferences
+/* NSUserDefaults keys for the order a file list starts in (Settings
  * ▸ View ▸ Default sort): the identifier of the column to sort by and
  * its direction. Neither has a registered default: unset means Date
  * Modified (files_sort_default_column, which also owns which columns are

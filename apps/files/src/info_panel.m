@@ -679,7 +679,7 @@ shared
  * a separator, then an NSGridView of labelled rows (Kind … MD5, the Locked
  * checkbox, and a Git section that is hidden except for the top folder of
  * a working tree). The panel is a fixed width and its height follows the
- * visible rows (fit_window). The hash rows follow Preferences ▸ Show
+ * visible rows (fit_window). The hash rows follow Settings ▸ Show
  * Hashes in Get Info (files_pref_show_hashes), live.
  *
  * Output: self, or nil if the window controller could not be initialised.
@@ -1684,7 +1684,7 @@ build_xattr_section
     [self xattr_update_disclosure_title];
 
     /* Table */
-    NSTableView *tv       = [[NSTableView alloc] initWithFrame:NSZeroRect];
+    NSTableView *tv       = [[SharedTable alloc] initWithFrame:NSZeroRect];
     tv.dataSource         = self;
     tv.delegate           = self;
     tv.rowHeight          = 18.0;

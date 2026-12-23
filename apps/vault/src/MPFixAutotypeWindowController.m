@@ -27,6 +27,7 @@
 #import "vault_ui.h"
 
 #import "KeePassKit/KeePassKit.h"
+#import "shared_ui.h"
 
 
 NSString *const kMPAutotypeCell = @"AutotypeCell";
@@ -131,7 +132,7 @@ table_column(NSString *identifier, NSString *title, CGFloat width, CGFloat min_w
   NSMenu *menu = [[NSMenu alloc] init];
   [menu addItemWithTitle:FIX_STRING(@"HF1-F3-B3p.title", @"Clear Autotype") action:@selector(clearAutotype:) keyEquivalent:@""];
 
-  NSTableView *table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 690, 441)];
+  NSTableView *table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 690, 441)];
   NSTableColumn *icon_column = table_column(kMPIconCell, @"", 25, 25, 25);
   NSImageCell *icon_cell = [[NSImageCell alloc] init];
   icon_cell.imageScaling = NSImageScaleProportionallyDown;

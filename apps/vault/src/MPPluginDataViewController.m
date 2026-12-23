@@ -24,6 +24,7 @@
 #import "MPCustomFieldTableCellView.h"
 
 #import "vault_ui.h"
+#import "shared_ui.h"
 
 #import <KeePassKit/KeePassKit.h>
 #import <HNHUi/HNHUi.h>
@@ -74,7 +75,7 @@ static NSString *const plugin_cell_identifier = @"PluginCell";
   [heading setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
   NSTableColumn *column = vault_ui_column(plugin_cell_identifier, nil, 241, 40, 1000);
-  NSTableView *table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 253, 380)];
+  NSTableView *table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 253, 380)];
   [table addTableColumn:column];
   table.headerView = nil;
   table.rowHeight = 54;

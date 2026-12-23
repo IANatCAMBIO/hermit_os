@@ -133,7 +133,7 @@ pref_box:(NSString *)title key:(NSString *)key
 /*
  * sort_row — the Default sort controls: a label, the column to sort new
  * file lists by, and its direction. The column menu is built from
- * files_sort_columns(), so Preferences offers exactly the columns the
+ * files_sort_columns(), so Settings offers exactly the columns the
  * listing can sort by; the direction menu is filled in by refresh, which
  * words it for the chosen column.
  *

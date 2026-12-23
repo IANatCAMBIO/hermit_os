@@ -51,7 +51,7 @@ void files_default_viewer_sync(void (^done)(BOOL ok));
 
 /*
  * files_default_viewer_choose — makes Files (files = YES) or Finder the
- * default file viewer, for the Preferences ▸ Integration "Set default file
+ * default file viewer, for the Settings ▸ Integration "Set default file
  * browser to …" buttons. Choosing Finder asks for confirmation, then turns
  * files_pref_default_viewer off (which writes back every setting Files
  * replaced and turns Archive Utility's reveal-in-Finder back on); choosing

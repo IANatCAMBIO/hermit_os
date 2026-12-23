@@ -110,7 +110,7 @@ vault_install_main_menu(MPAppDelegate *delegate)
     [app_menu addItem:item([NSString stringWithFormat:@"About %@", app_name],
                            @selector(show_about:), @"", 0, delegate)];
     [app_menu addItem:NSMenuItem.separatorItem];
-    [app_menu addItem:item(MENU_STRING(@"129.title", @"Preferences…"),
+    [app_menu addItem:item(MENU_STRING(@"129.title", @"Settings…"),
                            @selector(showPreferences:), @",", cmd, delegate)];
     [app_menu addItem:NSMenuItem.separatorItem];
     NSMenu *services = shared_menu_add(app_menu, MENU_STRING(@"131.title", @"Services"));

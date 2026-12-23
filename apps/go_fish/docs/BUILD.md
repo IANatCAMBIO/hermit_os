@@ -226,7 +226,7 @@ go_fish/
 ├── resources/
 │   ├── Info.plist         # bundle metadata (CFBundleExecutable, LSUIElement, icon)
 │   ├── app_icon.png       # app icon and menu-bar hook, loaded from the bundle
-│   └── maui.png           # About-window image, loaded from the bundle
+│   └── maui.png           # About panel's picture, loaded from the bundle
 ├── tests/
 │   └── unit/
 │       └── switcher_test.m  # switcher state machine vs. stub gf_* backend
@@ -241,7 +241,7 @@ go_fish/
     └── cocoa.m            # Cocoa: hotkeys, parallelized AX enumeration,
                            #   panel UI, status item + menu (Show Window Grid /
                            #   Minimize All / Cascade All / About… /
-                           #   Settings… / Quit), About window,
+                           #   Settings… / Quit),
                            #   Settings window (lib/shared_ui's, with
                            #   General: Start at boot; Behavior: grid
                            #   toggles, hotkey, quick-switch delay;
@@ -332,7 +332,7 @@ The seam between the switcher state machine (`switcher.m`) and the Cocoa layer
 Both images ship in the bundle's `Contents/Resources` and `cocoa.m` loads
 them from there by name (`gf_bundle_png`): `app_icon.png` becomes the
 menu-bar icon when `gf_run` installs the status item, and `maui.png` is the
-About window's picture. The executable run directly inside the bundle
+About panel's picture. The executable run directly inside the bundle
 (`./go_fish.app/Contents/MacOS/go_fish`) finds them; a copy of the binary
 taken out of the `.app` runs without the menu-bar icon and About picture. To
 swap the icon, replace `resources/app_icon.png` and rebuild: it is both the

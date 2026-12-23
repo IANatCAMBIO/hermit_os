@@ -114,7 +114,7 @@ run`, the terminal's grant applies).
 ```
 Notes.app/Contents/
   Info.plist            resources/Info.plist + names from src/identity.h,
-                        version from VERSION, NotesBuildDate, LSMinimumSystemVersion
+                        version from VERSION, HermitBuildDate, LSMinimumSystemVersion
   MacOS/Notes           every src/*.c and every src/*.m
   Resources/            app_icon.icns (the app icon, from resources/app_icon.png), README.md
 build/                  objects, dependency files, test programs, dev_seed

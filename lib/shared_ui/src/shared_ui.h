@@ -644,19 +644,19 @@ void shared_ui_place_window(NSWindow *window, const char *x, const char *y);
 /* ── The About panel ────────────────────────────────────────────────────── */
 
 /*
- * shared_ui_show_about — the standard About panel with the apps' credits:
- * a lead line (each app's motto), then "Hermit OS · BSD License", each a
- * link, centred; the app's artwork
- * as its icon; and "built <date>" from the bundle's build stamp as the
- * version line.
+ * shared_ui_show_about — the standard About panel, the same in every app:
+ * the bundle's icon as drawn (without the backdrop macOS 26 puts behind
+ * it), the version with "built <date>", and the credits, centred: the
+ * app's own part, then "Hermit OS · BSD License", each a link.  The version,
+ * the date (HermitBuildDate) and the icon are what lib/make/app.mk put in
+ * the bundle.
  *
  * Inputs:
- *   lead      — the first line(s) of the credits
- *   icon      — the artwork (shared_ui_app_icon); nil for the bundle's
- *   stamp_key — the Info.plist key holding the build date, ISO 8601; a
- *               missing stamp shows no version line
+ *   motto  — a line or two of text to open the credits with, or nil
+ *   detail — what else the app shows there (a picture, a table of scores),
+ *            under the motto, or nil
  */
-void shared_ui_show_about(NSString *lead, NSImage *icon, NSString *stamp_key);
+void shared_ui_show_about(NSString *motto, NSAttributedString *detail);
 
 /* ── Formatting ─────────────────────────────────────────────────────────── */
 

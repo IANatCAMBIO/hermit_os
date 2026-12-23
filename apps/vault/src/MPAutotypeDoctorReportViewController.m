@@ -46,7 +46,7 @@ status_light(void)
   NSImageView *accessibility_light = status_light();
   NSTextField *accessibility_status = vault_ui_label(DOCTOR_STRING(@"aIL-8W-63g.title", @"Accessibility"));
   NSTextField *accessibility_text = vault_ui_note(DOCTOR_STRING(@"6GI-KJ-Xue.title", @"Vault will send key press events to the system when Autotype or Global Autotype is executed. Since macOS 10.14 Mojave this is only possible, if Accessibility permissions are granted to the application."), 0);
-  NSButton *accessibility_button = [NSButton buttonWithTitle:DOCTOR_STRING(@"8m1-vs-pd5.title", @"Open Accessibilty Preferences…") target:self action:@selector(openAccessibiltyPreferences:)];
+  NSButton *accessibility_button = [NSButton buttonWithTitle:DOCTOR_STRING(@"8m1-vs-pd5.title", @"Open Accessibility Settings…") target:self action:@selector(openAccessibiltyPreferences:)];
 
   NSBox *separator = [[NSBox alloc] initWithFrame:NSMakeRect(20, 305, 360, 5)];
   separator.boxType = NSBoxSeparator;
@@ -59,7 +59,7 @@ status_light(void)
      no longer takes, and its translations still do. */
   NSTextField *request_text = vault_ui_note(DOCTOR_STRING(@"vault-screen-recording-request.title", @"Request Permissions asks macOS for Screen Recording permission. The first time, macOS shows its prompt and adds Vault to Privacy & Security; after that, turn the permission on or off there."), 336);
   request_text.textColor = NSColor.secondaryLabelColor;
-  NSButton *recording_button = [NSButton buttonWithTitle:DOCTOR_STRING(@"lgB-Ys-L9R.title", @"Open Screen Recording Preferences…") target:self action:@selector(openScreenRecordingPreferences:)];
+  NSButton *recording_button = [NSButton buttonWithTitle:DOCTOR_STRING(@"lgB-Ys-L9R.title", @"Open Screen Recording Settings…") target:self action:@selector(openScreenRecordingPreferences:)];
 
   vault_ui_add_views(view, @[ accessibility_light, accessibility_status, accessibility_text, accessibility_button, recording_light, recording_text, recording_status, separator, request_button, request_text, recording_button ]);
   [NSLayoutConstraint activateConstraints:@[

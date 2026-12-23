@@ -28,10 +28,7 @@ static NSString * const about_motto       = @"Gettin' shit done since 2026!";
 static NSString * const help_page_name = @"help";
 static NSString * const help_page_type = @"html";
 
-/* The Info.plist key the Makefile stamps with the build time (UTC, ISO 8601). */
-static NSString * const build_date_key = @"TasksBuildDate";
-
-/* The size of the app icon in the Dock tile and the About panel. */
+/* The size of the app icon in the Dock tile. */
 static const CGFloat app_icon_size = 128.0;
 
 /*
@@ -338,16 +335,12 @@ validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item
 }
 
 /*
- * show_about — the standard About panel.  Its version line reads
- * "Version <VERSION> (built <date>)": the version comes from Info.plist and
- * the date from its TasksBuildDate key, both written by the Makefile.  The
- * icon is passed explicitly so the panel does not put it on the grey
- * backdrop macOS 26 gives a non-squircle bundle icon.
+ * show_about — the About panel every Hermit OS app shows.
  */
 - (void)
 show_about
 {
-    shared_ui_show_about(about_motto, tasks_app_icon(app_icon_size), build_date_key);
+    shared_ui_show_about(about_motto, nil);
 }
 
 /*

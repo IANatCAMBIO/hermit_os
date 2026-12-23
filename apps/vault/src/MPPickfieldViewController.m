@@ -23,6 +23,7 @@
 #import "MPPickfieldViewController.h"
 #import "MPPickfieldTableModel.h"
 #import "vault_ui.h"
+#import "shared_ui.h"
 
 #import <KeePassKit/KeePassKit.h>
 
@@ -65,7 +66,7 @@ static NSUserInterfaceItemIdentifier const header_cell_identifier = @"HeaderCell
   [prompt setContentHuggingPriority:251 forOrientation:NSLayoutConstraintOrientationHorizontal];
   [prompt setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSTableView *table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 445, 249)];
+  NSTableView *table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 445, 249)];
   [table addTableColumn:vault_ui_column(@"Field", PICKFIELD_STRING(@"0H9-DW-Jyj.headerCell.title", @"Field"), 118, 40, 1000)];
   [table addTableColumn:vault_ui_column(@"Value", PICKFIELD_STRING(@"rVo-ud-5fs.headerCell.title", @"Value"), 312, 40, 1000)];
   table.style = NSTableViewStyleFullWidth;

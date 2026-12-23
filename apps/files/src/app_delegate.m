@@ -139,7 +139,7 @@ applicationDidFinishLaunching:(NSNotification *)n
 {
     [self build_menu_bar];
 
-    /* Preferences can change on any thread (default_viewer writes its
+    /* Settings can change on any thread (default_viewer writes its
      * records on a queue); act on them on the main queue. */
     __weak FilesAppDelegate *ws = self;
     [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification
@@ -231,7 +231,7 @@ sync_integrations
 /*
  * prefs_changed — NSUserDefaultsDidChangeNotification handler (main queue):
  * applies preferences that act outside Files, reporting failure (the
- * preference just changed, most likely from a menu or Preferences). Each
+ * preference just changed, most likely from a menu or Settings). Each
  * is a no-op unless its preference changed since it was last applied.
  * Does nothing before the first sync_integrations, which applies them all
  * silently: the defaults written while the first window is built (its
@@ -511,7 +511,7 @@ applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app
  * Inputs:
  *   app     — NSApplication (unused)
  *   visible — whether any window is visible (unused: panels such as
- *             Preferences count, but are not browser windows)
+ *             Settings count, but are not browser windows)
  *
  * Output: NO if a window was opened here, else YES.
  */
@@ -523,63 +523,14 @@ applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visib
     return NO;
 }
 
-/* Links in the About panel's credits: the Hermit OS project and the license
- * (BSD 3-Clause, as for Tasks). */
-static NSString * const about_site_url    = @"https://github.com/IANatCAMBIO/hermit_os";
-static NSString * const about_license_url = @"https://opensource.org/license/bsd-3-clause";
-
 /* The About panel's credits open with the app's motto, as Notes' and Tasks'
  * do. */
 static NSString * const about_motto =
     @"The files are IN the computer?!?\n— Hansel McDonald";
 
 /*
- * about_credits — the About panel's credits: the motto, then
- * "Hermit OS · BSD License", centred in the small system font, each name a
- * link.
- *
- * Output: attributed string for NSAboutPanelOptionCredits.
- */
-static NSAttributedString *
-about_credits(void)
-{
-    NSMutableParagraphStyle *centred = [[NSMutableParagraphStyle alloc] init];
-    centred.alignment = NSTextAlignmentCenter;
-    NSDictionary *plain = @{
-        NSFontAttributeName:            [NSFont systemFontOfSize:NSFont.smallSystemFontSize],
-        NSForegroundColorAttributeName: NSColor.labelColor,
-        NSParagraphStyleAttributeName:  centred,
-    };
-    NSArray<NSArray<NSString *> *> *links = @[
-        @[@"Hermit OS",   about_site_url],
-        @[@"BSD License", about_license_url],
-    ];
-
-    NSMutableAttributedString *credits = [[NSMutableAttributedString alloc]
-        initWithString:[about_motto stringByAppendingString:@"\n\n"] attributes:plain];
-    for (NSArray<NSString *> *link in links) {
-        if (link != links.firstObject) {
-            [credits appendAttributedString:
-                [[NSAttributedString alloc] initWithString:@"  ·  " attributes:plain]];
-        }
-        NSMutableDictionary *attrs = [plain mutableCopy];
-        attrs[NSLinkAttributeName] = [NSURL URLWithString:link[1]];
-        [credits appendAttributedString:
-            [[NSAttributedString alloc] initWithString:link[0] attributes:attrs]];
-    }
-    return credits;
-}
-
-/*
- * show_about: — Files ▸ About Files: the standard About panel. Its version
- * line reads "Version <VERSION> (built <date>)": the version comes from
- * Info.plist and the build date from its FilesBuildDate key (UTC, ISO
- * 8601), both written by the Makefile; without a readable build date the
- * line is just the version. The copyright line is Info.plist's
- * NSHumanReadableCopyright, and the credits are the motto and links to
- * Hermit OS and the license (about_credits). The icon is files_app_icon(),
- * passed explicitly
- * so the panel does not put it on the grey backdrop.
+ * show_about: — Files ▸ About Files: the About panel every Hermit OS app
+ * shows.
  *
  * Inputs:
  *   sender — menu item (unused)
@@ -587,28 +538,18 @@ about_credits(void)
 - (void)
 show_about:(id)sender
 {
-    NSMutableDictionary *options = [NSMutableDictionary dictionary];
-    options[NSAboutPanelOptionCredits] = about_credits();
-    if (files_app_icon()) options[NSAboutPanelOptionApplicationIcon] = files_app_icon();
-
-    NSString *stamp = NSBundle.mainBundle.infoDictionary[@"FilesBuildDate"];
-    NSDate *built   = stamp ? [[[NSISO8601DateFormatter alloc] init] dateFromString:stamp] : nil;
-    if (built) {
-        options[NSAboutPanelOptionApplicationVersion] =
-            [@"built " stringByAppendingString:files_format_date(built, NSDateFormatterMediumStyle)];
-    }
-    [NSApp orderFrontStandardAboutPanelWithOptions:options];
+    shared_ui_show_about(about_motto, nil);
 }
 
 /*
- * show_preferences: — Files ▸ Preferences… (⌘,): shows the Preferences
+ * show_settings: — Files ▸ Settings… (⌘,): shows the Settings
  * window.
  *
  * Inputs:
  *   sender — menu item (unused)
  */
 - (void)
-show_preferences:(id)sender
+show_settings:(id)sender
 {
     [FilesPrefsWindow.shared show_window];
 }
@@ -616,7 +557,7 @@ show_preferences:(id)sender
 /*
  * show_default_apps: — Files ▸ Set Default Apps…: shows the window listing
  * every file type this Mac knows and the application that opens it. It
- * sits beside Preferences… because what it changes is a system-wide
+ * sits beside Settings… because what it changes is a system-wide
  * setting, not something Files keeps or does to the selected item.
  *
  * Inputs:
@@ -688,9 +629,7 @@ toggle_pref:(NSMenuItem *)sender
 
 /*
  * validateMenuItem: — NSMenuItemValidation for the delegate's own items:
- * checkmarks of preference items, and the Preferences… title. AppKit
- * renames an app-menu "Preferences…" item with ⌘, to "Settings…" once the
- * app runs; setting the title here, as the menu opens, keeps "Preferences…".
+ * the checkmarks of the items that are settings.
  *
  * Inputs:
  *   item — menu item about to be shown
@@ -704,8 +643,6 @@ validateMenuItem:(NSMenuItem *)item
     if (item.action == @selector(toggle_pref:)) {
         item.state = [defaults boolForKey:item.representedObject]
                      ? NSControlStateValueOn : NSControlStateValueOff;
-    } else if (item.action == @selector(show_preferences:)) {
-        item.title = @"Preferences…";
     }
     return YES;
 }
@@ -850,8 +787,8 @@ build_menu_bar
     about.target = self;
     [app_menu addItem:about];
     [app_menu addItem:NSMenuItem.separatorItem];
-    NSMenuItem *prefs = make_item(@"Preferences…", @selector(show_preferences:), @",", 0);
-    prefs.target = self;  /* title kept by validateMenuItem: */
+    NSMenuItem *prefs = make_item(@"Settings…", @selector(show_settings:), @",", 0);
+    prefs.target = self;
     [app_menu addItem:prefs];
     NSMenuItem *default_apps = make_item(@"Set Default Apps…",
                                          @selector(show_default_apps:), @"", 0);
@@ -908,7 +845,7 @@ build_menu_bar
     [view_menu addItem:make_item(@"Show Hidden Files",
                                  @selector(toggle_hidden_files_action:),
                                  @".", NSEventModifierFlagShift)];
-    /* Preference items, in groups shared with Preferences ▸ View. */
+    /* Preference items, in groups shared with Settings ▸ View. */
     NSArray<NSArray<NSArray<NSString *> *> *> *groups = files_view_pref_groups();
     for (NSArray<NSArray<NSString *> *> *group in groups) {
         if (group != groups.firstObject) [view_menu addItem:NSMenuItem.separatorItem];

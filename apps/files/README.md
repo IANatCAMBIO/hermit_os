@@ -68,7 +68,7 @@ replace or disable Finder, which macOS still needs. It changes a recorded
 set of settings — `NSFileViewer`, Finder's desktop icons and Quit menu
 item, an `open` function in `~/.zshrc`, and Archive Utility's reveal-after
 flags — and quits Finder so they take effect. Every one is listed, with
-its value before and after, in the change log that Preferences ▸
+its value before and after, in the change log that Settings ▸
 Integration opens. The full account is in
 [USER_GUIDE.md § Replacing Finder](docs/USER_GUIDE.md#replacing-finder).
 
@@ -80,7 +80,7 @@ macOS 26 shows its shape rather than a gray box. See
 
 ## Uninstalling
 
-1. Open **Files ▸ Preferences… ▸ Integration** and click **Set Finder as
+1. Open **Files ▸ Settings… ▸ Integration** and click **Set Finder as
    default**. Files writes every recorded setting back exactly as it was,
    turns Archive Utility's reveal back on, and relaunches Finder. A change
    log opens showing what it restored.
@@ -103,7 +103,7 @@ Compared with Finder:
   calls instead of an attribute read per file
 - **Replaces Finder as the default file viewer** — reveals from other apps
   open Files with the item scrolled to and selected, and `open <folder>` in
-  Terminal opens Files too. Reversible from Preferences, with a log of every
+  Terminal opens Files too. Reversible from Settings, with a log of every
   setting touched
 - **Dual-pane browsing** (⇧⌘2), Tab to switch, or open any folder in a
   split pane

@@ -4,6 +4,7 @@
 #import "font_pref.h"
 #import "preview_window.h"
 #import "shared_menus.h"
+#import "shared_ui.h"
 
 @interface markdown_preview_app : NSObject <NSApplicationDelegate, NSFontChanging>
 @property (nonatomic) NSMutableArray<markdown_preview_window *> *windows;
@@ -22,7 +23,7 @@ build_main_menu(void)
     NSMenu *bar = [[NSMenu alloc] init];
 
     NSMenu *app_menu = shared_menu_add(bar, @"Markdown Preview");
-    [app_menu addItemWithTitle:@"About Markdown Preview" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+    [app_menu addItemWithTitle:@"About Markdown Preview" action:@selector(show_about:) keyEquivalent:@""];
     [app_menu addItem:[NSMenuItem separatorItem]];
     shared_menu_add_app_items(app_menu, @"Markdown Preview");
 
@@ -45,6 +46,19 @@ build_main_menu(void)
 }
 
 @implementation markdown_preview_app
+
+/*
+ * show_about: — Markdown Preview ▸ About: the About panel every Hermit OS
+ * app shows.
+ *
+ * Inputs:
+ *   sender — menu item (unused)
+ */
+- (void)
+show_about:(id)sender
+{
+    shared_ui_show_about(@"A viewer for Markdown files.", nil);
+}
 
 /*
  * open_url: — show a markdown file in a window. A file that is already open

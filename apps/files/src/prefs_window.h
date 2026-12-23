@@ -3,7 +3,7 @@
 #import "shared_settings.h"
 
 /*
- * prefs_window — the Preferences window (Files ▸ Preferences…, ⌘,): the
+ * prefs_window — the Settings window (Files ▸ Settings…, ⌘,): the
  * apps' Settings window (shared_settings.h), with three sections.
  *
  * View: the order new file lists start in (files_pref_sort_column,
@@ -28,7 +28,7 @@
 
 /*
  * files_view_pref_groups — the View menu's preference checkboxes, in the
- * groups the menu separates them into. The View menu and Preferences are
+ * groups the menu separates them into. The View menu and Settings are
  * both built from this list.
  *
  * Output: array of groups; each group is an array of @[title, key] pairs,

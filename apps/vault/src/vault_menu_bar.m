@@ -145,7 +145,7 @@ build_status_item
     [menu addItemWithTitle:VAULT_UI_STRING(@"MainMenu", @"1200.title", @"Password Generator")
                     action:@selector(show_password_generator:) keyEquivalent:@""];
     [menu addItem:NSMenuItem.separatorItem];
-    [menu addItemWithTitle:VAULT_UI_STRING(@"MainMenu", @"129.title", @"Preferences…")
+    [menu addItemWithTitle:VAULT_UI_STRING(@"MainMenu", @"129.title", @"Settings…")
                     action:@selector(show_settings:) keyEquivalent:@""];
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:[NSString stringWithFormat:@"About %@", button.toolTip]

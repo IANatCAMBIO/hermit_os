@@ -7,6 +7,7 @@
 #import "board_view.h"
 #import "high_scores.h"
 #import "shared_menus.h"
+#import "shared_ui.h"
 
 @interface SolitaireAppDelegate : NSObject <NSApplicationDelegate>
 @end
@@ -128,8 +129,8 @@ fit_saved_frame
 }
 
 /*
- * show_about: — the standard About panel with the high-score table as its
- * credits, rebuilt each time so it shows the latest wins.
+ * show_about: — the About panel every Hermit OS app shows, with the
+ * high-score table in its credits, rebuilt each time so it shows the latest wins.
  *
  * Inputs:
  *   sender — menu item
@@ -137,7 +138,7 @@ fit_saved_frame
 - (IBAction)
 show_about:(id)sender
 {
-    [NSApp orderFrontStandardAboutPanelWithOptions:@{ NSAboutPanelOptionCredits : high_scores_table() }];
+    shared_ui_show_about(nil, high_scores_table());
 }
 
 /*

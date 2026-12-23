@@ -219,7 +219,7 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
   NSTextField *caption = vault_ui_caption(ENTRY_STRING(@"135.title", @"Attachments"));
   [caption setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSTableView *table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 231, 394)];
+  NSTableView *table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 231, 394)];
   table.headerView = nil;
   table.allowsExpansionToolTips = YES;
   table.columnAutoresizingStyle = NSTableViewLastColumnOnlyAutoresizingStyle;
@@ -332,7 +332,7 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
                                                   password_caption, password_row, url_caption, url_field,
                                                   expires_row, tags_caption, tags_field ], 8);
 
-  NSTableView *custom_fields_table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 288, 266)];
+  NSTableView *custom_fields_table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 288, 266)];
   custom_fields_table.translatesAutoresizingMaskIntoConstraints = NO;
   custom_fields_table.headerView = nil;
   custom_fields_table.focusRingType = NSFocusRingTypeNone;
@@ -454,7 +454,7 @@ typedef NS_ENUM(NSUInteger, MPEntryTab) {
 
   NSTextField *associations_caption = vault_ui_caption(ENTRY_STRING(@"ned-1Q-FXA.title", @"Window Associations"));
 
-  NSTableView *associations_table = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 259, 160)];
+  NSTableView *associations_table = [[SharedTable alloc] initWithFrame:NSMakeRect(0, 0, 259, 160)];
   associations_table.headerView = nil;
   associations_table.allowsExpansionToolTips = YES;
   associations_table.columnAutoresizingStyle = NSTableViewLastColumnOnlyAutoresizingStyle;

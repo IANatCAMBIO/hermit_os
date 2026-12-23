@@ -4,7 +4,7 @@
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 APP_NAME   = Solitaire
 FRAMEWORKS = AppKit QuartzCore
-SHARED_UI  = shared_menus
+SHARED_UI  = shared_menus shared_ui shared_tool_panel
 include $(HERMIT_ROOT)/lib/make/app.mk
 
 # A small program, built for size.

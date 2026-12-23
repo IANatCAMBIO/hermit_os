@@ -20,9 +20,6 @@ static NSString * const about_motto = @"The database your apps share, and Vault'
 /* The menu bar item's artwork: the lantern, at the menu bar's icon size. */
 static const CGFloat item_icon_size = 18.0;
 
-/* The About panel's artwork. */
-static const CGFloat about_icon_size = 128.0;
-
 @interface cdb_app_delegate ()
 @property (nonatomic, strong) NSStatusItem *status_item;
 @property (nonatomic, strong) NSMenu       *item_menu;       /* on a right or ⌃ click */
@@ -273,7 +270,7 @@ validateMenuItem:(NSMenuItem *)item
 show_about:(id)sender
 {
     [NSApp activate];
-    shared_ui_show_about(about_motto, shared_ui_app_icon(@CDB_APP_ICON, about_icon_size), @CDB_BUILD_DATE_KEY);
+    shared_ui_show_about(about_motto, nil);
 }
 
 /* ── Quit ────────────────────────────────────────────────────────────────── */

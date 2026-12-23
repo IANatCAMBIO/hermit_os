@@ -44,7 +44,7 @@ APP_OBJS  = $(CORE_OBJS) $(filter-out build/main.o,$(UI_OBJS))
 $(APP_BIN): $(CORE_OBJS) $(UI_OBJS)
 
 # The PNGs the app loads by name, as src/identity.h spells them.
-IMAGES = $(addprefix resources/,$(call ident,CDB_APP_ICON) $(call ident,CDB_MENU_BAR_ICON))
+IMAGES = resources/$(call ident,CDB_MENU_BAR_ICON)
 
 $(BUNDLE): $(APP_BIN) $(BUNDLE_DEPS) src/identity.h $(IMAGES)
 	$(begin_bundle)

@@ -508,7 +508,7 @@ shell_block(void)
     return [NSString stringWithFormat:
         @"%@\n"
          "# Added by Files while it is the default file browser; \"Set default file\n"
-         "# browser to Finder\" in Files' Preferences removes it.\n"
+         "# browser to Finder\" in Files' Settings removes it.\n"
          "open() {\n"
          "    local arg\n"
          "    (( $# )) || { command open; return; }\n"

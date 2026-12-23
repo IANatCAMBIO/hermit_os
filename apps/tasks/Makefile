@@ -21,7 +21,6 @@ BUNDLE_ID     = io.camb.hermit.tasks
 # and the attachments.  Renaming it moves none of them: move the folder by
 # hand when it changes.
 DATA_DIR_NAME = Hermit OS/tasks
-BUILD_DATE_KEY = TasksBuildDate
 
 # GLib (core utilities) and SQLite, both from MacPorts.
 PKGS       = glib-2.0 sqlite3

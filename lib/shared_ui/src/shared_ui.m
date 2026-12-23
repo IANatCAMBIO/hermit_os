@@ -1267,13 +1267,18 @@ shared_ui_place_window(NSWindow *window, const char *x, const char *y)
 static NSString * const about_site_url    = @"https://github.com/IANatCAMBIO/hermit_os";
 static NSString * const about_license_url = @"https://opensource.org/license/bsd-3-clause";
 
+/* The Info.plist key lib/make/app.mk stamps with the build time (UTC, ISO
+ * 8601), and the artwork's size. */
+static NSString * const about_build_date_key = @"HermitBuildDate";
+static const CGFloat    about_icon_size      = 128.0;
+
 /*
  * shared_ui_show_about — the About panel with the credits, icon and build
  * date.
  * Inputs are documented in shared_ui.h.
  */
 void
-shared_ui_show_about(NSString *lead, NSImage *icon, NSString *stamp_key)
+shared_ui_show_about(NSString *motto, NSAttributedString *detail)
 {
     NSMutableParagraphStyle *centred = [[NSMutableParagraphStyle alloc] init];
     centred.alignment = NSTextAlignmentCenter;
@@ -1282,27 +1287,34 @@ shared_ui_show_about(NSString *lead, NSImage *icon, NSString *stamp_key)
         NSForegroundColorAttributeName: NSColor.labelColor,
         NSParagraphStyleAttributeName:  centred,
     };
+    NSMutableAttributedString *credits = [[NSMutableAttributedString alloc] init];
+    void (^add)(NSString *) = ^(NSString *text) {
+        [credits appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:plain]];
+    };
+    if (motto) add([motto stringByAppendingString:@"\n\n"]);
+    if (detail) {
+        [credits appendAttributedString:detail];
+        add(@"\n\n");
+    }
     NSArray<NSArray<NSString *> *> *links = @[
         @[@"Hermit OS",   about_site_url],
         @[@"BSD License", about_license_url],
     ];
-    NSMutableAttributedString *credits = [[NSMutableAttributedString alloc]
-        initWithString:[lead stringByAppendingString:@"\n\n"] attributes:plain];
     for (NSArray<NSString *> *link in links) {
-        if (link != links.firstObject) {
-            [credits appendAttributedString:
-                [[NSAttributedString alloc] initWithString:@"  ·  " attributes:plain]];
-        }
+        if (link != links.firstObject) add(@"  ·  ");
         NSMutableDictionary *attrs = [plain mutableCopy];
         attrs[NSLinkAttributeName] = [NSURL URLWithString:link[1]];
         [credits appendAttributedString:
             [[NSAttributedString alloc] initWithString:link[0] attributes:attrs]];
     }
 
+    NSDictionary        *info    = NSBundle.mainBundle.infoDictionary;
     NSMutableDictionary *options = [NSMutableDictionary dictionary];
     options[NSAboutPanelOptionCredits] = credits;
+    NSImage *icon = shared_ui_app_icon([info[@"CFBundleIconFile"] stringByAppendingPathExtension:@"icns"],
+                                       about_icon_size);
     if (icon) options[NSAboutPanelOptionApplicationIcon] = icon;
-    NSString *stamp = NSBundle.mainBundle.infoDictionary[stamp_key];
+    NSString *stamp = info[about_build_date_key];
     NSDate   *built = stamp ? [[[NSISO8601DateFormatter alloc] init] dateFromString:stamp] : nil;
     if (built) {
         options[NSAboutPanelOptionApplicationVersion] =

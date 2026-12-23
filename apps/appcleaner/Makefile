@@ -5,7 +5,6 @@
 
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 APP_NAME       = AppCleaner
-BUILD_DATE_KEY = AppCleanerBuildDate
 FRAMEWORKS     = Cocoa
 include $(HERMIT_ROOT)/lib/make/app.mk
 
