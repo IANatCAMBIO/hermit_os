@@ -190,9 +190,10 @@ files build on it, for the apps whose own database code writes a lot:
 `src/shared_query.h` (statements that log their failures, and transactions
 that join one already open) and `src/shared_tags.h` (the tags Notes and
 Tasks share). `src/shared_config.h` is the settings file each of the two
-keeps; `src/shared_loop.h` gives plain C timers and background work, and
-`src/shared_lock.h` the lock that allows one running copy. These three do
-not touch the database.
+keeps; `src/shared_loop.h` gives plain C timers and background work, 
+`src/shared_lock.h` is the lock that allows one running copy, and
+`src/shared_socket.h` the Unix sockets Browser and Vault talk over. These
+four do not touch the database.
 
 ## The agent skill
 

@@ -8,6 +8,7 @@
 #import "MPDocument.h"
 
 #include "vault_protocol.h"
+#include "shared_socket.h"
 
 #import <CommonCrypto/CommonDigest.h>
 #import <Security/Security.h>
@@ -273,35 +274,23 @@ browser_fill_answer(id request)
 static void
 serve_client(int client, id requirement)
 {
-    struct timeval limit = { .tv_sec = VAULT_TIMEOUT_S };
-    int            on    = 1;
-    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
-    setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit);
-    setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+    shared_socket_limit(client, VAULT_TIMEOUT_S, VAULT_TIMEOUT_S);
     if (!peer_is_browser(client, requirement)) {
         NSLog(@"browser_fill: refused a caller that is not Browser");
         close(client);
         return;
     }
-    NSMutableData *received = [NSMutableData data];
-    uint8_t        buf[4096];
-    ssize_t        n;
-    while ((n = read(client, buf, sizeof buf)) > 0 && received.length <= VAULT_MESSAGE_MAX) {
-        [received appendBytes:buf length:(NSUInteger)n];
-    }
-    if (n == 0) {
-        id request = [NSJSONSerialization JSONObjectWithData:received options:0 error:NULL];
+    size_t size    = 0;
+    char  *message = shared_socket_read(client, VAULT_MESSAGE_MAX, &size);
+    if (message != NULL) {
+        NSData *received = [NSData dataWithBytesNoCopy:message length:size];
+        id      request  = [NSJSONSerialization JSONObjectWithData:received options:0 error:NULL];
         __block NSDictionary *answer = nil;
         dispatch_sync(dispatch_get_main_queue(), ^{
             answer = browser_fill_answer(request);
         });
-        NSData        *reply = [NSJSONSerialization dataWithJSONObject:answer options:0 error:NULL];
-        const uint8_t *at    = reply.bytes;
-        size_t         left  = reply.length;
-        while (left > 0 && (n = write(client, at, left)) > 0) {
-            at   += n;
-            left -= (size_t)n;
-        }
+        NSData *reply = [NSJSONSerialization dataWithJSONObject:answer options:0 error:NULL];
+        (void)shared_socket_write(client, reply.bytes, reply.length);   /* Browser gave up: nobody to tell */
     }
     close(client);
 }
@@ -316,22 +305,14 @@ serve_client(int client, id requirement)
 static int
 listening_socket(void)
 {
-    struct sockaddr_un address;
-    if (vault_socket_address(NSHomeDirectory().fileSystemRepresentation, &address) != 0) {
-        NSLog(@"browser_fill: the socket's path is too long");
-        return -1;
-    }
-    NSString *folder = [@(address.sun_path) stringByDeletingLastPathComponent];
-    [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES
+    char path[PATH_MAX];
+    vault_socket_path(NSHomeDirectory().fileSystemRepresentation, path, sizeof path);
+    [NSFileManager.defaultManager createDirectoryAtPath:@(path).stringByDeletingLastPathComponent
+                            withIntermediateDirectories:YES
                                              attributes:@{ NSFilePosixPermissions: @0700 } error:NULL];
-    unlink(address.sun_path);
-    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd < 0 || bind(fd, (struct sockaddr *)&address, sizeof address) != 0 || chmod(address.sun_path, 0600) != 0 || listen(fd, 8) != 0) {
-        NSLog(@"browser_fill: cannot listen: %s", strerror(errno));
-        if (fd >= 0) {
-            close(fd);
-        }
-        return -1;
+    int fd = shared_socket_listen(path);
+    if (fd < 0) {
+        NSLog(@"browser_fill: cannot listen on %s: %s", path, strerror(errno));
     }
     return fd;
 }

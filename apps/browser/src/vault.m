@@ -7,6 +7,7 @@
 #import "ui_util.h"
 
 #include "vault_protocol.h"
+#include "shared_socket.h"
 
 #include <ctype.h>
 #include <unistd.h>
@@ -258,40 +259,29 @@ static NSString *const hide_script = @"window.__browser_vault_show && window.__b
 static NSDictionary *
 exchange(NSDictionary *request, NSString **error)
 {
-    struct sockaddr_un address;
-    struct timeval     limit = { .tv_sec = VAULT_TIMEOUT_S };
-    int                on    = 1;
-    int                fd    = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd < 0 || vault_socket_address(NSHomeDirectory().fileSystemRepresentation, &address) != 0
-        || connect(fd, (struct sockaddr *)&address, sizeof address) != 0) {
-        if (fd >= 0) {
-            close(fd);
-        }
+    char   path[PATH_MAX];
+    size_t size = 0;
+    vault_socket_path(NSHomeDirectory().fileSystemRepresentation, path, sizeof path);
+    int fd = shared_socket_connect(path);
+    if (fd < 0) {
         *error = @"Vault is not running";
         return nil;
     }
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit);
-    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+    shared_socket_limit(fd, VAULT_TIMEOUT_S, VAULT_TIMEOUT_S);
 
-    /* A request is far smaller than the socket's buffer: one write takes
-     * it whole.  Vault hangs up on a caller it does not trust, so a
-     * failed write is left for the read to report. */
+    /* Vault hangs up on a caller it does not trust, so a failed write is
+     * left for the read to report. */
     NSData *sent = [NSJSONSerialization dataWithJSONObject:request options:0 error:NULL];
-    (void)write(fd, sent.bytes, sent.length);
+    (void)shared_socket_write(fd, sent.bytes, sent.length);
     shutdown(fd, SHUT_WR);
-    NSMutableData *received = [NSMutableData data];
-    uint8_t        buf[4096];
-    ssize_t        n;
-    while ((n = read(fd, buf, sizeof buf)) > 0 && received.length <= VAULT_MESSAGE_MAX) {
-        [received appendBytes:buf length:(NSUInteger)n];
-    }
-    BOOL timed_out = n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK);
+    char *message   = shared_socket_read(fd, VAULT_MESSAGE_MAX, &size);
+    BOOL  timed_out = message == NULL && errno == EAGAIN;
     close(fd);
     if (timed_out) {
         *error = @"Vault did not answer";
         return nil;
     }
+    NSData *received = message != NULL ? [NSData dataWithBytesNoCopy:message length:size] : nil;
     if (received.length == 0) {
         *error = @"Vault does not recognise this copy of Browser: build and install both with the same signing certificate";
         return nil;

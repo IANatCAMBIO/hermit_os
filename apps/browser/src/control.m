@@ -12,12 +12,12 @@
 #include "downloads.h"
 #include "http.h"
 #include "identity.h"
+#include "shared_socket.h"
 
 #include <errno.h>
 #include <libproc.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/un.h>
 #include <unistd.h>
 
 NSString *const browser_console_handler = @"browser_console";
@@ -1731,31 +1731,11 @@ send_response(int client, NSInteger status, NSString *type, NSData *body)
 {
     size_t len = 0;
     char  *bytes = browser_http_response((int)status, type.UTF8String, body.bytes, body.length, &len);
-    for (size_t sent = 0; bytes != NULL && sent < len; ) {
-        ssize_t n = write(client, bytes + sent, len - sent);
-        if (n <= 0) {
-            break;
-        }
-        sent += (size_t)n;
+    if (bytes != NULL) {
+        (void)shared_socket_write(client, bytes, len);      /* a client that has gone: nobody to tell */
     }
     free(bytes);
     close(client);
-}
-
-/*
- * set_timeout — limit how long one read or write on a connection waits.
- *
- * Inputs:
- *   client  — the connection
- *   which   — SO_RCVTIMEO or SO_SNDTIMEO
- *   seconds — the limit, above 0
- */
-static void
-set_timeout(int client, int which, CFTimeInterval seconds)
-{
-    /* Zero would mean no limit at all. */
-    struct timeval limit = { .tv_sec = (time_t)seconds, .tv_usec = (suseconds_t)(fmod(seconds, 1.0) * 999999) + 1 };
-    setsockopt(client, SOL_SOCKET, which, &limit, sizeof limit);
 }
 
 /*
@@ -1900,7 +1880,7 @@ init_with_context:(browser_context *)context
     _context = context;
     char *dir = browser_run_dir();
     NSString *path = dir != NULL ? [browser_string(dir) stringByAppendingPathComponent:@BROWSER_CONTROL_SOCKET] : @"";
-    if (strlen(path.fileSystemRepresentation) >= sizeof ((struct sockaddr_un *)NULL)->sun_path) {
+    if (!shared_socket_fits(path.fileSystemRepresentation)) {
         /* A Unix socket's path is at most 103 bytes.  A data directory too
          * deep for that (a test sandbox) gets its socket in the user's
          * temporary folder instead, named after the directory. */
@@ -2065,26 +2045,11 @@ listen
     if (self.source != nil || self.socket_path.length == 0) {
         return;
     }
-    const char *path = self.socket_path.fileSystemRepresentation;
-    struct sockaddr_un addr;
-    memset(&addr, 0, sizeof addr);
-    addr.sun_family = AF_UNIX;
-    strlcpy(addr.sun_path, path, sizeof addr.sun_path);      /* fits: init_with_context: saw to it */
-    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    int fd = shared_socket_listen(self.socket_path.fileSystemRepresentation);
     if (fd < 0) {
-        NSLog(@"[control] socket: %s", strerror(errno));
+        NSLog(@"[control] cannot listen on %@: %s", self.socket_path, strerror(errno));
         return;
     }
-    unlink(path);
-    mode_t was   = umask(0077);
-    int    bound = bind(fd, (struct sockaddr *)&addr, sizeof addr);
-    umask(was);
-    if (bound != 0 || listen(fd, 16) != 0) {
-        NSLog(@"[control] cannot listen on %s: %s", path, strerror(errno));
-        close(fd);
-        return;
-    }
-    chmod(path, 0600);
     __weak browser_control *weak_self = self;
     NSString *socket_path = self.socket_path;
     self.source = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, (uintptr_t)fd, 0, dispatch_get_main_queue());
@@ -2127,9 +2092,6 @@ stop
 - (void)
 serve:(int)client
 {
-    int one = 1;
-    setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
-    set_timeout(client, SO_SNDTIMEO, browser_look_control_write_s);
     __weak browser_control *weak_self = self;
     dispatch_async(io_queue(), ^{
         NSString            *process = client_process(client);   /* while the peer is surely connected */
@@ -2144,7 +2106,7 @@ serve:(int)client
             if (left <= 0) {
                 break;
             }
-            set_timeout(client, SO_RCVTIMEO, left);
+            shared_socket_limit(client, left, browser_look_control_write_s);
             ssize_t n = read(client, chunk, sizeof chunk);
             if (n <= 0) {
                 break;

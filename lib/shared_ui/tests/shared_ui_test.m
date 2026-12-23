@@ -203,13 +203,13 @@ main(void)
             [settings install_sections:@[plain, tables]];
             NSWindow *window = settings.window;
             check([settings.shown_section isEqualToString:@"plain"] && [window.title isEqualToString:@"Plain"] &&
-                  box.superview != nil && table.superview == nil,
+                  box.window == window && table.window == nil,
                   "settings: the first section is shown and named in the title");
             check(window.contentMinSize.width >= shared_look_settings_w &&
                   window.contentMaxSize.height == window.contentMinSize.height,
                   "settings: at least the settings width; a plain section fixes the height");
             [settings show_section:@"tables"];
-            check([window.title isEqualToString:@"Two Words"] && table.superview != nil && box.superview == nil &&
+            check([window.title isEqualToString:@"Two Words"] && table.window == window && box.window == nil &&
                   window.contentMaxSize.height > window.contentMinSize.height,
                   "settings: choosing a section swaps the pane; a table lets the window grow");
             [settings show_section:@"no such section"];

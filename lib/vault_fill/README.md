@@ -7,7 +7,7 @@ include, so the two ends cannot drift apart:
 
 - `src/vault_protocol.h` — the messages (one JSON request, one JSON
   answer per connection), the socket's location and the
-  `HERMIT_VAULT_SOCKET` override the tests use (`vault_socket_address`),
+  `HERMIT_VAULT_SOCKET` override the tests use (`vault_socket_path`),
   the size and time limits, and `vault_is_shared_suffix`, the line both
   ends draw between one site and another.
 

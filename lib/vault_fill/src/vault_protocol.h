@@ -32,8 +32,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
-#include <sys/un.h>
 
 #include "shared_db.h"
 
@@ -51,30 +49,23 @@
 #define VAULT_TIMEOUT_S 3
 
 /*
- * vault_socket_address — the address both ends use: VAULT_SOCKET_ENV when
- * it is set, else the socket under the home folder.
+ * vault_socket_path — the socket both ends use: VAULT_SOCKET_ENV when it is
+ * set, else the one under the home folder.
  *
  * Inputs:
- *   home    — the home folder (NSHomeDirectory), UTF-8
- *   address — out: the address, family set
- *
- * Output:
- *   0 on success; -1 when the path does not fit sun_path.
+ *   home — the home folder (NSHomeDirectory), UTF-8
+ *   path — receives the path
+ *   size — size of path
  */
-static inline int
-vault_socket_address(const char *home, struct sockaddr_un *address)
+static inline void
+vault_socket_path(const char *home, char *path, size_t size)
 {
     const char *given = getenv(VAULT_SOCKET_ENV);
-    int         len;
-    memset(address, 0, sizeof *address);
-    address->sun_family = AF_UNIX;
     if (given != NULL) {
-        len = snprintf(address->sun_path, sizeof address->sun_path, "%s", given);
+        strlcpy(path, given, size);
     } else {
-        len = snprintf(address->sun_path, sizeof address->sun_path, "%s/%s/%s/%s", home, SHARED_DB_DIR_RELATIVE,
-                       SHARED_DB_RUN_DIR_NAME, VAULT_SOCKET_NAME);
+        snprintf(path, size, "%s/%s/%s/%s", home, SHARED_DB_DIR_RELATIVE, SHARED_DB_RUN_DIR_NAME, VAULT_SOCKET_NAME);
     }
-    return len < 0 || (size_t)len >= sizeof address->sun_path ? -1 : 0;
 }
 
 /*

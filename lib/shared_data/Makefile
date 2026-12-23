@@ -36,11 +36,11 @@ override TEST_DIR = $(CURDIR)/dev/test
 LIB       = build/libshared_db.a
 LIB_OBJS  = $(patsubst src/%.c,build/%.o,$(wildcard src/*.c))
 TEST_BIN  = build/test_shared_db
-LOOP_TEST = build/loop_test
+SMALL_TESTS = build/loop_test build/socket_test
 
 .PHONY: all test run install clean
 
-all: $(LIB) $(TEST_BIN) $(LOOP_TEST)
+all: $(LIB) $(TEST_BIN) $(SMALL_TESTS)
 
 $(LIB): $(LIB_OBJS)
 	rm -f $@
@@ -56,7 +56,7 @@ build/test_shared_db.o: tests/test_shared_db.c | build
 $(TEST_BIN): build/test_shared_db.o $(LIB)
 	$(CC) -o $@ $^ $(LDLIBS)
 
-$(LOOP_TEST): tests/loop_test.c ../test/test_check.h $(LIB) | build
+$(SMALL_TESTS): build/%_test: tests/%_test.c ../test/test_check.h $(LIB) | build
 	$(CC) $(CFLAGS) -I ../test -o $@ $< $(LIB) $(LDLIBS)
 
 build:
@@ -65,8 +65,8 @@ build:
 # HERMIT_SHARED_DB points at the sandbox (PLAN.md hard rule 2); the tests
 # also take their directory from SHARED_DB_TEST_DIR and refuse anything
 # that is not under dev/test.
-test: $(TEST_BIN) $(LOOP_TEST)
-	./$(LOOP_TEST)
+test: $(TEST_BIN) $(SMALL_TESTS)
+	@for t in $(SMALL_TESTS); do echo "== $$t"; ./$$t || exit 1; done
 	rm -rf "$(TEST_DIR)"
 	mkdir -p "$(TEST_DIR)"
 	HERMIT_SHARED_DB="$(TEST_DIR)/env.db" SHARED_DB_TEST_DIR="$(TEST_DIR)" ./$(TEST_BIN)

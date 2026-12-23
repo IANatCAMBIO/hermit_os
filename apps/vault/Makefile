@@ -68,7 +68,7 @@ endif
 # Vendored objects mirror their source path under build/vendor, so two files
 # of the same name in different libraries cannot collide.
 VENDOR_OBJS = $(patsubst %,build/%.o,$(basename $(VENDOR_SRCS)))
-APP_OBJS    = $(call objects,$(wildcard src/*.m)) $(SHARED_UI_OBJS) build/shared_db.o
+APP_OBJS    = $(call objects,$(wildcard src/*.m)) $(SHARED_UI_OBJS) build/shared_db.o build/shared_socket.o
 OBJS        = $(VENDOR_OBJS) $(APP_OBJS)
 
 INCLUDE_LIBS = KeePassKit KissXML TransformerKit HNHUi DDHotKey

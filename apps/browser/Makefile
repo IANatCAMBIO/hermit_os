@@ -37,7 +37,7 @@ include $(HERMIT_ROOT)/lib/make/app.mk
 
 # The core: no UI, shared by the app, the seed tool and the tests.
 CORE_LIBS = $(PKG_LIBS) -framework CoreFoundation
-CORE_OBJS = $(call objects,$(wildcard src/*.c)) build/shared_db.o
+CORE_OBJS = $(call objects,$(wildcard src/*.c)) build/shared_db.o build/shared_socket.o
 UI_OBJS   = $(call objects,$(wildcard src/*.m)) $(SHARED_UI_OBJS)
 APP_OBJS  = $(CORE_OBJS) $(filter-out build/main.o,$(UI_OBJS))
 
