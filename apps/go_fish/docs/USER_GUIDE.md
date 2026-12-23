@@ -6,16 +6,9 @@ minimized ones, each addressable individually.
 
 ## First run
 
-After `./build.sh` produces `./go_fish.app` in this folder, launch it:
-
-```sh
-open go_fish.app
-```
-
-(Or double-click `go_fish.app` in Finder.) `build.sh` does **not**
-register go_fish for startup — it runs as a menu-bar app you start
-yourself. Auto-launch on login is opt-in via the **Start at boot** menu
-item once go_fish is up.
+Open **go_fish** from `~/Applications`, where `make install` put it. It runs
+as a menu-bar app that you start yourself; starting at login is the **Start
+at boot** menu item.
 
 On the first launch, go_fish needs two permissions and will exit with a
 message after each. Grant them in **System Settings → Privacy & Security**:
@@ -53,16 +46,11 @@ go_fish is running. Click it to drop down a menu:
   cascade runs back-to-front, so the bottom-most window lands at the
   top-left and every window's title bar stays visible. Apps that refuse
   AX position writes (fixed-UI Electron tools, full-screen apps that
-  don't expose `AXFullScreen`, etc.) are skipped silently; the log file
-  (`~/Library/Logs/go_fish.err.log`) records which.
+  don't expose `AXFullScreen`, etc.) are skipped; go_fish's error output
+  (see [Troubleshooting](#troubleshooting)) names them.
 - **About…** — the About panel every Hermit OS app has: the version, when it
   was built, and links to Hermit OS and the BSD license.
-- **Start at boot** (toggle) — adds / removes the `go_fish.app` bundle in
-  your per-user **Login Items** (System Settings → General → Login Items).
-  Effective on next login; the currently running instance is not
-  affected. Because a bundle is registered (not the bare binary), it
-  launches at login with **no Terminal window**. See **Auto-launch on
-  login** below for the contract details.
+- **Settings…** — see [Configuration](#configuration).
 - **Quit** — terminates go_fish. The keyboard shortcut listed beside it
   (⌘Q) only works while the menu is open; there's no key window
   otherwise.
@@ -221,25 +209,10 @@ go_fish runs as an accessory app (no Dock icon by default; only the
 menu-bar hook) and idles at effectively zero CPU until you press the
 hotkey.
 
-### Build
-
-```sh
-./build.sh                # compile ./src → ./go_fish.app (needs Xcode CLT)
-open go_fish.app          # launch it
-```
-
-`build.sh` compiles the sources, generates the icon, assembles
-`./go_fish.app`, and ad-hoc signs it. It does **not** register go_fish for
-startup or move the bundle anywhere — launch it yourself with `open
-go_fish.app` (or double-click in Finder), and move the bundle wherever you
-like (e.g. `~/Applications`); it's self-contained. To uninstall, quit it
-and drag the `.app` to the Trash; remove the **Start at boot** entry first
-if you enabled it (uncheck it in the menu, or delete it under System
-Settings → General → Login Items).
-
 ### Auto-launch on login: Start at boot
 
-Open the menu-bar hook and check **Start at boot**. That adds the
+Open Settings from the menu-bar hook and tick **Start at boot**, under
+**General**. That adds the
 `go_fish.app` bundle to your per-user **Login Items** (the list under
 **System Settings → General → Login Items**, the same one the "+" button
 populates), via the `LSSharedFileList` session list. Contract:
@@ -359,7 +332,7 @@ and choose Force Quit, or `kill <pid>` from a shell.
 `Cascade All` writes `kAXPositionAttribute` on each window, but some apps
 refuse position writes (fixed-UI tools, full-screen apps that don't
 expose `AXFullScreen`, certain Electron apps). Skipped windows are
-logged to `~/Library/Logs/go_fish.err.log` with their app name and the
+written to go_fish's error output with their app name and the
 AX error code; a summary line at the end reports `moved N, resized M,
 skipped K of T`. Full-screen apps are best-effort un-fullscreened first
 (via the undocumented `AXFullScreen` attribute) — works for Safari,
@@ -368,7 +341,7 @@ Mail, most Apple apps; not for every third-party.
 ### After granting permissions, it still complains
 
 Permissions are tied to the binary's signing identity. For an ad-hoc
-signed binary (what `build.sh` produces by default), that identity is
+signed binary (what `make` produces without a certificate), that identity is
 the **CDHash** — a hash of the binary's bytes. Every rebuild produces
 different bytes, so a fresh CDHash, so macOS treats it as a new app and
 re-prompts.
@@ -379,7 +352,7 @@ grant. The OS is waiting on permission for the current binary.
 
 **To fix once:** in **System Settings → Privacy & Security → Accessibility**,
 select the go_fish row and click the **−** button to remove it entirely.
-Do the same under **Screen Recording**. Re-run `./build.sh` and relaunch.
+Do the same under **Screen Recording**. Run `make install` again and relaunch.
 The next prompt will create a fresh entry that matches the running binary,
 and it'll stick until the next rebuild.
 

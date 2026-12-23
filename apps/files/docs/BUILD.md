@@ -59,10 +59,9 @@ macOS) to render the app icon; see [App icon](#app-icon).
 | Build (default) | `make`          | Compiles and assembles `Files.app`     |
 | Run             | `make run`      | Builds then opens the app with `open`  |
 | Install         | `make install`  | Replaces `~/Applications/Files.app` with the new build; a running copy is sent SIGTERM, killed after 5 s, and reopened. A reopen LaunchServices refuses (it can still hold the bundle that was just replaced) is retried, and then reported rather than failing the install, which has already happened |
-| Test            | `make test`     | Release checks: `test-build`, `test-unit`, `test-features`, `test-ui` |
+| Test            | `make test`     | Release checks: `test-build`, `test-unit`, `test-ui` |
 | Test (build)    | `make test-build` | From-scratch build with zero warnings; valid `Info.plist`, executable and signature |
-| Test (unit)     | `make test-unit` | Builds and runs the nine engine tests in `tests/unit/`: copy engine, sync domains, archive, listing, row order, sort, reveal, custom icon and default apps |
-| Test (features) | `make test-features` | Feature tests (`tests/features/`); none written yet, so this target reports that and passes |
+| Test (unit)     | `make test-unit` | Builds and runs the engine tests in `tests/unit/`: copy engine, sync domains, archive, listing, git state, row order, sort, reveal, custom icon and default apps |
 | Test (UI)       | `make test-ui`  | Builds the real windows in process, checks the chrome, writes light and dark PNG snapshots to `build/snapshots` (`tests/ui/ui_check.m`) |
 | Clean           | `make clean`    | Removes `build/` and `Files.app`       |
 
@@ -76,11 +75,11 @@ cleans up after itself, prints one line per check and exits non-zero on a
 failure. `make clean` and `make test` skip the keychain lookup for the
 signing identity.
 
-`archive_test` creates and extracts zip, tar.gz and tar archives in a scratch
-folder in `$TMPDIR`: round trips (symbolic links, names starting with `-`,
-brackets and accents), passwords (missing, wrong, right), name clashes,
-refusals, damaged archives, an entry named `../x`, and that no hidden
-staging item is left behind.
+`archive_test` creates zip, tar.gz and tar archives in a scratch folder in
+`$TMPDIR` and reads them back with the system's own tools: symbolic links,
+names starting with `-`, brackets and accents, passwords (missing, wrong,
+right), name clashes, refusals, and that no hidden staging item is left
+behind.
 
 `default_apps_test` checks the file-type list behind Files ▸ Set Default
 Apps…: that the scan of this Mac's applications and of macOS's own type
@@ -243,9 +242,9 @@ src/
 ├── mounts_panel.h/.m       — All Mounts window (mount table read off the
 │                             main thread; per-volume unmount)
 ├── volume_manager.h/.m     — mounted-volume list, unmount, disk images
-├── archive.h/.m            — zip / tar.gz / tar create and extract (system
-│                             tools, passwords via a pty, staged commits)
-│                             and the Create Archive / password windows
+├── archive.h/.m            — creates zip / tar.gz / tar archives (system tools,
+│                             passwords via a pty, staged commits), and the
+│                             Create Archive window
 ├── default_viewer.h/.m     — takes over from Finder as default file viewer
 │                             (NSFileViewer, Finder settings) and restores
 │                             the recorded originals

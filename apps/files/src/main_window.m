@@ -1486,7 +1486,10 @@ reload_action:(id)sender
 /*
  * address_bar_action: — navigates to the path typed into the address bar.
  * Expands ~; resolves a relative path against the active pane's folder; for
- * a file, shows its parent folder. An unknown path reverts the field.
+ * a file, shows its parent folder. An unknown path reverts the field. The
+ * path is looked up on a background queue, since it can be on a volume that
+ * does not answer; the answer is dropped if the pane went elsewhere
+ * meanwhile.
  *
  * Inputs:
  *   sender — address bar NSTextField
@@ -1502,13 +1505,24 @@ address_bar_action:(NSTextField *)sender
         path = [b.current_url.path stringByAppendingPathComponent:path];
     }
 
-    BOOL is_dir = NO;
-    if (![NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&is_dir]) {
-        sender.stringValue = b.current_url.path ?: @"";
-    } else {
-        if (!is_dir) path = path.stringByDeletingLastPathComponent;
-        [b navigate_to:[NSURL fileURLWithPath:path].URLByStandardizingPath];
-    }
+    NSURL *from = b.current_url;
+    __weak FilesBrowserView *weak_b = b;
+    __weak NSTextField *weak_field = sender;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BOOL is_dir = NO;
+        BOOL found = [NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&is_dir];
+        NSString *folder = is_dir ? path : path.stringByDeletingLastPathComponent;
+        NSURL *url = found ? [NSURL fileURLWithPath:folder isDirectory:YES].URLByStandardizingPath : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            FilesBrowserView *pane = weak_b;
+            if (!pane || !(pane.current_url == from || [pane.current_url isEqual:from])) return;
+            if (url) {
+                [pane navigate_to:url];
+            } else {
+                weak_field.stringValue = from.path ?: @"";
+            }
+        });
+    });
     [sender.window makeFirstResponder:nil];
 }
 

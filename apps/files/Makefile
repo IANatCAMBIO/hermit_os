@@ -36,11 +36,6 @@ test-unit: $(TEST_BINS)
 	@for t in $(TEST_BINS); do echo "== $$t"; ./$$t || exit 1; done
 	@echo "test-unit: ok"
 
-# test-features: each user-visible feature driven through the app's own
-# code on seeded scratch data (tests/features/). None written yet.
-test-features:
-	@echo "test-features: no feature tests yet (tests/features/)"
-
 # test-ui: tests/ui/ui_check.m linked against every app object but main.o.
 # It builds the real windows in this process, checks the chrome (titled
 # window, expanded toolbar, no header bar), renders light and dark PNG

@@ -114,7 +114,7 @@ int gf_getMinimizedLast(void);
 void gf_minimizeAll(void);
 void gf_cascadeAll(void);
 
-// Login-item management for the "Start at boot" menu item. Adds / removes the
+// Login-item management for the "Start at boot" setting. Adds / removes the
 // running binary from the per-user Login Items list (System Settings >
 // General > Login Items) — the same list the "+" button populates. Backed by
 // the LSSharedFileList session list, the only programmatic path that works for

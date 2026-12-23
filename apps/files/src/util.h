@@ -450,7 +450,7 @@ NSTableColumn *files_table_column(NSString *ident, NSString *title, CGFloat widt
 NSImage *files_app_icon(void);
 
 /*
- * files_show_error — shows an error in a tool panel (FilesToolPanel), centred
+ * files_show_error — shows an error in a tool panel (shared_tool_panel.h), centred
  * over window. Returns at once. Must be called on the main thread.
  *
  * Inputs:

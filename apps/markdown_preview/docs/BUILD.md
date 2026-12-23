@@ -36,13 +36,14 @@ copy those two files over `vendor/marked/marked.js` and
 | `make run` | build, then open |
 | `make install` | build, stop a running installed copy, copy to `~/Applications`, reopen if it was running. No sudo |
 | `make clean` | remove `build/` and the bundle |
-| `make test` | `test-build`, `test-unit`, `test-features`, `test-ui` |
+| `make test` | `test-build` and `test-ui` |
 
 `test-build` checks for zero warnings, a valid plist, the resources and the
 signature; `test-ui` shows a hostile document in the real window and checks
 that nothing in it runs or takes the window elsewhere, and that Markdown and
-diagrams are still drawn. The other two are placeholders. None of them is part
-of `make`, `run` or `install`.
+diagrams are still drawn and that a chosen font reaches the page. The app is a
+thin shell round its page, so there is nothing to test without one. Neither is
+part of `make`, `run` or `install`.
 
 ## Layout
 

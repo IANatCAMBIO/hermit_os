@@ -7,6 +7,7 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 
+#import "font_pref.h"
 #import "preview_window.h"
 #import "test_check.h"
 
@@ -106,6 +107,22 @@ main(void)
         check([evaluate(view, @"document.body.innerText.includes('kept text')") boolValue], "an unknown element leaves its text");
         check([evaluate(view, @"document.querySelector('a[href^=https]') !== null") boolValue], "a web link stays");
         check([evaluate(view, @"document.getElementById('pic').src.endsWith('/missing.png')") boolValue], "an image stays, beside the file");
+
+        /* The font: a family with a quote in it, which must arrive as one
+         * name, then none.  Set for this process alone: the argument domain
+         * is never saved. */
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        NSDictionary *arguments = [defaults volatileDomainForName:NSArgumentDomain];
+        NSMutableDictionary *with_font = [NSMutableDictionary dictionaryWithDictionary:arguments];
+        with_font[@"markdown_preview.font_family"] = @"A \"B\"";
+        with_font[@"markdown_preview.font_size"] = @21;
+        [defaults setVolatileDomain:with_font forName:NSArgumentDomain];
+        evaluate(view, [font_pref_script() stringByAppendingString:@"; 0"]);
+        check([evaluate(view, @"JSON.parse(document.documentElement.style.getPropertyValue('--body_font'))") isEqual:@"A \"B\""] &&
+              [evaluate(view, @"getComputedStyle(document.body).fontSize") isEqual:@"21px"], "a chosen font and size reach the page");
+        [defaults setVolatileDomain:arguments forName:NSArgumentDomain];
+        evaluate(view, @"set_font(null, 0); 0");
+        check([evaluate(view, @"getComputedStyle(document.body).fontSize") isEqual:@"16px"], "and the default comes back");
 
         /* Time for a handler, a refresh or a frame to act. */
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.0]];

@@ -37,14 +37,6 @@ $(BUNDLE): $(APP_BIN) $(BUNDLE_DEPS) $(VIEWER) $(VENDOR)
 run: all
 	@open $(BUNDLE)
 
-# The app is a thin shell around bundled scripts, so there is no engine to
-# unit-test and no features beyond what the UI check covers.
-test-unit:
-	@echo "test-unit: nothing to test yet"
-
-test-features:
-	@echo "test-features: no feature tests yet"
-
 # test-ui: tests/ui/ui_check.m shows a hostile document in the real window,
 # from a throwaway bundle under build/ holding the viewer as the app does.
 UI_CHECK = build/ui_check.app/Contents

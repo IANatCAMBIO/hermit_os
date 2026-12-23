@@ -207,6 +207,47 @@ After switching signing identities (ad-hoc → self-signed, self-signed →
 Developer ID, etc.), remove the old go_fish entry from System Settings →
 Privacy & Security → Accessibility (and Screen Recording) once.
 
+## How it works
+
+Written in Objective-C against AppKit, Accessibility, and CoreGraphics:
+
+- **Hotkey capture** — Cmd+Tab, Cmd+Shift+Tab, Cmd+\` and Cmd+Shift+\`
+  are Carbon `RegisterEventHotKey` hotkeys. The WindowServer matches them
+  itself, so unlike an event tap they keep working under Secure Event
+  Input. While a hotkey-started activation is open, go_fish polls the
+  modifier state every 10 ms for the release that commits it, and while
+  the grid is up it registers Escape and Cmd+Escape to cancel. With the
+  Cmd modifier, the system Cmd+Tab, Cmd+Shift+Tab and Cmd+\` (which would
+  otherwise win) are switched off via the private
+  `CGSSetSymbolicHotKeyEnabled` while go_fish runs; on quit go_fish puts
+  back whatever is saved in System Settings.
+- **Window enumeration** — `kAXWindowsAttribute` per running app,
+  snapshotted on demand (no background polling) and parallelized across
+  apps via `dispatch_apply` so latency scales with the slowest app, not
+  the sum of all apps. A 100 ms per-app
+  `AXUIElementSetMessagingTimeout` guards against unresponsive processes
+  stalling the snapshot; the offending app appears as a placeholder
+  instead.
+- **MRU tracking** — fed by
+  `NSWorkspaceDidActivateApplicationNotification` plus per-app
+  `AXObserver` callbacks on focused-window changes
+- **Thumbnails** — `CGWindowListCreateImage` resolved via `dlsym` (the
+  symbol was obsoleted in the macOS 15 SDK headers but still ships in
+  CoreGraphics at runtime), downscaled to 600 px and LRU-cached by
+  `CGWindowID`
+- **Activation** — `kAXMinimizedAttribute = false` + `kAXRaiseAction` +
+  `NSRunningApplication.activateWithOptions:`; macOS handles the Space
+  switch as a side-effect
+- **Optional auto-launch** — the **Start at boot** menu item adds the
+  enclosing `go_fish.app` bundle to the per-user Login Items list via the
+  `LSSharedFileList` session list. Registering the *bundle* (not the bare
+  binary) is what lets it launch with no Terminal window: LaunchServices
+  runs a `.app` directly, whereas a loose Unix binary in Login Items is
+  hosted by Terminal.app. The binary tracks permission-failure attempts
+  in `~/Library/Application Support/Hermit OS/go_fish/attempts.txt`, giving up
+  cleanly (`exit 0`) after the 3rd failed preflight so a missing grant
+  can't re-prompt on every login.
+
 ## Project layout
 
 ```

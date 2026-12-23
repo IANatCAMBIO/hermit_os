@@ -126,6 +126,41 @@ check_snapshots(NSWindow *window, NSString *dir, NSString *name)
     window.appearance = was;
 }
 
+/* The address bar's action, which the window keeps to itself. */
+@interface FilesMainWindow (ui_check)
+- (void)address_bar_action:(NSTextField *)sender;
+@end
+
+/*
+ * check_address_bar — a folder typed into the address bar is shown, a file
+ * shows its folder, and an unknown path puts the current one back.
+ *
+ * Inputs:
+ *   controller — a window on `folder`
+ *   folder     — the scratch folder, holding "a folder" and "notes.txt"
+ */
+static void
+check_address_bar(FilesMainWindow *controller, NSURL *folder)
+{
+    FilesBrowserView *browser = controller.active_browser;
+    NSString *start = browser.current_url.path;
+    NSTextField *field = [NSTextField textFieldWithString:@"a folder"];
+    [controller address_bar_action:field];
+    check(check_wait(^bool { return [browser.current_url.lastPathComponent isEqualToString:@"a folder"]; }, 5.0),
+          "address bar: a relative path is followed");
+
+    field.stringValue = [folder.path stringByAppendingPathComponent:@"notes.txt"];
+    [controller address_bar_action:field];
+    check(check_wait(^bool { return [browser.current_url.lastPathComponent isEqualToString:start.lastPathComponent]; }, 5.0),
+          "address bar: a file shows the folder it is in");
+
+    NSString *here = browser.current_url.path;
+    field.stringValue = @"/no such place";
+    [controller address_bar_action:field];
+    check(check_wait(^bool { return [field.stringValue isEqualToString:here]; }, 5.0) &&
+          [browser.current_url.path isEqualToString:here], "address bar: an unknown path is put back");
+}
+
 /*
  * check_browser_window — the main window: its chrome, its toolbar, that it
  * lists the scratch folder, and that closing it releases the controller,
@@ -171,6 +206,7 @@ check_browser_window(NSURL *folder, NSString *dir)
         check(browser != nil, @"browser: it has an active browser view");
 
         check_snapshots(window, dir, @"browser");
+        check_address_bar(controller, folder);
 
         weak_controller = controller;
         weak_window     = window;

@@ -1,79 +1,68 @@
 # Solitaire
 
-A small Klondike solitaire for macOS, in the style of classic Microsoft
-Solitaire, meant to sit in a corner while you work on other things. Cards
-are the Unicode playing-card characters (U+1F0A0–U+1F0DE) drawn as labels
-on small white cards.
+Solitaire is a small Klondike game for macOS, which has none of its own, in
+the style of classic Microsoft Solitaire. It is meant to sit in a corner
+while you do something else: it is small, it takes clicks without coming to
+the front, and its clock stops when you look away.
 
-## Playing
+## Quickstart
 
-- **Click the deck** (top left) to turn over three cards; only the cards
-  from the latest draw are fanned. When the deck is empty, click it again
-  to turn the waste back over.
-- **Control-Shift-click the deck** to turn over just one card, like the
-  hidden cheat in Microsoft Solitaire (which used Ctrl-Alt-Shift).
-- **Drag** face-up cards between piles. From a tableau column you can drag
-  any face-up card together with everything on top of it.
-- **Click a face-down card** left on top of a column to turn it over.
-- **Double-click** a top card to send it to a foundation.
-- The cursor shows what a click will do: a pointing hand over the deck and
-  over a face-down card waiting to be turned, an open hand over a card you
-  can drag, and a closed hand as soon as you press on one and while dragging.
-- Game ▸ **New Game** (⌘N), **Undo** (⌘Z, one step, as in Microsoft
-  Solitaire), **Draw Three** (⌘3, the default) / **Draw One** (⌘1).
-  Changing the draw mode deals a new game; the choice is remembered.
-- Win, and the cards cascade off the foundations, bouncing across the
-  table, while a small "Deal again?" panel floats over it: **Yes** (Return)
-  deals a new game, **No** (Escape) lets the cascade play out. Click the
-  table to cut the cascade short.
+**Prerequisites**
 
-## Score and time
+- macOS 14 (Sonoma) or later
+- Xcode Command Line Tools: `xcode-select --install`
 
-The status bar shows Microsoft Solitaire's Standard score and the game
-clock, which starts with your first action and stops when you win. The
-clock pauses whenever the Solitaire window loses focus, so time spent in
-other apps costs nothing.
-
-| Event                               | Points |
-|-------------------------------------|--------|
-| Waste to tableau                    | +5     |
-| Waste or tableau to foundation      | +10    |
-| Turn over a tableau card            | +5     |
-| Foundation back to tableau          | −15    |
-| Recycle the waste, Draw One         | −100   |
-| Recycle the waste, Draw Three (after the third pass) | −20 |
-| Every 10 seconds of play            | −2     |
-| Winning after more than 30 seconds  | +700000 ÷ seconds |
-
-Your three best winning scores (with the date and draw mode) are shown
-under **Solitaire ▸ About Solitaire**. A score is recorded when you win, time
-bonus included; a win that makes the top three is announced in the
-"Deal again?" prompt.
-
-The score never goes below zero. Undo takes back the points of the step it
-undoes (but not time penalties).
-
-- The window opens at half your screen's height. Drag the bottom edge to
-  make it taller or shorter (the width is fixed). A column longer than the window is cut off at the bottom until
-  you make it taller. The window remembers its height and position.
-- Clicks work even when the window is not focused, so you can play
-  without switching to it first. Closing the window quits.
-
-## Installation
-
-Prerequisites: macOS 14 or later and the Xcode Command Line Tools
-(`xcode-select --install`).
+**Clone and build.** The app compiles in the shared interface module from
+`lib/` in the Hermit OS repository:
 
 ```sh
-make install          # builds and copies Solitaire.app to ~/Applications
-make install INSTALL_DIR=/Applications   # system-wide instead
+git clone https://github.com/IANatCAMBIO/hermit_os.git
+cd hermit_os/apps/solitaire
+make install
 ```
+
+`make install` builds the bundle and copies it to `~/Applications/Solitaire.app`
+(per user; no `sudo`). Re-running it replaces the previous copy.
+
+| Command | What it does |
+|---|---|
+| `make` | build `Solitaire.app` in this folder |
+| `make run` | build, then launch |
+| `make install` | build, then install to `~/Applications` |
+| `make test` | release checks: a warning-free build and the tests of the rules |
+| `make clean` | remove `build/` and the bundle |
+
+See [BUILD.md](docs/BUILD.md) for the toolchain and the test targets.
 
 ## First run
 
-Open **Solitaire** from `~/Applications` (or run `make run` from the source
-tree). The app is ad-hoc signed, so if Gatekeeper complains the first time,
-right-click it and choose **Open**.
+Open **Solitaire** from `~/Applications` and click the deck. It asks for no
+permission, changes nothing on the system and has nothing to configure.
 
-There is nothing to configure. The window size and position, the draw mode
-and the high scores are saved in the app's user defaults (`io.camb.hermit.solitaire`).
+## Uninstalling
+
+1. Quit Solitaire and delete `~/Applications/Solitaire.app`.
+2. To remove the high scores, the draw mode and the window's position too:
+
+   ```sh
+   defaults delete io.camb.hermit.solitaire
+   ```
+
+## Features
+
+- **Draw three or draw one**, remembered between games
+- **Microsoft Solitaire's Standard scoring**, with its time bonus, and your
+  three best games
+- **A clock that pauses** when you switch to another app
+- **Plays in the background** — a click works without bringing the window
+  forward
+- **The cascade** when you win
+- **Idle when you are** — no work at all while the window is in the
+  background
+
+The rules, the scoring and every shortcut are in
+[USER_GUIDE.md](docs/USER_GUIDE.md).
+
+## License
+
+BSD 3-Clause, with the rest of Hermit OS ([LICENSE](../../LICENSE)).

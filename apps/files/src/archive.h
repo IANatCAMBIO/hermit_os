@@ -71,9 +71,9 @@ typedef NS_ENUM(NSInteger, FilesArchiveErrorCode) {
 
 /*
  * prompt_create_for:window:handler: — shows the Create Archive tool window
- * (FilesToolPanel), centred over window: format (zip, tar.gz or tar), file name, and for zip an
- * optional password entered twice. Create is refused, with the reason in
- * the window, for an empty or invalid name, a name already in use, or a
+ * (shared_tool_panel.h), centred over window: format (zip, tar.gz or tar),
+ * file name, and for zip an optional password entered twice. Create is
+ * refused, with the reason in the window, for an empty or invalid name, a name already in use, or a
  * password left empty or mismatched.
  *
  * Inputs:

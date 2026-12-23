@@ -222,10 +222,8 @@ files_has_custom_icon(NSURL *url)
      * which is the same 32 bytes by another road: measured over a folder
      * of 10,000 files, 21 ms against 99 ms, because getattrlist reads the
      * attribute the file system keeps rather than going through the
-     * extended-attribute interface over it. (Finder does better still by
-     * asking for these flags as part of the directory enumeration itself,
-     * with getattrlistbulk: ~12 ms for the whole listing. That would mean
-     * replacing the NSFileManager enumeration in list_folder.)
+     * extended-attribute interface over it. (A folder's listing gets these
+     * flags with the names, from getattrlistbulk; this is for one item.)
      *
      * The flags are the 16-bit big-endian field at offset 8 of both
      * shapes of Finder info — FileInfo for a file, FolderInfo for a

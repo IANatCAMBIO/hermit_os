@@ -1,65 +1,76 @@
 # Markdown Preview
 
-A small, read-only macOS viewer for markdown files. No editing: open a file,
-read it rendered, and it redraws when the file changes on disk. Fenced
-` ```mermaid ` blocks are drawn as diagrams. Light and dark mode follow the
-system.
+Markdown Preview is a small, read-only viewer for Markdown files, for the
+files Quick Look on macOS shows as plain text. It draws GitHub-style
+Markdown and Mermaid diagrams, works offline, and redraws when the file
+changes on disk.
+
+## Quickstart
+
+**Prerequisites**
+
+- macOS 14 (Sonoma) or later
+- Xcode Command Line Tools: `xcode-select --install`
+
+**Clone and build.** The app compiles in the shared interface module from
+`lib/` in the Hermit OS repository:
+
+```sh
+git clone https://github.com/IANatCAMBIO/hermit_os.git
+cd hermit_os/apps/markdown_preview
+make install
+```
+
+`make install` builds the bundle and copies it to `~/Applications/MarkdownPreview.app`
+(per user; no `sudo`). Re-running it replaces the previous copy.
+
+| Command | What it does |
+|---|---|
+| `make` | build `MarkdownPreview.app` in this folder |
+| `make run` | build, then launch |
+| `make install` | build, then install to `~/Applications` |
+| `make test` | release checks: a warning-free build and the interface check |
+| `make clean` | remove `build/` and the bundle |
+
+See [BUILD.md](docs/BUILD.md) for the toolchain and the test targets.
+
+## First run
+
+Open **MarkdownPreview** from `~/Applications` and choose a file, or open one
+from Terminal: `open -a MarkdownPreview file.md`. To have Markdown files open
+in it by default, select one in the file manager, Get Info ▸ Open with.
+
+It asks for no permission of its own, changes nothing on the system, and
+stores only the font you choose. macOS may ask once before it reads a folder
+such as Documents or Downloads.
+
+## Uninstalling
+
+1. Quit Markdown Preview and delete `~/Applications/MarkdownPreview.app`.
+   macOS goes back to the previous app for Markdown files.
+2. To remove the stored font as well:
+
+   ```sh
+   defaults delete io.camb.hermit.markdown_preview
+   ```
 
 ## Features
 
-- GitHub-style rendering (tables, task lists, code blocks) via `marked`.
-- Mermaid diagrams via `mermaid`, both bundled in the app: works offline.
-- Relative images and links resolve against the file's folder; links to other
-  `.md` files open in the same window; web links open in the browser, and
-  links to any other file show it in Finder.
-- In-page `#anchor` links scroll to the heading.
-- Re-renders (keeping the scroll position) when you switch back to the app
-  after the file changed, or with Reload.
-- Pinch to zoom; select and copy text.
-- Pick the body font and size (View > Font…); code blocks stay monospace and
-  follow the chosen size.
+Compared with Quick Look:
 
-## Usage
+- **Rendered as on GitHub** — tables, task lists, code blocks, heading
+  anchors
+- **Mermaid diagrams** drawn from fenced ` ```mermaid ` blocks
+- **Follows the file** — redraws, keeping your place, when you come back to
+  it after an edit
+- **Links work** — another Markdown file opens in the same window, a web
+  page in the browser, any other file is shown in its folder
+- **Your font and size**, for every window at once
+- **Safe to open anything** — scripts, frames, forms and styles in a
+  document are left out, and the page can load nothing but images
 
-| Action | How |
-|---|---|
-| Open a file | ⌘O, the toolbar's Open button, drop on the Dock icon, or `open -a MarkdownPreview file.md` |
-| Reload | ⌘R or the toolbar button |
-| Choose the font | ⌘T, or View > Font… |
-| Back to the default font | View > Use Default Font |
-| Close window | ⌘W (closing the last window quits) |
+Everything in detail is in [USER_GUIDE.md](docs/USER_GUIDE.md).
 
-A file that is already open is brought to the front, not opened twice.
+## License
 
-The font applies to every open window at once and is remembered between runs.
-Only the family and size are taken from the font panel: a bold or italic face
-there selects its family, since headings and emphasis set their own weight.
-With no font chosen the macOS system font is used, at 16 px.
-
-## Installation
-
-Prerequisites: macOS 14+ and the Xcode command line tools (`xcode-select
---install`). See [BUILD.md](docs/BUILD.md).
-
-```sh
-make install     # builds and copies MarkdownPreview.app to ~/Applications
-```
-
-`make run` builds and opens it from this folder. First run: the open panel
-appears; choose a markdown file.
-
-The only stored setting is the chosen font, in the app's preference domain:
-
-```sh
-defaults delete io.camb.hermit.markdown_preview   # same as View > Use Default Font
-```
-
-## Notes
-
-- Raw HTML in a markdown file is limited to formatting, links and images, as
-  on GitHub: scripts, styles, frames and forms are left out, and the page
-  loads nothing but images. Images on the web are fetched, so their server
-  sees that the file was opened. Mermaid runs in its `strict` security level.
-- The icon is a rendering of the macOS Preview app's icon (Apple's artwork),
-  kept in `resources/app_icon.png` for personal use; replace that file
-  before sharing the app.
+BSD 3-Clause, with the rest of Hermit OS ([LICENSE](../../LICENSE)).

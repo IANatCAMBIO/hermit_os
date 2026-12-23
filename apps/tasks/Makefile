@@ -3,7 +3,7 @@
 #   make          build the app bundle
 #   make run      launch it against the sandbox data in dev/data
 #   make seed     (re)create the sandbox test database through the core API
-#   make test     the release checks: test-build test-unit test-features test-ui
+#   make test     the release checks: test-build test-unit test-ui
 #                 (test-unit: the core tests, no AppKit, no display)
 #   make ui-check build the windows in-process: snapshots, ownership, memory
 #   make install  copy the bundle to ~/Applications
@@ -125,11 +125,6 @@ $(UI_CHECK_BIN): tests/ui/ui_check.m $(CHECK_H) $(UI_CHECK_OBJS) $(ICON) $(MAKEF
 ui-check: $(UI_CHECK_BIN)
 	@[ -f "$(DEV_SHARED_DB)" ] || $(MAKE) seed
 	$(SANDBOX_ENV) $(UI_CHECK_BIN) "$(CURDIR)/dev/snapshots"
-
-# test-features: each user-visible feature driven through the app's own
-# code on seeded scratch data (tests/features/). None written yet.
-test-features:
-	@echo "test-features: no feature tests yet (tests/features/)"
 
 # test-ui: the interface check, ui-check above.
 test-ui: ui-check
