@@ -376,6 +376,35 @@ test_config(const char *scratch)
 }
 
 /*
+ * test_bad_file — a tasks.ini that is not one is kept, not overwritten.
+ *
+ * Inputs:
+ *   scratch — a directory inside the sandbox
+ */
+static void
+test_bad_file(const char *scratch)
+{
+    char dir[1024];
+    char ini[1100];
+    snprintf(dir, sizeof dir, "%s/bad", scratch);
+    snprintf(ini, sizeof ini, "%s/tasks.ini", dir);
+    mkdir(dir, 0755);
+    g_file_set_contents(ini, "[tasks]\nwin_w=4321\nnot a setting\n", -1, NULL);
+    setenv(TASK_DATA_DIR_ENV, dir, 1);
+
+    check(task_config_init() && task_config_problem() != NULL, "bad file: the app starts, and can say so");
+    check(task_config_get_int(TASK_CFG_WIN_W) == 980, "bad file: on the defaults");
+    task_config_set_int(TASK_CFG_WIN_H, 700);
+    gsize n    = 0;
+    GDir *open = g_dir_open(dir, 0, NULL);
+    for (const gchar *name; (name = g_dir_read_name(open)) != NULL; )
+        n += g_str_has_prefix(name, "tasks.ini.bad-");
+    g_dir_close(open);
+    check(n == 1, "bad file: it is kept beside the new one");
+    task_config_close();
+}
+
+/*
  * main — run the path and config tests.
  *
  * Output:
@@ -391,5 +420,6 @@ main(void)
     test_fence(scratch);
     test_fence_enforced(scratch);
     test_config(scratch);
+    test_bad_file(scratch);
     return check_result();
 }

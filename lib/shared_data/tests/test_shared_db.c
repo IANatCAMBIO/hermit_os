@@ -13,6 +13,7 @@
 
 #define _DARWIN_C_SOURCE
 
+#include "shared_config.h"
 #include "shared_db.h"
 #include "shared_tags.h"
 #include "shared_db_internal.h"
@@ -3539,6 +3540,74 @@ test_tags(void)
 }
 
 /*
+ * config_text — the settings file's text, in a static buffer.
+ *
+ * Inputs:
+ *   path — the file
+ *
+ * Output:
+ *   its text, "" when there is none.
+ */
+static const char *
+config_text(const char *path)
+{
+    static char text[1024];
+    FILE  *file = fopen(path, "r");
+    size_t len  = file != NULL ? fread(text, 1, sizeof text - 1, file) : 0;
+    text[len] = '\0';
+    if (file != NULL) {
+        fclose(file);
+    }
+    return text;
+}
+
+/*
+ * test_config — the settings file (shared_config.h): GKeyFile's escapes,
+ * what a save leaves alone, holding, and a file that is not one.
+ */
+static void
+test_config(void)
+{
+    char *path = NULL;
+    asprintf(&path, "%s/app.ini", test_dir);
+    shared_config *config = shared_config_open(path, "app");
+    CHECK(shared_config_problem(config) == NULL, "a missing file is no problem");
+    CHECK(shared_config_get(config, "a") == NULL, "and sets nothing");
+    shared_config_set(config, "a", NULL);
+    CHECK(access(path, F_OK) != 0, "removing nothing saves nothing");
+    shared_config_set(config, "a", " \t x\ty\\z\nw");
+    CHECK(strcmp(config_text(path), "[app]\na=\\s\\t\\sx\ty\\\\z\\nw\n") == 0, "escaped as GKeyFile: %s",
+          config_text(path));
+    shared_config_close(config);
+
+    FILE *file = fopen(path, "w");
+    fputs("# mine\n[other]\na=1\n\n[app]\nb = two\\sx \nb=3\n\n[last]\nz=9", file);
+    fclose(file);
+    config = shared_config_open(path, "app");
+    char *b = shared_config_get(config, "b");
+    CHECK(b != NULL && strcmp(b, "3") == 0 && shared_config_get(config, "a") == NULL, "own group, last one wins");
+    free(b);
+    shared_config_hold(config);
+    shared_config_set(config, "b", NULL);
+    shared_config_set(config, "c", "new");
+    CHECK(strstr(config_text(path), "new") == NULL, "held");
+    shared_config_release(config);
+    CHECK(strcmp(config_text(path), "# mine\n[other]\na=1\n\n[app]\nc=new\n\n[last]\nz=9\n") == 0,
+          "saved whole, the rest kept: %s", config_text(path));
+    shared_config_close(config);
+
+    file = fopen(path, "w");
+    fputs("[app]\na=1\nnonsense\n", file);
+    fclose(file);
+    config = shared_config_open(path, "app");
+    CHECK(shared_config_problem(config) != NULL && strstr(shared_config_problem(config), "line 3") != NULL,
+          "a bad line is named");
+    CHECK(shared_config_get(config, "a") == NULL && access(path, F_OK) != 0, "moved aside, nothing set");
+    shared_config_close(config);
+    free(path);
+}
+
+/*
  * main — run every test against $SHARED_DB_TEST_DIR.
  *
  * Inputs:  none (environment: SHARED_DB_TEST_DIR, a dev/test directory).
@@ -3585,6 +3654,7 @@ main(void)
     test_restore();
     test_check();
     test_tags();
+    test_config();
     test_stress();
     if (failures != 0) {
         fprintf(stderr, "%d check(s) failed\n", failures);

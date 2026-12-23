@@ -1532,6 +1532,7 @@ toggle_compact
     BOOL   compact = !task_config_get_bool(TASK_CFG_COMPACT);
     NSSize now     = self.window.contentView.frame.size;
 
+    task_config_hold();
     if (compact) {
         save_size(TASK_CFG_COMPACT_PRE_W, TASK_CFG_COMPACT_PRE_H, now);
     } else {
@@ -1540,6 +1541,7 @@ toggle_compact
         task_config_set_bool(TASK_CFG_FAVORITES_BAR_VISIBLE, TRUE);
     }
     task_config_set_bool(TASK_CFG_COMPACT, compact);
+    task_config_release();
 
     NSSize target = compact ? saved_size(TASK_CFG_COMPACT_W, TASK_CFG_COMPACT_H)
                             : saved_size(TASK_CFG_COMPACT_PRE_W, TASK_CFG_COMPACT_PRE_H);
@@ -1656,12 +1658,14 @@ save_geometry
     NSRect frame   = self.window.frame;
     NSSize content = self.window.contentView.frame.size;
 
+    task_config_hold();
     task_config_set_int(TASK_CFG_WIN_X, (gint)frame.origin.x);
     task_config_set_int(TASK_CFG_WIN_Y, (gint)frame.origin.y);
     save_size(TASK_CFG_WIN_W, TASK_CFG_WIN_H, content);
     if (task_config_get_bool(TASK_CFG_COMPACT)) {
         save_size(TASK_CFG_COMPACT_W, TASK_CFG_COMPACT_H, content);
     }
+    task_config_release();
 }
 
 /*

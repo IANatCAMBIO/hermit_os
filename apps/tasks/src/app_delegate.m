@@ -200,6 +200,9 @@ applicationDidFinishLaunching:(NSNotification *)note
     NSLog(@"[launch] config %@, database %@: %d tasks with %d tags",
           tasks_string(task_config_path()), tasks_string(shared_db_file(self.app->db->shared)),
           n_tasks, n_tags);
+    if (task_config_problem() != NULL) {
+        shared_ui_notice(nil, @"Settings could not be read", tasks_string(task_config_problem()), nil);
+    }
 }
 
 /*

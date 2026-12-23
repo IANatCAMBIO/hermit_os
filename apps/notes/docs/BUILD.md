@@ -10,7 +10,7 @@ app's Makefile can set; this app's own Makefile holds the rest.
 |---|---|---|---|
 | clang | Apple clang 21 | Xcode command-line tools | C11 and Objective-C with ARC |
 | make | GNU make 3.81 | macOS | |
-| GLib | 2.88 | MacPorts: `sudo port install glib2 pkgconf` | the core still uses it (containers, strings, GKeyFile, GRegex); to be removed in a later phase |
+| GLib | 2.88 | MacPorts: `sudo port install glib2 pkgconf` | the core still uses it (containers, strings, GRegex); to be removed in a later phase |
 | SQLite | 3.53 | MacPorts: `sudo port install sqlite3` | the SAME build Tasks links — see below |
 | shared_data | its `main` | `lib/shared_data` in this repository (`../../lib/shared_data`) | `src/shared_db.c` is compiled into the core — see below |
 | shared_ui | its `main` | `lib/shared_ui` in this repository (`../../lib/shared_ui`) | `src/*.m` are compiled into the app — see below |

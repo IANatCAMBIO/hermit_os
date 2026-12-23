@@ -566,9 +566,11 @@ windowWillClose:(NSNotification *)note
     if (!(self.window.styleMask & NSWindowStyleMaskFullScreen)) {
         NSRect frame = self.window.frame;
         NSSize size  = self.window.contentView.frame.size;
+        on_app_config_hold();
         on_app_config_set_int(win_x_key, (gint)frame.origin.x);
         on_app_config_set_int(win_y_key, (gint)frame.origin.y);
         on_app_config_set_size(win_w_key, win_h_key, (gint)size.width, (gint)size.height);
+        on_app_config_release();
     }
     on_timer_remove(self.refresh_timer);
     self.refresh_timer = 0;

@@ -2,13 +2,12 @@
  * config.c — the data-directory policy and the notes.ini settings
  * (see config.h)
  *
- * The path policy is plain C.  The ini itself is still a GKeyFile, carried
- * from the GTK build's app.c so the file format is byte-compatible; it goes
- * when GLib does.
+ * The ini itself is the shared library's (shared_config.h).
  * =========================================================================== */
 
 #include "config.h"
 #include "identity.h"
+#include "shared_config.h"
 
 #include <glib/gstdio.h>
 
@@ -27,9 +26,7 @@
 /* Where the default data directory sits under the home directory.           */
 #define DATA_DIR_PARENT "Library/Application Support"
 
-static char     *config_ini_path = NULL;   /* resolved ini path (owned)      */
-static GKeyFile *config_kf       = NULL;   /* in-memory settings             */
-static gchar    *config_problem  = NULL;   /* why the ini was not loaded     */
+static shared_config *config = NULL;       /* the settings, once loaded      */
 
 /*
  * path_join — "<dir>/<name>" as a new string.
@@ -114,7 +111,7 @@ on_paths_data_file(const char *name)
 void
 on_app_config_init(void)
 {
-    if (config_kf != NULL) {
+    if (config != NULL) {
         return;                      /* already resolved and loaded          */
     }
     char *dir = on_paths_data_dir();
@@ -124,33 +121,9 @@ on_app_config_init(void)
     }
     free(dir);
 
-    config_ini_path = on_paths_data_file(ON_CONFIG_FILENAME);
-    config_kf       = g_key_file_new();
-    GError *err = NULL;
-    if (!g_key_file_load_from_file(config_kf, config_ini_path, G_KEY_FILE_NONE,
-                                   &err) &&
-        !g_error_matches(err, G_FILE_ERROR, G_FILE_ERROR_NOENT)) {
-        /* Unreadable: moved aside, never overwritten by the next save —
-         * it may hold settings the user wants back.                        */
-        gchar *aside = g_strdup_printf("%s.bad-%" G_GINT64_FORMAT,
-                                       config_ini_path, g_get_real_time() / G_USEC_PER_SEC);
-        gboolean moved = g_rename(config_ini_path, aside) == 0;
-        config_problem = moved
-            ? g_strdup_printf("%s could not be read (%s). It was kept as %s, "
-                              "and every setting starts from its default.",
-                              config_ini_path, err->message, aside)
-            : g_strdup_printf("%s could not be read (%s). Settings changed "
-                              "in this session are not saved.",
-                              config_ini_path, err->message);
-        if (!moved) {
-            g_clear_pointer(&config_ini_path, free);
-        }
-        fprintf(stderr, "notes: %s\n", config_problem);
-        g_free(aside);
-        g_key_file_free(config_kf);
-        config_kf = g_key_file_new();
-    }
-    g_clear_error(&err);
+    char *path = on_paths_data_file(ON_CONFIG_FILENAME);
+    config = shared_config_open(path, CONFIG_GROUP);
+    free(path);
 }
 
 /*
@@ -159,7 +132,7 @@ on_app_config_init(void)
 const gchar *
 on_app_config_problem(void)
 {
-    return config_problem;
+    return config != NULL ? shared_config_problem(config) : NULL;
 }
 
 /*
@@ -168,15 +141,7 @@ on_app_config_problem(void)
 gchar *
 on_app_config_get(const gchar *key)
 {
-    if (config_kf == NULL) {
-        return NULL;
-    }
-    gchar *value = g_key_file_get_string(config_kf, CONFIG_GROUP, key, NULL);
-    if (value != NULL && *value == '\0') {
-        g_free(value);
-        value = NULL;
-    }
-    return value;
+    return shared_config_get(config, key);
 }
 
 /*
@@ -197,30 +162,22 @@ on_app_config_get_bool(const gchar *key, gboolean def)
 void
 on_app_config_set(const gchar *key, const gchar *value)
 {
-    if (config_kf == NULL) {
-        return;
-    }
-    gchar   *cur  = g_key_file_get_string(config_kf, CONFIG_GROUP, key, NULL);
-    gboolean same = g_strcmp0(cur, value) == 0;
-    g_free(cur);
-    if (same) {
-        return;
-    }
+    shared_config_set(config, key, value);
+}
 
-    if (value != NULL) {
-        g_key_file_set_string(config_kf, CONFIG_GROUP, key, value);
-    } else {
-        g_key_file_remove_key(config_kf, CONFIG_GROUP, key, NULL);
-    }
-    if (config_ini_path == NULL) {
-        return;                      /* an unreadable ini is never replaced  */
-    }
-    GError *err = NULL;
-    if (!g_key_file_save_to_file(config_kf, config_ini_path, &err)) {
-        fprintf(stderr, "notes: cannot save %s: %s\n", config_ini_path,
-                err->message);
-        g_clear_error(&err);
-    }
+/*
+ * on_app_config_hold, on_app_config_release — see config.h.
+ */
+void
+on_app_config_hold(void)
+{
+    shared_config_hold(config);
+}
+
+void
+on_app_config_release(void)
+{
+    shared_config_release(config);
 }
 
 /*
@@ -278,6 +235,8 @@ on_app_config_set_int(const gchar *key, gint value)
 void
 on_app_config_set_size(const gchar *key_w, const gchar *key_h, gint w, gint h)
 {
+    on_app_config_hold();
     on_app_config_set_int(key_w, w);
     on_app_config_set_int(key_h, h);
+    on_app_config_release();
 }

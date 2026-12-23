@@ -189,7 +189,8 @@ Every function's contract is documented in `src/shared_db.h`. Two smaller
 files build on it, for the apps whose own database code writes a lot:
 `src/shared_query.h` (statements that log their failures, and transactions
 that join one already open) and `src/shared_tags.h` (the tags Notes and
-Tasks share).
+Tasks share). `src/shared_config.h` is the settings file each of the two
+keeps: it does not touch the database.
 
 ## The agent skill
 

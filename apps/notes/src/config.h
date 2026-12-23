@@ -32,8 +32,8 @@
  *
  * SETTINGS
  *
- * One [notes] group of key=value lines (GKeyFile format: the GTK build's,
- * so a hand-copied ini reads the same).  Loaded into memory ONCE by
+ * One [notes] group of key=value lines (shared_config.h; the GTK
+ * build's format, so a hand-copied ini reads the same).  Loaded into memory ONCE by
  * on_app_config_init(); every read is served from memory and the file is
  * rewritten only when a value actually changes.  There is no defaults
  * file: a key that is absent takes the default its reader passes, and the
@@ -127,6 +127,13 @@ gboolean on_app_config_get_bool(const gchar *key, gboolean def);
  *         still changes.
  * ------------------------------------------------------------------------- */
 void on_app_config_set(const gchar *key, const gchar *value);
+
+/* ---------------------------------------------------------------------------
+ * on_app_config_hold(), on_app_config_release() — write the ini once for
+ * several changes made between the two.  Pairs nest.
+ * ------------------------------------------------------------------------- */
+void on_app_config_hold(void);
+void on_app_config_release(void);
 
 /* ---------------------------------------------------------------------------
  * on_app_config_get_int() — read a whole-number setting (a width, a count).

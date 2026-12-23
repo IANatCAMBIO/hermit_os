@@ -3,8 +3,8 @@
  *
  * The file is <data dir>/tasks.ini (task_paths.h says where the data
  * directory is; $TASKS_DATA_DIR redirects it together with the database).
- * It is a GKeyFile with the single group [tasks] and string values, loaded
- * ONCE by task_config_init, kept in memory, and written through in full on
+ * It holds the single group [tasks] (shared_config.h: key=value lines, an
+ * unreadable file moved aside rather than overwritten), loaded ONCE by task_config_init, kept in memory, and written through in full on
  * every change that actually changes a value.  There is no defaults file
  * and no "ini beside the binary": the default of every key lives in ONE
  * place, the registry in task_config.c, so a missing file and an empty
@@ -17,8 +17,7 @@
  * MAIN THREAD ONLY.  A background job copies the values it needs before it
  * starts.
  *
- * Carried from the GTK build's app.c; GKeyFile and the g* types stay for
- * this phase.  Returned strings are freed with g_free (or free: GLib has
+ * Returned strings are freed with g_free (or free: GLib has
  * used the system allocator since 2.46).
  */
 
@@ -156,6 +155,16 @@ void task_config_close(void);
 const gchar *task_config_path(void);
 
 /*
+ * task_config_problem — why the ini was there but not loaded, for the user
+ * (it was moved aside, never overwritten: shared_config.h).
+ *
+ * Output:
+ *   borrowed string valid until task_config_close, or NULL when it loaded
+ *   or did not exist.
+ */
+const gchar *task_config_problem(void);
+
+/*
  * task_config_get — read one setting as a string.
  *
  * Inputs:
@@ -214,5 +223,12 @@ void task_config_set(const gchar *key, const gchar *value);
  */
 void task_config_set_bool(const gchar *key, gboolean value);
 void task_config_set_int(const gchar *key, gint value);
+
+/*
+ * task_config_hold / task_config_release — write the ini once for several
+ * changes made between the two.  Pairs nest.
+ */
+void task_config_hold(void);
+void task_config_release(void);
 
 #endif /* TASK_CONFIG_H */

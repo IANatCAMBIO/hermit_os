@@ -34,8 +34,8 @@ Zero warnings is enforced by `-Werror`.
 (`SHARED_DATA_DIR`), adds its `src` to the include path and compiles its
 files with the app's own flags.  Notes and Tasks link all of them
 (`$(SHARED_DATA_OBJS)`); Browser, Vault and the Database Manager need only
-`build/shared_db.o`.  The apps include `shared_db.h`, `shared_query.h` and
-`shared_tags.h`;
+`build/shared_db.o`.  The apps include `shared_db.h`, `shared_query.h`,
+`shared_tags.h` and `shared_config.h`;
 `shared_db_internal.h` is for this repository's tests.
 
 The module uses CoreFoundation (`CFStringFold`, for the migration's

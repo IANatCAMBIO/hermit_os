@@ -1,3 +1,4 @@
+#include "shared_config.h"
 #include "task_config.h"
 #include "task_paths.h"
 
@@ -53,8 +54,8 @@ static const struct {
     { TASK_CFG_NOTIF_CHECK_MIN,     "1"   },
 };
 
-static GKeyFile *config_kf;         /* the in-memory config, or NULL      */
-static gchar    *config_path;       /* written through on every change    */
+static shared_config *config;       /* the loaded settings, or NULL       */
+static gchar         *config_path;  /* their file                         */
 
 /*
  * task_config_init — resolve the data directory and load the ini.
@@ -63,7 +64,7 @@ static gchar    *config_path;       /* written through on every change    */
 gboolean
 task_config_init(void)
 {
-    if (config_kf != NULL) return TRUE;
+    if (config != NULL) return TRUE;
 
     char *dir = task_data_dir_ensure();
     if (dir == NULL) return FALSE;
@@ -80,8 +81,7 @@ task_config_init(void)
 
     /* A missing file is the ordinary first run and loads as empty: every
      * key then reads as its registry default. */
-    config_kf = g_key_file_new();
-    g_key_file_load_from_file(config_kf, config_path, G_KEY_FILE_NONE, NULL);
+    config = shared_config_open(config_path, CONFIG_GROUP);
     return TRUE;
 }
 
@@ -91,7 +91,7 @@ task_config_init(void)
 void
 task_config_close(void)
 {
-    g_clear_pointer(&config_kf, g_key_file_unref);
+    g_clear_pointer(&config, shared_config_close);
     g_clear_pointer(&config_path, g_free);
 }
 
@@ -103,6 +103,16 @@ const gchar *
 task_config_path(void)
 {
     return config_path;
+}
+
+/*
+ * task_config_problem — why the ini was not loaded.
+ * Output is documented in task_config.h.
+ */
+const gchar *
+task_config_problem(void)
+{
+    return config != NULL ? shared_config_problem(config) : NULL;
 }
 
 /*
@@ -132,12 +142,8 @@ default_of(const gchar *key)
 gchar *
 task_config_get(const gchar *key)
 {
-    if (config_kf == NULL) return NULL;
-
-    gchar *v = g_key_file_get_string(config_kf, CONFIG_GROUP, key, NULL);
-    if (v != NULL && *v != '\0') return v;
-    g_free(v);
-    return g_strdup(default_of(key));
+    gchar *v = shared_config_get(config, key);
+    return v != NULL || config == NULL ? v : g_strdup(default_of(key));
 }
 
 /*
@@ -175,25 +181,23 @@ task_config_get_int(const gchar *key)
 void
 task_config_set(const gchar *key, const gchar *value)
 {
-    if (config_kf == NULL) return;
+    shared_config_set(config, key, value);
+}
 
-    gchar *old = g_key_file_get_string(config_kf, CONFIG_GROUP, key, NULL);
-    gboolean same = g_strcmp0(old, value) == 0;
-    g_free(old);
-    if (same) return;
+/*
+ * task_config_hold, task_config_release — save several changes at once.
+ * Documented in task_config.h.
+ */
+void
+task_config_hold(void)
+{
+    shared_config_hold(config);
+}
 
-    if (value != NULL) {
-        g_key_file_set_string(config_kf, CONFIG_GROUP, key, value);
-    } else {
-        g_key_file_remove_key(config_kf, CONFIG_GROUP, key, NULL);
-    }
-
-    GError *err = NULL;
-    if (!g_key_file_save_to_file(config_kf, config_path, &err)) {
-        g_warning("config: could not write %s: %s", config_path,
-                  err->message);
-        g_clear_error(&err);
-    }
+void
+task_config_release(void)
+{
+    shared_config_release(config);
 }
 
 /*
