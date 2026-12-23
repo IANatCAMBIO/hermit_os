@@ -31,8 +31,8 @@ task_view_register(const TaskView *v)
         return;
     /* A view without a query would show an empty pane with no hint why,
      * so refuse it loudly at startup.                                     */
-    if (v->query == NULL) {
-        g_warning("task_view: \"%s\" supplies no query — not registered",
+    if (v->query == NULL || v->open_count == NULL) {
+        g_warning("task_view: \"%s\" supplies no query or no count — not registered",
                   v->id);
         return;
     }

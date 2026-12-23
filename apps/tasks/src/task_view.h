@@ -49,6 +49,10 @@ struct TaskView {
      * task_ptr_array_free_tasks.  Required.                               */
     GPtrArray *(*query)(TaskApp *app, gpointer user_data);
 
+    /* How many of those tasks are not Done: the sidebar's count, read on
+     * every change, so by a COUNT rather than by the query.  Required.    */
+    gint (*open_count)(TaskApp *app, gpointer user_data);
+
     gpointer user_data;
 };
 
@@ -56,7 +60,8 @@ struct TaskView {
  * task_view_register() — add a view.  `v` is borrowed and must outlive
  * the app (a file-static struct).  Call once per view at startup, before
  * any window is built; the registry is unlocked, like the other startup
- * registries.  A view without a `query` is rejected.
+ * registries.  A view without a `query` or an
+ * `open_count` is rejected.
  * ------------------------------------------------------------------------- */
 void task_view_register(const TaskView *v);
 

@@ -8,6 +8,7 @@
 #include "shared_loop.h"
 
 #include <string.h>
+#include <time.h>
 
 /* Seconds a kick waits, so a burst of edits makes one pass. */
 static const double kick_delay_s = 2.0;
@@ -16,6 +17,9 @@ static const double kick_delay_s = 2.0;
  * make a session the planner could not draw). */
 static const gint adopt_min_minutes = 15;
 static const gint adopt_max_minutes = 24 * 60;
+
+/* How long after its end a session is no longer compared with its event. */
+static const gint settled_days = 30;
 
 /* ── State ────────────────────────────────────────────────────────────── */
 
@@ -31,6 +35,7 @@ typedef struct {
     TaskDatabase *db;
     gchar        *push_id;           /* the calendar sessions go to         */
     gchar        *error;             /* the first failure, or NULL          */
+    gint64        now;               /* when it began, unix seconds         */
 } pass_ctx_t;
 
 /*
@@ -108,6 +113,10 @@ look_up(pass_ctx_t *ctx, cal_binding_t *b, cal_slot_t *slot)
     if (ev.all_day) return CAL_EVENT_UNKNOWN;    /* made all-day there: nothing to adopt */
     slot->start    = ev.start;
     slot->duration = (gint)((ev.end - ev.start) / 60);
+    /* A session has a least and a greatest length: an event outside them
+     * counts as the length it would be adopted at, so it is adopted once. */
+    if (slot->duration != b->pushed_duration)
+        slot->duration = CLAMP(slot->duration, adopt_min_minutes, adopt_max_minutes);
     slot->title    = NULL;
     return CAL_EVENT_PRESENT;
 }
@@ -196,12 +205,11 @@ apply(pass_ctx_t *ctx, cal_action_t act, const cal_binding_t *b, const Task *t,
         cal_store_unbind(ctx->db, b->task_id);
         break;
     case CAL_ACT_ADOPT: {
-        gint dur = CLAMP(ev->duration, adopt_min_minutes, adopt_max_minutes);
         if (cal_store_reschedule(ctx->db, t->id, t->scheduled_start, t->scheduled_duration,
-                                 ev->start, dur)) {
+                                 ev->start, ev->duration)) {
             cal_binding_t nb = *b;
             nb.pushed_start    = ev->start;
-            nb.pushed_duration = dur;
+            nb.pushed_duration = ev->duration;
             nb.pushed_title    = t->title;
             cal_store_bind(ctx->db, &nb);
         }
@@ -213,6 +221,30 @@ apply(pass_ctx_t *ctx, cal_action_t act, const cal_binding_t *b, const Task *t,
             cal_store_unbind(ctx->db, t->id);
         break;
     }
+}
+
+/*
+ * is_settled — whether a session needs no look at its event: over for
+ * settled_days, in the calendar it belongs in and unchanged here since it
+ * was pushed.  Looking each one up on every pass would cost more with every
+ * session ever planned; an event edited in Calendar that long after is not
+ * adopted.
+ *
+ * Inputs:
+ *   ctx — the pass
+ *   b   — the binding
+ *   t   — its task, or NULL when it left the planner
+ *
+ * Output:
+ *   TRUE when the look-up can be left out.
+ */
+static gboolean
+is_settled(const pass_ctx_t *ctx, const cal_binding_t *b, const Task *t)
+{
+    gint64 end = b->pushed_start + (gint64)b->pushed_duration * 60;
+    return t != NULL && end < ctx->now - (gint64)settled_days * 24 * 3600 &&
+           t->scheduled_start == b->pushed_start && t->scheduled_duration == b->pushed_duration &&
+           strcmp(b->calendar_id, ctx->push_id) == 0;
 }
 
 /*
@@ -249,7 +281,7 @@ push(pass_ctx_t *ctx)
         g_hash_table_add(bound, &b->task_id);
 
         cal_slot_t        ev    = { 0 };
-        cal_event_state_t state = look_up(ctx, b, &ev);
+        cal_event_state_t state = is_settled(ctx, b, t) ? CAL_EVENT_UNKNOWN : look_up(ctx, b, &ev);
         cal_slot_t        pushed = { b->pushed_start, b->pushed_duration, b->pushed_title };
         cal_slot_t        now    = { 0 };
         if (t != NULL) now = (cal_slot_t){ t->scheduled_start, t->scheduled_duration, t->title };
@@ -296,7 +328,7 @@ cal_sync_pass(void)
     g_free(last_calendar);
     last_calendar = g_strdup(push_id);
     if (push_id != NULL) {
-        pass_ctx_t ctx = { live_app->db, push_id, NULL };
+        pass_ctx_t ctx = { live_app->db, push_id, NULL, (gint64)time(NULL) };
         push(&ctx);
         if (ctx.error != NULL) task_app_status(live_app, "Calendar: %s", ctx.error);
         g_free(ctx.error);

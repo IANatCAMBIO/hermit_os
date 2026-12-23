@@ -418,10 +418,12 @@ main(void)
         [split.view layoutSubtreeIfNeeded];
         [split.splitView setPosition:233 ofDividerAtIndex:0];
         [split.view layoutSubtreeIfNeeded];
+        check_wait(^bool { return reported == 233; }, 2.0);
         check(reported == 233 && reported_index == 0, "the split controller reports the sidebar's width");
         split.splitViewItems.firstObject.collapsed = YES;
         reported = -1;
         [split.splitView setPosition:0 ofDividerAtIndex:0];
+        check_spin(0.2);
         check(reported == -1, "and nothing while the sidebar is collapsed");
         NSView *panel = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 200, 100)];
         NSSplitViewItem *panel_item = shared_ui_pane_item(panel, 100);
@@ -430,6 +432,7 @@ main(void)
         [split.view layoutSubtreeIfNeeded];
         [split.splitView setPosition:420 ofDividerAtIndex:1];
         [split.view layoutSubtreeIfNeeded];
+        check_wait(^bool { return reported_index == 2; }, 2.0);
         check(reported_index == 2 && reported == 600 - 420 - split.splitView.dividerThickness,
               "a panel at the right reports its width under its index");
 

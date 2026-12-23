@@ -47,6 +47,11 @@
  * leak of a few hundred bytes.  The ownership checks, which are exact, are
  * the ones to trust; where `leaks` can be run, run it.
  *
+ * AppKit also lets go of drawn views late, a few seconds' worth at a time:
+ * read mid-run, the heap swings by some 25 MB.  use_windows therefore
+ * drains its autorelease pools as the app's event loop does, and settles
+ * before it returns, so the readings after it compare like with like.
+ *
  * With [hold seconds] it then stays alive that long, so `leaks`, `vmmap`
  * or `footprint` can be pointed at its pid.
  *
@@ -92,13 +97,12 @@
 #define CYCLES 20
 
 /* Heap growth allowed per cycle across the second run (see "ABOUT THE HEAP
- * BUDGET" above).  A cycle is 4 windows and about 6 pane refreshes.  The
- * skeleton measured about 8 KB; with the full integrated app (sidebar,
- * task list, kanban, editors, settings — all real implementations) the
- * GLib slab allocator's deferred release makes the measured baseline about
- * 320 KB/cycle.  Budget is set at 400 KB: above the measured baseline,
- * below a genuine unbounded leak. */
-#define HEAP_BUDGET_PER_CYCLE (400 * 1024)
+ * BUDGET" above).  A cycle is 4 windows and about 6 pane refreshes, and
+ * measures 20 to 40 KB, whichever checks ran before. */
+#define HEAP_BUDGET_PER_CYCLE (100 * 1024)
+
+/* Seconds AppKit is given after a run of cycles to release what it held. */
+#define SETTLE_SECONDS 1.5
 
 /* The size of the region a full-size (1024 x 1024 px, 4 bytes per pixel)
  * icon bitmap occupies, with and without its guard page. */
@@ -479,6 +483,7 @@ visible_windows(void)
  * use_windows — what a session does over and over, `cycles` times: open
  * editors and Settings, run commands that rebuild the panes, take a full
  * refresh and a status message, close the editors and Settings again.
+ * Returns once what AppKit releases late has gone (SETTLE_SECONDS).
  *
  * Inputs:
  *   app     — the application context
@@ -510,8 +515,9 @@ use_windows(TaskApp *app, TasksLibraryWindow *library, int cycles)
                 if (window != library.window && window.visible) [window close];
             }
         }
-        check_spin(0.05);
+        @autoreleasepool { check_spin(0.05); }
     }
+    @autoreleasepool { check_spin(SETTLE_SECONDS); }
 }
 
 /*

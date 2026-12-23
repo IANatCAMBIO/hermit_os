@@ -147,10 +147,19 @@ NSArray<SharedDayItem *> *shared_calendar_day_events(id<SharedCalendarSettings> 
                                                      NSSet<NSString *> *skip);
 
 /*
+ * shared_calendar_forget_day — the next shared_calendar_day_events reads
+ * the store again.  For an app that has just written an event: its own
+ * change is announced only a moment later.
+ */
+void shared_calendar_forget_day(void);
+
+/*
  * shared_calendar_observe — call a block whenever the calendar changes:
  * an event or a calendar added, edited or deleted, here, in the Calendar
  * app, or by its sync with an account (EKEventStoreChangedNotification).
- * The block runs on the main thread.
+ * The block runs on the main thread, once for a burst of changes, and may
+ * still run once shortly after shared_calendar_unobserve: it must hold what
+ * it uses weakly.
  *
  * Inputs:
  *   changed — the block

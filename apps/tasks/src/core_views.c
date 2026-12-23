@@ -35,6 +35,23 @@ favorite_query(TaskApp *app, gpointer d)
     return task_db_tasks_favorite(app->db);
 }
 
+/*
+ * favorite_open_count — the view's count (task_view.h).
+ *
+ * Inputs:
+ *   app — the context
+ *   d   — unused
+ *
+ * Output:
+ *   how many of its tasks are not Done.
+ */
+static gint
+favorite_open_count(TaskApp *app, gpointer d)
+{
+    (void)d;
+    return task_db_open_count_favorite(app->db);
+}
+
 /* --- All Tasks ----------------------------------------------------------- */
 
 /*
@@ -54,10 +71,40 @@ all_query(TaskApp *app, gpointer d)
     return task_db_tasks_all_visible(app->db);
 }
 
+/*
+ * all_open_count — the view's count (task_view.h).
+ *
+ * Inputs:
+ *   app — the context
+ *   d   — unused
+ *
+ * Output:
+ *   how many of its tasks are not Done.
+ */
+static gint
+all_open_count(TaskApp *app, gpointer d)
+{
+    (void)d;
+    return task_db_open_count_all(app->db);
+}
+
 /* --- 3-Day Forecast ------------------------------------------------------ */
 
 #define FORECAST_DAYS 3             /* today and the next two, or the next
                                      * three business days counting today */
+
+/*
+ * forecast_end — the end of the forecast, as the settings have it.
+ *
+ * Output:
+ *   unix seconds, exclusive.
+ */
+static gint64
+forecast_end(void)
+{
+    return task_forecast_end(FORECAST_DAYS,
+                             task_config_get_bool(TASK_CFG_FORECAST_BUSINESS_DAYS));
+}
 
 /*
  * forecast_query — everything past due, then everything due within the
@@ -76,9 +123,24 @@ static GPtrArray *
 forecast_query(TaskApp *app, gpointer d)
 {
     (void)d;
-    gint64 hi = task_forecast_end(FORECAST_DAYS,
-                                  task_config_get_bool(TASK_CFG_FORECAST_BUSINESS_DAYS));
-    return task_db_tasks_due_between(app->db, 1, hi, FALSE);
+    return task_db_tasks_due_between(app->db, 1, forecast_end(), FALSE);
+}
+
+/*
+ * forecast_open_count — the view's count (task_view.h).
+ *
+ * Inputs:
+ *   app — the context
+ *   d   — unused
+ *
+ * Output:
+ *   how many of its tasks are not Done.
+ */
+static gint
+forecast_open_count(TaskApp *app, gpointer d)
+{
+    (void)d;
+    return task_db_open_count_due_between(app->db, 1, forecast_end());
 }
 
 static const TaskView core_view_all = {
@@ -87,6 +149,7 @@ static const TaskView core_view_all = {
     .name  = "All Tasks",
     .sort  = 20,
     .query = all_query,
+    .open_count = all_open_count,
 };
 
 /* `id` is part of the ini format (task_view.h): "pinned" keeps the saved
@@ -97,6 +160,7 @@ static const TaskView core_view_favorites = {
     .name  = "All Favorites",
     .sort  = 30,
     .query = favorite_query,
+    .open_count = favorite_open_count,
 };
 
 static const TaskView core_view_forecast = {
@@ -105,6 +169,7 @@ static const TaskView core_view_forecast = {
     .name  = "3-Day Forecast",
     .sort  = 40,
     .query = forecast_query,
+    .open_count = forecast_open_count,
 };
 
 /*

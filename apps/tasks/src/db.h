@@ -305,6 +305,12 @@ GPtrArray *task_db_tasks_favorite(TaskDatabase *db);
 GPtrArray *task_db_tasks_due_between(TaskDatabase *db, gint64 lo, gint64 hi,
                                      gboolean open_only);
 
+/* How many of each of those views' tasks are not Done: the sidebar's
+ * counts, without reading a task.                                          */
+gint task_db_open_count_all(TaskDatabase *db);
+gint task_db_open_count_favorite(TaskDatabase *db);
+gint task_db_open_count_due_between(TaskDatabase *db, gint64 lo, gint64 hi);
+
 /* ---------------------------------------------------------------------------
  * task_db_task_create() — create a task with its tags, in one transaction
  * (the caller's when one is open).  A task may carry no tag: Tasks lists

@@ -163,7 +163,8 @@ schedule around them. A task that already has a session keeps its length
 when you drop it at another time. Tasks you drag onto the planner become events in the
 calendar you choose, and moving, stretching or removing them updates the
 event. Moving or deleting that event in Calendar (or in Google Calendar,
-once Calendar has synced it) updates the planner.
+once Calendar has synced it) updates the planner, up to 30 days after the
+session.
 
 To set it up, open Settings → Calendar and tick **Sync the day planner
 with Calendar**. The day planner's toolbar button appears while the

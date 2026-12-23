@@ -563,14 +563,74 @@ task_db_subtasks_all_visible(TaskDatabase *db)
     " COALESCE((SELECT p.position FROM tasks p WHERE p.id = tasks.parent_id), position)," \
     " parent_id IS NOT NULL, position, id"
 
+/* What each built-in view holds: its query and its sidebar count
+ * (open_count) read the same condition.                                    */
+#define ALL_WHERE      "parent_id IS NULL AND deleted = 0"
+#define FAVORITE_WHERE "deleted = 0 AND id IN " \
+    "(SELECT tt.task_id FROM task_tags tt JOIN tags n " \
+    " ON n.id = tt.tag_id WHERE n.favorite_tasks <> 0)"
+#define DUE_WHERE      "due >= ?1 AND due < ?2 AND deleted = 0"
+
+/*
+ * open_count — how many tasks of a view are not Done.
+ *
+ * Inputs:
+ *   db     — the connection
+ *   sql    — "SELECT COUNT(*) … AND status <> Done", with up to two
+ *            parameters
+ *   lo, hi — bound to ?1 and ?2 when the query has them
+ *
+ * Output:
+ *   the count; 0 when it could not be read (logged).
+ */
+static gint
+open_count(TaskDatabase *db, const gchar *sql, gint64 lo, gint64 hi)
+{
+    sqlite3_stmt *st    = NULL;
+    gint          count = 0;
+    if (sqlite3_prepare_v2(shared_db_handle(db->shared), sql, -1, &st, NULL) == SQLITE_OK) {
+        if (sqlite3_bind_parameter_count(st) == 2) {
+            sqlite3_bind_int64(st, 1, lo);
+            sqlite3_bind_int64(st, 2, hi);
+        }
+        while (shared_db_next_row(st, NULL))
+            count = sqlite3_column_int(st, 0);
+    } else {
+        step_done(db, NULL, "open count", NULL);
+    }
+    sqlite3_finalize(st);
+    return count;
+}
+
+/* task_db_open_count_all, _favorite, _due_between — see db.h.               */
+gint
+task_db_open_count_all(TaskDatabase *db)
+{
+    return open_count(db, "SELECT COUNT(*) FROM tasks WHERE " ALL_WHERE
+                          " AND status <> " DONE_SQL, 0, 0);
+}
+
+gint
+task_db_open_count_favorite(TaskDatabase *db)
+{
+    return open_count(db, "SELECT COUNT(*) FROM tasks WHERE " FAVORITE_WHERE
+                          " AND status <> " DONE_SQL, 0, 0);
+}
+
+gint
+task_db_open_count_due_between(TaskDatabase *db, gint64 lo, gint64 hi)
+{
+    return open_count(db, "SELECT COUNT(*) FROM tasks WHERE " DUE_WHERE
+                          " AND status <> " DONE_SQL, lo, hi);
+}
+
 /* task_db_tasks_all_visible() — the All Tasks view (top-level tasks; their
  * subtasks render inside the rows as usual).                               */
 GPtrArray *
 task_db_tasks_all_visible(TaskDatabase *db)
 {
     return task_query(db,
-        "SELECT " TASK_COLS " FROM tasks WHERE parent_id IS NULL AND "
-        "deleted = 0" VIEW_ORDER,
+        "SELECT " TASK_COLS " FROM tasks WHERE " ALL_WHERE VIEW_ORDER,
         0, 0, 0, NULL);
 }
 
@@ -588,9 +648,7 @@ GPtrArray *
 task_db_tasks_favorite(TaskDatabase *db)
 {
     return task_query(db,
-        "SELECT " TASK_COLS " FROM tasks WHERE deleted = 0 AND id IN "
-        "(SELECT tt.task_id FROM task_tags tt JOIN tags n "
-        " ON n.id = tt.tag_id WHERE n.favorite_tasks <> 0)" VIEW_ORDER,
+        "SELECT " TASK_COLS " FROM tasks WHERE " FAVORITE_WHERE VIEW_ORDER,
         0, 0, 0, NULL);
 }
 
@@ -605,11 +663,10 @@ task_db_tasks_due_between(TaskDatabase *db, gint64 lo, gint64 hi, gboolean open_
          * the bucket and so cannot separate them (the 3-Day Forecast,
          * which spans several days, is the visible case).                */
         open_only
-        ? "SELECT " TASK_COLS " FROM tasks WHERE due >= ? AND due < ? AND "
-          "deleted = 0 AND status <> " DONE_SQL " ORDER BY priority DESC, due, due_time, "
-          "position"
-        : "SELECT " TASK_COLS " FROM tasks WHERE due >= ? AND due < ? AND "
-          "deleted = 0 ORDER BY priority DESC, due, due_time, position",
+        ? "SELECT " TASK_COLS " FROM tasks WHERE " DUE_WHERE " AND status <> " DONE_SQL
+          " ORDER BY priority DESC, due, due_time, position"
+        : "SELECT " TASK_COLS " FROM tasks WHERE " DUE_WHERE
+          " ORDER BY priority DESC, due, due_time, position",
         2, lo, hi, NULL);
 }
 

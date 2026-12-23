@@ -1173,8 +1173,9 @@ set_flag:(NSString *)ident on:(BOOL)on
 {
     BOOL done = [ident isEqualToString:@"mark-done"];
     NSArray<NSNumber *> *ids    = [self selected_task_ids];
-    unsigned long        failed = 0;
     unsigned long        iterations = 0;
+    gboolean             began = task_db_transaction_begin(self.app->db);
+    gboolean             all   = TRUE;
 
     for (NSNumber *task_id in ids) {
         int64_t  id = task_id.longLongValue;
@@ -1190,14 +1191,15 @@ set_flag:(NSString *)ident on:(BOOL)on
         } else {
             ok = task_db_task_set_priority(self.app->db, id, on);
         }
-        if (!ok) failed++;
+        all = ok && all;
     }
+    if (began) all = task_db_transaction_end(self.app->db, all);
     [self full_refresh];
 
     unsigned long count = (unsigned long)ids.count;
-    if (failed > 0) {
+    if (!all) {
         /* Refreshes again, to what the database holds. */
-        gchar *what = g_strdup_printf("The change to %lu task%s", failed, plural(failed));
+        gchar *what = g_strdup_printf("The change to %lu task%s", count, plural(count));
         task_app_write_failed(self.app, what);
         g_free(what);
     } else if (done && iterations == count) {

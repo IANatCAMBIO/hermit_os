@@ -291,7 +291,8 @@ NSSplitViewItem *shared_ui_pane_item(NSView *view, CGFloat min_width);
  * What it adds: width_changed, called with an item's index and its new
  * width whenever a side pane — any item but the one with the lowest
  * holding priority, which absorbs resizes — is resized while shown, for
- * the app to save for the next launch.  A collapsed pane has no width and
+ * the app to save for the next launch: once per drag, when the divider is
+ * let go.  A collapsed pane has no width and
  * reports nothing.
  */
 @interface SharedSplitController : NSSplitViewController

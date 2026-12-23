@@ -453,9 +453,10 @@ shared_ui_pane_item(NSView *view, CGFloat min_width)
 @implementation SharedSplitController
 
 /*
- * splitViewDidResizeSubviews: — a divider moved: report each side pane's
- * width, unless it is collapsed (its width is then no width) or narrower
- * than its least width (a layout pass before the window has its size).
+ * splitViewDidResizeSubviews: — a divider moved: report the widths once it
+ * rests.  A drag resizes at every step and an app saves what is reported;
+ * the call waits for the default run loop mode, which a drag's own loop
+ * does not run in, so it comes when the button is let go.
  *
  * Inputs:
  *   note — the notification
@@ -465,6 +466,17 @@ splitViewDidResizeSubviews:(NSNotification *)note
 {
     [super splitViewDidResizeSubviews:note];
     if (!self.width_changed) return;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(report_widths) object:nil];
+    [self performSelector:@selector(report_widths) withObject:nil afterDelay:0.0];
+}
+
+/*
+ * report_widths — tell the app each side pane's width, unless it is collapsed (its width is then no width) or narrower
+ * than its least width (a layout pass before the window has its size).
+ */
+- (void)
+report_widths
+{
     NSSplitViewItem *fill = nil;              /* the pane that absorbs resizes */
     for (NSSplitViewItem *item in self.splitViewItems) {
         if (fill == nil || item.holdingPriority < fill.holdingPriority) fill = item;
@@ -756,7 +768,8 @@ shared_ui_activated_rows(SharedTable *table)
 
 /*
  * text_width — a text's width in the apps' list font, remembered: the
- * same dates and labels recur across rows and refreshes.
+ * same dates and labels recur across rows and refreshes.  The memo is
+ * bounded: titles are measured too, and there is no end to those.
  *
  * Inputs:
  *   text — the text, not empty
@@ -766,17 +779,18 @@ shared_ui_activated_rows(SharedTable *table)
 static CGFloat
 text_width(NSString *text)
 {
-    static NSMutableDictionary<NSString *, NSNumber *> *widths;
+    static NSCache<NSString *, NSNumber *>         *widths;
     static NSDictionary<NSAttributedStringKey, id>     *attrs;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        widths = [NSMutableDictionary dictionary];
+        widths = [[NSCache alloc] init];
+        widths.countLimit = 4096;
         attrs  = @{ NSFontAttributeName: [NSFont systemFontOfSize:shared_look_ui_font] };
     });
-    NSNumber *known = widths[text];
+    NSNumber *known = [widths objectForKey:text];
     if (known != nil) return known.doubleValue;
     CGFloat width = [text sizeWithAttributes:attrs].width;
-    widths[text]  = @(width);
+    [widths setObject:@(width) forKey:[text copy]];
     return width;
 }
 

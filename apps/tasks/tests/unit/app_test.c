@@ -437,6 +437,36 @@ test_recurrence_complete(TaskApp *app)
 }
 
 /*
+ * test_view_counts — each view's count is its tasks less the Done ones.
+ * Runs after the tests above, which leave open, Done, dated and undated
+ * tasks behind.
+ *
+ * Inputs:
+ *   app — the context
+ */
+static void
+test_view_counts(TaskApp *app)
+{
+    guint done = 0, wrong = 0;
+    GPtrArray *tags = task_db_tags(app->db, SHARED_TAGS_CARRIED);
+    task_db_tag_set_favorite(app->db, ((const shared_tag *)g_ptr_array_index(tags, 0))->id, TRUE);
+    task_ptr_array_free_tags(tags);
+
+    for (guint v = 0; v < task_view_count(); v++) {
+        const TaskView *view  = task_view_nth(v);
+        GPtrArray      *tasks = view->query(app, view->user_data);
+        gint            open  = 0;
+        for (guint i = 0; i < tasks->len; i++) {
+            if (((const Task *)g_ptr_array_index(tasks, i))->status != TASK_STATUS_DONE) open++;
+            else done++;
+        }
+        task_ptr_array_free_tasks(tasks);
+        if (open == 0 || view->open_count(app, view->user_data) != open) wrong++;
+    }
+    check(wrong == 0 && done > 0, "views: each count is the view's tasks less the Done ones");
+}
+
+/*
  * main — run the context, date and scheduler tests.
  *
  * Output:
@@ -455,6 +485,7 @@ main(void)
     test_forecast_view(app);
     test_overdue_range(app);
     test_recurrence_complete(app);
+    test_view_counts(app);
     fixture_close(app);
     return check_result();
 }

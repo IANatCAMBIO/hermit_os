@@ -14,6 +14,7 @@
 #include "cal_sync.h"
 
 #include <string.h>
+#include <time.h>
 
 /*
  * plan_checks — every rule of cal_plan, in the order cal_plan.h lists
@@ -320,39 +321,71 @@ bound_event(TaskDatabase *db, gint64 task_id)
 static void
 sync_checks(TaskApp *app)
 {
-    TaskDatabase *db = app->db;
+    TaskDatabase *db    = app->db;
+    gint64        start = (gint64)time(NULL) / 3600 * 3600;
     fake.events = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, fake_event_free);
     fake.google = g_hash_table_new(g_str_hash, g_str_equal);
     fake.tasks_calendar = "work";
     cal_sync_init(app, &fake_backend);
 
     gint64 t = task_db_task_create(db, 0, "Plan the week", "Work");
-    task_db_task_set_scheduled(db, t, 1791550800, 60);
+    task_db_task_set_scheduled(db, t, start, 60);
     cal_sync_pass();
     check(g_hash_table_size(fake.events) == 0, "sync: nothing is written while the calendar is off");
 
     fake.ready = TRUE;
     cal_sync_pass();
     fake_event_t *e = bound_event(db, t);
-    check(e != NULL && strcmp(e->calendar_id, "work") == 0 && e->start == 1791550800 &&
+    check(e != NULL && strcmp(e->calendar_id, "work") == 0 && e->start == start &&
           e->end - e->start == 3600 && strcmp(e->title, "Plan the week") == 0,
           "sync: a scheduled task becomes an event in the tasks calendar");
     cal_sync_pass();
     check(g_hash_table_size(fake.events) == 1, "sync: a pass in step creates nothing more");
 
-    task_db_task_set_scheduled(db, t, 1791554400, 30);
+    task_db_task_set_scheduled(db, t, (start + 3600), 30);
     cal_sync_pass();
     e = bound_event(db, t);
-    check(e != NULL && e->start == 1791554400 && e->end - e->start == 1800,
+    check(e != NULL && e->start == (start + 3600) && e->end - e->start == 1800,
           "sync: moving and stretching the session moves the event");
 
-    e->start = 1791561600;
-    e->end   = 1791561600 + 45 * 60;
+    e->start = (start + 3 * 3600);
+    e->end   = (start + 3 * 3600) + 45 * 60;
     cal_sync_pass();
     Task *task = task_db_task_get(db, t);
-    check(task != NULL && task->scheduled_start == 1791561600 && task->scheduled_duration == 45,
+    check(task != NULL && task->scheduled_start == (start + 3 * 3600) && task->scheduled_duration == 45,
           "sync: an event moved in the calendar moves the session");
     task_free(task);
+
+    /* A five-minute event is adopted at the shortest session, once. */
+    e->start = start;
+    e->end   = start + 5 * 60;
+    cal_sync_pass();
+    task = task_db_task_get(db, t);
+    check(task != NULL && task->scheduled_start == start && task->scheduled_duration == 15,
+          "sync: an event shorter than a session is adopted at the shortest length");
+    task_free(task);
+    gint before = sqlite3_total_changes(shared_db_handle(db->shared));
+    cal_sync_pass();
+    check(sqlite3_total_changes(shared_db_handle(db->shared)) == before,
+          "sync: ... and not again on the next pass");
+
+    /* Long over and in step: the event is not looked at any more. */
+    gint64 old_task = task_db_task_create(db, 0, "Last quarter", "Work");
+    task_db_task_set_scheduled(db, old_task, start - 60 * 24 * 3600, 60);
+    cal_sync_pass();
+    fake_event_t *old_event = bound_event(db, old_task);
+    check(old_event != NULL, "sync: a session in the past is pushed like any other");
+    old_event->start += 3600;
+    old_event->end   += 3600;
+    cal_sync_pass();
+    task = task_db_task_get(db, old_task);
+    check(task != NULL && task->scheduled_start == start - 60 * 24 * 3600,
+          "sync: a session two months old no longer follows its event");
+    task_free(task);
+    task_db_task_set_scheduled(db, old_task, 0, 0);
+    cal_sync_pass();
+    check(bound_event(db, old_task) == NULL && g_hash_table_size(fake.events) == 1,
+          "sync: ... but still takes it along when unscheduled");
 
     fake.tasks_calendar = "home";
     cal_sync_pass();
@@ -369,7 +402,7 @@ sync_checks(TaskApp *app)
           "sync: an event deleted in the calendar takes the task off the planner");
     task_free(task);
 
-    task_db_task_set_scheduled(db, t, 1791550800, 60);
+    task_db_task_set_scheduled(db, t, start, 60);
     cal_sync_pass();
     check(bound_event(db, t) != NULL, "sync: scheduled again, pushed again");
     sqlite3 *handle = shared_db_handle(db->shared);
@@ -388,10 +421,10 @@ sync_checks(TaskApp *app)
 
     /* A Google-sync binding: found again by its Google id, not pushed twice. */
     gchar *made = NULL;
-    fk_insert("home", 1791550800, 60, "Plan the week", &made, NULL);
+    fk_insert("home", start, 60, "Plan the week", &made, NULL);
     g_hash_table_insert(fake.google, "google-7", made);
-    task_db_task_set_scheduled(db, t, 1791550800, 60);
-    cal_binding_t old = { t, "me@gmail.com", "google-7", 1791550800, 60, "Plan the week" };
+    task_db_task_set_scheduled(db, t, start, 60);
+    cal_binding_t old = { t, "me@gmail.com", "google-7", start, 60, "Plan the week" };
     cal_store_bind(db, &old);
     cal_sync_pass();
     e = bound_event(db, t);

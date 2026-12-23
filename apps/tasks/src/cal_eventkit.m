@@ -144,6 +144,7 @@ static cal_result_t
 save(EKEvent *ev, gchar **err)
 {
     NSError *error = nil;
+    shared_calendar_forget_day();
     if ([shared_calendar_store() saveEvent:ev span:EKSpanThisEvent commit:YES error:&error]) return CAL_OK;
     *err = error_text(error);
     return CAL_FAILED;
@@ -303,6 +304,7 @@ ek_remove(const gchar *event_id, gchar **err)
     EKEvent *ev = event_named(event_id);
     if (ev == nil) return CAL_GONE;
     NSError *error = nil;
+    shared_calendar_forget_day();
     if ([shared_calendar_store() removeEvent:ev span:EKSpanThisEvent commit:YES error:&error]) return CAL_OK;
     *err = error_text(error);
     return CAL_FAILED;

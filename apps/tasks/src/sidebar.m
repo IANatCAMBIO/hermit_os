@@ -144,9 +144,8 @@ reload
 }
 
 /*
- * read_counts — the open-task counts: each view's (its query, less the
- * Done tasks) and each tag's, from the database; none while the setting
- * hides them.  As Notes' sidebar counts its fixed rows and its tags.
+ * read_counts — the open-task counts, each view's and each tag's, from the
+ * database; none while the setting hides them.  As Notes' sidebar counts its fixed rows and its tags.
  */
 - (void)
 read_counts
@@ -157,14 +156,8 @@ read_counts
 
     if (task_config_get_bool(TASK_CFG_SIDEBAR_COUNTS)) {
         for (guint i = 0; i < task_view_count(); i++) {
-            const TaskView *view  = task_view_nth(i);
-            GPtrArray      *tasks = view->query(app, view->user_data);
-            int             open  = 0;
-            for (guint t = 0; t < tasks->len; t++) {
-                if (((const Task *)g_ptr_array_index(tasks, t))->status != TASK_STATUS_DONE) open++;
-            }
-            task_ptr_array_free_tasks(tasks);
-            [view_counts addObject:@(open)];
+            const TaskView *view = task_view_nth(i);
+            [view_counts addObject:@(view->open_count(app, view->user_data))];
         }
         GHashTable    *map = task_db_tag_open_counts(app->db);
         GHashTableIter it;

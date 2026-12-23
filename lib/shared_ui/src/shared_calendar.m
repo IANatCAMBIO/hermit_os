@@ -1,6 +1,10 @@
 #import "shared_calendar.h"
 #import "shared_ui.h"
 
+/* How long an observer waits for a burst of calendar changes to pass, in
+ * seconds. */
+static const double shared_calendar_burst_s = 0.25;
+
 /* The Privacy & Security pane's Calendars list, in System Settings. */
 static NSString *const privacy_url =
     @"x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars";
@@ -155,30 +159,41 @@ attendee_names(EKEvent *event)
     return names;
 }
 
+/* The window read last, and its events: a planner reloads on every task
+ * change, and the store's own query takes milliseconds.  Forgotten when
+ * the calendar changes. */
+static NSArray<SharedDayItem *> *day_items;
+static NSString                 *day_key;     /* its window and calendars */
+
 /*
- * shared_calendar_day_events — see shared_calendar.h.
+ * shared_calendar_forget_day — see shared_calendar.h.
  */
-NSArray<SharedDayItem *> *
-shared_calendar_day_events(id<SharedCalendarSettings> settings, int64_t lo, int64_t hi,
-                           NSSet<NSString *> *skip)
+void
+shared_calendar_forget_day(void)
+{
+    day_items = nil;
+    day_key   = nil;
+}
+
+/*
+ * read_day — the events of some calendars in a window, from the store.
+ *
+ * Inputs:
+ *   cals   — the calendars
+ *   lo, hi — the window, unix seconds
+ *
+ * Output: the items (shared_calendar_day_events).
+ */
+static NSArray<SharedDayItem *> *
+read_day(NSArray<EKCalendar *> *cals, int64_t lo, int64_t hi)
 {
     NSMutableArray<SharedDayItem *> *items = [NSMutableArray array];
-    if (!shared_calendar_on(settings)) return items;
-
-    NSSet<NSString *>             *shown = shown_ids(settings);
-    NSMutableArray<EKCalendar *>  *cals  = [NSMutableArray array];
-    for (EKCalendar *c in calendars()) {
-        if (shown == nil || [shown containsObject:c.calendarIdentifier]) [cals addObject:c];
-    }
-    if (cals.count == 0) return items;
-
     NSPredicate *range = [shared_calendar_store()
         predicateForEventsWithStartDate:[NSDate dateWithTimeIntervalSince1970:(NSTimeInterval)lo]
                                 endDate:[NSDate dateWithTimeIntervalSince1970:(NSTimeInterval)hi]
                               calendars:cals];
     for (EKEvent *ev in [shared_calendar_store() eventsMatchingPredicate:range]) {
-        if (ev.eventIdentifier == nil || ev.status == EKEventStatusCanceled || declined(ev) ||
-            [skip containsObject:ev.eventIdentifier]) continue;
+        if (ev.eventIdentifier == nil || ev.status == EKEventStatusCanceled || declined(ev)) continue;
         int64_t start = (int64_t)ev.startDate.timeIntervalSince1970;
         int64_t end   = (int64_t)ev.endDate.timeIntervalSince1970;
 
@@ -198,16 +213,58 @@ shared_calendar_day_events(id<SharedCalendarSettings> settings, int64_t lo, int6
 }
 
 /*
+ * shared_calendar_day_events — see shared_calendar.h.
+ */
+NSArray<SharedDayItem *> *
+shared_calendar_day_events(id<SharedCalendarSettings> settings, int64_t lo, int64_t hi,
+                           NSSet<NSString *> *skip)
+{
+    NSMutableArray<SharedDayItem *> *items = [NSMutableArray array];
+    if (!shared_calendar_on(settings)) return items;
+
+    NSSet<NSString *>             *shown = shown_ids(settings);
+    NSMutableArray<EKCalendar *>  *cals  = [NSMutableArray array];
+    for (EKCalendar *c in calendars()) {
+        if (shown == nil || [shown containsObject:c.calendarIdentifier]) [cals addObject:c];
+    }
+    if (cals.count == 0) return items;
+
+    NSString *key = [NSString stringWithFormat:@"%lld %lld %@", lo, hi,
+        [[cals valueForKey:@"calendarIdentifier"] componentsJoinedByString:@" "]];
+    if (![key isEqualToString:day_key]) {
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{ shared_calendar_observe(^{ }); });   /* which forgets the day */
+        day_items = read_day(cals, lo, hi);
+        day_key   = key;
+    }
+    for (SharedDayItem *item in day_items) {
+        if (![skip containsObject:item.event_id]) [items addObject:item];
+    }
+    return items;
+}
+
+/*
  * shared_calendar_observe — see shared_calendar.h.  Any store's change is
- * the calendar's: the notification is not tied to the one store.
+ * the calendar's: the notification is not tied to the one store.  An
+ * account's sync posts it many times over; one call answers a burst.
  */
 id
 shared_calendar_observe(void (^changed)(void))
 {
+    __block BOOL waiting = NO;
     return [NSNotificationCenter.defaultCenter
         addObserverForName:EKEventStoreChangedNotification object:nil
                      queue:NSOperationQueue.mainQueue
-                usingBlock:^(NSNotification *note) { changed(); }];
+                usingBlock:^(NSNotification *note) {
+        shared_calendar_forget_day();
+        if (waiting) return;
+        waiting = YES;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(shared_calendar_burst_s * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            waiting = NO;
+            changed();
+        });
+    }];
 }
 
 /*
