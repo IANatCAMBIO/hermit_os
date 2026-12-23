@@ -1,4 +1,4 @@
-// settings_window.m — Settings.
+/* settings_window.m — Settings. */
 
 #import <Cocoa/Cocoa.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -10,31 +10,35 @@
 #import "settings_window.h"
 #import "shared_ui.h"
 
-GFSettingsWindowController *gSettingsController = nil;
+gf_settings_window_controller *g_settings_controller = nil;
 
-@implementation GFSettingsWindowController
+@implementation gf_settings_window_controller
 
-// ---- Helpers ----
+/* ---- Helpers ---- */
 
-- (void)syncOverrideUIEnabled {
-    BOOL on = (self.overrideEnableCheck.state == NSControlStateValueOn);
-    self.overrideScrollView.alphaValue = on ? 1.0 : 0.4;
-    self.overrideRemoveBtn.enabled     = on && (self.overrideTable.selectedRow >= 0);
-    self.overrideTable.enabled         = on;
+- (void)
+sync_override_ui_enabled
+{
+    BOOL on = (self.override_enable_check.state == NSControlStateValueOn);
+    self.override_scroll_view.alphaValue = on ? 1.0 : 0.4;
+    self.override_remove_btn.enabled     = on && (self.override_table.selectedRow >= 0);
+    self.override_table.enabled          = on;
 }
 
-- (void)saveOverrideRules {
+- (void)
+save_override_rules
+{
     [[NSUserDefaults standardUserDefaults]
-        setObject:[self.overrideData copy] forKey:@"OverrideRules"];
-    gf_reloadOverrideRules();
+        setObject:[self.override_data copy] forKey:@"OverrideRules"];
+    gf_reload_override_rules();
 }
 
-// ---- Construction and the public entry point ----
+/* ---- Construction and the public entry point ---- */
 
 /*
  * init — the Settings window, the apps' one (shared_settings.h), with its
  * three sections: General, Behavior and Overrides.  Its controls are set
- * from the preferences each time it is shown (showSettings:).
+ * from the preferences each time it is shown (show_settings:).
  *
  * Output: the controller.
  */
@@ -55,37 +59,39 @@ init
     return self;
 }
 
-- (void)showSettings:(id)sender {
-    self.bootCheck.state = gf_isLoginItemInstalled()
+- (void)
+show_settings:(id)sender
+{
+    self.boot_check.state = gf_is_login_item_installed()
         ? NSControlStateValueOn : NSControlStateValueOff;
-    self.windowlessCheck.state = atomic_load(&gShowWindowlessApps)
+    self.windowless_check.state = atomic_load(&g_show_windowless_apps)
         ? NSControlStateValueOn : NSControlStateValueOff;
-    self.minimizedLastCheck.state = atomic_load(&gMinimizedLast)
+    self.minimized_last_check.state = atomic_load(&g_minimized_last)
         ? NSControlStateValueOn : NSControlStateValueOff;
-    self.tileCheck.state = atomic_load(&gShowTileButton)
+    self.tile_check.state = atomic_load(&g_show_tile_button)
         ? NSControlStateValueOn : NSControlStateValueOff;
-    self.focusCheck.state = atomic_load(&gShowFocusButton)
+    self.focus_check.state = atomic_load(&g_show_focus_button)
         ? NSControlStateValueOn : NSControlStateValueOff;
-    [self.hotkeyPopup selectItemAtIndex:gf_hotkey_modifier_index()];
-    int cd = atomic_load(&gQuickSwitchDelayMs);
-    [self.delayPopup selectItemAtIndex:(cd == 75) ? 0 : (cd == 150) ? 2 : 1];
+    [self.hotkey_popup selectItemAtIndex:gf_hotkey_modifier_index()];
+    int cd = atomic_load(&g_quick_switch_delay_ms);
+    [self.delay_popup selectItemAtIndex:(cd == 75) ? 0 : (cd == 150) ? 2 : 1];
 
-    BOOL ovOn = atomic_load(&gOverridesEnabled) ? YES : NO;
-    self.overrideEnableCheck.state =
-        ovOn ? NSControlStateValueOn : NSControlStateValueOff;
+    BOOL ov_on = atomic_load(&g_overrides_enabled) ? YES : NO;
+    self.override_enable_check.state =
+        ov_on ? NSControlStateValueOn : NSControlStateValueOff;
     NSArray *saved = [[NSUserDefaults standardUserDefaults]
         arrayForKey:@"OverrideRules"] ?: @[];
-    self.overrideData = [NSMutableArray arrayWithCapacity:saved.count];
+    self.override_data = [NSMutableArray arrayWithCapacity:saved.count];
     for (NSDictionary *d in saved)
-        [self.overrideData addObject:[d mutableCopy]];
-    [self.overrideTable reloadData];
-    [self syncOverrideUIEnabled];
+        [self.override_data addObject:[d mutableCopy]];
+    [self.override_table reloadData];
+    [self sync_override_ui_enabled];
 
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
 }
 
-// ---- Sections ----
+/* ---- Sections ---- */
 
 /*
  * popup_row — a label and a pop-up menu side by side.
@@ -120,8 +126,8 @@ popup_row(NSString *label, NSArray<NSString *> *options, id target, SEL action, 
 - (NSArray<NSView *> *)
 general_rows
 {
-    self.bootCheck = [NSButton checkboxWithTitle:@"Start at boot" target:self action:@selector(toggleBoot:)];
-    return @[self.bootCheck,
+    self.boot_check = [NSButton checkboxWithTitle:@"Start at boot" target:self action:@selector(toggle_boot:)];
+    return @[self.boot_check,
              shared_ui_note(@"Adds go_fish to the Login Items in System Settings; it takes effect at the next login.",
                             shared_settings_text_w())];
 }
@@ -135,23 +141,23 @@ general_rows
 - (NSArray<NSView *> *)
 behavior_rows
 {
-    self.windowlessCheck = [NSButton checkboxWithTitle:@"Show apps without windows"
-                                                target:self action:@selector(toggleWindowless:)];
-    self.minimizedLastCheck = [NSButton checkboxWithTitle:@"Show minimized windows last in the grid"
-                                                   target:self action:@selector(toggleMinimizedLast:)];
-    self.focusCheck = [NSButton checkboxWithTitle:@"Show cascade button in grid"
-                                           target:self action:@selector(toggleFocusButton:)];
-    self.tileCheck = [NSButton checkboxWithTitle:@"Show tile button in grid"
-                                          target:self action:@selector(toggleTileButton:)];
+    self.windowless_check = [NSButton checkboxWithTitle:@"Show apps without windows"
+                                                 target:self action:@selector(toggle_windowless:)];
+    self.minimized_last_check = [NSButton checkboxWithTitle:@"Show minimized windows last in the grid"
+                                                     target:self action:@selector(toggle_minimized_last:)];
+    self.focus_check = [NSButton checkboxWithTitle:@"Show cascade button in grid"
+                                            target:self action:@selector(toggle_focus_button:)];
+    self.tile_check = [NSButton checkboxWithTitle:@"Show tile button in grid"
+                                           target:self action:@selector(toggle_tile_button:)];
     NSPopUpButton *hotkey = nil;
     NSPopUpButton *delay  = nil;
     NSView *hotkey_row = popup_row(@"Hotkey:", @[@"Cmd+Tab (default)", @"Ctrl+Tab"],
-                                   self, @selector(changeHotkey:), &hotkey);
+                                   self, @selector(change_hotkey:), &hotkey);
     NSView *delay_row  = popup_row(@"Quick switch delay:", @[@"75 ms", @"100 ms (default)", @"150 ms"],
-                                   self, @selector(changeDelay:), &delay);
-    self.hotkeyPopup = hotkey;
-    self.delayPopup  = delay;
-    return @[self.windowlessCheck, self.minimizedLastCheck, self.focusCheck, self.tileCheck,
+                                   self, @selector(change_delay:), &delay);
+    self.hotkey_popup = hotkey;
+    self.delay_popup  = delay;
+    return @[self.windowless_check, self.minimized_last_check, self.focus_check, self.tile_check,
              hotkey_row, delay_row];
 }
 
@@ -165,28 +171,28 @@ behavior_rows
 - (NSArray<NSView *> *)
 override_rows
 {
-    self.overrideEnableCheck = [NSButton checkboxWithTitle:@"Enable window title overrides"
-                                                    target:self action:@selector(toggleOverridesEnabled:)];
+    self.override_enable_check = [NSButton checkboxWithTitle:@"Enable window title overrides"
+                                                      target:self action:@selector(toggle_overrides_enabled:)];
 
     NSTableView *tv = [[SharedTable alloc] initWithFrame:NSZeroRect];
     tv.usesAlternatingRowBackgroundColors = YES;
     tv.rowHeight  = 20;
     tv.dataSource = self;
     tv.delegate   = self;
-    tv.doubleAction = @selector(tableDoubleClicked:);
+    tv.doubleAction = @selector(table_double_clicked:);
     tv.target       = self;
-    // Last column auto-fills remaining width so the vertical scrollbar never clips columns.
+    /* Last column auto-fills remaining width so the vertical scrollbar never clips columns. */
     tv.columnAutoresizingStyle = NSTableViewLastColumnOnlyAutoresizingStyle;
 
-    CGFloat colWidths[] = {160, 90, 140, 0};
-    NSString *colIDs[]    = {@"matchString", @"matchType", @"displayName", @"iconPath"};
-    NSString *colTitles[] = {@"Match String", @"Match Type", @"New Process Name", @"New Icon (double-click)"};
-    colWidths[3] = MAX(40, shared_settings_text_w() - colWidths[0] - colWidths[1] - colWidths[2] - 3);
+    CGFloat col_widths[] = {160, 90, 140, 0};
+    NSString *col_ids[]    = {@"matchString", @"matchType", @"displayName", @"iconPath"};
+    NSString *col_titles[] = {@"Match String", @"Match Type", @"New Process Name", @"New Icon (double-click)"};
+    col_widths[3] = MAX(40, shared_settings_text_w() - col_widths[0] - col_widths[1] - col_widths[2] - 3);
 
     for (int c = 0; c < 4; c++) {
-        NSTableColumn *col = [[NSTableColumn alloc] initWithIdentifier:colIDs[c]];
-        col.title        = colTitles[c];
-        col.width        = colWidths[c];
+        NSTableColumn *col = [[NSTableColumn alloc] initWithIdentifier:col_ids[c]];
+        col.title        = col_titles[c];
+        col.width        = col_widths[c];
         col.minWidth     = 40;
         col.resizingMask = NSTableColumnUserResizingMask;
         if (c == 1) {
@@ -197,13 +203,13 @@ override_rows
             pc.controlSize = NSControlSizeSmall;
             pc.font        = [NSFont systemFontOfSize:
                 [NSFont systemFontSizeForControlSize:NSControlSizeSmall]];
-            pc.bordered    = NO;
-            col.dataCell   = pc;
+            pc.bordered  = NO;
+            col.dataCell = pc;
         } else {
             NSTextFieldCell *tc = [[NSTextFieldCell alloc] initTextCell:@""];
-            tc.editable      = (c != 3);
-            tc.selectable    = (c != 3);
-            tc.font          = [NSFont systemFontOfSize:
+            tc.editable   = (c != 3);
+            tc.selectable = (c != 3);
+            tc.font       = [NSFont systemFontOfSize:
                 [NSFont systemFontSizeForControlSize:NSControlSizeSmall]];
             tc.lineBreakMode = NSLineBreakByTruncatingTail;
             col.dataCell     = tc;
@@ -220,30 +226,34 @@ override_rows
     [sv.heightAnchor constraintGreaterThanOrEqualToConstant:shared_look_settings_table_h].active = YES;
     [sv setContentHuggingPriority:NSLayoutPriorityFittingSizeCompression + 1
                    forOrientation:NSLayoutConstraintOrientationVertical];
-    self.overrideScrollView = sv;
-    self.overrideTable      = tv;
+    self.override_scroll_view = sv;
+    self.override_table       = tv;
 
-    NSButton *addBtn = [NSButton buttonWithTitle:@"+" target:self action:@selector(addOverrideRule:)];
-    addBtn.bezelStyle = NSBezelStyleSmallSquare;
-    self.overrideRemoveBtn = [NSButton buttonWithTitle:@"\u2212" target:self action:@selector(removeOverrideRule:)];
-    self.overrideRemoveBtn.bezelStyle = NSBezelStyleSmallSquare;
-    NSStackView *buttons = [NSStackView stackViewWithViews:@[addBtn, self.overrideRemoveBtn]];
+    NSButton *add_btn = [NSButton buttonWithTitle:@"+" target:self action:@selector(add_override_rule:)];
+    add_btn.bezelStyle = NSBezelStyleSmallSquare;
+    self.override_remove_btn = [NSButton buttonWithTitle:@"\u2212" target:self action:@selector(remove_override_rule:)];
+    self.override_remove_btn.bezelStyle = NSBezelStyleSmallSquare;
+    NSStackView *buttons = [NSStackView stackViewWithViews:@[add_btn, self.override_remove_btn]];
     buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     buttons.spacing     = 4;
 
-    return @[self.overrideEnableCheck, sv, buttons];
+    return @[self.override_enable_check, sv, buttons];
 }
 
-// ---- NSTableViewDataSource ----
+/* ---- NSTableViewDataSource ---- */
 
-- (NSInteger)numberOfRowsInTableView:(NSTableView *)tv {
-    return (NSInteger)self.overrideData.count;
+- (NSInteger)
+numberOfRowsInTableView:(NSTableView *)tv
+{
+    return (NSInteger)self.override_data.count;
 }
 
-- (id)tableView:(NSTableView *)tv
+- (id)
+tableView:(NSTableView *)tv
     objectValueForTableColumn:(NSTableColumn *)col
-                          row:(NSInteger)row {
-    NSMutableDictionary *rule = self.overrideData[(NSUInteger)row];
+                          row:(NSInteger)row
+{
+    NSMutableDictionary *rule = self.override_data[(NSUInteger)row];
     NSString *ident = col.identifier;
     if ([ident isEqualToString:@"matchType"])
         return [rule[@"matchType"] isEqualToString:@"exact"] ? @1 : @0;
@@ -254,92 +264,108 @@ override_rows
     return rule[ident] ?: @"";
 }
 
-- (void)tableView:(NSTableView *)tv
+- (void)
+tableView:(NSTableView *)tv
    setObjectValue:(id)obj
    forTableColumn:(NSTableColumn *)col
-              row:(NSInteger)row {
-    if (row < 0 || row >= (NSInteger)self.overrideData.count) return;
-    NSMutableDictionary *rule = self.overrideData[(NSUInteger)row];
+              row:(NSInteger)row
+{
+    if (row < 0 || row >= (NSInteger)self.override_data.count) return;
+    NSMutableDictionary *rule = self.override_data[(NSUInteger)row];
     NSString *ident = col.identifier;
     if ([ident isEqualToString:@"matchType"]) {
         rule[@"matchType"] = ([obj integerValue] == 1) ? @"exact" : @"substring";
     } else if (![ident isEqualToString:@"iconPath"]) {
         rule[ident] = obj ?: @"";
     }
-    [self saveOverrideRules];
+    [self save_override_rules];
 }
 
-// ---- NSTableViewDelegate ----
+/* ---- NSTableViewDelegate ---- */
 
-- (BOOL)tableView:(NSTableView *)tv shouldEditTableColumn:(NSTableColumn *)col row:(NSInteger)row {
+- (BOOL)
+tableView:(NSTableView *)tv shouldEditTableColumn:(NSTableColumn *)col row:(NSInteger)row
+{
     if ([col.identifier isEqualToString:@"iconPath"]) return NO;
     if ([col.identifier isEqualToString:@"matchType"]) return YES;
-    // Text columns only edit when explicitly triggered from double-click.
-    if (self.allowNextEdit) { self.allowNextEdit = NO; return YES; }
+    /* Text columns only edit when explicitly triggered from double-click. */
+    if (self.allow_next_edit) { self.allow_next_edit = NO; return YES; }
     return NO;
 }
 
-- (void)tableViewSelectionDidChange:(NSNotification *)note {
-    BOOL on  = (self.overrideEnableCheck.state == NSControlStateValueOn);
-    BOOL sel = (self.overrideTable.selectedRow >= 0);
-    self.overrideRemoveBtn.enabled = on && sel;
+- (void)
+tableViewSelectionDidChange:(NSNotification *)note
+{
+    BOOL on  = (self.override_enable_check.state == NSControlStateValueOn);
+    BOOL sel = (self.override_table.selectedRow >= 0);
+    self.override_remove_btn.enabled = on && sel;
 }
 
-// ---- Override CRUD ----
+/* ---- Override CRUD ---- */
 
-- (void)toggleOverridesEnabled:(NSButton *)sender {
+- (void)
+toggle_overrides_enabled:(NSButton *)sender
+{
     int next = (sender.state == NSControlStateValueOn) ? 1 : 0;
-    atomic_store(&gOverridesEnabled, next);
+    atomic_store(&g_overrides_enabled, next);
     [[NSUserDefaults standardUserDefaults] setBool:(next ? YES : NO)
                                             forKey:@"OverridesEnabled"];
-    gf_reloadOverrideRules();
-    [self syncOverrideUIEnabled];
+    gf_reload_override_rules();
+    [self sync_override_ui_enabled];
 }
 
-- (void)addOverrideRule:(id)sender {
-    [self.overrideData addObject:[@{
+- (void)
+add_override_rule:(id)sender
+{
+    [self.override_data addObject:[@{
         @"matchString": @"",
         @"matchType":   @"substring",
         @"displayName": @"",
         @"iconPath":    @""
     } mutableCopy]];
-    [self.overrideTable reloadData];
-    NSInteger newRow = (NSInteger)self.overrideData.count - 1;
-    [self.overrideTable selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)newRow]
-                    byExtendingSelection:NO];
-    [self.overrideTable scrollRowToVisible:newRow];
-    [self saveOverrideRules];
-    [self syncOverrideUIEnabled];
+    [self.override_table reloadData];
+    NSInteger new_row = (NSInteger)self.override_data.count - 1;
+    [self.override_table selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)new_row]
+                     byExtendingSelection:NO];
+    [self.override_table scrollRowToVisible:new_row];
+    [self save_override_rules];
+    [self sync_override_ui_enabled];
 }
 
-- (void)removeOverrideRule:(id)sender {
-    NSInteger row = self.overrideTable.selectedRow;
-    if (row < 0 || row >= (NSInteger)self.overrideData.count) return;
-    [self.overrideData removeObjectAtIndex:(NSUInteger)row];
-    [self.overrideTable reloadData];
-    [self saveOverrideRules];
-    [self syncOverrideUIEnabled];
+- (void)
+remove_override_rule:(id)sender
+{
+    NSInteger row = self.override_table.selectedRow;
+    if (row < 0 || row >= (NSInteger)self.override_data.count) return;
+    [self.override_data removeObjectAtIndex:(NSUInteger)row];
+    [self.override_table reloadData];
+    [self save_override_rules];
+    [self sync_override_ui_enabled];
 }
 
-- (void)tableDoubleClicked:(NSTableView *)tv {
+- (void)
+table_double_clicked:(NSTableView *)tv
+{
     NSInteger col = tv.clickedColumn;
     NSInteger row = tv.clickedRow;
     if (col < 0 || row < 0) return;
-    if (self.overrideEnableCheck.state != NSControlStateValueOn) return;
+    if (self.override_enable_check.state != NSControlStateValueOn) return;
     NSString *ident = [tv.tableColumns[col] identifier];
     if ([ident isEqualToString:@"iconPath"]) {
-        [self setOverrideIcon:tv];
+        [self set_override_icon:tv];
     } else if (![ident isEqualToString:@"matchType"]) {
-        // Text column — open the cell editor.
-        self.allowNextEdit = YES;
+        /* Text column — open the cell editor. */
+        self.allow_next_edit = YES;
         [tv editColumn:col row:row withEvent:nil select:YES];
     }
-    // matchType: popup cell handles its own click tracking; no action needed here.
+    /* matchType: popup cell handles its own click tracking; no action needed here. */
 }
 
-- (void)setOverrideIcon:(id)sender {
-    NSInteger row = self.overrideTable.selectedRow;
-    if (row < 0 || row >= (NSInteger)self.overrideData.count) return;
+- (void)
+set_override_icon:(id)sender
+{
+    NSInteger row = self.override_table.selectedRow;
+    if (row < 0 || row >= (NSInteger)self.override_data.count) return;
     NSOpenPanel *panel = [NSOpenPanel openPanel];
     panel.title = @"Choose Icon";
     panel.allowedFileTypes = @[@"icns", @"ico", @"png"];
@@ -350,17 +376,19 @@ override_rows
         if (r != NSModalResponseOK) return;
         NSString *path = panel.URL.path;
         if (!path) return;
-        self.overrideData[(NSUInteger)row][@"iconPath"] = path;
-        [self.overrideTable reloadData];
-        [self saveOverrideRules];
+        self.override_data[(NSUInteger)row][@"iconPath"] = path;
+        [self.override_table reloadData];
+        [self save_override_rules];
     }];
 }
 
-// ---- Existing settings actions ----
+/* ---- Existing settings actions ---- */
 
-- (void)toggleBoot:(NSButton *)sender {
+- (void)
+toggle_boot:(NSButton *)sender
+{
     BOOL on = (sender.state == NSControlStateValueOn);
-    int rc = on ? gf_installLoginItem() : gf_uninstallLoginItem();
+    int rc = on ? gf_install_login_item() : gf_uninstall_login_item();
     if (rc != 0) {
         NSAlert *a = [[NSAlert alloc] init];
         a.messageText = on ? @"Couldn't add go_fish to Login Items."
@@ -368,55 +396,67 @@ override_rows
         a.informativeText = @"See the go_fish stderr log for details.";
         [a runModal];
     }
-    sender.state = gf_isLoginItemInstalled()
+    sender.state = gf_is_login_item_installed()
         ? NSControlStateValueOn : NSControlStateValueOff;
 }
 
-- (void)toggleWindowless:(NSButton *)sender {
+- (void)
+toggle_windowless:(NSButton *)sender
+{
     int next = (sender.state == NSControlStateValueOn) ? 1 : 0;
-    atomic_store(&gShowWindowlessApps, next);
+    atomic_store(&g_show_windowless_apps, next);
     [[NSUserDefaults standardUserDefaults] setBool:(next ? YES : NO)
                                             forKey:@"ShowWindowlessApps"];
 }
 
-- (void)toggleMinimizedLast:(NSButton *)sender {
+- (void)
+toggle_minimized_last:(NSButton *)sender
+{
     int next = (sender.state == NSControlStateValueOn) ? 1 : 0;
-    atomic_store(&gMinimizedLast, next);
+    atomic_store(&g_minimized_last, next);
     [[NSUserDefaults standardUserDefaults] setBool:(next ? YES : NO)
                                             forKey:@"MinimizedLast"];
 }
 
-- (void)toggleFocusButton:(NSButton *)sender {
+- (void)
+toggle_focus_button:(NSButton *)sender
+{
     int next = (sender.state == NSControlStateValueOn) ? 1 : 0;
-    atomic_store(&gShowFocusButton, next);
+    atomic_store(&g_show_focus_button, next);
     [[NSUserDefaults standardUserDefaults] setBool:(next ? YES : NO)
                                             forKey:@"ShowFocusButton"];
 }
 
 /*
- * toggleTileButton: — show or hide the grid's ⊞ button, and remember the choice.
+ * toggle_tile_button: — show or hide the grid's ⊞ button, and remember the choice.
  *
  * Inputs:
  *   sender — the checkbox
  */
-- (void)toggleTileButton:(NSButton *)sender {
+- (void)
+toggle_tile_button:(NSButton *)sender
+{
     int next = (sender.state == NSControlStateValueOn) ? 1 : 0;
-    atomic_store(&gShowTileButton, next);
+    atomic_store(&g_show_tile_button, next);
     [[NSUserDefaults standardUserDefaults] setBool:(next ? YES : NO)
                                             forKey:@"ShowTileButton"];
 }
 
-- (void)changeHotkey:(NSPopUpButton *)sender {
+- (void)
+change_hotkey:(NSPopUpButton *)sender
+{
     int choice = (int)sender.indexOfSelectedItem;
-    atomic_store(&gHotkeyModifier, choice);
+    atomic_store(&g_hotkey_modifier, choice);
     [[NSUserDefaults standardUserDefaults] setInteger:choice forKey:@"HotkeyModifier"];
     gf_register_switch_hotkeys();
 }
 
-- (void)changeDelay:(NSPopUpButton *)sender {
+- (void)
+change_delay:(NSPopUpButton *)sender
+{
     int vals[] = {75, 100, 150};
     int ms = vals[(int)sender.indexOfSelectedItem];
-    atomic_store(&gQuickSwitchDelayMs, ms);
+    atomic_store(&g_quick_switch_delay_ms, ms);
     [[NSUserDefaults standardUserDefaults] setInteger:ms forKey:@"QuickSwitchDelayMs"];
 }
 

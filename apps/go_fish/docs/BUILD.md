@@ -110,7 +110,7 @@ defined in the test itself — it deliberately links nothing else of the app —
 tests need no Accessibility permission, no window server, no built bundle, and
 have no side effects on your desktop. The binary lands in `build/`.
 
-The stub for `gf_enumerateWindowsAsync` parks the completion block instead of
+The stub for `gf_enumerate_windows_async` parks the completion block instead of
 dispatching it, which lets a test decide exactly when an in-flight window
 snapshot "arrives". That is the point of the suite: since enumeration moved off
 the main thread, there is an interval where the switcher is neither open nor
@@ -124,7 +124,7 @@ They were unreachable while enumeration blocked the main thread.
 ### `'CGWindowListCreateImage' is unavailable: obsoleted in macOS 15.0`
 
 Means something calls the function directly. Call it through
-`gCGWindowListCreateImage` (`private_api.h`), which is looked up with `dlsym`.
+`g_cg_window_list_create_image` (`private_api.h`), which is looked up with `dlsym`.
 
 
 ### `ld: framework not found`
@@ -273,9 +273,9 @@ go_fish/
     ├── main.m             # entry point, permission preflight with 3-attempt
     │                      #   backoff (attempts.txt), runs NSApp
     ├── switcher.h         # declares the switcher event entry points
-    ├── switcher.m         # switcher state machine: gfOnHotkey / gfOnCommit /
-    │                      #   gfOnCancel / gfSetSelection / gfOnClose /
-    │                      #   gfOnFocus / gfToggleSort
+    ├── switcher.m         # switcher state machine: gf_on_hotkey / gf_on_commit /
+    │                      #   gf_on_cancel / gf_set_selection / gf_on_close /
+    │                      #   gf_on_focus / gf_toggle_sort
     ├── backend.h          # what the switcher and main.m call (gf_* functions)
     ├── app.m              # permissions and the run loop
     ├── hotkeys            # Cmd+Tab, Cmd+` and Escape; the modifier release
@@ -303,68 +303,68 @@ The seam between the switcher state machine (`switcher.m`) and the rest
 (the backend) is a small C surface worth knowing if you're editing either side:
 
 - `switcher.h` — the event entry points the backend calls when the user acts:
-  `gfOnHotkey`, `gfOnCommit`, `gfOnCancel`, `gfSetSelection`, `gfOnClose`,
-  `gfOnFocus`, `gfToggleSort`. They own the live window list and the selected
+  `gf_on_hotkey`, `gf_on_commit`, `gf_on_cancel`, `gf_set_selection`, `gf_on_close`,
+  `gf_on_focus`, `gf_toggle_sort`. They own the live window list and the selected
   index. All are called on the main thread, and none of them block on window
-  enumeration — `gfOnHotkey` starts the snapshot and returns.
+  enumeration — `gf_on_hotkey` starts the snapshot and returns.
 - `backend.h` — the `gf_*` functions `switcher.m` and `main.m` call to drive the
   UI and query window state:
 
-- `gf_enumerateWindowsAsync(filterPID, done)` — the snapshot call used on the
+- `gf_enumerate_windows_async(filter_pid, done)` — the snapshot call used on the
   hotkey path. Runs the AX fan-out off the main thread and invokes `done` back
   on the main queue, handing over ownership of the list. Must be *called* on
   the main thread: the snapshot opens by seeding and reading the MRU list,
   which is main-thread state. Keeping the fan-out off the main thread matters
   because the hotkey handler and the modifier-release poll run there — blocking
   it delays the release that signals a quick switch.
-- `gf_enumerateWindows(out_count, filterPID)` — the blocking form, same
+- `gf_enumerate_windows(out_count, filter_pid)` — the blocking form, same
   main-thread requirement. Used only where blocking is already the shape of the
   operation: the bulk-arrangement actions, which then spend far longer moving
   windows than enumerating them.
 - Internally both share one implementation, split in two:
-  `gf_enumeratePrologue` (main-thread-only; the `CGWindowList` pass, the MRU
-  seed it feeds, and an immutable MRU snapshot) and `gf_enumerateAX` (thread-
-  agnostic; reads only those immutable dictionaries). `gf_enumerateAX`
+  `gf_enumerate_prologue` (main-thread-only; the `CGWindowList` pass, the MRU
+  seed it feeds, and an immutable MRU snapshot) and `gf_enumerate_ax` (thread-
+  agnostic; reads only those immutable dictionaries). `gf_enumerate_ax`
   parallelizes per-app AX queries via `dispatch_apply` on the global
   `USER_INTERACTIVE` queue; each worker writes into its own pre-allocated slot
   and a single-threaded merge phase assembles the output buffer in stable app
-  order, so window ordering and `fallbackZ` are identical to the pre-parallel
+  order, so window ordering and `fallback_z` are identical to the pre-parallel
   implementation. Each window's three attributes (minimized, subrole, title)
   come back in one round trip via `AXUIElementCopyMultipleAttributeValues`
   rather than three. The 100 ms messaging timeout is set on the application
   element *and* on each window element — it binds to the object it is called
   on, not to the app's whole element tree, so setting it once on the app would
   leave per-window reads running at the global default. Unresponsive apps
-  surface as a single `unresponsive=1` entry with `axRef=NULL`.
-- `gf_activateWindow(axRef, pid, minimized, windowless)` — un-minimize + raise
-  + activate. Accepts `axRef=NULL` for unresponsive placeholders (falls back to
+  surface as a single `unresponsive=1` entry with `ax_ref=NULL`.
+- `gf_activate_window(ax_ref, pid, minimized, windowless)` — un-minimize + raise
+  + activate. Accepts `ax_ref=NULL` for unresponsive placeholders (falls back to
   app-only activation via `NSRunningApplication`). With `windowless=1` it also
   sends the app a reopen Apple event, as a Dock-icon click would, so the app
   creates its default window.
-- `gf_closeWindow(axRef)` — presses the window's AX close button. Caller keeps
-  ownership of `axRef`.
-- `gf_quitApp(pid)` — graceful terminate, used to "close" a windowless app
+- `gf_close_window(ax_ref)` — presses the window's AX close button. Caller keeps
+  ownership of `ax_ref`.
+- `gf_quit_app(pid)` — graceful terminate, used to "close" a windowless app
   placeholder, which has no window to close.
-- `gf_minimizeAll()` / `gf_cascadeAll()` — menu-bar bulk actions.
-- `gf_focusApp(pid, arrange)` — minimize everything not belonging to `pid`,
+- `gf_minimize_all()` / `gf_cascade_all()` — menu-bar bulk actions.
+- `gf_focus_app(pid, arrange)` — minimize everything not belonging to `pid`,
   then un-minimize that app's windows and cascade (`GF_ARRANGE_CASCADE`) or
   tile (`GF_ARRANGE_TILE`) them. Backs the per-tile `⧉` and `⊞` buttons, each
   shown when its *Show … button in grid* checkbox is enabled in Settings.
-- `gf_getSortMode()` / `gf_toggleSortMode()` — grid sort order, 0 = MRU,
+- `gf_get_sort_mode()` / `gf_toggle_sort_mode()` — grid sort order, 0 = MRU,
   1 = alphabetical by app. The toggle persists the new value and returns it.
-- `gf_showPanel(data, selected)` — full panel show with resize + recenter.
+- `gf_show_panel(data, selected)` — full panel show with resize + recenter.
   Waits out the remainder of the quick-switch window before drawing: the delay
   is measured from the hotkey *press*, so enumeration time is charged against
   it rather than added to it, subject to a small floor that keeps the panel
   from being ordered front in the same run-loop turn as a pending modifier-up.
-- `gf_updatePanelEntries(data, selected)` — in-place entry refresh
+- `gf_update_panel_entries(data, selected)` — in-place entry refresh
   (no resize/recenter); used after closing a window so the panel
   doesn't visually jump.
-- `gf_updateSelection(selected)` — fast-path selection change. Dirties
+- `gf_update_selection(selected)` — fast-path selection change. Dirties
   only the previously-selected and newly-selected cells so mouse-hover
   redraws stay cheap with large grids.
-- `gf_isLoginItemInstalled()` / `gf_installLoginItem()` /
-  `gf_uninstallLoginItem()` — backing the **Start at boot** toggle. They
+- `gf_is_login_item_installed()` / `gf_install_login_item()` /
+  `gf_uninstall_login_item()` — backing the **Start at boot** toggle. They
   add/remove the enclosing `.app` bundle in the per-user Login Items list via
   the `LSSharedFileList` session list. The target is derived from
   `_NSGetExecutablePath()` (resolved through `realpath`): if the executable
@@ -394,5 +394,4 @@ recolors it automatically for light/dark menu bars and click highlight.
 
 `main()` runs on the process's main OS thread by definition, which is where
 Cocoa's main run loop must live — so `gf_run()` simply takes over that thread
-(via `[NSApp run]`) for the lifetime of the app. (The Go version needed an
-explicit `runtime.LockOSThread()` for this; the C version gets it for free.)
+(via `[NSApp run]`) for the lifetime of the app.

@@ -1,4 +1,4 @@
-// windows.m — the windows of every app, by Accessibility.
+/* windows.m — the windows of every app, by Accessibility. */
 
 #import <Cocoa/Cocoa.h>
 
@@ -14,49 +14,57 @@
 #include <limits.h>
 #include <os/lock.h>
 
-int gf_frontmostPID(void) {
+int
+gf_frontmost_pid(void)
+{
     NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
     return app ? (int)app.processIdentifier : 0;
 }
 
-// zOrder bands. Smaller sorts closer to the front of the grid. Live windows
-// occupy 0..kMRUCap-1, one slot per MRU position — gf_seedMRUTail guarantees
-// every on-screen window has one. The rest get a band each, spaced far enough
-// apart that the within-band offset can never spill into the next one. Bands,
-// not ad-hoc constants, so that "is this ranked ahead of that" is answerable
-// by reading the list.
-static const int kZMinimized         = 200000; // minimized, MRU rank known
-static const int kZMinimizedUnranked = 300000; // minimized, never focused
-static const int kZOffscreen         = 400000; // live, not on this Space
-static const int kZWindowless        = 800000; // running app with no windows
-static const int kZUnresponsive      = 900000; // app that stopped answering AX
+/*
+ * z_order bands. Smaller sorts closer to the front of the grid. Live windows
+ * occupy 0..mru_cap-1, one slot per MRU position — gf_seed_mru_tail guarantees
+ * every on-screen window has one. The rest get a band each, spaced far enough
+ * apart that the within-band offset can never spill into the next one. Bands,
+ * not ad-hoc constants, so that "is this ranked ahead of that" is answerable
+ * by reading the list.
+ */
+static const int z_minimized          = 200000; /* minimized, MRU rank known */
+static const int z_minimized_unranked = 300000; /* minimized, never focused */
+static const int z_offscreen          = 400000; /* live, not on this Space */
+static const int z_windowless         = 800000; /* running app with no windows */
+static const int z_unresponsive       = 900000; /* app that stopped answering AX */
 
-static void gf_ensureCap(gf_window_t **buf, int *cap, int needed) {
+static void
+gf_ensure_cap(gf_window_t **buf, int *cap, int needed)
+{
     if (needed <= *cap) return;
-    int newCap = *cap > 0 ? *cap : 32;
-    while (newCap < needed) newCap *= 2;
-    *buf = (gf_window_t *)realloc(*buf, newCap * sizeof(gf_window_t));
-    memset(*buf + *cap, 0, (newCap - *cap) * sizeof(gf_window_t));
-    *cap = newCap;
+    int new_cap = *cap > 0 ? *cap : 32;
+    while (new_cap < needed) new_cap *= 2;
+    *buf = (gf_window_t *)realloc(*buf, new_cap * sizeof(gf_window_t));
+    memset(*buf + *cap, 0, (new_cap - *cap) * sizeof(gf_window_t));
+    *cap = new_cap;
 }
 
-// Pending entry: everything we collect per-window in the worker, minus the
-// final zOrder. zOrder is assigned in the single-threaded merge phase so
-// the global fallbackZ counter stays deterministic (same ordering as the
-// pre-parallel implementation).
+/*
+ * Pending entry: everything we collect per-window in the worker, minus the
+ * final z_order. z_order is assigned in the single-threaded merge phase so
+ * the global fallback_z counter stays deterministic (same ordering as the
+ * pre-parallel implementation).
+ */
 typedef struct {
     int            pid;
-    AXUIElementRef axRef;       // retained +1; NULL for unresponsive placeholder
-    CGWindowID     windowID;
-    char          *title;       // malloc'd, ownership transfers to caller
-    char          *appName;     // malloc'd, ownership transfers to caller
+    AXUIElementRef ax_ref;       /* retained +1; NULL for unresponsive placeholder */
+    CGWindowID     window_id;
+    char          *title;        /* malloc'd, ownership transfers to caller */
+    char          *app_name;     /* malloc'd, ownership transfers to caller */
     int            minimized;
-    int            onScreen;
+    int            on_screen;
     int            unresponsive;
-    int            windowless;  // running regular app with no windows
-    int            names_main;  // title or identifier names the app's Cmd+0 window
-    int            parent;      // set by gf_markParentWindow
-    NSInteger      mruPos;      // NSNotFound if not in MRU
+    int            windowless;  /* running regular app with no windows */
+    int            names_main;  /* title or identifier names the app's Cmd+0 window */
+    int            parent;      /* set by gf_mark_parent_window */
+    NSInteger      mru_pos;     /* NSNotFound if not in MRU */
 } gf_pending_t;
 
 typedef struct {
@@ -65,34 +73,38 @@ typedef struct {
     int           cap;
 } gf_slot_t;
 
-// Per-app name of the Window menu's Cmd+0 item (Mail's "Message Viewer",
-// Calendar's "Calendar", Notes' "Library"): the command an app offers to bring
-// back its main window. Keyed by pid. A value of @"" means the app has no such
-// item; gMainNamePending marks a lookup in flight. Read by the enumeration
-// workers concurrently, so every access holds gMainNamesLock.
-static NSMutableDictionary<NSNumber *, NSString *> *gMainNames;
-static NSString *const gMainNamePending = @"\x01pending";
-static os_unfair_lock gMainNamesLock = OS_UNFAIR_LOCK_INIT;
-
-// Reading a menu bar costs 15-40 ms per app, and seconds from a busy one, so
-// lookups run here, one at a time, and never on the grid-open path.
-static const float kAXMenuTimeout = 0.5f; // seconds
+/*
+ * Per-app name of the Window menu's Cmd+0 item (Mail's "Message Viewer",
+ * Calendar's "Calendar", Notes' "Library"): the command an app offers to bring
+ * back its main window. Keyed by pid. A value of @"" means the app has no such
+ * item; g_main_name_pending marks a lookup in flight. Read by the enumeration
+ * workers concurrently, so every access holds g_main_names_lock.
+ */
+static NSMutableDictionary<NSNumber *, NSString *> *g_main_names;
+static NSString *const g_main_name_pending = @"\x01pending";
+static os_unfair_lock g_main_names_lock = OS_UNFAIR_LOCK_INIT;
 
 /*
- * gf_copyAXChildren — an AX element's children, with a messaging timeout.
+ * Reading a menu bar costs 15-40 ms per app, and seconds from a busy one, so
+ * lookups run here, one at a time, and never on the grid-open path.
+ */
+static const float ax_menu_timeout = 0.5f; /* seconds */
+
+/*
+ * gf_copy_ax_children — an AX element's children, with a messaging timeout.
  *
  * Inputs:
- *   el — element to read; its messaging timeout is set to kAXMenuTimeout
+ *   el — element to read; its messaging timeout is set to ax_menu_timeout
  *
  * Output:
  *   the AXChildren array (autoreleased), or nil when the read fails.
  */
 static NSArray *
-gf_copyAXChildren(AXUIElementRef el)
+gf_copy_ax_children(AXUIElementRef el)
 {
     CFTypeRef kids = NULL;
 
-    AXUIElementSetMessagingTimeout(el, kAXMenuTimeout);
+    AXUIElementSetMessagingTimeout(el, ax_menu_timeout);
     if (AXUIElementCopyAttributeValue(el, kAXChildrenAttribute, &kids) != kAXErrorSuccess) {
         return nil;
     }
@@ -100,7 +112,7 @@ gf_copyAXChildren(AXUIElementRef el)
 }
 
 /*
- * gf_readMainWindowName — find the title of an app's Window-menu Cmd+0 item.
+ * gf_read_main_window_name — find the title of an app's Window-menu Cmd+0 item.
  *
  * Cmd+0 is Actual Size or Default Font Size in many apps, so only the one in
  * the Window menu counts. That menu is found by what it holds rather than by
@@ -116,7 +128,7 @@ gf_copyAXChildren(AXUIElementRef el)
  *   not be read, so the caller can try again later.
  */
 static NSString *
-gf_readMainWindowName(pid_t pid)
+gf_read_main_window_name(pid_t pid)
 {
     NSArray *attrs = @[(__bridge id)kAXMenuItemCmdCharAttribute,
                        (__bridge id)kAXMenuItemCmdModifiersAttribute,
@@ -128,9 +140,9 @@ gf_readMainWindowName(pid_t pid)
     if (!ax) {
         return nil;
     }
-    AXUIElementSetMessagingTimeout(ax, kAXMenuTimeout);
+    AXUIElementSetMessagingTimeout(ax, ax_menu_timeout);
     if (AXUIElementCopyAttributeValue(ax, kAXMenuBarAttribute, &bar) == kAXErrorSuccess && bar) {
-        tops = gf_copyAXChildren((AXUIElementRef)bar);
+        tops = gf_copy_ax_children((AXUIElementRef)bar);
         CFRelease(bar);
     }
     CFRelease(ax);
@@ -140,15 +152,15 @@ gf_readMainWindowName(pid_t pid)
 
     NSInteger last = (NSInteger)tops.count - 1;
     for (NSInteger i = last; i >= 1 && i > last - 3; i--) {
-        NSArray *menus = gf_copyAXChildren((__bridge AXUIElementRef)tops[i]);
+        NSArray *menus = gf_copy_ax_children((__bridge AXUIElementRef)tops[i]);
         if (menus.count == 0) {
             continue;
         }
         BOOL has_minimize = NO;
         NSString *name = @"";
-        for (id item in gf_copyAXChildren((__bridge AXUIElementRef)menus[0])) {
+        for (id item in gf_copy_ax_children((__bridge AXUIElementRef)menus[0])) {
             CFArrayRef raw = NULL;
-            AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)item, kAXMenuTimeout);
+            AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)item, ax_menu_timeout);
             AXUIElementCopyMultipleAttributeValues((__bridge AXUIElementRef)item,
                 (__bridge CFArrayRef)attrs, 0, &raw);
             NSArray *vals = CFBridgingRelease(raw);
@@ -158,7 +170,7 @@ gf_readMainWindowName(pid_t pid)
             id key = vals[0], mods = vals[1], title = vals[2];
             if (![key isKindOfClass:[NSString class]] ||
                 ![mods isKindOfClass:[NSNumber class]] || [mods intValue] != 0) {
-                continue;   // no shortcut, or one with more than Cmd
+                continue;   /* no shortcut, or one with more than Cmd */
             }
             if ([key isEqualToString:@"M"]) {
                 has_minimize = YES;
@@ -174,7 +186,7 @@ gf_readMainWindowName(pid_t pid)
 }
 
 /*
- * gf_mainWindowName — cached Window-menu Cmd+0 title for an app.
+ * gf_main_window_name — cached Window-menu Cmd+0 title for an app.
  *
  * Safe to call from the enumeration workers. Never blocks on the app: on a
  * cache miss it starts a background lookup and returns nil, so the first
@@ -188,7 +200,7 @@ gf_readMainWindowName(pid_t pid)
  *   the item's title, @"" if the app has none, or nil if not yet known.
  */
 static NSString *
-gf_mainWindowName(pid_t pid)
+gf_main_window_name(pid_t pid)
 {
     static dispatch_queue_t queue;
     static dispatch_once_t once;
@@ -201,39 +213,39 @@ gf_mainWindowName(pid_t pid)
                                                     QOS_CLASS_UTILITY, 0));
     });
 
-    os_unfair_lock_lock(&gMainNamesLock);
-    if (!gMainNames) {
-        gMainNames = [NSMutableDictionary dictionary];
+    os_unfair_lock_lock(&g_main_names_lock);
+    if (!g_main_names) {
+        g_main_names = [NSMutableDictionary dictionary];
     }
-    name = gMainNames[key];
+    name = g_main_names[key];
     if (!name) {
-        gMainNames[key] = gMainNamePending;
+        g_main_names[key] = g_main_name_pending;
     }
-    os_unfair_lock_unlock(&gMainNamesLock);
+    os_unfair_lock_unlock(&g_main_names_lock);
 
-    if (name == gMainNamePending) {
+    if (name == g_main_name_pending) {
         return nil;
     }
     if (name) {
         return name;
     }
     dispatch_async(queue, ^{
-        NSString *found = gf_readMainWindowName(pid);
-        os_unfair_lock_lock(&gMainNamesLock);
-        if (gMainNames[key] == gMainNamePending) {   // not forgotten meanwhile
+        NSString *found = gf_read_main_window_name(pid);
+        os_unfair_lock_lock(&g_main_names_lock);
+        if (g_main_names[key] == g_main_name_pending) {   /* not forgotten meanwhile */
             if (found) {
-                gMainNames[key] = found;
+                g_main_names[key] = found;
             } else {
-                [gMainNames removeObjectForKey:key];  // retry on a later grid
+                [g_main_names removeObjectForKey:key];  /* retry on a later grid */
             }
         }
-        os_unfair_lock_unlock(&gMainNamesLock);
+        os_unfair_lock_unlock(&g_main_names_lock);
     });
     return nil;
 }
 
 /*
- * gf_forgetMainWindowName — drop an app's cached Cmd+0 title when it quits,
+ * gf_forget_main_window_name — drop an app's cached Cmd+0 title when it quits,
  * so a later process reusing the pid is looked up afresh.
  *
  * Inputs:
@@ -243,11 +255,11 @@ gf_mainWindowName(pid_t pid)
  *   none.
  */
 void
-gf_forgetMainWindowName(pid_t pid)
+gf_forget_main_window_name(pid_t pid)
 {
-    os_unfair_lock_lock(&gMainNamesLock);
-    [gMainNames removeObjectForKey:@(pid)];
-    os_unfair_lock_unlock(&gMainNamesLock);
+    os_unfair_lock_lock(&g_main_names_lock);
+    [g_main_names removeObjectForKey:@(pid)];
+    os_unfair_lock_unlock(&g_main_names_lock);
 }
 
 /*
@@ -276,7 +288,7 @@ gf_squash(NSString *str)
 }
 
 /*
- * gf_windowNamesMain — is this the window the app's Cmd+0 item brings back?
+ * gf_window_names_main — is this the window the app's Cmd+0 item brings back?
  *
  * Two ways a window can name it:
  *   - its title is the item's name, or has it as one part of a title split
@@ -298,7 +310,7 @@ gf_squash(NSString *str)
  *   name is empty).
  */
 static BOOL
-gf_windowNamesMain(NSString *title, NSString *identifier, NSString *name)
+gf_window_names_main(NSString *title, NSString *identifier, NSString *name)
 {
     if (name.length == 0) {
         return NO;
@@ -315,12 +327,12 @@ gf_windowNamesMain(NSString *title, NSString *identifier, NSString *name)
 }
 
 /*
- * gf_markParentWindow — flag the parent window of a multi-window app.
+ * gf_mark_parent_window — flag the parent window of a multi-window app.
  *
  * macOS keeps no parent link between an app's top-level windows. An app
  * that has one offers a command to bring it back: a Cmd+0 item in its Window
  * menu. Only such apps get a parent, and only a window that names that item
- * (gf_windowNamesMain, recorded per window as names_main) can be it. Apps
+ * (gf_window_names_main, recorded per window as names_main) can be it. Apps
  * like Terminal, whose windows are all peers, get none. When several windows
  * name it (two Mail viewers), the oldest wins: the window server numbers
  * windows in creation order, so that is the lowest nonzero CGWindowID.
@@ -336,7 +348,7 @@ gf_windowNamesMain(NSString *title, NSString *identifier, NSString *name)
  *   none; sets parent = 1 on at most one entry of s->items.
  */
 static void
-gf_markParentWindow(gf_slot_t *s, int lone_ok)
+gf_mark_parent_window(gf_slot_t *s, int lone_ok)
 {
     int named = -1;
 
@@ -345,10 +357,10 @@ gf_markParentWindow(gf_slot_t *s, int lone_ok)
     }
     for (int i = 0; i < s->count; i++) {
         gf_pending_t *p = &s->items[i];
-        if (p->windowID == 0 || !p->names_main) {
+        if (p->window_id == 0 || !p->names_main) {
             continue;
         }
-        if (named < 0 || p->windowID < s->items[named].windowID) {
+        if (named < 0 || p->window_id < s->items[named].window_id) {
             named = i;
         }
     }
@@ -379,41 +391,49 @@ copy_utf8(NSString *text)
     return strndup(lossy != nil ? lossy.bytes : "", lossy.length);
 }
 
-// Fill an app's (empty) slot with a single windowless placeholder. Used when
-// "Show apps without windows" is on and a responsive regular app turned up no
-// standard windows. Mirrors the unresponsive placeholder, but with no
-// "not responding" treatment — activating it just brings the app forward.
-// Caller guarantees s->count is 0.
-static void gf_addWindowlessSlot(gf_slot_t *s, NSRunningApplication *app, pid_t pid) {
+/*
+ * Fill an app's (empty) slot with a single windowless placeholder. Used when
+ * "Show apps without windows" is on and a responsive regular app turned up no
+ * standard windows. Mirrors the unresponsive placeholder, but with no
+ * "not responding" treatment — activating it just brings the app forward.
+ * Caller guarantees s->count is 0.
+ */
+static void
+gf_add_windowless_slot(gf_slot_t *s, NSRunningApplication *app, pid_t pid)
+{
     if (app.localizedName.length == 0) return;
     if (s->cap < 1) {
-        free(s->items);  // free(NULL) is a no-op; also reclaims a calloc(0) stub
+        free(s->items);  /* free(NULL) is a no-op; also reclaims a calloc(0) stub */
         s->items = (gf_pending_t *)calloc(1, sizeof(gf_pending_t));
         s->cap = 1;
     }
     gf_pending_t *p = &s->items[0];
     p->pid          = (int)pid;
-    p->axRef        = NULL;
-    p->windowID     = 0;
+    p->ax_ref       = NULL;
+    p->window_id    = 0;
     p->title        = copy_utf8(app.localizedName);
-    p->appName      = copy_utf8(app.localizedName);
+    p->app_name     = copy_utf8(app.localizedName);
     p->minimized    = 0;
-    p->onScreen     = 0;
+    p->on_screen    = 0;
     p->unresponsive = 0;
     p->windowless   = 1;
-    p->mruPos       = NSNotFound;
+    p->mru_pos      = NSNotFound;
     s->count = 1;
 }
 
-// Some apps never populate kAXWindowsAttribute. Finder is the notable one: the
-// attribute exists and reads back as an empty array (err=0, count=0) even with
-// live, focused, non-minimized windows — the real windows are only reachable as
-// AXWindow-role children of the application element. Filtering AXChildren down
-// to windows recovers them. Returns a +1 array, or NULL if the app genuinely
-// has no windows.
-static CFArrayRef gf_copyWindowsFromChildren(AXUIElementRef axApp) {
+/*
+ * Some apps never populate kAXWindowsAttribute. Finder is the notable one: the
+ * attribute exists and reads back as an empty array (err=0, count=0) even with
+ * live, focused, non-minimized windows — the real windows are only reachable as
+ * AXWindow-role children of the application element. Filtering AXChildren down
+ * to windows recovers them. Returns a +1 array, or NULL if the app genuinely
+ * has no windows.
+ */
+static CFArrayRef
+gf_copy_windows_from_children(AXUIElementRef ax_app)
+{
     CFTypeRef kids = NULL;
-    if (AXUIElementCopyAttributeValue(axApp, kAXChildrenAttribute, &kids)
+    if (AXUIElementCopyAttributeValue(ax_app, kAXChildrenAttribute, &kids)
             != kAXErrorSuccess || !kids) return NULL;
     CFMutableArrayRef out =
         CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
@@ -421,10 +441,10 @@ static CFArrayRef gf_copyWindowsFromChildren(AXUIElementRef axApp) {
     for (CFIndex i = 0; i < n; i++) {
         AXUIElementRef c =
             (AXUIElementRef)CFArrayGetValueAtIndex((CFArrayRef)kids, i);
-        CFTypeRef roleRef = NULL;
-        AXUIElementCopyAttributeValue(c, kAXRoleAttribute, &roleRef);
-        NSString *role = (__bridge_transfer NSString *)roleRef;
-        // AXMenuBar and AXFunctionRowTopLevelElement also live under AXChildren.
+        CFTypeRef role_ref = NULL;
+        AXUIElementCopyAttributeValue(c, kAXRoleAttribute, &role_ref);
+        NSString *role = (__bridge_transfer NSString *)role_ref;
+        /* AXMenuBar and AXFunctionRowTopLevelElement also live under AXChildren. */
         if ([role isEqualToString:(NSString *)kAXWindowRole])
             CFArrayAppendValue(out, c);
     }
@@ -434,29 +454,31 @@ static CFArrayRef gf_copyWindowsFromChildren(AXUIElementRef axApp) {
 }
 
 /*
- * gf_onScreenWindows — snapshot the on-screen window stack, front to back.
+ * gf_on_screen_windows — snapshot the on-screen window stack, front to back.
  *
  * Layer-0 windows only, so menu bars, the Dock and other chrome stay out.
  *
  * Inputs:
- *   out_index - when non-NULL, receives a winID -> front-to-back position
+ *   out_index - when non-NULL, receives a win_id -> front-to-back position
  *               map (immutable, so workers can read it concurrently)
  *
  * Output:
  *   front-to-back ordered CGWindowIDs, boxed. Never NULL; empty if the
  *   window list could not be read.
  */
-NSArray<NSNumber *> *gf_onScreenWindows(
-        NSDictionary<NSNumber *, NSNumber *> **out_index) {
+NSArray<NSNumber *> *
+gf_on_screen_windows(
+        NSDictionary<NSNumber *, NSNumber *> **out_index)
+{
     NSMutableArray<NSNumber *> *ordered = [NSMutableArray array];
     NSMutableDictionary<NSNumber *, NSNumber *> *index = [NSMutableDictionary dictionary];
-    CFArrayRef cgList = CGWindowListCopyWindowInfo(
+    CFArrayRef cg_list = CGWindowListCopyWindowInfo(
         kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
         kCGNullWindowID);
-    if (cgList) {
-        CFIndex n = CFArrayGetCount(cgList);
+    if (cg_list) {
+        CFIndex n = CFArrayGetCount(cg_list);
         for (CFIndex i = 0; i < n; i++) {
-            NSDictionary *info = (__bridge NSDictionary *)CFArrayGetValueAtIndex(cgList, i);
+            NSDictionary *info = (__bridge NSDictionary *)CFArrayGetValueAtIndex(cg_list, i);
             NSNumber *layer = info[(id)kCGWindowLayer];
             if (layer.intValue != 0) continue;
             NSNumber *wid = info[(id)kCGWindowNumber];
@@ -464,24 +486,26 @@ NSArray<NSNumber *> *gf_onScreenWindows(
             index[wid] = @((int)i);
             [ordered addObject:wid];
         }
-        CFRelease(cgList);
+        CFRelease(cg_list);
     }
     if (out_index) *out_index = [index copy];
     return ordered;
 }
 
-// Positions in the per-window attribute request handed to
-// AXUIElementCopyMultipleAttributeValues. The result array is positional, so
-// these index both the request and the response.
+/*
+ * Positions in the per-window attribute request handed to
+ * AXUIElementCopyMultipleAttributeValues. The result array is positional, so
+ * these index both the request and the response.
+ */
 enum {
-    kWinAttrMinimized = 0,
-    kWinAttrSubrole   = 1,
-    kWinAttrTitle     = 2,
-    kWinAttrIdentifier = 3,
+    win_attr_minimized = 0,
+    win_attr_subrole   = 1,
+    win_attr_title     = 2,
+    win_attr_identifier = 3,
 };
 
 /*
- * gf_batchValue — read one slot out of a multiple-attribute-value result.
+ * gf_batch_value — read one slot out of a multiple-attribute-value result.
  *
  * AXUIElementCopyMultipleAttributeValues reports a per-attribute failure in
  * place rather than failing the whole request: the slot then holds kCFNull or
@@ -496,7 +520,9 @@ enum {
  *   Borrowed (non-owning) reference to the value, or NULL if it is absent.
  *   The returned reference is owned by `values` and dies with it.
  */
-static CFTypeRef gf_batchValue(CFArrayRef values, CFIndex idx) {
+static CFTypeRef
+gf_batch_value(CFArrayRef values, CFIndex idx)
+{
     if (!values || idx >= CFArrayGetCount(values)) return NULL;
     CFTypeRef v = CFArrayGetValueAtIndex(values, idx);
     if (!v || CFGetTypeID(v) == CFNullGetTypeID()) return NULL;
@@ -506,7 +532,7 @@ static CFTypeRef gf_batchValue(CFArrayRef values, CFIndex idx) {
 }
 
 /*
- * gf_batchString — gf_batchValue for a text attribute. Apps answer with
+ * gf_batch_string — gf_batch_value for a text attribute. Apps answer with
  * whatever they like, so anything but a string is no value.
  *
  * Inputs:
@@ -517,103 +543,107 @@ static CFTypeRef gf_batchValue(CFArrayRef values, CFIndex idx) {
  *   the string, or nil.
  */
 static NSString *
-gf_batchString(CFArrayRef values, CFIndex idx)
+gf_batch_string(CFArrayRef values, CFIndex idx)
 {
-    id value = (__bridge id)gf_batchValue(values, idx);
+    id value = (__bridge id)gf_batch_value(values, idx);
     return [value isKindOfClass:NSString.class] ? value : nil;
 }
 
 /*
- * gf_enumeratePrologue — main-thread-only preamble to a window snapshot.
+ * gf_enumerate_prologue — main-thread-only preamble to a window snapshot.
  *
- * Split out from the AX fan-out because it touches gMRU, which is main-thread
- * state: gf_seedMRUTail mutates it and gf_pushMRU rewrites it from app-activation
+ * Split out from the AX fan-out because it touches g_mru, which is main-thread
+ * state: gf_seed_mru_tail mutates it and gf_push_mru rewrites it from app-activation
  * notifications. The fan-out itself is thread-agnostic and reads only the two
  * immutable dictionaries produced here.
  *
  * Must be called on the main thread.
  *
  * Outputs (both +0, autoreleased, immutable and safe for concurrent reads):
- *   out_cgIndex  — CGWindowID -> front-to-back index, for sort and on-screen test
- *   out_mruIndex — CGWindowID -> MRU rank
+ *   out_cg_index  — CGWindowID -> front-to-back index, for sort and on-screen test
+ *   out_mru_index — CGWindowID -> MRU rank
  */
-static void gf_enumeratePrologue(NSDictionary<NSNumber *, NSNumber *> **out_cgIndex,
-                                 NSDictionary<NSNumber *, NSNumber *> **out_mruIndex) {
-    NSDictionary<NSNumber *, NSNumber *> *cgIndex = nil;
-    NSArray<NSNumber *> *onScreen = gf_onScreenWindows(&cgIndex);
+static void
+gf_enumerate_prologue(NSDictionary<NSNumber *, NSNumber *> **out_cg_index,
+                      NSDictionary<NSNumber *, NSNumber *> **out_mru_index)
+{
+    NSDictionary<NSNumber *, NSNumber *> *cg_index = nil;
+    NSArray<NSNumber *> *on_screen = gf_on_screen_windows(&cg_index);
 
-    // Record anything on screen the MRU has never seen before taking the
-    // snapshot below, so this pass already ranks it. Without this a window
-    // created after startup and never activated from another app is absent
-    // from the MRU entirely, and lands behind every stale entry in it.
-    gf_seedMRUTail(onScreen);
+    /* Record anything on screen the MRU has never seen before taking the
+     * snapshot below, so this pass already ranks it. Without this a window
+     * created after startup and never activated from another app is absent
+     * from the MRU entirely, and lands behind every stale entry in it. */
+    gf_seed_mru_tail(on_screen);
 
-    // Snapshot MRU into a winID -> index dict so workers can do O(1)
-    // lookups without touching the mutable gMRU array (which the main
-    // thread may rewrite via gf_pushMRU).
+    /* Snapshot MRU into a win_id -> index dict so workers can do O(1)
+     * lookups without touching the mutable g_mru array (which the main
+     * thread may rewrite via gf_push_mru). */
     NSMutableDictionary<NSNumber *, NSNumber *> *m =
-        [NSMutableDictionary dictionaryWithCapacity:gMRU.count];
-    [gMRU enumerateObjectsUsingBlock:^(NSNumber *wid, NSUInteger idx, BOOL *_) {
+        [NSMutableDictionary dictionaryWithCapacity:g_mru.count];
+    [g_mru enumerateObjectsUsingBlock:^(NSNumber *wid, NSUInteger idx, BOOL *_) {
         m[wid] = @(idx);
     }];
 
-    *out_cgIndex  = cgIndex;
-    *out_mruIndex = [m copy];
+    *out_cg_index  = cg_index;
+    *out_mru_index = [m copy];
 }
 
 /*
- * gf_enumerateAX — the per-app / per-window AX fan-out.
+ * gf_enumerate_ax — the per-app / per-window AX fan-out.
  *
  * Callable from any thread: every input is immutable and each worker owns its
  * own AXUIElementRefs and result slot.
  *
  * Inputs:
- *   filterPID — 0 for all regular apps, otherwise only that pid's windows
- *   cgIndex   — from gf_enumeratePrologue
- *   mruIndex  — from gf_enumeratePrologue
+ *   filter_pid — 0 for all regular apps, otherwise only that pid's windows
+ *   cg_index   — from gf_enumerate_prologue
+ *   mru_index  — from gf_enumerate_prologue
  *
  * Output:
  *   malloc'd array of *out_count entries (caller frees per backend.h), or NULL
  *   when nothing matched. *out_count is set to 0 in that case.
  */
-static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
-                                   NSDictionary<NSNumber *, NSNumber *> *cgIndex,
-                                   NSDictionary<NSNumber *, NSNumber *> *mruIndex) {
+static gf_window_t *
+gf_enumerate_ax(int *out_count, int filter_pid,
+                NSDictionary<NSNumber *, NSNumber *> *cg_index,
+                NSDictionary<NSNumber *, NSNumber *> *mru_index)
+{
     *out_count = 0;
     @autoreleasepool {
-        // Filter the running-apps list down to what we'll actually query.
+        /* Filter the running-apps list down to what we'll actually query. */
         NSArray<NSRunningApplication *> *apps =
             [[NSWorkspace sharedWorkspace] runningApplications];
-        NSMutableArray<NSRunningApplication *> *targetsM =
+        NSMutableArray<NSRunningApplication *> *targets_m =
             [NSMutableArray arrayWithCapacity:apps.count];
         for (NSRunningApplication *app in apps) {
             pid_t pid = app.processIdentifier;
-            if (filterPID != 0) {
-                if (pid != filterPID) continue;
+            if (filter_pid != 0) {
+                if (pid != filter_pid) continue;
             } else if (app.activationPolicy != NSApplicationActivationPolicyRegular) {
                 continue;
             }
-            [targetsM addObject:app];
+            [targets_m addObject:app];
         }
-        NSArray<NSRunningApplication *> *targets = [targetsM copy];
+        NSArray<NSRunningApplication *> *targets = [targets_m copy];
         NSUInteger napps = targets.count;
         if (napps == 0) return NULL;
 
-        // Per-app result slots. Each worker owns one slot — no sharing.
+        /* Per-app result slots. Each worker owns one slot — no sharing. */
         gf_slot_t *slots = (gf_slot_t *)calloc(napps, sizeof(gf_slot_t));
 
-        // Built once and read concurrently by every worker; immutable, so the
-        // shared read is safe. Order matches the kWinAttr* indices.
-        NSArray *winAttrs = @[(__bridge id)kAXMinimizedAttribute,
-                              (__bridge id)kAXSubroleAttribute,
-                              (__bridge id)kAXTitleAttribute,
-                              (__bridge id)kAXIdentifierAttribute];
+        /* Built once and read concurrently by every worker; immutable, so the
+         * shared read is safe. Order matches the kWinAttr* indices. */
+        NSArray *win_attrs = @[(__bridge id)kAXMinimizedAttribute,
+                               (__bridge id)kAXSubroleAttribute,
+                               (__bridge id)kAXTitleAttribute,
+                               (__bridge id)kAXIdentifierAttribute];
 
-        // Parallelize the per-app AX queries. AX calls on distinct
-        // AXUIElementRefs are safe to call concurrently, and each worker
-        // creates its own per-app ref. dispatch_apply blocks the caller
-        // until all iterations finish, so slots[] is fully populated
-        // before the merge.
+        /* Parallelize the per-app AX queries. AX calls on distinct
+         * AXUIElementRefs are safe to call concurrently, and each worker
+         * creates its own per-app ref. dispatch_apply blocks the caller
+         * until all iterations finish, so slots[] is fully populated
+         * before the merge. */
         dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0);
         dispatch_apply(napps, q, ^(size_t i) {
             @autoreleasepool {
@@ -621,192 +651,192 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
                 pid_t pid = app.processIdentifier;
                 gf_slot_t *s = &slots[i];
 
-                // Only in the all-apps grid (filterPID == 0) do we surface a
-                // running regular app with no windows as a placeholder tile.
-                BOOL wantWindowless =
-                    (filterPID == 0) && atomic_load(&gShowWindowlessApps);
+                /* Only in the all-apps grid (filter_pid == 0) do we surface a
+                 * running regular app with no windows as a placeholder tile. */
+                BOOL want_windowless =
+                    (filter_pid == 0) && atomic_load(&g_show_windowless_apps);
 
-                AXUIElementRef axApp = AXUIElementCreateApplication(pid);
-                if (!axApp) return;
-                AXUIElementSetMessagingTimeout(axApp, kAXAppTimeout);
+                AXUIElementRef ax_app = AXUIElementCreateApplication(pid);
+                if (!ax_app) return;
+                AXUIElementSetMessagingTimeout(ax_app, ax_app_timeout);
 
-                CFArrayRef axWins = NULL;
+                CFArrayRef ax_wins = NULL;
                 AXError err = AXUIElementCopyAttributeValue(
-                    axApp, kAXWindowsAttribute, (CFTypeRef *)&axWins);
+                    ax_app, kAXWindowsAttribute, (CFTypeRef *)&ax_wins);
 
                 if (err == kAXErrorCannotComplete) {
-                    // Unresponsive: contribute a placeholder so the user
-                    // can still see (and best-effort activate) the app.
+                    /* Unresponsive: contribute a placeholder so the user
+                     * can still see (and best-effort activate) the app. */
                     if (app.localizedName.length == 0) {
-                        CFRelease(axApp);
+                        CFRelease(ax_app);
                         return;
                     }
                     s->items = (gf_pending_t *)calloc(1, sizeof(gf_pending_t));
                     s->cap = 1; s->count = 1;
                     gf_pending_t *p = &s->items[0];
                     p->pid          = (int)pid;
-                    p->axRef        = NULL;
-                    p->windowID     = 0;
+                    p->ax_ref       = NULL;
+                    p->window_id    = 0;
                     p->title        = copy_utf8(app.localizedName);
-                    p->appName      = copy_utf8(app.localizedName);
+                    p->app_name     = copy_utf8(app.localizedName);
                     p->minimized    = 0;
-                    p->onScreen     = 1;
+                    p->on_screen    = 1;
                     p->unresponsive = 1;
-                    p->mruPos       = NSNotFound;
-                    CFRelease(axApp);
+                    p->mru_pos      = NSNotFound;
+                    CFRelease(ax_app);
                     return;
                 }
-                // An empty or missing AXWindows list does not mean the app
-                // is windowless — see gf_copyWindowsFromChildren. Retry via
-                // AXChildren before concluding there is nothing to show.
-                if (err != kAXErrorSuccess || !axWins ||
-                    CFArrayGetCount(axWins) == 0) {
-                    if (axWins) CFRelease(axWins);
-                    axWins = gf_copyWindowsFromChildren(axApp);
+                /* An empty or missing AXWindows list does not mean the app
+                 * is windowless — see gf_copy_windows_from_children. Retry via
+                 * AXChildren before concluding there is nothing to show. */
+                if (err != kAXErrorSuccess || !ax_wins ||
+                    CFArrayGetCount(ax_wins) == 0) {
+                    if (ax_wins) CFRelease(ax_wins);
+                    ax_wins = gf_copy_windows_from_children(ax_app);
                 }
-                if (!axWins) {
-                    // Responsive, and genuinely reports no windows.
-                    if (wantWindowless) gf_addWindowlessSlot(s, app, pid);
-                    CFRelease(axApp);
+                if (!ax_wins) {
+                    /* Responsive, and genuinely reports no windows. */
+                    if (want_windowless) gf_add_windowless_slot(s, app, pid);
+                    CFRelease(ax_app);
                     return;
                 }
 
-                CFIndex wc = CFArrayGetCount(axWins);
+                CFIndex wc = CFArrayGetCount(ax_wins);
                 s->items = (gf_pending_t *)calloc((size_t)wc, sizeof(gf_pending_t));
                 s->cap   = (int)wc;
 
-                // Mail's parent is its Inbox viewer. Its Cmd+0 item ("Message
-                // Viewer") names every viewer window, Inbox or not, so Mail is
-                // matched by title instead and needs no menu read.
-                BOOL isMail = [app.bundleIdentifier isEqualToString:@"com.apple.mail"];
+                /* Mail's parent is its Inbox viewer. Its Cmd+0 item ("Message
+                 * Viewer") names every viewer window, Inbox or not, so Mail is
+                 * matched by title instead and needs no menu read. */
+                BOOL is_mail = [app.bundleIdentifier isEqualToString:@"com.apple.mail"];
 
-                // Otherwise only a multi-window app can have a parent to mark.
-                // A cache miss returns nil and starts the menu read in the
-                // background.
-                NSString *mainName = (!isMail && wc >= 2) ? gf_mainWindowName(pid) : nil;
+                /* Otherwise only a multi-window app can have a parent to mark.
+                 * A cache miss returns nil and starts the menu read in the
+                 * background. */
+                NSString *main_name = (!is_mail && wc >= 2) ? gf_main_window_name(pid) : nil;
 
                 for (CFIndex j = 0; j < wc; j++) {
-                    AXUIElementRef w = (AXUIElementRef)CFArrayGetValueAtIndex(axWins, j);
+                    AXUIElementRef w = (AXUIElementRef)CFArrayGetValueAtIndex(ax_wins, j);
 
-                    // The timeout set on axApp does not reach its windows:
-                    // AXUIElementSetMessagingTimeout binds to the object it is
-                    // called on, "not for other accessibility objects that are
-                    // equal to it" (AXUIElement.h). Without this line an app
-                    // that answers AXWindows and then stalls on a per-window
-                    // read holds the snapshot for the global default rather
-                    // than kAXAppTimeout, which is the stall this budget exists
-                    // to prevent. Local bookkeeping — no round trip.
-                    AXUIElementSetMessagingTimeout(w, kAXAppTimeout);
+                    /* The timeout set on ax_app does not reach its windows:
+                     * AXUIElementSetMessagingTimeout binds to the object it is
+                     * called on, "not for other accessibility objects that are
+                     * equal to it" (AXUIElement.h). Without this line an app
+                     * that answers AXWindows and then stalls on a per-window
+                     * read holds the snapshot for the global default rather
+                     * than ax_app_timeout, which is the stall this budget exists
+                     * to prevent. Local bookkeeping — no round trip. */
+                    AXUIElementSetMessagingTimeout(w, ax_app_timeout);
 
-                    // One round trip for all three attributes. Asking
-                    // separately costs three synchronous IPCs per window, and
-                    // per-window IPC is what dominates enumeration once an app
-                    // holds more than a handful of windows.
+                    /* One round trip for all three attributes. Asking
+                     * separately costs three synchronous IPCs per window, and
+                     * per-window IPC is what dominates enumeration once an app
+                     * holds more than a handful of windows. */
                     CFArrayRef vals = NULL;
                     AXUIElementCopyMultipleAttributeValues(
-                        w, (__bridge CFArrayRef)winAttrs, 0, &vals);
+                        w, (__bridge CFArrayRef)win_attrs, 0, &vals);
 
-                    // Minimized state first: minimized windows always pass
-                    // the subrole filter below, since some apps return them
-                    // with a non-standard (or absent) subrole once minimized.
-                    CFTypeRef minRef = gf_batchValue(vals, kWinAttrMinimized);
-                    BOOL minimized = minRef && CFGetTypeID(minRef) == CFBooleanGetTypeID()
-                                     && CFBooleanGetValue((CFBooleanRef)minRef);
-                    // ARC retains both strong locals, so they outlive the array
-                    // that owns the raw values and there is one release point
-                    // regardless of which filter below skips the window.
-                    NSString *subrole = gf_batchString(vals, kWinAttrSubrole);
-                    NSString *title   = gf_batchString(vals, kWinAttrTitle);
-                    NSString *ident   = gf_batchString(vals, kWinAttrIdentifier);
+                    /* Minimized state first: minimized windows always pass
+                     * the subrole filter below, since some apps return them
+                     * with a non-standard (or absent) subrole once minimized. */
+                    CFTypeRef min_ref = gf_batch_value(vals, win_attr_minimized);
+                    BOOL minimized = min_ref && CFGetTypeID(min_ref) == CFBooleanGetTypeID()
+                                     && CFBooleanGetValue((CFBooleanRef)min_ref);
+                    /* ARC retains both strong locals, so they outlive the array
+                     * that owns the raw values and there is one release point
+                     * regardless of which filter below skips the window. */
+                    NSString *subrole = gf_batch_string(vals, win_attr_subrole);
+                    NSString *title   = gf_batch_string(vals, win_attr_title);
+                    NSString *ident   = gf_batch_string(vals, win_attr_identifier);
                     if (vals) CFRelease(vals);
 
                     if (!minimized && subrole &&
                         ![subrole isEqualToString:(NSString *)kAXStandardWindowSubrole]) continue;
                     if (!title) title = @"";
 
-                    CGWindowID winID = 0;
-                    _AXUIElementGetWindow(w, &winID);
+                    CGWindowID win_id = 0;
+                    _AXUIElementGetWindow(w, &win_id);
 
-                    NSNumber *order  = winID ? cgIndex[@(winID)]  : nil;
-                    NSNumber *mruIdx = winID ? mruIndex[@(winID)] : nil;
-                    BOOL onScreen = (order != nil) && !minimized;
+                    NSNumber *order   = win_id ? cg_index[@(win_id)]  : nil;
+                    NSNumber *mru_idx = win_id ? mru_index[@(win_id)] : nil;
+                    BOOL on_screen = (order != nil) && !minimized;
 
                     if (title.length == 0 && app.localizedName.length == 0) continue;
 
-                    NSString *displayTitle = title.length > 0 ? title : app.localizedName;
-                    NSString *displayApp   = app.localizedName ?: @"";
+                    NSString *display_title = title.length > 0 ? title : app.localizedName;
+                    NSString *display_app   = app.localizedName ?: @"";
 
                     gf_pending_t *p = &s->items[s->count];
                     p->pid          = (int)pid;
-                    p->axRef        = (AXUIElementRef)CFRetain(w);
-                    p->windowID     = winID;
-                    p->title        = copy_utf8(displayTitle);
-                    p->appName      = copy_utf8(displayApp);
+                    p->ax_ref       = (AXUIElementRef)CFRetain(w);
+                    p->window_id    = win_id;
+                    p->title        = copy_utf8(display_title);
+                    p->app_name     = copy_utf8(display_app);
                     p->minimized    = minimized ? 1 : 0;
-                    p->onScreen     = onScreen  ? 1 : 0;
+                    p->on_screen    = on_screen  ? 1 : 0;
                     p->unresponsive = 0;
                     p->windowless   = 0;
-                    p->names_main   = (isMail ? [title hasPrefix:@"Inbox"]
-                                         : gf_windowNamesMain(title, ident, mainName)) ? 1 : 0;
-                    p->mruPos       = mruIdx ? (NSInteger)mruIdx.unsignedIntegerValue : NSNotFound;
+                    p->names_main   = (is_mail ? [title hasPrefix:@"Inbox"]
+                                         : gf_window_names_main(title, ident, main_name)) ? 1 : 0;
+                    p->mru_pos       = mru_idx ? (NSInteger)mru_idx.unsignedIntegerValue : NSNotFound;
                     s->count++;
                 }
-                CFRelease(axWins);
-                gf_markParentWindow(s, isMail);
-                // Had a windows attribute, but every window was filtered out
-                // (non-standard subrole, no title). Treat as windowless.
-                if (s->count == 0 && wantWindowless)
-                    gf_addWindowlessSlot(s, app, pid);
-                CFRelease(axApp);
+                CFRelease(ax_wins);
+                gf_mark_parent_window(s, is_mail);
+                /* Had a windows attribute, but every window was filtered out
+                 * (non-standard subrole, no title). Treat as windowless. */
+                if (s->count == 0 && want_windowless)
+                    gf_add_windowless_slot(s, app, pid);
+                CFRelease(ax_app);
             }
         });
 
-        // Merge phase: walk slots in app order, assign zOrder using the
-        // global fallbackZ counter. Same ordering as the pre-parallel impl.
-        int cap = 0, count = 0, fallbackZ = 0;
+        /* Merge phase: walk slots in app order, assign z_order using the
+         * global fallback_z counter. Same ordering as the pre-parallel impl. */
+        int cap = 0, count = 0, fallback_z = 0;
         gf_window_t *out = NULL;
-        gf_ensureCap(&out, &cap, 32);
+        gf_ensure_cap(&out, &cap, 32);
         for (NSUInteger i = 0; i < napps; i++) {
             gf_slot_t *s = &slots[i];
             for (int j = 0; j < s->count; j++) {
                 gf_pending_t *p = &s->items[j];
-                gf_ensureCap(&out, &cap, count + 1);
+                gf_ensure_cap(&out, &cap, count + 1);
                 gf_window_t *e = &out[count];
                 e->pid          = p->pid;
-                e->axRef        = (void *)p->axRef;
-                e->windowID     = p->windowID;
-                e->title        = p->title;     // ownership moves to out
-                e->appName      = p->appName;   // ownership moves to out
+                e->ax_ref       = (void *)p->ax_ref;
+                e->window_id    = p->window_id;
+                e->title        = p->title;      /* ownership moves to out */
+                e->app_name     = p->app_name;   /* ownership moves to out */
                 e->minimized    = p->minimized;
-                e->onScreen     = p->onScreen;
+                e->on_screen    = p->on_screen;
                 e->unresponsive = p->unresponsive;
                 e->windowless   = p->windowless;
                 e->parent       = p->parent;
 
-                // Minimized windows are sunk as a group when the preference
-                // is on, but keep their recency order within that group.
-                BOOL sinkMinimized = p->minimized && atomic_load(&gMinimizedLast);
+                /* Minimized windows are sunk as a group when the preference
+                 * is on, but keep their recency order within that group. */
+                BOOL sink_minimized = p->minimized && atomic_load(&g_minimized_last);
 
-                int zOrder;
+                int z_order;
                 if (p->unresponsive) {
-                    zOrder = kZUnresponsive + fallbackZ;
+                    z_order = z_unresponsive + fallback_z;
                 } else if (p->windowless) {
-                    // After all real windows, before unresponsive apps.
-                    zOrder = kZWindowless + fallbackZ;
-                } else if (sinkMinimized) {
-                    zOrder = (p->mruPos != NSNotFound)
-                           ? kZMinimized + (int)p->mruPos
-                           : kZMinimizedUnranked + fallbackZ;
-                } else if (p->mruPos != NSNotFound) {
-                    zOrder = (int)p->mruPos;
+                    /* After all real windows, before unresponsive apps. */
+                    z_order = z_windowless + fallback_z;
+                } else if (sink_minimized) {
+                    z_order = (p->mru_pos != NSNotFound)
+                            ? z_minimized + (int)p->mru_pos
+                            : z_minimized_unranked + fallback_z;
+                } else if (p->mru_pos != NSNotFound) {
+                    z_order = (int)p->mru_pos;
                 } else if (p->minimized) {
-                    zOrder = kZMinimizedUnranked + fallbackZ;
+                    z_order = z_minimized_unranked + fallback_z;
                 } else {
-                    zOrder = kZOffscreen + fallbackZ;
+                    z_order = z_offscreen + fallback_z;
                 }
-                e->zOrder = zOrder;
-                e->mruRank = p->mruPos != NSNotFound ? (int)p->mruPos : INT_MAX;
-                fallbackZ++;
+                e->z_order = z_order;
+                e->mru_rank = p->mru_pos != NSNotFound ? (int)p->mru_pos : INT_MAX;
+                fallback_z++;
                 count++;
             }
             free(s->items);
@@ -822,25 +852,31 @@ static gf_window_t *gf_enumerateAX(int *out_count, int filterPID,
     }
 }
 
-gf_window_t *gf_enumerateWindows(int *out_count, int filterPID) {
-    NSDictionary<NSNumber *, NSNumber *> *cgIndex, *mruIndex;
-    gf_enumeratePrologue(&cgIndex, &mruIndex);
-    return gf_enumerateAX(out_count, filterPID, cgIndex, mruIndex);
+gf_window_t *
+gf_enumerate_windows(int *out_count, int filter_pid)
+{
+    NSDictionary<NSNumber *, NSNumber *> *cg_index, *mru_index;
+    gf_enumerate_prologue(&cg_index, &mru_index);
+    return gf_enumerate_ax(out_count, filter_pid, cg_index, mru_index);
 }
 
-void gf_enumerateWindowsAsync(int filterPID, gf_enum_done_t done) {
-    NSDictionary<NSNumber *, NSNumber *> *cgIndex, *mruIndex;
-    gf_enumeratePrologue(&cgIndex, &mruIndex);
+void
+gf_enumerate_windows_async(int filter_pid, gf_enum_done_t done)
+{
+    NSDictionary<NSNumber *, NSNumber *> *cg_index, *mru_index;
+    gf_enumerate_prologue(&cg_index, &mru_index);
     gf_enum_done_t cb = [done copy];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
         @autoreleasepool {
             int n = 0;
-            gf_window_t *list = gf_enumerateAX(&n, filterPID, cgIndex, mruIndex);
+            gf_window_t *list = gf_enumerate_ax(&n, filter_pid, cg_index, mru_index);
             dispatch_async(dispatch_get_main_queue(), ^{ cb(list, n); });
         }
     });
 }
 
-void gf_release(void *axRef) {
-    if (axRef) CFRelease((CFTypeRef)axRef);
+void
+gf_release(void *ax_ref)
+{
+    if (ax_ref) CFRelease((CFTypeRef)ax_ref);
 }

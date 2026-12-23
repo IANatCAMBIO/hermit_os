@@ -1,7 +1,7 @@
-// hotkeys.m — Cmd+Tab, Cmd+` and Escape.
+/* hotkeys.m — Cmd+Tab, Cmd+` and Escape. */
 
 #import <Cocoa/Cocoa.h>
-#import <Carbon/Carbon.h>   // RegisterEventHotKey
+#import <Carbon/Carbon.h>   /* RegisterEventHotKey */
 
 #import "hotkeys.h"
 #import "panel.h"
@@ -10,72 +10,84 @@
 #import "switcher.h"
 #import "shared_ui.h"
 
-// Set to 1 when the hotkey modifier is released before the panel has opened
-// (i.e. gActive is still 0 when the release poll sees it). gf_showPanel skips
-// the grid and lets gfOnCommit activate the window silently.
-atomic_int gQuickSwitch = 0;
+/*
+ * Set to 1 when the hotkey modifier is released before the panel has opened
+ * (i.e. g_active is still 0 when the release poll sees it). gf_show_panel skips
+ * the grid and lets gf_on_commit activate the window silently.
+ */
+atomic_int g_quick_switch = 0;
 
-// Uptime, in nanoseconds, of the most recent hotkey press. A modifier release
-// only counts as a quick switch if it lands inside the quick-switch delay
-// window opened by that press, and gf_showDelayMs charges the time since the
-// press against that delay.
-atomic_ullong gHotkeyPressNs = 0;
+/*
+ * Uptime, in nanoseconds, of the most recent hotkey press. A modifier release
+ * only counts as a quick switch if it lands inside the quick-switch delay
+ * window opened by that press, and gf_show_delay_ms charges the time since the
+ * press against that delay.
+ */
+atomic_ullong g_hotkey_press_ns = 0;
 
-// Monotonic nanoseconds; unaffected by wall-clock changes, and does not
-// advance while the machine is asleep.
-uint64_t gf_nowNs(void) {
+/*
+ * Monotonic nanoseconds; unaffected by wall-clock changes, and does not
+ * advance while the machine is asleep.
+ */
+uint64_t
+gf_now_ns(void)
+{
     return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
 }
 
-// =========================================================================
-// Hotkeys — Cmd+Tab / Cmd+` via RegisterEventHotKey
-// =========================================================================
-//
-// The switch shortcuts are Carbon hotkeys. The WindowServer matches them
-// itself, so unlike a CGEventTap they keep firing while another app holds
-// Secure Event Input (Terminal at a sudo prompt, password fields).
-//
-// A hotkey only reports its key press, so the rest of the gesture is covered
-// separately:
-//   - the modifier release is polled from the HID modifier state while a
-//     hotkey-started activation is open (gf_on_switch_hotkey);
-//   - Escape and modifier+Escape are registered while the grid is on screen
-//     (gf_set_escape_hotkeys, from gf_showPanel / gf_hidePanel).
-//
-// The system's own shortcuts on these keys win over registered hotkeys:
-// Cmd+Tab and Cmd+Shift+Tab (the Dock's switcher) and Cmd+` (move focus to
-// the next window). With the Cmd modifier go_fish switches them off while it
-// runs and puts back the user's saved setting when it exits.
+/*
+ * =========================================================================
+ * Hotkeys — Cmd+Tab / Cmd+` via RegisterEventHotKey
+ * =========================================================================
+ *
+ * The switch shortcuts are Carbon hotkeys. The WindowServer matches them
+ * itself, so unlike a CGEventTap they keep firing while another app holds
+ * Secure Event Input (Terminal at a sudo prompt, password fields).
+ *
+ * A hotkey only reports its key press, so the rest of the gesture is covered
+ * separately:
+ *   - the modifier release is polled from the HID modifier state while a
+ *     hotkey-started activation is open (gf_on_switch_hotkey);
+ *   - Escape and modifier+Escape are registered while the grid is on screen
+ *     (gf_set_escape_hotkeys, from gf_show_panel / gf_hide_panel).
+ *
+ * The system's own shortcuts on these keys win over registered hotkeys:
+ * Cmd+Tab and Cmd+Shift+Tab (the Dock's switcher) and Cmd+` (move focus to
+ * the next window). With the Cmd modifier go_fish switches them off while it
+ * runs and puts back the user's saved setting when it exits.
+ */
 
 #define GF_COUNT(array) (sizeof(array) / sizeof((array)[0]))
 
-// The hotkey modifier in both forms go_fish needs it: an event-flag mask for
-// the release poll and a Carbon modifier for RegisterEventHotKey. Indexed by
-// gHotkeyModifier. Option is not offered: macOS 15 and later refuse hotkeys
-// whose only modifier is Option.
+/*
+ * The hotkey modifier in both forms go_fish needs it: an event-flag mask for
+ * the release poll and a Carbon modifier for RegisterEventHotKey. Indexed by
+ * g_hotkey_modifier. Option is not offered: macOS 15 and later refuse hotkeys
+ * whose only modifier is Option.
+ */
 typedef struct {
     CGEventFlags flag;
     UInt32       carbon;
 } gf_modifier_t;
 
 static const gf_modifier_t gf_hotkey_modifiers[] = {
-    { kCGEventFlagMaskCommand, cmdKey     },  // 0 = Cmd+Tab (default)
-    { kCGEventFlagMaskControl, controlKey },  // 1 = Ctrl+Tab
+    { kCGEventFlagMaskCommand, cmdKey     },  /* 0 = Cmd+Tab (default) */
+    { kCGEventFlagMaskControl, controlKey },  /* 1 = Ctrl+Tab */
 };
 
-// Signature shared by every go_fish hotkey ('gfsh').
+/* Signature shared by every go_fish hotkey ('gfsh'). */
 static const OSType gf_hotkey_signature = 'gfsh';
 
 enum gf_hotkey_id {
-    gf_hotkey_next = 1,       // modifier+Tab
-    gf_hotkey_prev,           // modifier+Shift+Tab
-    gf_hotkey_app_next,       // modifier+`
-    gf_hotkey_app_prev,       // modifier+Shift+`
-    gf_hotkey_escape,         // Escape, while the grid is up
-    gf_hotkey_modifier_escape // modifier+Escape, while the grid is up
+    gf_hotkey_next = 1,       /* modifier+Tab */
+    gf_hotkey_prev,           /* modifier+Shift+Tab */
+    gf_hotkey_app_next,       /* modifier+` */
+    gf_hotkey_app_prev,       /* modifier+Shift+` */
+    gf_hotkey_escape,         /* Escape, while the grid is up */
+    gf_hotkey_modifier_escape /* modifier+Escape, while the grid is up */
 };
 
-// The always-registered hotkeys and the gfOnHotkey arguments each stands for.
+/* The always-registered hotkeys and the gf_on_hotkey arguments each stands for. */
 typedef struct {
     UInt32 id;
     UInt32 key_code;
@@ -90,22 +102,24 @@ static const gf_switch_hotkey_t gf_switch_hotkeys[] = {
     { gf_hotkey_app_prev, kVK_ANSI_Grave, 1, 1 },
 };
 
-// System symbolic hotkeys on the Cmd versions of the switch shortcuts:
-// Cmd+Tab, Cmd+Shift+Tab, and Cmd+` (move focus to next window).
+/*
+ * System symbolic hotkeys on the Cmd versions of the switch shortcuts:
+ * Cmd+Tab, Cmd+Shift+Tab, and Cmd+` (move focus to next window).
+ */
 static const int gf_symbolic_hotkeys[] = { 1, 2, 27 };
 
 static EventHotKeyRef    gf_switch_refs[GF_COUNT(gf_switch_hotkeys)];
-static EventHotKeyRef    gf_escape_refs[2];      // non-NULL while the grid is up
-static dispatch_source_t gf_release_poll = nil;  // non-nil during an activation
+static EventHotKeyRef    gf_escape_refs[2];      /* non-NULL while the grid is up */
+static dispatch_source_t gf_release_poll = nil;  /* non-nil during an activation */
 
-// Release poll interval. Far inside the 75 ms shortest quick-switch delay.
+/* Release poll interval. Far inside the 75 ms shortest quick-switch delay. */
 static const uint64_t gf_release_poll_ns = 10 * NSEC_PER_MSEC;
 
 /*
  * gf_hotkey_modifier_index — the configured hotkey modifier as an index.
  *
  * Inputs:
- *   none (reads gHotkeyModifier)
+ *   none (reads g_hotkey_modifier)
  *
  * Output:
  *   an index into gf_hotkey_modifiers. An out-of-range stored value (such as
@@ -114,7 +128,7 @@ static const uint64_t gf_release_poll_ns = 10 * NSEC_PER_MSEC;
 int
 gf_hotkey_modifier_index(void)
 {
-    int choice = atomic_load(&gHotkeyModifier);
+    int choice = atomic_load(&g_hotkey_modifier);
     if (choice < 0 || choice >= (int)GF_COUNT(gf_hotkey_modifiers)) {
         return 0;
     }
@@ -124,7 +138,7 @@ gf_hotkey_modifier_index(void)
 /*
  * gf_hotkey_modifier — the configured hotkey modifier.
  *
- * Inputs:  none (reads gHotkeyModifier)
+ * Inputs:  none (reads g_hotkey_modifier)
  * Output:  the gf_hotkey_modifiers entry at gf_hotkey_modifier_index().
  */
 static const gf_modifier_t *
@@ -247,12 +261,12 @@ gf_saved_symbolic_enabled(int hotkey)
 static void
 gf_take_system_shortcuts(bool take)
 {
-    if (!gCGSSetSymbolicHotKeyEnabled) {
+    if (!g_cgs_set_symbolic_hot_key_enabled) {
         return;
     }
     for (size_t i = 0; i < GF_COUNT(gf_symbolic_hotkeys); i++) {
         int hotkey = gf_symbolic_hotkeys[i];
-        gCGSSetSymbolicHotKeyEnabled(hotkey, take ? false : gf_saved_symbolic_enabled(hotkey));
+        g_cgs_set_symbolic_hot_key_enabled(hotkey, take ? false : gf_saved_symbolic_enabled(hotkey));
     }
 }
 
@@ -288,9 +302,9 @@ gf_stop_release_poll(void)
  * gf_on_modifier_released — commit the activation when the hotkey modifier
  * is released.
  *
- * A release that lands before the panel has opened (gActive still 0) and
- * inside the press's quick-switch delay is a quick switch: gf_showPanel skips
- * the grid and gfOnCommit activates the window without showing it.
+ * A release that lands before the panel has opened (g_active still 0) and
+ * inside the press's quick-switch delay is a quick switch: gf_show_panel skips
+ * the grid and gf_on_commit activates the window without showing it.
  *
  * Inputs:  none
  * Output:  none
@@ -298,12 +312,12 @@ gf_stop_release_poll(void)
 static void
 gf_on_modifier_released(void)
 {
-    uint64_t pressed = atomic_load(&gHotkeyPressNs);
-    uint64_t window  = (uint64_t)atomic_load(&gQuickSwitchDelayMs) * NSEC_PER_MSEC;
-    if (!atomic_load(&gActive) && pressed && gf_nowNs() - pressed <= window) {
-        atomic_store(&gQuickSwitch, 1);
+    uint64_t pressed = atomic_load(&g_hotkey_press_ns);
+    uint64_t window  = (uint64_t)atomic_load(&g_quick_switch_delay_ms) * NSEC_PER_MSEC;
+    if (!atomic_load(&g_active) && pressed && gf_now_ns() - pressed <= window) {
+        atomic_store(&g_quick_switch, 1);
     }
-    gfOnCommit();
+    gf_on_commit();
 }
 
 /*
@@ -323,9 +337,9 @@ gf_on_modifier_released(void)
 static void
 gf_on_switch_hotkey(int shift, int scope)
 {
-    atomic_store(&gQuickSwitch, 0);
-    atomic_store(&gHotkeyPressNs, gf_nowNs());
-    gfOnHotkey(shift, scope);
+    atomic_store(&g_quick_switch, 0);
+    atomic_store(&g_hotkey_press_ns, gf_now_ns());
+    gf_on_hotkey(shift, scope);
     if (gf_release_poll) {
         return;
     }
@@ -346,7 +360,7 @@ gf_on_switch_hotkey(int shift, int scope)
 }
 
 /*
- * gf_on_hotkey — Carbon handler for every go_fish hotkey. Main thread.
+ * gf_hotkey_event — Carbon handler for every go_fish hotkey. Main thread.
  *
  * Inputs:
  *   event — the kEventHotKeyPressed event; call and info are unused
@@ -355,7 +369,7 @@ gf_on_switch_hotkey(int shift, int scope)
  *   noErr when the hotkey is ours, eventNotHandledErr otherwise.
  */
 static OSStatus
-gf_on_hotkey(EventHandlerCallRef call, EventRef event, void *info)
+gf_hotkey_event(EventHandlerCallRef call, EventRef event, void *info)
 {
     EventHotKeyID hotkey_id;
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL,
@@ -364,7 +378,7 @@ gf_on_hotkey(EventHandlerCallRef call, EventRef event, void *info)
         return eventNotHandledErr;
     }
     if (hotkey_id.id == gf_hotkey_escape || hotkey_id.id == gf_hotkey_modifier_escape) {
-        gfOnCancel();
+        gf_on_cancel();
         return noErr;
     }
     for (size_t i = 0; i < GF_COUNT(gf_switch_hotkeys); i++) {
@@ -382,7 +396,7 @@ gf_on_hotkey(EventHandlerCallRef call, EventRef event, void *info)
  * switch hotkey registered, so a refused hotkey leaves the system's in place.
  * Called at launch and whenever the hotkey modifier setting changes.
  *
- * Inputs:  none (reads gHotkeyModifier)
+ * Inputs:  none (reads g_hotkey_modifier)
  * Output:  none
  */
 void
@@ -415,7 +429,7 @@ void
 gf_install_hotkeys(void)
 {
     EventTypeSpec pressed = { kEventClassKeyboard, kEventHotKeyPressed };
-    InstallApplicationEventHandler(gf_on_hotkey, 1, &pressed, NULL, NULL);
+    InstallApplicationEventHandler(gf_hotkey_event, 1, &pressed, NULL, NULL);
     gf_register_switch_hotkeys();
 
     atexit(gf_restore_system_shortcuts);

@@ -1,4 +1,4 @@
-// overrides.m — names and icons the user gives windows.
+/* overrides.m — names and icons the user gives windows. */
 
 #import <Cocoa/Cocoa.h>
 
@@ -6,16 +6,20 @@
 #import "panel_view.h"
 #import "prefs.h"
 
-static NSArray<NSDictionary *>                    *gOverrideRules     = nil;
-static NSMutableDictionary<NSString *, NSImage *> *gOverrideIconCache = nil;
+static NSArray<NSDictionary *>                    *g_override_rules      = nil;
+static NSMutableDictionary<NSString *, NSImage *> *g_override_icon_cache = nil;
 
-// Rebuild the override rule list and icon cache from NSUserDefaults.
-// Must be called on the main thread. Sets gOverrideRules / gOverrideIconCache
-// to nil when overrides are disabled, making gf_applyOverride a no-op.
-void gf_reloadOverrideRules(void) {
-    if (!atomic_load(&gOverridesEnabled)) {
-        gOverrideRules     = nil;
-        gOverrideIconCache = nil;
+/*
+ * Rebuild the override rule list and icon cache from NSUserDefaults.
+ * Must be called on the main thread. Sets g_override_rules / g_override_icon_cache
+ * to nil when overrides are disabled, making gf_apply_override a no-op.
+ */
+void
+gf_reload_override_rules(void)
+{
+    if (!atomic_load(&g_overrides_enabled)) {
+        g_override_rules      = nil;
+        g_override_icon_cache = nil;
         return;
     }
     NSArray *saved = [[NSUserDefaults standardUserDefaults]
@@ -28,17 +32,21 @@ void gf_reloadOverrideRules(void) {
             if (img) cache[path] = img;
         }
     }
-    gOverrideRules     = [saved copy];
-    gOverrideIconCache = cache;
+    g_override_rules      = [saved copy];
+    g_override_icon_cache = cache;
 }
 
-// Apply the first matching override rule to ge. No-op (single nil check)
-// when overrides are disabled. Matches against ge.title (the window title).
-// Sets ge.appName and/or ge.image and ge.appIcon; sets ge.thumbLoaded=NO for icon overrides
-// so the image renders centered at icon size rather than stretched.
-void gf_applyOverride(GFEntry *ge) {
-    if (!gOverrideRules) return;
-    for (NSDictionary *rule in gOverrideRules) {
+/*
+ * Apply the first matching override rule to ge. No-op (single nil check)
+ * when overrides are disabled. Matches against ge.title (the window title).
+ * Sets ge.app_name and/or ge.image and ge.app_icon; sets ge.thumb_loaded=NO for icon overrides
+ * so the image renders centered at icon size rather than stretched.
+ */
+void
+gf_apply_override(gf_entry *ge)
+{
+    if (!g_override_rules) return;
+    for (NSDictionary *rule in g_override_rules) {
         NSString *match = rule[@"matchString"];
         if (match.length == 0) continue;
         BOOL hit;
@@ -50,11 +58,11 @@ void gf_applyOverride(GFEntry *ge) {
         }
         if (!hit) continue;
         NSString *name = rule[@"displayName"];
-        if (name.length > 0) ge.appName = name;
+        if (name.length > 0) ge.app_name = name;
         NSString *path = rule[@"iconPath"];
         if (path.length > 0) {
-            NSImage *img = gOverrideIconCache[path];
-            if (img) { ge.image = ge.appIcon = img; ge.thumbLoaded = NO; }
+            NSImage *img = g_override_icon_cache[path];
+            if (img) { ge.image = ge.app_icon = img; ge.thumb_loaded = NO; }
         }
         break;
     }

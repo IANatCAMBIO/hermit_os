@@ -1,9 +1,10 @@
-// main.m — entry point (ported from main.go).
-//
-// Runs the permission preflight behind a small attempt-cap guard, then hands
-// the thread to NSApplication via gf_run (which blocks for the process'
-// lifetime). main() is already on the OS main thread, so the Go version's
-// runtime.LockOSThread() has no equivalent here.
+/*
+ * main.m — entry point.
+ *
+ * Runs the permission preflight behind a small attempt-cap guard, then hands
+ * the thread to NSApplication via gf_run (which blocks for the process'
+ * lifetime).
+ */
 
 #import <Foundation/Foundation.h>
 
@@ -13,21 +14,27 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-// Permission-prompt guard. As a login item we launch once per login; if we
-// can't pass the permission preflight we'd otherwise re-prompt on every login
-// (or every manual relaunch) indefinitely. We give the preflight at most
-// kAttemptsCap shots, with linear-ish backoff between launches (0s, 1s, 2s),
-// then exit(0) and reset the counter so the next login starts fresh rather
-// than spamming prompts. A successful run (past the preflight) resets it.
-static const int kAttemptsCap = 3;
+/*
+ * Permission-prompt guard. As a login item we launch once per login; if we
+ * can't pass the permission preflight we'd otherwise re-prompt on every login
+ * (or every manual relaunch) indefinitely. We give the preflight at most
+ * attempts_cap shots, with linear-ish backoff between launches (0s, 1s, 2s),
+ * then exit(0) and reset the counter so the next login starts fresh rather
+ * than spamming prompts. A successful run (past the preflight) resets it.
+ */
+static const int attempts_cap = 3;
 
-static NSString *attemptsFile(void) {
+static NSString *
+attempts_file(void)
+{
     return [NSString stringWithFormat:@"%@/Library/Application Support/Hermit OS/go_fish/attempts.txt",
             NSHomeDirectory()];
 }
 
-static int readAttempts(void) {
-    NSString *s = [NSString stringWithContentsOfFile:attemptsFile()
+static int
+read_attempts(void)
+{
+    NSString *s = [NSString stringWithContentsOfFile:attempts_file()
                                             encoding:NSUTF8StringEncoding
                                                error:NULL];
     if (!s) return 0;
@@ -35,8 +42,10 @@ static int readAttempts(void) {
     return n;
 }
 
-static void writeAttempts(int n) {
-    NSString *path = attemptsFile();
+static void
+write_attempts(int n)
+{
+    NSString *path = attempts_file();
     [[NSFileManager defaultManager] createDirectoryAtPath:[path stringByDeletingLastPathComponent]
                               withIntermediateDirectories:YES
                                                attributes:nil
@@ -47,40 +56,42 @@ static void writeAttempts(int n) {
                                                 error:NULL];
 }
 
-int main(int argc, const char *argv[]) {
+int
+main(int argc, const char *argv[])
+{
     @autoreleasepool {
-        int attempts = readAttempts();
-        if (attempts >= kAttemptsCap) {
+        int attempts = read_attempts();
+        if (attempts >= attempts_cap) {
             fprintf(stderr,
                 "go_fish: gave up after %d permission attempts. Grant Accessibility\n",
                 attempts);
             fprintf(stderr,
                 "and Screen Recording in System Settings > Privacy & Security, then re-launch.\n");
-            writeAttempts(0);
+            write_attempts(0);
             return 0;
         }
         if (attempts > 0) {
             sleep((unsigned int)attempts);
         }
 
-        if (!gf_hasAccessibility()) {
+        if (!gf_has_accessibility()) {
             fprintf(stderr, "go_fish needs Accessibility permission.\n");
             fprintf(stderr, "Grant it in System Settings > Privacy & Security > Accessibility, then re-run.\n");
-            gf_promptAccessibility();
-            writeAttempts(attempts + 1);
+            gf_prompt_accessibility();
+            write_attempts(attempts + 1);
             return 1;
         }
-        if (!gf_hasScreenRecording()) {
+        if (!gf_has_screen_recording()) {
             fprintf(stderr, "go_fish needs Screen Recording permission for window thumbnails.\n");
             fprintf(stderr, "Grant it in System Settings > Privacy & Security > Screen Recording, then re-run.\n");
-            gf_promptScreenRecording();
-            writeAttempts(attempts + 1);
+            gf_prompt_screen_recording();
+            write_attempts(attempts + 1);
             return 1;
         }
-        writeAttempts(0);
+        write_attempts(0);
 
         fprintf(stderr, "go_fish running. Press Cmd+Tab to switch windows, or click the hook in the menu bar.\n");
-        gf_run(); // blocks; NSApplication.run
+        gf_run(); /* blocks; NSApplication.run */
     }
     return 0;
 }
