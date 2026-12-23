@@ -78,7 +78,8 @@ has(const char *json, const char *text)
 int
 main(void)
 {
-    expect_regex("||example.com^", "^[^:]+:(//)?([^/]+\\.)?example\\.com([^a-zA-Z0-9_.%-].*)?$");
+    expect_regex("||example.com^", "^[^:]+:(//)?([^/]+\\.)?example\\.com[^a-zA-Z0-9_.%-]");
+    expect_regex("||example.com/ads^", "^[^:]+:(//)?([^/]+\\.)?example\\.com/ads([^a-zA-Z0-9_.%-].*)?$");
     expect_regex("|http://ads.", "^http://ads\\.");
     expect_regex("/banner/*/img|", "/banner/.*/img$");
     expect_regex("ad^size=", "ad[^a-zA-Z0-9_.%-]size=");
@@ -129,13 +130,13 @@ main(void)
     if (out.stats.skipped != 7) printf("     skipped=%zu\n", out.stats.skipped);
 
     const char *net = out.network_json;
-    check(has(net, "\"url-filter\":\"^[^:]+:(//)?([^/]+\\\\.)?ads\\\\.example\\\\.com([^a-zA-Z0-9_.%-].*)?$\""), "net: host rule");
+    check(has(net, "\"url-filter\":\"^[^:]+:(//)?([^/]+\\\\.)?ads\\\\.example\\\\.com[^a-zA-Z0-9_.%-]\""), "net: host rule");
     check(has(net, "\"resource-type\":[\"script\"]"), "net: script type");
     check(has(net, "\"load-type\":[\"third-party\"]"), "net: third-party");
     check(has(net, "\"if-domain\":[\"*a.com\"]"), "net: positive domain wins over the negative");
     check(has(net, "\"resource-type\":[\"image\"]"), "net: image type");
     check(has(net, "\"type\":\"ignore-previous-rules\""), "net: an exception");
-    check(has(net, "\"if-top-url\":[\"^[^:]+:(//)?([^/]+\\\\.)?trusted\\\\.com([^a-zA-Z0-9_.%-].*)?$\"]"), "net: $document → if-top-url");
+    check(has(net, "\"if-top-url\":[\"^[^:]+:(//)?([^/]+\\\\.)?trusted\\\\.com[^a-zA-Z0-9_.%-]\"]"), "net: $document → if-top-url");
     check(!has(net, "generic\\\\.com"), "net: $generichide is not a network rule");
     check(!has(net, "removeme"), "net: removeparam skipped");
     check(has(net, "hostsfile\\\\.example"), "net: hosts-file line");
@@ -219,6 +220,15 @@ main(void)
     out = convert(many);
     check(out.stats.cosmetic == 250 && count(out.cosmetic_json, "css-display-none") == 3,
           "grouping: 250 generic selectors → 3 rules");
+    filter_output_free(&out);
+
+    /* "~ *" for every site is skipped; for one site, or with a narrower
+     * subject, it is kept. */
+    out = convert("###slow ~ *\n##.slow~*\n###slow\n##.kept ~ div\n##.kept > *\nsite.com###near ~ *\n");
+    check(out.stats.cosmetic == 4 && out.stats.skipped == 2, "siblings: only the generic \"~ *\" rules are skipped");
+    check(!has(out.cosmetic_json, "#slow ~ *") && !has(out.cosmetic_json, ".slow~*") && has(out.cosmetic_json, "#slow"),
+          "siblings: the rule for the element itself is kept");
+    check(has(out.cosmetic_json, "#near ~ *"), "siblings: a rule naming its site is kept");
     filter_output_free(&out);
 
     /* Duplicates within one list. */

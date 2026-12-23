@@ -30,8 +30,9 @@
  * block), specifichide, genericblock, regex rules using lookahead,
  * backreferences, alternation, \d-style classes, {n,m} quantifiers or
  * anchors away from the ends (WebKit's regex dialect has none of these),
- * patterns with non-ASCII characters, and whatever this converter does not
- * know.
+ * patterns with non-ASCII characters, generic selectors ending in "~ *"
+ * (they slow the layout of every page with long lists; kept when the rule
+ * names a site), and whatever this converter does not know.
  *
  * Several filter lists convert into ONE pair of rule lists, so an
  * exception in one list (uBlock's "unbreak" list, its fixes for EasyList)
@@ -64,8 +65,9 @@
 /* The converter's output version: raised with any change to what a filter
  * line converts to, so rules compiled by an older converter are made again
  * (adblock's merge key carries it).  2: page-wide exceptions keep their
- * domain= and never hold on every page.                                    */
-#define FILTER_CONVERTER_VERSION 2
+ * domain= and never hold on every page.  3: generic "~ *" selectors are
+ * skipped, and "||host^" ends in a plain separator.                        */
+#define FILTER_CONVERTER_VERSION 3
 
 /* filter_converter_new's flags.                                             */
 enum {
@@ -159,7 +161,10 @@ void filter_output_free(filter_output *out);
  * "|" at either end anchors, "*" is any run, "^" is a separator (any
  * character that is not a letter, digit, '_', '-', '.' or '%', or the end
  * of the URL), everything else is literal, lowercased unless the rule is
- * $match-case (match_case).  Exposed for the tests.
+ * $match-case (match_case).  The "^" of a rule that is only a host
+ * ("||host^") is the separator alone: WebKit always gives a host its "/" or
+ * ":", and allowing for the end of the URL in 109,000 such rules made every
+ * request's match about a hundred times slower.  Exposed for the tests.
  *
  * Inputs:
  *   pattern  — the pattern

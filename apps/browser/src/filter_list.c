@@ -425,6 +425,31 @@ parse_options(net_rule *r, const char *opts, size_t len)
     return 0;
 }
 
+/*
+ * is_host_rule — a pattern that is one host and nothing more: "||host^".
+ *
+ * Inputs:
+ *   pattern — the pattern
+ *   len     — its length
+ *
+ * Output:
+ *   1 when it is, 0 when not.
+ */
+static int
+is_host_rule(const char *pattern, size_t len)
+{
+    if (len < 4 || pattern[0] != '|' || pattern[1] != '|' || pattern[len - 1] != '^') {
+        return 0;
+    }
+    for (size_t i = 2; i + 1 < len; i++) {
+        unsigned char c = (unsigned char)pattern[i];
+        if (c >= 0x80 || (!isalnum(c) && c != '.' && c != '-' && c != '_')) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* filter_pattern_to_regex — see filter_list.h.                              */
 int
 filter_pattern_to_regex(const char *pattern, size_t len, int match_case, char *out, size_t out_size)
@@ -453,7 +478,7 @@ filter_pattern_to_regex(const char *pattern, size_t len, int match_case, char *o
             PUT(".*");
             break;
         case '^':
-            PUT(i + 1 == len ? "([^a-zA-Z0-9_.%-].*)?$" : "[^a-zA-Z0-9_.%-]");
+            PUT(i + 1 == len && !is_host_rule(pattern, len) ? "([^a-zA-Z0-9_.%-].*)?$" : "[^a-zA-Z0-9_.%-]");
             break;
         case '|':
             PUT(i + 1 == len ? "$" : "\\|");
@@ -744,6 +769,31 @@ selector_supported(const char *sel, size_t len)
 }
 
 /*
+ * hides_all_siblings — a selector ending in "~ *".  Matching one walks back
+ * over the earlier siblings of every element on the page, so its cost
+ * grows with the square of the longest run of siblings.
+ *
+ * Inputs:
+ *   sel — the selector, trimmed
+ *   len — its length
+ *
+ * Output:
+ *   1 when it ends so, 0 when not.
+ */
+static int
+hides_all_siblings(const char *sel, size_t len)
+{
+    if (len == 0 || sel[len - 1] != '*') {
+        return 0;
+    }
+    len--;
+    while (len > 0 && (sel[len - 1] == ' ' || sel[len - 1] == '\t')) {
+        len--;
+    }
+    return len > 0 && sel[len - 1] == '~';
+}
+
+/*
  * convert_cosmetic — a "domains##selector" line.
  *
  * Inputs:
@@ -757,7 +807,7 @@ static void
 convert_cosmetic(filter_converter *c, const char *domains, size_t dlen, const char *sel, size_t slen)
 {
     sel = browser_trim(sel, &slen);
-    if (!selector_supported(sel, slen)) {
+    if (!selector_supported(sel, slen) || (dlen == 0 && hides_all_siblings(sel, slen))) {
         c->stats.skipped++;
         return;
     }

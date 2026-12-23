@@ -508,7 +508,8 @@ HTML filters (`##^`), CSP, redirect-to-resource, `removeparam` and other
 response-modifying options, and regular-expression rules using
 alternation, lookahead, back-references, `\d`-style classes or counted
 quantifiers (WebKit's regex dialect has none of these). A rule that would
-match every request is skipped too. Roughly 98 % of EasyList survives; the
+match every request is skipped too, and so is a hiding rule for every site
+that ends in `~ *`, which slows down pages with long lists. Roughly 98 % of EasyList survives; the
 ad and tracker requests themselves are what the surviving rules block.
 
 ## Plugins
