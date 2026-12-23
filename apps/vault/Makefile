@@ -12,7 +12,7 @@
 
 # Building, signing and installing are lib/make/app.mk's.
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
-APP_NAME       = Vault
+IDENT          = VAULT
 FRAMEWORKS     = Cocoa Carbon Quartz Security CoreImage UniformTypeIdentifiers \
                  UserNotifications ScreenCaptureKit
 SHARED_UI      = shared_ui shared_menus shared_tool_panel shared_settings

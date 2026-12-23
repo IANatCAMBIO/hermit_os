@@ -2,15 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key>
-    <string>Files</string>
-    <key>CFBundleDisplayName</key>
-    <string>Files</string>
-    <key>CFBundleIdentifier</key>
-    <string>io.camb.hermit.files</string>
-    <!-- CFBundleExecutable (the Makefile's APP), CFBundleShortVersionString
-         and CFBundleVersion (from VERSION) and HermitBuildDate (UTC,
-         ISO 8601) are added by the Makefile. -->
+    <!-- CFBundleName, CFBundleDisplayName, CFBundleIdentifier and
+         CFBundleExecutable (from src/identity.h), CFBundleShortVersionString
+         and CFBundleVersion (from VERSION), LSMinimumSystemVersion,
+         CFBundleIconFile and HermitBuildDate (UTC, ISO 8601) are added by
+         lib/make/app.mk. -->
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleSignature</key>
@@ -21,8 +17,6 @@
     <string>Copyright © 2026 Ian Campbell. BSD 3-Clause License.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
-    <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
     <key>UIDesignRequiresCompatibility</key>
     <true/>
     <key>NSSupportsAutomaticTermination</key>
@@ -35,8 +29,6 @@
     <false/>
     <!-- build/app_icon.icns, which the Makefile renders from
          resources/app_icon.png. -->
-    <key>CFBundleIconFile</key>
-    <string>app_icon</string>
     <!-- Folders, so Files is offered in Open With for folders and accepts
          them from `open -b io.camb.hermit.files <folder>` (the ~/.zshrc
          function default_viewer.m installs). -->

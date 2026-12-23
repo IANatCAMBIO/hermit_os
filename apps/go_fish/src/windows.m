@@ -3,6 +3,7 @@
 #import <Cocoa/Cocoa.h>
 
 #import "backend.h"
+#import "identity.h"
 #import "mru.h"
 #import "prefs.h"
 #import "private_api.h"
@@ -195,7 +196,7 @@ gf_mainWindowName(pid_t pid)
     NSString *name;
 
     dispatch_once(&once, ^{
-        queue = dispatch_queue_create("io.camb.hermit.go_fish.main_names",
+        queue = dispatch_queue_create(GO_FISH_BUNDLE_ID ".main_names",
             dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,
                                                     QOS_CLASS_UTILITY, 0));
     });

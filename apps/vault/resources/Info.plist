@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- CFBundleName, CFBundleDisplayName, CFBundleIdentifier and
+         CFBundleExecutable (from src/identity.h), CFBundleShortVersionString
+         and CFBundleVersion (from VERSION), LSMinimumSystemVersion,
+         CFBundleIconFile and HermitBuildDate (UTC, ISO 8601) are added by
+         lib/make/app.mk. -->
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDocumentTypes</key>
@@ -124,26 +129,12 @@
 			<string>Alternate</string>
 		</dict>
 	</array>
-	<key>CFBundleExecutable</key>
-	<string>Vault</string>
-	<key>CFBundleIconFile</key>
-	<string>app_icon</string>
-	<key>CFBundleIdentifier</key>
-	<string>io.camb.hermit.vault</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
-	<key>CFBundleName</key>
-	<string>Vault</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
-	<key>CFBundleShortVersionString</key>
-	<string>0</string>
-	<key>CFBundleVersion</key>
-	<string>0</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
-	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
 	<key>MPHelpURL</key>
 	<string>https://github.com/IANatCAMBIO/hermit_os/tree/main/apps/vault</string>
 	<key>NSAppleEventsUsageDescription</key>

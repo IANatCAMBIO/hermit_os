@@ -1,4 +1,5 @@
 #include "task_paths.h"
+#include "identity.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -9,12 +10,6 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
-/* The folder name under ~/Library/Application Support.  Defined once, in
- * the Makefile, with the rest of the app's identity. */
-#ifndef TASKS_DATA_DIR_NAME
-#error "TASKS_DATA_DIR_NAME must be defined by the Makefile"
-#endif
 
 /* The GTK app's directory name under the XDG data directory. */
 #define LIVE_DIR_NAME "tasks"

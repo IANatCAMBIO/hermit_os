@@ -2,6 +2,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #import "font_pref.h"
+#import "identity.h"
 #import "preview_window.h"
 #import "shared_menus.h"
 #import "shared_ui.h"
@@ -22,10 +23,10 @@ build_main_menu(void)
 {
     NSMenu *bar = [[NSMenu alloc] init];
 
-    NSMenu *app_menu = shared_menu_add(bar, @"Markdown Preview");
-    [app_menu addItemWithTitle:@"About Markdown Preview" action:@selector(show_about:) keyEquivalent:@""];
+    NSMenu *app_menu = shared_menu_add(bar, @PREVIEW_APP_NAME);
+    [app_menu addItemWithTitle:@"About " PREVIEW_APP_NAME action:@selector(show_about:) keyEquivalent:@""];
     [app_menu addItem:[NSMenuItem separatorItem]];
-    shared_menu_add_app_items(app_menu, @"Markdown Preview");
+    shared_menu_add_app_items(app_menu, @PREVIEW_APP_NAME);
 
     NSMenu *file_menu = shared_menu_add(bar, @"File");
     [file_menu addItemWithTitle:@"Open…" action:@selector(open_document:) keyEquivalent:@"o"];

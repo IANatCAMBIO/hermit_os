@@ -1,4 +1,5 @@
 #import "app_delegate.h"
+#import "identity.h"
 #import "shared_menus.h"
 #import "shared_ui.h"
 #import "shared_tool_panel.h"
@@ -782,8 +783,8 @@ build_menu_bar
     NSMenu *bar = [[NSMenu alloc] init];
 
     /* ── App menu ── */
-    NSMenu *app_menu = shared_menu_add(bar, @"Files");
-    NSMenuItem *about = make_item(@"About Files", @selector(show_about:), @"", 0);
+    NSMenu *app_menu = shared_menu_add(bar, @FILES_APP_NAME);
+    NSMenuItem *about = make_item(@"About " FILES_APP_NAME, @selector(show_about:), @"", 0);
     about.target = self;
     [app_menu addItem:about];
     [app_menu addItem:NSMenuItem.separatorItem];
@@ -795,7 +796,7 @@ build_menu_bar
     default_apps.target = self;
     [app_menu addItem:default_apps];
     [app_menu addItem:NSMenuItem.separatorItem];
-    shared_menu_add_app_items(app_menu, @"Files");
+    shared_menu_add_app_items(app_menu, @FILES_APP_NAME);
 
     /* ── File menu ── */
     NSMenu *file_menu = shared_menu_add(bar, @"File");

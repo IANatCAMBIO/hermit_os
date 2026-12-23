@@ -2,7 +2,7 @@
 # signing and installing are lib/make/app.mk's.
 
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
-APP_NAME   = Solitaire
+IDENT      = SOLITAIRE
 FRAMEWORKS = AppKit QuartzCore
 SHARED_UI  = shared_menus shared_ui shared_tool_panel
 include $(HERMIT_ROOT)/lib/make/app.mk

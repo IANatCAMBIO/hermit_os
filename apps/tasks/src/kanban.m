@@ -1,4 +1,5 @@
 #import "kanban.h"
+#import "identity.h"
 #import "editor_window.h"
 #import "look.h"
 #import "row_text.h"

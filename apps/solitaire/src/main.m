@@ -5,6 +5,7 @@
 #import <AppKit/AppKit.h>
 
 #import "board_view.h"
+#import "identity.h"
 #import "high_scores.h"
 #import "shared_menus.h"
 #import "shared_ui.h"
@@ -26,10 +27,10 @@ build_menu_bar(void)
 {
     NSMenu *bar = [[NSMenu alloc] init];
 
-    NSMenu *app = shared_menu_add(bar, @"Solitaire");
-    [app addItemWithTitle:@"About Solitaire" action:@selector(show_about:) keyEquivalent:@""];
+    NSMenu *app = shared_menu_add(bar, @SOLITAIRE_APP_NAME);
+    [app addItemWithTitle:@"About " SOLITAIRE_APP_NAME action:@selector(show_about:) keyEquivalent:@""];
     [app addItem:NSMenuItem.separatorItem];
-    shared_menu_add_app_items(app, @"Solitaire");
+    shared_menu_add_app_items(app, @SOLITAIRE_APP_NAME);
 
     NSMenu *game = shared_menu_add(bar, @"Game");
     [game addItemWithTitle:@"New Game" action:@selector(new_game:) keyEquivalent:@"n"];
@@ -93,7 +94,7 @@ applicationDidFinishLaunching:(NSNotification *)note
                                           styleMask:style
                                             backing:NSBackingStoreBuffered
                                               defer:NO];
-    _window.title = @"Solitaire";
+    _window.title = @SOLITAIRE_APP_NAME;
     _window.contentView = content;
     [_window setAutorecalculatesContentBorderThickness:NO forEdge:NSMinYEdge];
     [_window setContentBorderThickness:status_bar_height forEdge:NSMinYEdge];

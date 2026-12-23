@@ -15,6 +15,7 @@
 #import <QuartzCore/QuartzCore.h>
 
 #import "board_view.h"
+#import "identity.h"
 #import "card_images.h"
 #import "cascade_view.h"
 #import "high_scores.h"
@@ -577,7 +578,7 @@ offer_new_deal
                                                        NSWindowStyleMaskUtilityWindow
                                                backing:NSBackingStoreBuffered
                                                  defer:YES];
-    _deal_panel.title = @"Solitaire";
+    _deal_panel.title = @SOLITAIRE_APP_NAME;
     _deal_panel.releasedWhenClosed = NO;
     _deal_panel.contentView = container;
     [_deal_panel setContentSize:container.fittingSize];

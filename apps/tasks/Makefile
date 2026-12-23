@@ -11,24 +11,11 @@
 
 # Building, signing and installing are lib/make/app.mk's.
 
-# ── Identity ─────────────────────────────────────────────────────────────
-# The ONE place the app's names are defined.  They reach the code as the
-# TASKS_* macros below and reach Info.plist through plutil; nothing else
-# spells them.
-APP_NAME      = Tasks
-BUNDLE_ID     = io.camb.hermit.tasks
-# Folder under ~/Library/Application Support holding the database, the ini
-# and the attachments.  Renaming it moves none of them: move the folder by
-# hand when it changes.
-DATA_DIR_NAME = Hermit OS/tasks
-
+# The app's names are in src/identity.h.
+IDENT         = TASKS
 # GLib (core utilities) and SQLite, both from MacPorts.
 PKGS       = glib-2.0 sqlite3
 FRAMEWORKS = Cocoa Carbon UniformTypeIdentifiers UserNotifications EventKit CoreFoundation
-DEFS       = -DTASKS_APP_NAME='"$(APP_NAME)"' \
-             -DTASKS_BUNDLE_ID='"$(BUNDLE_ID)"' \
-             -DTASKS_DATA_DIR_NAME='"$(DATA_DIR_NAME)"' \
-             -DTASKS_APP_ICON='"$(notdir $(ICON))"'
 # The ini moved into the Hermit OS folder.
 BEFORE_INSTALL = sh "$(HERMIT_ROOT)/tools/migrate/one_folder.sh" Tasks
 

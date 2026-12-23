@@ -1,4 +1,5 @@
 #import "file_ops.h"
+#import "identity.h"
 #import "file_jobs.h"
 #import "copy_progress.h"
 #import "file_hash.h"
@@ -13,7 +14,7 @@
 #include <fts.h>
 
 /* Custom pasteboard type used to record whether the copy was a cut. */
-static NSString * const cut_flag_type = @"io.camb.hermit.files.cut-flag";
+static NSString * const cut_flag_type = @FILES_BUNDLE_ID ".cut-flag";
 
 /* ── C helpers ──────────────────────────────────────────────────────────── */
 

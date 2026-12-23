@@ -5,7 +5,7 @@
 #                 Accessibility grant survives rebuilds
 
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
-APP_NAME   = go_fish
+IDENT      = GO_FISH
 FRAMEWORKS = Cocoa UniformTypeIdentifiers Carbon ApplicationServices CoreGraphics CoreServices
 SHARED_UI  = shared_ui shared_tool_panel shared_settings
 # The certificate `make cert` makes.  The grants are tied to it, so it goes

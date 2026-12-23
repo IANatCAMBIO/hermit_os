@@ -1,4 +1,5 @@
 #import "commands.h"
+#import "identity.h"
 #import "ui_util.h"
 
 /* Shorthand for the table's modifier column, as in Notes' table. */

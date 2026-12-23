@@ -1,4 +1,5 @@
 #import "app_delegate.h"
+#import "identity.h"
 #import "commands.h"
 #import "shared_hotkey.h"
 #import "shared_menus.h"

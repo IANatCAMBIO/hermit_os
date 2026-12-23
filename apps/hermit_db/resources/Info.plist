@@ -2,11 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- CFBundleName, CFBundleDisplayName, CFBundleIdentifier,
-         CFBundleExecutable and CFBundleIconFile (from src/identity.h),
-         CFBundleShortVersionString and CFBundleVersion (from VERSION),
-         LSMinimumSystemVersion and HermitBuildDate (UTC, ISO 8601) are
-         added by the Makefile. -->
+    <!-- CFBundleName, CFBundleDisplayName, CFBundleIdentifier and
+         CFBundleExecutable (from src/identity.h), CFBundleShortVersionString
+         and CFBundleVersion (from VERSION), LSMinimumSystemVersion,
+         CFBundleIconFile and HermitBuildDate (UTC, ISO 8601) are added by
+         lib/make/app.mk. -->
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleSignature</key>

@@ -12,6 +12,7 @@
  */
 
 #include "check.h"
+#include "identity.h"
 #include "db.h"
 #include "task_config.h"
 #include "task_paths.h"

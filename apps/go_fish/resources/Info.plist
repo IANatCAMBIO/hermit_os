@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Info.plist for the go_fish.app bundle (assembled by `make app`).
+  Info.plist for the go_fish.app bundle (assembled by `make`).
 
   Wrapping the bare binary in a .app bundle is what lets LaunchServices run it
   directly as a Login Item. A bare Unix executable in Login Items is launched
@@ -15,28 +15,17 @@
 -->
 <plist version="1.0">
 <dict>
-    <key>CFBundleExecutable</key>
-    <string>go_fish</string>
-    <key>CFBundleIdentifier</key>
-    <string>io.camb.hermit.go_fish</string>
-    <key>CFBundleName</key>
-    <string>go_fish</string>
-    <key>CFBundleDisplayName</key>
-    <string>go_fish</string>
+    <!-- CFBundleName, CFBundleDisplayName, CFBundleIdentifier and
+         CFBundleExecutable (from src/identity.h), CFBundleShortVersionString
+         and CFBundleVersion (from VERSION), LSMinimumSystemVersion,
+         CFBundleIconFile and HermitBuildDate (UTC, ISO 8601) are added by
+         lib/make/app.mk. -->
     <key>CFBundlePackageType</key>
     <string>APPL</string>
-    <key>CFBundleIconFile</key>
-    <string>app_icon</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
-    <key>CFBundleShortVersionString</key>
-    <string>2.1.0</string>
-    <key>CFBundleVersion</key>
-    <string>2.1.0</string>
     <key>LSUIElement</key>
     <true/>
-    <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>

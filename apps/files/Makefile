@@ -2,7 +2,7 @@
 # installing are lib/make/app.mk's.
 
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
-APP_NAME       = Files
+IDENT          = FILES
 FRAMEWORKS     = Cocoa CoreServices QuickLookThumbnailing UniformTypeIdentifiers ServiceManagement Quartz
 SHARED_UI      = shared_ui shared_menus shared_tool_panel shared_settings
 include $(HERMIT_ROOT)/lib/make/app.mk

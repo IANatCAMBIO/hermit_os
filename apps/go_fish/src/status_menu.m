@@ -3,6 +3,7 @@
 #import <Cocoa/Cocoa.h>
 
 #import "backend.h"
+#import "identity.h"
 #import "hotkeys.h"
 #import "panel.h"
 #import "prefs.h"
@@ -153,7 +154,7 @@ void installStatusItem(void) {
     gStatusItem = [[NSStatusBar systemStatusBar]
         statusItemWithLength:NSVariableStatusItemLength];
     gStatusItem.button.image   = icon;
-    gStatusItem.button.toolTip = @"go_fish";
+    gStatusItem.button.toolTip = @GO_FISH_APP_NAME;
 
     gf_loadPrefs();
 

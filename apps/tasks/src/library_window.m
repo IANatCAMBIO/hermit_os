@@ -1,4 +1,5 @@
 #import "library_window.h"
+#import "identity.h"
 #import "cal_eventkit.h"
 #import "day_planner.h"
 #import "editor_window.h"
