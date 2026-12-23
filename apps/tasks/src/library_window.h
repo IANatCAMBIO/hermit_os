@@ -30,7 +30,7 @@
  * remembered small size, the toolbar and the Favorites bar are hidden, the
  * sidebar follows its own Compact setting (hidden by default), and Show
  * Sidebar, New and Delete float as a three-button plate at the
- * bottom-right of the task pane.  docs/porting/INTERFACES.md §11 is the
+ * bottom-right of the task pane.  docs/INTERFACES.md §11 is the
  * specification.
  *
  * THE WINDOW OWNS THE SHARED STATE.  Which tag or view is selected, the

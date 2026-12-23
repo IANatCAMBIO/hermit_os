@@ -116,9 +116,7 @@ task_cleanup_run(TaskApp *app, guint *tombstoned)
 
 /*
  * cleanup_enabled — the worker's `ready`: may a scheduled pass run?  The
- * switch is read HERE, per pass, rather than through the worker's
- * enabled_key, which is read when the worker is armed: a pass asked for
- * once a day costs one query, and reading the switch this way is what lets
+ * switch is read here, per pass: once a day it costs nothing, and it lets
  * Settings turn cleanup on or off with nothing to re-arm.
  *
  * Inputs:
@@ -139,15 +137,11 @@ cleanup_enabled(TaskApp *app)
  * connection.
  *
  * Inputs:
- *   app     — the context
- *   db_path — the database the worker was armed with (unused: the pass
- *             runs on the app's open connection, as the recurrence pass
- *             does, not on one of its own)
+ *   app — the context
  */
 static void
-cleanup_tick(TaskApp *app, const gchar *db_path)
+cleanup_tick(TaskApp *app)
 {
-    (void)db_path;
     task_cleanup_run(app, NULL);
 }
 
@@ -158,22 +152,16 @@ cleanup_tick(TaskApp *app, const gchar *db_path)
  * The integrations in between get to push what they have before the rows
  * go.
  *
- * No enabled_key: see cleanup_enabled.  A FIXED period rather than a
- * config one — the cutoff moves by days at the fastest, so there is
- * nothing a shorter cadence could find, and ARMED gives the one pass at
- * launch that catches up after the app has been closed.
+ * The cutoff moves by days at the fastest, so there is nothing a shorter
+ * period could find, and the pass at launch
+ * catches up after the app has been closed.
  * ------------------------------------------------------------------------- */
 #define CLEANUP_POLL_MIN (24 * 60)
 
 static const TaskWorkerDef cleanup_worker = {
     .id               = "cleanup",
     .sort             = 20,
-    .enabled_key      = NULL,
-    .interval_key     = NULL,
     .period_min       = CLEANUP_POLL_MIN,
-    .initial          = TASK_WORKER_INITIAL_ARMED,
-    .running          = NULL,        /* synchronous on the main thread: a
-                                      * tick cannot land on one in flight  */
     .timer            = &cleanup_timer,
     .run              = cleanup_tick,
     .ready            = cleanup_enabled,

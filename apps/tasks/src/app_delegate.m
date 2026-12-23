@@ -170,7 +170,7 @@ applicationDidFinishLaunching:(NSNotification *)note
     [self.library showWindow:nil];
     [NSApp activate];
 
-    task_worker_arm_all(self.app, shared_db_file(self.app->db->shared));
+    task_worker_arm_all(self.app);
     task_app_watch_start(self.app);
     [self start_hotkey];
 

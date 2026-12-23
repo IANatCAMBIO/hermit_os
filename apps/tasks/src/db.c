@@ -294,18 +294,10 @@ task_ptr_array_free_completions(GPtrArray *a)
     g_ptr_array_free(a, TRUE);
 }
 
-/* What every entry point that takes a path says when that path is inside
- * the GTK app's live data directory (task_paths.h).  This app refuses to
- * read or write there, whoever asks.                                       */
-#define LIVE_DATA_REFUSAL \
-    "refused: %s is inside the live Tasks data directory, which this " \
-    "app never opens"
-
 /* ---------------------------------------------------------------------------
  * open_task_db() — the body of task_db_open and task_db_open_existing.  The
  * schema, the stamps, the refusal of any other file, WAL and the pragmas
- * are the shared module's (shared_db.h); this adds only the fence round
- * the GTK app's live data.
+ * are the shared module's (shared_db.h).
  *
  * Inputs:
  *   path   — the database file.
@@ -319,11 +311,6 @@ task_ptr_array_free_completions(GPtrArray *a)
 static TaskDatabase *
 open_task_db(const gchar *path, gboolean create, GError **err)
 {
-    if (task_path_is_live_data(path)) {
-        g_set_error(err, g_quark_from_static_string("task-db"), 2,
-                    LIVE_DATA_REFUSAL, path);
-        return NULL;
-    }
     char      *why    = NULL;
     shared_db *shared = create ? shared_db_open(path, &why)
                                : shared_db_open_existing(path, &why);

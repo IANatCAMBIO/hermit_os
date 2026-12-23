@@ -222,9 +222,6 @@ void task_free(Task *t);
  * tasks.db, a Notes notes.db — is refused untouched, as is one on a
  * network volume or in a cloud-synced folder.  Returns the handle, or NULL
  * with `err` set to the module's own words.
- *
- * A path inside the GTK app's live data directory (task_paths.h) is
- * REFUSED: this app never reads or writes there.
  * ------------------------------------------------------------------------- */
 TaskDatabase *task_db_open(const gchar *path, GError **err);
 

@@ -103,7 +103,6 @@
 
 /* Notifications (see task_notify.h for the full description) */
 #define TASK_CFG_NOTIF_MODE          "notifications_mode"      /* "tasks" or "native"; default "tasks" */
-#define TASK_CFG_NOTIF_CHECK_MIN     "notifications_check_min" /* int minutes, 1; internal, not in Settings */
 
 /* The calendar sync's settings are shared with Notes, in the shared
  * database (shared_calendar.h's SHARED_CALENDAR_* keys), not here. */
@@ -131,8 +130,7 @@
  *
  * Output:
  *   TRUE when the config is usable.  FALSE when the data directory cannot
- *   be determined or created, or it (or the ini in it) lies inside the GTK
- *   app's live data directory — the caller must then stop: nothing may be
+ *   be determined or created — the caller must then stop: nothing may be
  *   read or written.
  */
 gboolean task_config_init(void);

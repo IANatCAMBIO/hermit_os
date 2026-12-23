@@ -9,7 +9,7 @@
  * needs Accessibility, and `leaks <pid>` / `vmmap <pid>` need Developer
  * Tools access.  Everything here needs none of them.  Where the outside
  * tools ARE available they remain the stronger check (see
- * docs/porting/INTERFACES.md, "Verification").
+ * docs/INTERFACES.md, "Verification").
  *
  * Run through `make ui-check`, which sets TASKS_DATA_DIR to the sandbox.
  * It links every app object except main.o, and shares the tests' harness
@@ -772,7 +772,7 @@ search_field_of(NSWindow *window)
 
 /*
  * check_compact — the window's saved size, and Compact mode there and back
- * (docs/porting/INTERFACES.md §11), including a close and reopen in Compact.
+ * (docs/INTERFACES.md §11), including a close and reopen in Compact.
  *
  * Inputs:
  *   app — the application context

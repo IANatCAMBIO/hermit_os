@@ -81,10 +81,10 @@ does not change.  A tag lasts only while a task carries it: when the last
 one loses it, or is deleted, the tag goes.</p>
 
 <h2>New tasks and Quick Task</h2>
-<p>New Task (⌘N) gives its task the selected tag.  With a view such as All
-Tasks selected, it gives the <b>default tag</b>, which you choose in
-Settings under New Tasks; with no default tag, select a tag first.</p>
-<p><b>Quick Task</b> (⌃⌥⌘T) always gives its task the default tag,
+<p>New Task (⌘N) gives its task the <b>default tags</b>, which you choose in
+Settings under New Tasks, and the tag selected in the sidebar if there is
+one.</p>
+<p><b>Quick Task</b> (⌃⌥⌘T) gives its task the default tags alone,
 whatever is selected, and opens the task's editor in the lower-right corner
 of the screen.  The shortcut works from any app while Tasks is running;
 turn that off in Settings if another app needs the keys.  Cancel (or
@@ -98,26 +98,13 @@ Delete Task buttons at the bottom-right of the tasks.  It also clears any
 search, since the search field is hidden.  View &gt; Full Controls puts
 the window back as it was, with the sidebar and the Favorites bar showing.</p>
 
-<h2>Opening another database</h2>
+<h2>The database and its backups</h2>
 <p>Notes and Tasks keep their data in one shared database file, so a task
-changed in one app appears in the other within a second.  File &gt; Open
-Database File… switches to another shared database file.  The file is
-checked before anything changes: a file that is damaged, empty, or is not a
-shared Notes and Tasks database (an old <code>tasks.db</code> included) is
-refused and left as it is, and so is one inside iCloud Drive, Dropbox or
-another synced folder.  You are then asked whether to <b>Make Default</b>:
-both Notes and Tasks open the default database at every launch.  Cancel
-keeps it open in Tasks for this session only.</p>
-
-<h2>Backups</h2>
-<p>Backups are on by default: every hour a checked copy of the database is
-written, keeping the newest 48.  Settings sets how often, how many are kept
-and the folder they go to; by default it is a <code>backups</code> folder
-beside the database file.  Notes and Tasks share these settings, and
-whichever app is running makes the backup.  Each backup is named for the
-moment it was made, in UTC (<code>shared_data-20261012-140500Z.db</code>).
-<b>Back Up Now</b> makes one at once; if the last backup failed, Settings
-says why.</p>
+changed in one app appears in the other within a second.  <b>Hermit OS
+Database Manager</b>, in the menu bar, creates that file, checks it and
+backs it up; its window is where you choose how often to back up, where to,
+and make a backup at once.  Tasks opens the file and makes no backups of
+its own: if the file is missing, Tasks says so and quits.</p>
 <p>If another app holds the database for too long and a change cannot be
 saved, Tasks says so in the status bar.  A task editor keeps your changes
 and saves them again with the next change or when it closes; it will not
@@ -161,20 +148,20 @@ invitations are left out.  Choose the calendars whose events show under
 <tr><td>⌘I</td><td>Info… — open the selected task</td></tr>
 <tr><td>⌘⌫</td><td>Delete the selected tasks</td></tr>
 <tr><td>⌘F</td><td>Find — search the selected view</td></tr>
-<tr><td>⌘O</td><td>Open Database File…</td></tr>
 <tr><td>⌃⌘S</td><td>Hide or show the sidebar</td></tr>
 <tr><td>⇧⌘K</td><td>Kanban View or List View</td></tr>
+<tr><td>⇧⌘D</td><td>Hide or show the day planner</td></tr>
 <tr><td>⌃⌘F</td><td>Enter or leave full screen</td></tr>
 <tr><td>⌘,</td><td>Settings…</td></tr>
 <tr><td>⌘W</td><td>Close the window; closing the main window quits</td></tr>
 </table>
 
 <h2>Where the data is kept</h2>
-<p>The shared database (<code>shared_data.db</code>) and its backups are in
-<code>~/Library/Application Support/Hermit OS/</code>, unless a different
-default database was chosen with Open Database File… (its backups then go
-beside it).  Tasks' own settings (<code>tasks.ini</code>) are in
-<code>~/Library/Application Support/Tasks/</code>.</p>
+<p>The shared database (<code>shared_data.db</code>) is in
+<code>~/Library/Application Support/Hermit OS/</code>, unless it was moved
+(Hermit OS Database Manager's window names the file in use).  Tasks' own
+settings (<code>tasks.ini</code>) are in
+<code>~/Library/Application Support/Hermit OS/tasks/</code>.</p>
 
 </body>
 </html>

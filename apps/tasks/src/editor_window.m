@@ -2405,8 +2405,7 @@ attachment_path:(NSInteger)row
 /*
  * reload_attachments — read the attachments from the database and show
  * them, the selection staying on the same attachment.  Each file's icon is
- * looked up once here, not per cell.  A path inside the fenced live data
- * directory is not examined: it gets the generic document icon.
+ * looked up once here, not per cell.
  */
 - (void)
 reload_attachments
@@ -2432,9 +2431,7 @@ reload_attachments
     NSMutableArray<NSImage *> *icons = [NSMutableArray array];
     for (guint row = 0; row < self.attachments->len; row++) {
         NSString *path = [self attachment_path:(NSInteger)row];
-        [icons addObject:task_path_is_live_data(path.fileSystemRepresentation)
-            ? [NSWorkspace.sharedWorkspace iconForContentType:UTTypeData]
-            : [NSWorkspace.sharedWorkspace iconForFile:path]];
+        [icons addObject:[NSWorkspace.sharedWorkspace iconForFile:path]];
     }
     self.attachment_icons = icons;
 
@@ -2487,8 +2484,7 @@ attachment_cell
 
 /*
  * add_attachment: — Add…: choose a file and record it against the task.
- * Only the path is stored; the file is not copied.  A file inside the
- * fenced live data directory is refused.
+ * Only the path is stored; the file is not copied.
  *
  * Inputs:
  *   sender — the button (unused)
@@ -2502,12 +2498,6 @@ add_attachment:(id)sender
         TasksEditorWindow *s = ws;
         if (!s || s.is_shut_down || path == nil) return;
 
-        if (task_path_is_live_data(path.fileSystemRepresentation)) {
-            shared_ui_notice(s.window, @"That file cannot be attached",
-                            @"It is in the data folder of the other Tasks app, which this "
-                            @"app does not touch.", nil);
-            return;
-        }
         task_db_attachment_add(s.app->db, s.task_id, path.fileSystemRepresentation);
         [s reload_attachments];
         task_app_notify_tasks(s.app);
@@ -2536,7 +2526,7 @@ remove_attachment:(id)sender
 /*
  * open_attachment: — Open, and a double-click on a row: open the file in
  * its default application.  The status bar says so when it cannot be
- * opened (moved, deleted, or inside the fenced live data directory).
+ * opened (moved or deleted).
  *
  * Inputs:
  *   sender — the Open button, or the table for a double-click
@@ -2549,8 +2539,7 @@ open_attachment:(id)sender
     if (row < 0) return;
 
     NSString *path = [self attachment_path:row];
-    if (task_path_is_live_data(path.fileSystemRepresentation) ||
-        ![NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:path]]) {
+    if (![NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:path]]) {
         task_app_status(self.app, "Could not open %s", path.lastPathComponent.UTF8String);
     }
 }

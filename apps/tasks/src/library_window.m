@@ -1150,7 +1150,7 @@ clear_completed
                      ^(BOOL confirmed) {
         TasksLibraryWindow *s = ws;
         if (!s || s.is_shut_down || !confirmed) return;
-        guint cleared = task_ops_clear_completed(s.app, tag_id);
+        guint cleared = task_db_tasks_delete_done(s.app->db, tag_id);
         [s full_refresh];
         task_app_status(s.app, "Cleared %u completed task%s", cleared, plural(cleared));
     });

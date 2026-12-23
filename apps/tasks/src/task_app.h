@@ -4,7 +4,7 @@
  * One TaskApp is created at startup and passed to every part of the
  * program.  It owns the open database and hosts the four events the
  * windows subscribe to.  It holds NO user-interface objects: windows are
- * owned by the AppKit layer (see docs/porting/INTERFACES.md), which is what lets
+ * owned by the AppKit layer (see docs/INTERFACES.md), which is what lets
  * the core, the seed tool and the tests link without AppKit.
  *
  * The four events are lists rather than single hooks because more than one

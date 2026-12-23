@@ -269,13 +269,11 @@ remind_due(TaskApp *app, gint64 hi, gint64 today_lo, const char *reminder_day)
  * Runs on the main thread; uses app->db directly.
  *
  * Inputs:
- *   app     — the application context (db must be open)
- *   db_path — ignored; we use the open connection in app
+ *   app — the application context (db must be open)
  */
 static void
-notify_run(TaskApp *app, const gchar *db_path)
+notify_run(TaskApp *app)
 {
-    (void)db_path;
     if (!app || !app->db) return;
 
     time_t now = time(NULL);
@@ -355,16 +353,10 @@ notify_run(TaskApp *app, const gchar *db_path)
 static guint notif_timer_id = 0;
 
 static const TaskWorkerDef notif_worker = {
-    "notify",                       /* id           */
-    0,                              /* sort         */
-    NULL,                           /* enabled_key  (always on) */
-    TASK_CFG_NOTIF_CHECK_MIN,       /* interval_key */
-    0,                              /* period_min   (the key gives it) */
-    TASK_WORKER_INITIAL_ARMED,      /* initial      */
-    NULL,                           /* running      */
-    &notif_timer_id,                /* timer        */
-    notify_run,                     /* run          */
-    NULL,                           /* ready        */
+    .id         = "notify",
+    .period_min = 1,
+    .timer      = &notif_timer_id,
+    .run        = notify_run,
 };
 
 /*

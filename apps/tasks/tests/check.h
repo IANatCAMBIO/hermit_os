@@ -5,11 +5,9 @@
  *
  * Every test runs with TASKS_DATA_DIR pointing into dev/ and
  * HERMIT_SHARED_DB naming a file inside it (the Makefile sets both).
- * check_scratch_dir refuses to run without them, refuses a data directory
- * inside the GTK app's live data directory, and refuses a shared database
+ * check_scratch_dir refuses to run without them, or with a shared database
  * outside the sandbox, so a test binary started by hand cannot write into
- * the per-user data directory, the per-user shared database or the live
- * GTK data.  It then points HERMIT_SHARED_DB at the new scratch directory,
+ * the per-user data directory or the per-user shared database.  It then points HERMIT_SHARED_DB at the new scratch directory,
  * so every database a test opens is inside it.
  */
 
@@ -47,7 +45,7 @@ check_inside(const char *path, const char *dir)
  * check_scratch_dir — make a fresh, empty directory inside the sandbox
  * ($TASKS_DATA_DIR) for one test to work in, and point HERMIT_SHARED_DB at
  * a database file inside it.  Exits with status 2 when the sandbox variable
- * is not set or names the live data directory, when HERMIT_SHARED_DB does
+ * is not set, when HERMIT_SHARED_DB does
  * not already name a file inside the sandbox, or when the directory cannot
  * be made.
  *
@@ -62,7 +60,7 @@ check_scratch_dir(char *buf, size_t size)
     const char *shared = getenv(SHARED_DB_ENV_VAR);
     char        db[1100];
 
-    if (base == NULL || base[0] != '/' || task_path_is_live_data(base)) {
+    if (base == NULL || base[0] != '/') {
         fprintf(stderr, "%s is not set to a sandbox; run the tests with `make test`\n",
                 TASK_DATA_DIR_ENV);
         exit(2);

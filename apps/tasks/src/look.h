@@ -9,9 +9,7 @@
  * bar, the due tints, a window placed in the screen's corner — is in
  * shared_look.h (shared_ui), under its names.
  *
- * Numbers come from the GTK build's inline CSS (docs/porting/gtk_reference) and
- * from the Files look-and-feel spec (docs/porting/FILES_PLAYBOOK.md §6).  Every
- * UI module takes its metrics and colours from here, so a value exists
+ * Every UI module takes its metrics and colours from here, so a value exists
  * once and the panes cannot drift apart.
  *
  * COLOUR RULES
@@ -20,8 +18,7 @@
  *    textBackgroundColor, controlAccentColor.  They follow light/dark and
  *    the user's accent on their own.
  *  - Everything else is a TasksColor below, each with a light and a dark
- *    value (the GTK build had light values only; the dark ones were chosen
- *    for this port).  tasks_color returns a dynamic NSColor, so no view
+ *    value.  tasks_color returns a dynamic NSColor, so no view
  *    needs appearance-change code.
  *  - Dim text with ALPHA (see row_text.h), never a fixed grey.
  */

@@ -53,7 +53,6 @@ scratch_dir(void)
 {
     const gchar *base = g_getenv(TASK_DATA_DIR_ENV);
     g_assert_nonnull(base);
-    g_assert_false(task_path_is_live_data(base));
 
     gchar *dir = g_build_filename(base, "core-XXXXXX", NULL);
     g_assert_nonnull(g_mkdtemp(dir));

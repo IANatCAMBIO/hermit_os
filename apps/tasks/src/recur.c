@@ -231,13 +231,10 @@ task_recur_reconcile(struct TaskApp *app)
 static guint recur_timer = 0;
 
 /* recur_run() — the scheduler's entry point.  ON THE MAIN THREAD, against
- * the app's own connection: unlike the sync engines the reconcile makes no
- * network call and spawns no process, so `db_path` is not even needed —
- * the handle it would open is already here and already correct.            */
+ * the app's own connection.                                                 */
 static void
-recur_run(TaskApp *app, const gchar *db_path)
+recur_run(TaskApp *app)
 {
-    (void)db_path;
     task_recur_reconcile(app);
 }
 
@@ -262,21 +259,10 @@ static const TaskWorkerDef recur_worker = {
      * the reconcile moves should reach them in the same pass rather than
      * waiting for the next one.                                           */
     .sort             = -20,
-    /* NO master switch.  A schedule on a task IS the request to act on
-     * it, so a second thing to turn on could only ever leave a repeat set
-     * in the editor doing nothing with no hint on the task as to why.     */
-    .enabled_key      = NULL,
-    /* NO interval either: nothing about a recurring task happens on a
-     * clock.  A NULL key with period_min 0 makes the scheduler install no
-     * timer, and ALWAYS makes it run the reconcile once at every arming —
-     * launch, and a database switch — which is when a completion made
-     * while the app was closed has to be caught up on.                    */
-    .interval_key     = NULL,
+    /* No timer: nothing about a recurring task happens on a clock.  The
+     * pass at launch catches up on what was completed while the app was
+     * closed.                                                             */
     .period_min       = 0,
-    .initial          = TASK_WORKER_INITIAL_ALWAYS,
-    /* No `running` flag: the reconcile is synchronous on the main thread,
-     * so an arming can never land on one already in flight.               */
-    .running          = NULL,
     .timer            = &recur_timer,
     .run              = recur_run,
     .ready            = NULL,

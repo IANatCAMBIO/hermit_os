@@ -18,19 +18,6 @@
 #include "task_app.h"
 
 /* ---------------------------------------------------------------------------
- * task_ops_clear_completed() — tombstone every completed top-level task
- * carrying `tag_id` (subtasks go with their parents), wherever else it is
- * tagged.
- *
- * Tombstones rather than physically purging, because that is the answer
- * that is correct with or without a sync: the removal propagates like
- * any other delete.
- *
- * Returns how many tasks went.
- * ------------------------------------------------------------------------- */
-guint task_ops_clear_completed(TaskApp *app, gint64 tag_id);
-
-/* ---------------------------------------------------------------------------
  * task_ops_default_tags() — the tags every new task is given
  * (TASK_CFG_DEFAULT_TAGS).  They are kept by NAME, not id: a tag goes when
  * its last carrier does, and the next new task then makes it again.
