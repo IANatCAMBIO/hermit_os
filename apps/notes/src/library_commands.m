@@ -64,7 +64,7 @@ run_new_note(id target, id sender)
  * Output: the fields, their grid in .view.
  */
 static NotesTagFields *
-tag_fields(const OnTag *tag)
+tag_fields(const shared_tag *tag)
 {
     NotesTagFields *f    = [[NotesTagFields alloc] init];
     NSFont         *font = [NSFont systemFontOfSize:shared_look_ui_font];
@@ -104,7 +104,7 @@ tag_fields(const OnTag *tag)
 void
 on_library_edit_tag(NotesLibrary *lib, gint64 tag_id)
 {
-    OnTag *tag = on_db_tag_get(lib.app->db, tag_id);
+    shared_tag *tag = on_db_tag_get(lib.app->db, tag_id);
     if (tag == NULL) return;
     NotesTagFields *f     = tag_fields(tag);
     NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
@@ -124,7 +124,7 @@ on_library_edit_tag(NotesLibrary *lib, gint64 tag_id)
         on_library_refresh_all(lib);
         return nil;
     }];
-    on_db_tag_free(tag);
+    shared_tag_free(tag);
     [panel show_over:lib.window];
     [panel.window makeFirstResponder:f.emoji];
 }
@@ -159,11 +159,11 @@ static void
 clear_tag(NotesLibrary *lib, gint64 tag_id)
 {
     OnDatabase *db  = lib.app->db;
-    OnTag      *tag = on_db_tag_get(db, tag_id);
+    shared_tag      *tag = on_db_tag_get(db, tag_id);
     if (tag == NULL) return;                         /* it has gone */
     GArray   *notes = on_db_note_ids_with_tag(db, tag_id);
     gchar    *name  = g_strdup(tag->name);
-    on_db_tag_free(tag);
+    shared_tag_free(tag);
 
     gboolean own;
     BOOL     ok = on_db_txn_begin(db, &own);
@@ -201,7 +201,7 @@ run_clear_tag(id target, id sender)
     if (ref.kind != on_sb_tag) return;
     gint64 tag_id = ref.ident;
 
-    OnTag *tag = on_db_tag_get(lib.app->db, tag_id);
+    shared_tag *tag = on_db_tag_get(lib.app->db, tag_id);
     if (tag == NULL) return;
     GArray   *notes = on_db_note_ids_with_tag(lib.app->db, tag_id);
     guint     n     = notes->len;
@@ -211,7 +211,7 @@ run_clear_tag(id target, id sender)
         @"Removing from All Notes will hide %@ in the sidebar, but it will still be available in "
         @"the tags list. To delete, it must be removed from All Notes and All Tasks.", @(tag->name)];
     g_array_unref(notes);
-    on_db_tag_free(tag);
+    shared_tag_free(tag);
 
     /* The panel is not modal: the database may have been switched. */
     NSString *path = @(lib.app->db->path);
@@ -275,10 +275,10 @@ row_is_favorite(NotesLibrary *lib, id item, BOOL *favorite)
         *favorite = on_library_favorite_row(ref.kind);
         return YES;
     }
-    OnTag *tag = on_db_tag_get(lib.app->db, ref.ident);
+    shared_tag *tag = on_db_tag_get(lib.app->db, ref.ident);
     if (tag == NULL) return NO;
     *favorite = tag->favorite != FALSE;
-    on_db_tag_free(tag);
+    shared_tag_free(tag);
     return YES;
 }
 
@@ -529,11 +529,11 @@ run_add_tag(id target, id sender)
 {
     NotesLibrary *lib = target;
     NSNumber     *param = shared_command_param(sender);
-    OnTag        *tag   = param ? on_db_tag_get(lib.app->db, param.longLongValue) : NULL;
+    shared_tag        *tag   = param ? on_db_tag_get(lib.app->db, param.longLongValue) : NULL;
     if (tag == NULL) return;
     if (on_library_tag_notes(lib, on_library_notes_selected_ids(lib), @(tag->name)))
         on_library_refresh_all(lib);
-    on_db_tag_free(tag);
+    shared_tag_free(tag);
 }
 
 /*
@@ -552,15 +552,15 @@ on_library_fill_tag_menu(NotesLibrary *lib, NSMenu *menu)
     for (NSNumber *nid in ids) {
         NSMutableSet<NSNumber *> *own = [NSMutableSet set];
         GList *tags = on_db_note_tags(lib.app->db, nid.longLongValue);
-        for (GList *l = tags; l != NULL; l = l->next) [own addObject:@(((OnTag *)l->data)->id)];
+        for (GList *l = tags; l != NULL; l = l->next) [own addObject:@(((shared_tag *)l->data)->id)];
         on_db_tag_list_free(tags);
         if (carried == nil) carried = own;
         else [carried intersectSet:own];
     }
 
-    GList *tags = on_db_tag_list(lib.app->db, ON_TAGS_ALL);
+    GList *tags = on_db_tag_list(lib.app->db, SHARED_TAGS_ALL);
     for (GList *l = tags; l != NULL; l = l->next) {
-        const OnTag *tag = l->data;
+        const shared_tag *tag = l->data;
         if ([carried containsObject:@(tag->id)]) continue;
         /* Its parameter (never nil) is also what makes validation keep
          * the tag's name as its title. */

@@ -316,10 +316,10 @@ update_location
     NotesLibrary *lib  = self.lib;
     NSString     *name = on_library_sb_row_label(lib.sel_kind) ?: lib.sel_name;
     if (lib.sel_kind == on_sb_tag) {
-        OnTag *tag = on_db_tag_get(lib.app->db, lib.sel_id);
+        shared_tag *tag = on_db_tag_get(lib.app->db, lib.sel_id);
         if (tag) {
             name = shared_ui_tag_label(@(tag->emoji), @(tag->name));
-            on_db_tag_free(tag);
+            shared_tag_free(tag);
         }
     }
     self.window.title = name.length ? [@ON_APP_NAME stringByAppendingFormat:@" \xe2\x80\x94 %@", name]

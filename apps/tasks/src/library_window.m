@@ -99,11 +99,11 @@ static NSString * const search_tooltip       =
 static NSArray<NSArray *> *
 tag_rows(TaskApp *app)
 {
-    GPtrArray                *tags = task_db_tags(app->db, TASK_TAGS_CARRIED);
+    GPtrArray                *tags = task_db_tags(app->db, SHARED_TAGS_CARRIED);
     NSMutableArray<NSArray *> *rows = [NSMutableArray arrayWithCapacity:tags->len];
 
     for (guint i = 0; i < tags->len; i++) {
-        const TaskTag *tag = g_ptr_array_index(tags, i);
+        const shared_tag *tag = g_ptr_array_index(tags, i);
         [rows addObject:@[@(tag->id), tasks_string(tag->emoji), @(tag->favorite)]];
     }
     task_ptr_array_free_tags(tags);
@@ -840,10 +840,10 @@ update_window_title
         const TaskView *view = task_view_nth((guint)sel.id);
         if (view) suffix = tasks_string(view->label);
     } else if (sel.kind == task_sel_tag) {
-        TaskTag *tag = task_db_tag_get(self.app->db, sel.id);
+        shared_tag *tag = task_db_tag_get(self.app->db, sel.id);
         if (tag) {
             suffix = tasks_tag_title(tag);
-            task_tag_free(tag);
+            shared_tag_free(tag);
         }
     }
 
@@ -940,13 +940,13 @@ fill_menu:(NSMenu *)menu with_destinations_of:(NSString *)ident
     NSArray<NSNumber *> *ids  = [self selected_task_ids];
     GPtrArray *carried = ids.count == 1 ? task_db_task_tags(self.app->db, ids[0].longLongValue)
                                         : NULL;
-    GPtrArray *tags    = task_db_tags(self.app->db, TASK_TAGS_ALL);
+    GPtrArray *tags    = task_db_tags(self.app->db, SHARED_TAGS_ALL);
 
     for (guint i = 0; i < tags->len; i++) {
-        const TaskTag *tag = g_ptr_array_index(tags, i);
+        const shared_tag *tag = g_ptr_array_index(tags, i);
         BOOL           has = NO;
         for (guint k = 0; carried != NULL && k < carried->len && !has; k++) {
-            has = ((const TaskTag *)g_ptr_array_index(carried, k))->id == tag->id;
+            has = ((const shared_tag *)g_ptr_array_index(carried, k))->id == tag->id;
         }
         if (has) continue;
         /* Its parameter (never nil) is also what makes validation keep
@@ -1143,14 +1143,14 @@ delete_tasks
 clear_completed
 {
     int64_t  tag_id = task_sel_tag_id(self.selection);
-    TaskTag *tag    = tag_id != 0 ? task_db_tag_get(self.app->db, tag_id) : NULL;
+    shared_tag *tag    = tag_id != 0 ? task_db_tag_get(self.app->db, tag_id) : NULL;
     if (tag == NULL) {
         task_app_status(self.app, "Select a tag to clear its completed tasks");
         return;
     }
     NSString *title = [NSString stringWithFormat:@"Delete every completed task tagged “%@”?",
                        tasks_string(tag->name)];
-    task_tag_free(tag);
+    shared_tag_free(tag);
 
     __weak TasksLibraryWindow *ws = self;
     shared_ui_confirm(self.window, title, @"You cannot undo this action.", @"Clear", YES,
@@ -1229,7 +1229,7 @@ set_flag:(NSString *)ident on:(BOOL)on
 - (void)
 add_tag:(int64_t)tag_id
 {
-    TaskTag *tag = task_db_tag_get(self.app->db, tag_id);
+    shared_tag *tag = task_db_tag_get(self.app->db, tag_id);
     if (tag == NULL) return;
 
     NSArray<NSNumber *> *ids    = [self selected_task_ids];
@@ -1250,7 +1250,7 @@ add_tag:(int64_t)tag_id
         task_app_status(self.app, "Tagged %lu task%s \xe2\x80\x9c%s\xe2\x80\x9d", count,
                         plural(count), tag->name);
     }
-    task_tag_free(tag);
+    shared_tag_free(tag);
 }
 
 /*

@@ -64,7 +64,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "shared_db.h"
+#include "shared_tags.h"
 
 /* ---------------------------------------------------------------------------
  * OnNoteStamp — what an open editor compares to tell that a note was
@@ -119,34 +119,8 @@ typedef struct {
     gboolean pinned;
 } OnNoteMeta;
 
-/* ---------------------------------------------------------------------------
- * OnTag — one tag (shared with Tasks).
- *
- * Fields:
- *   id       — primary key of the tag.
- *   name     — the name, without a leading '#' (owned string); never
- *              renamed, compared case-insensitively.
- *   emoji    — display prefix, "" for none (owned string; shared).
- *   favorite — favorite_notes: a button in Notes' Favorites bar.
- *   in_field — read by on_db_note_tags only: the old Tags field has it.
- *   in_text  — read by on_db_note_tags only: a #word in its text has it.
- * ------------------------------------------------------------------------- */
-typedef struct {
-    gint64   id;
-    gchar   *name;
-    gchar   *emoji;
-    gboolean favorite;
-    gboolean in_field;
-    gboolean in_text;
-} OnTag;
-
-/* Which tags on_db_tag_list lists.                                          */
-typedef enum {
-    ON_TAGS_CARRIED,                 /* those a note outside the Trash
-                                      * carries: what Notes shows           */
-    ON_TAGS_ALL                      /* every tag, Tasks' too: what Notes
-                                      * offers wherever a tag is chosen     */
-} OnTagScope;
+/* A tag is the shared library's shared_tag (shared_tags.h), its favorite
+ * flag Notes' own: a button in Notes' Favorites bar.                        */
 
 /* ---------------------------------------------------------------------------
  * OnActionItem — one action item as the listings hand it out (a row of
@@ -405,21 +379,18 @@ gint64 *on_db_note_list_ids(GList *notes, gsize *n);
 /* ------------------------------ tags ------------------------------------ */
 
 /* The tags of `scope`, ordered by name (case-insensitive).
- * Returns a GList of OnTag*; free with on_db_tag_list_free().               */
-GList *on_db_tag_list(OnDatabase *db, OnTagScope scope);
+ * Returns a GList of shared_tag*; free with on_db_tag_list_free().               */
+GList *on_db_tag_list(OnDatabase *db, shared_tags_scope scope);
 
-/* Free a list of OnTag* (on_db_tag_list, on_db_note_tags).                   */
+/* Free a list of shared_tag* (on_db_tag_list, on_db_note_tags).                   */
 void on_db_tag_list_free(GList *tags);
 
-/* Free one OnTag (NULL-safe).                                               */
-void on_db_tag_free(OnTag *tag);
-
-/* One tag by id, or NULL when it has gone.  Free with on_db_tag_free.       */
-OnTag *on_db_tag_get(OnDatabase *db, gint64 id);
+/* One tag by id, or NULL when it has gone.  Free with shared_tag_free.       */
+shared_tag *on_db_tag_get(OnDatabase *db, gint64 id);
 
 /* The tag of a name (trimmed, compared case-insensitively), or NULL when
- * there is none.  Free with on_db_tag_free.                                 */
-OnTag *on_db_tag_find(OnDatabase *db, const gchar *name);
+ * there is none.  Free with shared_tag_free.                                 */
+shared_tag *on_db_tag_find(OnDatabase *db, const gchar *name);
 
 /* Set a tag's emoji ("" or NULL for none; Tasks shows it too) or Notes'
  * favorite flag.  A tag's name never changes.  Each returns TRUE when
@@ -427,8 +398,8 @@ OnTag *on_db_tag_find(OnDatabase *db, const gchar *name);
 gboolean on_db_tag_set_emoji(OnDatabase *db, gint64 id, const gchar *emoji);
 gboolean on_db_tag_set_favorite(OnDatabase *db, gint64 id, gboolean favorite);
 
-/* A note's tags, by name, each with its sources (OnTag.in_field /
- * in_text).  Returns a GList of OnTag*; free with on_db_tag_list_free().    */
+/* A note's tags, by name, each with its sources (shared_tag.in_field /
+ * in_text).  Returns a GList of shared_tag*; free with on_db_tag_list_free().    */
 GList *on_db_note_tags(OnDatabase *db, gint64 note_id);
 
 /* The note's TEXT tags become exactly `tag_names` (a GList of "const

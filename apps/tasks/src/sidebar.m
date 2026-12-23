@@ -141,7 +141,7 @@ reload
         [self.rows appendBytes:&sel length:sizeof sel];
         [titles addObject:tasks_string(task_view_nth(i)->label)];
     }
-    GPtrArray *tags = task_db_tags(self.library.app->db, TASK_TAGS_CARRIED);
+    GPtrArray *tags = task_db_tags(self.library.app->db, SHARED_TAGS_CARRIED);
     if (tags->len > 0) {               /* no header over nothing */
         task_sel_t header = { task_sel_header, 0 };
         [self.rows appendBytes:&header length:sizeof header];
@@ -149,7 +149,7 @@ reload
     }
     NSMutableSet<NSNumber *> *favorites = [NSMutableSet set];
     for (guint i = 0; i < tags->len; i++) {
-        const TaskTag *tag = g_ptr_array_index(tags, i);
+        const shared_tag *tag = g_ptr_array_index(tags, i);
         task_sel_t     sel = { task_sel_tag, tag->id };
         [self.rows appendBytes:&sel length:sizeof sel];
         [titles addObject:tasks_tag_title(tag)];
@@ -493,7 +493,7 @@ menuNeedsUpdate:(NSMenu *)menu
 show_tag_panel:(int64_t)tag_id
 {
     TasksLibraryWindow *library = self.library;
-    TaskTag            *tag     = library != nil ? task_db_tag_get(library.app->db, tag_id) : NULL;
+    shared_tag            *tag     = library != nil ? task_db_tag_get(library.app->db, tag_id) : NULL;
     if (tag == NULL) return;
 
     NSFont      *font  = [NSFont systemFontOfSize:shared_look_ui_font];
@@ -514,7 +514,7 @@ show_tag_panel:(int64_t)tag_id
     NSTextField *name = label(tasks_string(tag->name));
     name.font    = [NSFont boldSystemFontOfSize:shared_look_ui_font];
     name.toolTip = @"A tag keeps its name: it is the same tag on every task carrying it.";
-    task_tag_free(tag);
+    shared_tag_free(tag);
 
     NSGridView *grid = [NSGridView gridViewWithViews:@[
         @[label(@"Tag:"),              name],
@@ -646,7 +646,7 @@ run_clear_tag(id target, id sender)
     if (sidebar.is_shut_down || sidebar.library == nil || tag_id == 0) return;
 
     TaskDatabase *db  = sidebar.library.app->db;
-    TaskTag      *tag = task_db_tag_get(db, tag_id);
+    shared_tag      *tag = task_db_tag_get(db, tag_id);
     if (tag == NULL) return;
     GPtrArray *tasks = task_db_tasks_tagged(db, tag_id);
     guint      n     = tasks->len;
@@ -657,7 +657,7 @@ run_clear_tag(id target, id sender)
         @"Removing from All Tasks will hide %@ in the sidebar, but it will still be available in "
         @"the tags list. To delete, it must be removed from All Tasks and All Notes.", name];
     task_ptr_array_free_tasks(tasks);
-    task_tag_free(tag);
+    shared_tag_free(tag);
 
     shared_ui_confirm(sidebar.window, title, note, @"Remove", YES, ^(BOOL confirmed) {
         if (!confirmed || sidebar.is_shut_down || sidebar.library == nil) return;
@@ -752,10 +752,10 @@ is_favorite(TasksSidebar *sidebar, id item, BOOL *favorite)
         return view != NULL;
     }
     if (sel.kind != task_sel_tag) return NO;
-    TaskTag *tag = task_db_tag_get(sidebar.library.app->db, sel.id);
+    shared_tag *tag = task_db_tag_get(sidebar.library.app->db, sel.id);
     if (tag == NULL) return NO;
     *favorite = tag->favorite != FALSE;
-    task_tag_free(tag);
+    shared_tag_free(tag);
     return YES;
 }
 

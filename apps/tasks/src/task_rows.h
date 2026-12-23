@@ -143,7 +143,7 @@ typedef struct {
     GHashTable *att_counts;         /* task id -> attachment count        */
     GPtrArray  *all_subs;           /* owns the subtask rows below        */
     GHashTable *subs_by_parent;     /* parent id -> GPtrArray, borrowed   */
-    GHashTable *tags_by_task;       /* task id -> GPtrArray of TaskTag*   */
+    GHashTable *tags_by_task;       /* task id -> GPtrArray of shared_tag*   */
     gboolean    bold;               /* the bold_task_titles setting       */
     gboolean    show_done;          /* the show_completed setting         */
     gboolean    show_subs;          /* the show_subtasks setting          */

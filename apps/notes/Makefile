@@ -57,7 +57,7 @@ CORE_SRCS = src/action_edit.c src/action_sync.c src/app_core.c src/app_lifecycle
 UI_C_SRCS = $(filter-out $(CORE_SRCS),$(wildcard src/*.c))
 UI_M_SRCS = $(wildcard src/*.m)
 
-CORE_OBJS = $(call objects,$(CORE_SRCS)) build/shared_db.o
+CORE_OBJS = $(call objects,$(CORE_SRCS)) $(SHARED_DATA_OBJS)
 UI_OBJS   = $(call objects,$(UI_C_SRCS) $(UI_M_SRCS)) $(SHARED_UI_OBJS)
 
 .PHONY: seed ui-check bnbf-scan

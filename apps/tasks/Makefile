@@ -57,7 +57,7 @@ SANDBOX_ENV = TASKS_DATA_DIR="$(DEV_DATA)" HERMIT_SHARED_DB="$(DEV_SHARED_DB)"
 # the same object).  The shared database module joins the core, and so
 # does shared_ui's saved-order helper (plain C in a .m: task_order.c and
 # its test use it).
-CORE_OBJS = $(call objects,$(wildcard src/*.c)) build/shared_db.o build/shared_order.o
+CORE_OBJS = $(call objects,$(wildcard src/*.c)) $(SHARED_DATA_OBJS) build/shared_order.o
 UI_OBJS   = $(call objects,$(wildcard src/*.m)) $(filter-out build/shared_order.o,$(SHARED_UI_OBJS))
 OBJS      = $(CORE_OBJS) $(UI_OBJS)
 # What the core links, for the tests and the seed tool: no AppKit.

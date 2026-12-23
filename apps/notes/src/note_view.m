@@ -1795,7 +1795,7 @@ tag_popup_update(NotesNoteView *v)
     NSMutableArray<NSString *> *starts = [NSMutableArray array];
     NSMutableArray<NSString *> *inside = [NSMutableArray array];
     for (GList *l = v.tag_choices; l != NULL; l = l->next) {
-        gchar *word = on_document_tag_word(((const OnTag *)l->data)->name);
+        gchar *word = on_document_tag_word(((const shared_tag *)l->data)->name);
         if (word == NULL) continue;
         NSString *name = @(word);
         g_free(word);
@@ -1895,7 +1895,7 @@ tag_capture_consider(NotesNoteView *v, const char *text, size_t n)
         at_pos.offset = at;
         v.tag_start = at_pos;
         on_db_tag_list_free(v.tag_choices);
-        v.tag_choices = v.app && v.app->db ? on_db_tag_list(v.app->db, ON_TAGS_ALL) : NULL;
+        v.tag_choices = v.app && v.app->db ? on_db_tag_list(v.app->db, SHARED_TAGS_ALL) : NULL;
     }
     if (v.tag_capturing) tag_popup_update(v);
 }

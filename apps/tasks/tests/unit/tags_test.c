@@ -31,7 +31,7 @@ tag_names(TaskApp *app, gint64 task_id)
 
     for (guint i = 0; i < tags->len; i++) {
         if (i > 0) g_string_append_c(names, ',');
-        g_string_append(names, ((const TaskTag *)g_ptr_array_index(tags, i))->name);
+        g_string_append(names, ((const shared_tag *)g_ptr_array_index(tags, i))->name);
     }
     task_ptr_array_free_tags(tags);
     return g_string_free(names, FALSE);
@@ -49,7 +49,7 @@ tag_names(TaskApp *app, gint64 task_id)
 static guint
 tag_count(TaskApp *app)
 {
-    GPtrArray *tags = task_db_tags(app->db, TASK_TAGS_CARRIED);
+    GPtrArray *tags = task_db_tags(app->db, SHARED_TAGS_CARRIED);
     guint      n    = tags->len;
 
     task_ptr_array_free_tags(tags);
@@ -150,33 +150,33 @@ test_add_remove(TaskApp *app)
     g_hash_table_destroy(counts);
     task_db_task_set_status(app->db, sub, TASK_STATUS_NEW);
 
-    TaskTag *tag = task_db_tag_get(app->db, errands);
+    shared_tag *tag = task_db_tag_get(app->db, errands);
     check(tag != NULL && strcmp(tag->name, "Errands") == 0 && strcmp(tag->emoji, "") == 0 &&
           !tag->favorite, "get: a tag by id, no emoji, not a favorite");
-    task_tag_free(tag);
+    shared_tag_free(tag);
     check(task_db_tag_set_emoji(app->db, errands, " \xf0\x9f\x9b\x92 ") &&
           task_db_tag_set_favorite(app->db, errands, TRUE), "tag: emoji and favorite set");
     tag = task_db_tag_find(app->db, " errands ");
     check(tag != NULL && tag->id == errands && strcmp(tag->emoji, "\xf0\x9f\x9b\x92") == 0 &&
           tag->favorite, "find: by name in any case; the emoji trimmed, the flag kept");
-    task_tag_free(tag);
+    shared_tag_free(tag);
     check(task_db_tag_find(app->db, "nothing") == NULL, "find: no tag of that name");
 
     check(task_db_task_tag_remove(app->db, a, errands) == 1 && names_are(app, a, "Chores"),
           "remove: the tag comes off the task");
     tag = task_db_tag_get(app->db, errands);
     check(tag != NULL, "remove: a tag another task carries stays");
-    task_tag_free(tag);
+    shared_tag_free(tag);
     check(task_db_task_tag_remove(app->db, b, errands) == 1 &&
           task_db_tag_get(app->db, errands) == NULL,
           "remove: the last task's tag going deletes the tag");
-    TaskTag *chores = task_db_tag_find(app->db, "Chores");
+    shared_tag *chores = task_db_tag_find(app->db, "Chores");
     check(task_db_task_tag_remove(app->db, a, chores->id) == 1 && names_are(app, a, ""),
           "remove: a task's last tag comes off too; it carries none");
     tag = task_db_tag_get(app->db, chores->id);
     check(tag != NULL, "remove: the tag the other tasks carry stays");
-    task_tag_free(tag);
-    task_tag_free(chores);
+    shared_tag_free(tag);
+    shared_tag_free(chores);
 
     task_db_task_delete(app->db, b);
     check(names_are(app, b, "") && names_are(app, sub, "") && tag_count(app) == 0,

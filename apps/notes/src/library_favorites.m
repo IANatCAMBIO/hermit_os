@@ -236,9 +236,9 @@ reload
     }
     /* Then the tags Notes shows (the sidebar's): a favorite no note
      * carries, Tasks' alone or gone, has no button here.                */
-    GList *tags = on_db_tag_list(lib.app->db, ON_TAGS_CARRIED);
+    GList *tags = on_db_tag_list(lib.app->db, SHARED_TAGS_CARRIED);
     for (GList *l = tags; l != NULL; l = l->next) {
-        const OnTag *t = l->data;
+        const shared_tag *t = l->data;
         if (!t->favorite) continue;
         on_sb_ref_t ref = { on_sb_tag, t->id };
         [buttons addObject:[self button_for:on_library_sb_fav_id(ref)

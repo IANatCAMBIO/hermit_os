@@ -258,9 +258,9 @@ snapshot_windows(TaskApp *app, NSString *dir)
         check(snapshot(library.window, dir, @"library-list"), "snapshot: library, list view");
 
         /* One tag's tasks. */
-        GPtrArray *tags = task_db_tags(app->db, TASK_TAGS_CARRIED);
+        GPtrArray *tags = task_db_tags(app->db, SHARED_TAGS_CARRIED);
         if (tags->len > 0) {
-            task_sel_t first = { task_sel_tag, ((const TaskTag *)g_ptr_array_index(tags, 0))->id };
+            task_sel_t first = { task_sel_tag, ((const shared_tag *)g_ptr_array_index(tags, 0))->id };
             /* select: is the sidebar's report of a change; coming from
              * here instead, the sidebar is reloaded to show it. */
             [library select:first];
@@ -1182,7 +1182,7 @@ check_sidebar(TaskApp *app, NSString *dir)
             return nil;
         };
         /* The tag of a name. */
-        TaskTag *(^tag_named)(const char *) = ^TaskTag *(const char *name) {
+        shared_tag *(^tag_named)(const char *) = ^shared_tag *(const char *name) {
             return task_db_tag_find(app->db, name);
         };
 
@@ -1190,7 +1190,7 @@ check_sidebar(TaskApp *app, NSString *dir)
         NSMutableArray<NSString *> *want = [NSMutableArray array];
         for (guint v = 0; v < task_view_count(); v++) [want addObject:tasks_string(task_view_nth(v)->label)];
         [want addObject:@"Tags"];
-        GPtrArray *tags = task_db_tags(app->db, TASK_TAGS_CARRIED);
+        GPtrArray *tags = task_db_tags(app->db, SHARED_TAGS_CARRIED);
         for (guint t = 0; t < tags->len; t++) [want addObject:tasks_tag_title(g_ptr_array_index(tags, t))];
         task_ptr_array_free_tags(tags);
         check([rows() isEqualToArray:want] && task_view_count() == 3 &&
@@ -1203,7 +1203,7 @@ check_sidebar(TaskApp *app, NSString *dir)
               "sidebar: the Tags header cannot be selected");
 
         /* Selecting a tag's row selects the tag in the window. */
-        TaskTag *errands = tag_named("Errands");
+        shared_tag *errands = tag_named("Errands");
         NSInteger errands_row = (NSInteger)[want indexOfObject:tasks_tag_title(errands)];
         [table selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)errands_row]
            byExtendingSelection:NO];
@@ -1265,12 +1265,12 @@ check_sidebar(TaskApp *app, NSString *dir)
               "favorites: the bar shows the favorite tags, by name");
         [favorite_button(@"\U0001F4DA  Reading") performClick:nil];
         check_spin(0.2);
-        TaskTag *reading = tag_named("Reading");
+        shared_tag *reading = tag_named("Reading");
         check(library.selection.kind == task_sel_tag && library.selection.id == reading->id &&
               [favorites().lastObject hasSuffix:@"(lit)"] &&
               [rows()[(NSUInteger)table.selectedRow] isEqualToString:tasks_tag_title(reading)],
               "favorites: a button selects its tag, lit in the bar and the sidebar");
-        task_tag_free(reading);
+        shared_tag_free(reading);
         NSMenu *bar_menu = [favorite_button(@"\U0001F91D  Customers") menuForEvent:[NSApp currentEvent]];
         check(bar_menu.numberOfItems == 2 &&
               [shared_command_ident(bar_menu.itemArray[0]) isEqualToString:@"edit-tag"] &&
@@ -1281,7 +1281,7 @@ check_sidebar(TaskApp *app, NSString *dir)
         check(![library state_of_command:@"add-favorite"].enabled &&
               [library state_of_command:@"remove-favorite"].enabled,
               "favorites: a favorite can be removed, not added again");
-        TaskTag *customers = tag_named("Customers");
+        shared_tag *customers = tag_named("Customers");
         [library perform_command:@"add-favorite" param:@(customers->id)];
         check_spin(0.3);
         check([favorites() containsObject:@"\U0001F91D  Customers"],
@@ -1319,7 +1319,7 @@ check_sidebar(TaskApp *app, NSString *dir)
         NSButton *read_btn = favorite_button(@"\U0001F4DA  Reading");
         drag_right(cust_btn, NSMaxX(read_btn.frame) - NSMinX(cust_btn.frame));
         check_spin(0.4);
-        TaskTag *reading_tag = tag_named("Reading");
+        shared_tag *reading_tag = tag_named("Reading");
         gchar   *kept_order  = task_config_get(TASK_CFG_FAVORITES_ORDER);
         gchar   *want_order  = g_strdup_printf("%" G_GINT64_FORMAT ",%" G_GINT64_FORMAT, (gint64)reading_tag->id, (gint64)customers->id);
         check([favorites()[0] hasPrefix:@"\U0001F4DA  Reading"] && [favorites()[1] hasPrefix:@"\U0001F91D  Customers"] &&
@@ -1327,7 +1327,7 @@ check_sidebar(TaskApp *app, NSString *dir)
               "favorites: dragging a button past the next puts it after, and the order is kept");
         g_free(kept_order);
         g_free(want_order);
-        task_tag_free(reading_tag);
+        shared_tag_free(reading_tag);
         [library full_refresh];
         check_spin(0.3);
         check([favorites()[0] hasPrefix:@"\U0001F4DA  Reading"] && [favorites()[1] hasPrefix:@"\U0001F91D  Customers"],
@@ -1337,14 +1337,14 @@ check_sidebar(TaskApp *app, NSString *dir)
         check_spin(0.3);
         check([favorites()[0] hasPrefix:@"\U0001F91D  Customers"] && [favorites()[1] hasPrefix:@"\U0001F4DA  Reading"],
               "favorites: without a saved order, by name");
-        task_tag_free(customers);
+        shared_tag_free(customers);
 
         /* A favorite leaves the bar with its last live task, as it leaves
          * the sidebar: the bar shows the tags Tasks shows. */
         gint64   only   = task_db_task_create(app->db, 0, "ui-check only carrier", "UI Fav Only");
-        TaskTag *carried = tag_named("UI Fav Only");
+        shared_tag *carried = tag_named("UI Fav Only");
         task_db_tag_set_favorite(app->db, carried->id, TRUE);
-        task_tag_free(carried);
+        shared_tag_free(carried);
         [library full_refresh];
         check_spin(0.3);
         check([favorites() containsObject:@"UI Fav Only"] && [rows() containsObject:@"UI Fav Only"],
@@ -1379,7 +1379,7 @@ check_sidebar(TaskApp *app, NSString *dir)
         fav.state = NSControlStateValueOn;
         [ok performClick:nil];
         check_spin(0.3);
-        TaskTag *edited = tag_named("Errands");
+        shared_tag *edited = tag_named("Errands");
         check(edited != NULL && strcmp(edited->emoji, "\U0001F6CD") == 0 && edited->favorite &&
               strcmp(edited->name, "Errands") == 0,
               "edit tag: Save writes the emoji and the flag; the name stays");
@@ -1391,11 +1391,11 @@ check_sidebar(TaskApp *app, NSString *dir)
         /* Put it back, and empty the bar for its hint. */
         task_db_tag_set_emoji(app->db, edited->id, errands->emoji);
         task_db_tag_set_favorite(app->db, edited->id, FALSE);
-        task_tag_free(edited);
-        GPtrArray *all = task_db_tags(app->db, TASK_TAGS_ALL);
+        shared_tag_free(edited);
+        GPtrArray *all = task_db_tags(app->db, SHARED_TAGS_ALL);
         NSMutableArray<NSNumber *> *were = [NSMutableArray array];
         for (guint t = 0; t < all->len; t++) {
-            const TaskTag *tag = g_ptr_array_index(all, t);
+            const shared_tag *tag = g_ptr_array_index(all, t);
             if (!tag->favorite) continue;
             [were addObject:@(tag->id)];
             task_db_tag_set_favorite(app->db, tag->id, FALSE);
@@ -1409,31 +1409,31 @@ check_sidebar(TaskApp *app, NSString *dir)
         [library full_refresh];
 
         /* Notes' items carry the Action Items tag, with Notes' emoji. */
-        TaskTag *action = tag_named(SHARED_DB_ACTION_LIST_NAME);
+        shared_tag *action = tag_named(SHARED_DB_ACTION_LIST_NAME);
         check(action != NULL && strcmp(action->emoji, SHARED_DB_ACTION_LIST_EMOJI) == 0 &&
               [rows() containsObject:tasks_tag_title(action)],
               "sidebar: Notes' items are an ordinary tag, Action Items");
-        task_tag_free(action);
+        shared_tag_free(action);
 
         /* A tag vanishing while it is selected: the selection moves to the
          * first view, and the tag's saved orders go with it. */
         gint64 temp = task_db_task_create(app->db, 0, "ui-check vanishing", "UI Vanishing");
         [library full_refresh];
-        TaskTag *vanishing = tag_named("UI Vanishing");
+        shared_tag *vanishing = tag_named("UI Vanishing");
         task_sel_t vsel = { task_sel_tag, vanishing->id };
         [library select:vsel];
         task_order_save(TASK_CFG_FAMILY_MANUAL, vsel, (int64_t[]){ temp, 1 }, 2);
         task_db_task_delete(app->db, temp);
         task_app_notify_tasks(app);
         check_spin(0.3);
-        gchar *key = g_strdup_printf("%s_tag_%" G_GINT64_FORMAT, TASK_CFG_FAMILY_MANUAL, vanishing->id);
+        gchar *key = g_strdup_printf("%s_tag_%" G_GINT64_FORMAT, TASK_CFG_FAMILY_MANUAL, (gint64)vanishing->id);
         gchar *kept = task_config_get(key);
         check(library.selection.kind == task_sel_view && library.selection.id == 0 &&
               ![rows() containsObject:@"UI Vanishing"] && kept == NULL,
               "sidebar: a tag gone while selected leaves for the first view, its orders dropped");
         g_free(kept);
         g_free(key);
-        task_tag_free(vanishing);
+        shared_tag_free(vanishing);
 
         /* Add Tag on selected tasks, from the context menu's submenu. */
         [library select:task_sel_default()];
@@ -1486,7 +1486,7 @@ check_sidebar(TaskApp *app, NSString *dir)
             put_back = task_db_task_tag_remove(app->db, id.longLongValue, errands->id) == 1 && put_back;
         }
         check(put_back, "add tag: (taken off again)");
-        task_tag_free(errands);
+        shared_tag_free(errands);
         [library full_refresh];
 
         /* The Favorites bar spans the window under the toolbar; the
@@ -2026,9 +2026,9 @@ check_kanban(TaskApp *app, NSString *dir)
         check(views_of(card_class).count == n_tasks + 6 &&
               [link.title isEqualToString:@"Show recent only"],
               "kanban: the link shows every completed task and offers the way back");
-        TaskTag *errands = task_db_tag_find(app->db, "Errands");
+        shared_tag *errands = task_db_tag_find(app->db, "Errands");
         [library select:(task_sel_t){ task_sel_tag, errands->id }];
-        task_tag_free(errands);
+        shared_tag_free(errands);
         [library select:task_sel_default()];
         check(views_of(card_class).count == capped && library.selected_task_ids.count == 0,
               "kanban: changing view resets the expansion and the selection");
@@ -2234,7 +2234,7 @@ check_editor_window(TaskApp *app, NSString *dir)
     @autoreleasepool {
         TasksLibraryWindow *library = [[TasksLibraryWindow alloc] init_with_app:app];
         [library showWindow:nil];
-        TaskTag *selected = task_db_tag_find(app->db, "Errands");
+        shared_tag *selected = task_db_tag_find(app->db, "Errands");
         if (selected != NULL) {
             guint (^count_in)(gint64) = ^guint(gint64 tag_id) {
                 GPtrArray *tasks = task_db_tasks_tagged(app->db, tag_id);
@@ -2300,7 +2300,7 @@ check_editor_window(TaskApp *app, NSString *dir)
             if (editor_win) send_escape(editor_win);
             check_spin(0.2);
         }
-        task_tag_free(selected);
+        shared_tag_free(selected);
         [library close];
     }
 
@@ -2496,9 +2496,9 @@ check_tags(TaskApp *app, NSString *dir)
         NSView *sidebar = find_view(window.contentView, TasksSidebar.class);
         /* The tag of a name, or 0. */
         int64_t (^tag_named)(NSString *) = ^(NSString *name) {
-            TaskTag *tag = task_db_tag_find(app->db, name.UTF8String);
+            shared_tag *tag = task_db_tag_find(app->db, name.UTF8String);
             int64_t  id  = tag != NULL ? tag->id : 0;
-            task_tag_free(tag);
+            shared_tag_free(tag);
             return id;
         };
         gint64 tagged = task_db_task_create(app->db, 0, "ui-check tagged", "UI Base");

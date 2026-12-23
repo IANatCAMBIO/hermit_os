@@ -66,12 +66,8 @@ own_commit(TaskDatabase *db)
 static gboolean
 exec(TaskDatabase *db, const gchar *sql)
 {
-    gchar *msg = NULL;               /* sqlite's error text                 */
-    if (sqlite3_exec(shared_db_handle(db->shared), sql, NULL, NULL, &msg) != SQLITE_OK) {
-        g_warning("db: %s: %s", sql, msg != NULL ? msg : "?");
-        sqlite3_free(msg);
+    if (!shared_db_run(db->shared, sql))
         return FALSE;
-    }
     if (sqlite3_get_autocommit(shared_db_handle(db->shared)))
         own_commit(db);              /* it committed on its own             */
     return TRUE;
@@ -1288,21 +1284,6 @@ task_db_attachment_counts(TaskDatabase *db)
  * ------------------------------------------------------------------------- */
 
 /*
- * task_tag_free — free a tag and its strings.
- *
- * Inputs:
- *   tag — the tag, or NULL (ignored)
- */
-void
-task_tag_free(TaskTag *tag)
-{
-    if (tag == NULL) return;
-    g_free(tag->name);
-    g_free(tag->emoji);
-    g_free(tag);
-}
-
-/*
  * task_ptr_array_free_tags — free an array of tags and the tags in it.
  *
  * Inputs:
@@ -1313,7 +1294,7 @@ task_ptr_array_free_tags(GPtrArray *a)
 {
     if (a == NULL) return;
     for (guint i = 0; i < a->len; i++)
-        task_tag_free(g_ptr_array_index(a, i));
+        shared_tag_free(g_ptr_array_index(a, i));
     g_ptr_array_free(a, TRUE);
 }
 
@@ -1327,7 +1308,7 @@ task_ptr_array_free_tags(GPtrArray *a)
  *   new string (g_free).
  */
 gchar *
-task_tag_label(const TaskTag *tag)
+task_tag_label(const shared_tag *tag)
 {
     return tag->emoji != NULL && tag->emoji[0] != '\0'
         ? g_strdup_printf("%s  %s", tag->emoji, tag->name)
@@ -1335,177 +1316,78 @@ task_tag_label(const TaskTag *tag)
 }
 
 /*
- * read_tag — a TaskTag from a row whose first four columns are TAG_COLS.
+ * tag_array — the tags a query yields.
  *
  * Inputs:
- *   st — a stepped statement on a row
+ *   st — the bound query, finalized here; or NULL (no tags)
  *
  * Output:
- *   new tag (task_tag_free).
- */
-static TaskTag *
-read_tag(sqlite3_stmt *st)
-{
-    TaskTag *tag = g_new0(TaskTag, 1);
-    tag->id       = sqlite3_column_int64(st, 0);
-    tag->name     = column_text_dup(st, 1);
-    tag->emoji    = column_text_dup(st, 2);
-    tag->favorite = sqlite3_column_int(st, 3) != 0;
-    if (tag->name == NULL) tag->name = g_strdup("");
-    if (tag->emoji == NULL) tag->emoji = g_strdup("");
-    return tag;
-}
-
-/*
- * tag_query — the tags a query yields, as TAG_COLS rows.
- *
- * Inputs:
- *   db    — the connection
- *   sql   — the query, with at most one ? (bound to `param`)
- *   param — the value bound to the ?, when there is one
- *
- * Output:
- *   GPtrArray of TaskTag* (task_ptr_array_free_tags); never NULL.
+ *   GPtrArray of shared_tag* (task_ptr_array_free_tags); never NULL.
  */
 static GPtrArray *
-tag_query(TaskDatabase *db, const gchar *sql, gint64 param)
+tag_array(sqlite3_stmt *st)
 {
-    GPtrArray    *out = g_ptr_array_new();
-    sqlite3_stmt *st  = NULL;
-    if (sqlite3_prepare_v2(shared_db_handle(db->shared), sql, -1, &st, NULL) == SQLITE_OK) {
-        if (sqlite3_bind_parameter_count(st) > 0)
-            sqlite3_bind_int64(st, 1, param);
-        while (shared_db_next_row(st, NULL))
-            g_ptr_array_add(out, read_tag(st));
-    } else {
-        step_done(db, NULL, "tag query", NULL);
-    }
+    GPtrArray  *out = g_ptr_array_new();
+    shared_tag *tag = NULL;
+    while ((tag = shared_tag_next(st)) != NULL)
+        g_ptr_array_add(out, tag);
     sqlite3_finalize(st);
     return out;
 }
 
-/* The columns tag_query reads, over the shared tags table aliased n.     */
-#define TAG_COLS "n.id, n.name, n.emoji, n.favorite_tasks"
-
 /*
- * task_db_tags — the tags of a scope, alphabetical (see db.h).  A task's
- * task_tags rows go when it is tombstoned, so a row names a live task.
+ * tag_written — what a write of one tag returns: notes the commit when the
+ * write was a transaction of its own (own_commit).
  *
  * Inputs:
- *   db    — the connection
- *   scope — TASK_TAGS_CARRIED or TASK_TAGS_ALL
+ *   db — the connection
+ *   ok — whether the tag was written
  *
  * Output:
- *   GPtrArray of TaskTag* (task_ptr_array_free_tags); never NULL.
+ *   ok.
  */
-GPtrArray *
-task_db_tags(TaskDatabase *db, TaskTagScope scope)
+static gboolean
+tag_written(TaskDatabase *db, bool ok)
 {
-    return tag_query(db, scope == TASK_TAGS_ALL
-                         ? "SELECT " TAG_COLS " FROM tags n "
-                           "ORDER BY n.name COLLATE NOCASE, n.id"
-                         : "SELECT " TAG_COLS " FROM tags n WHERE EXISTS "
-                           "(SELECT 1 FROM task_tags tt WHERE tt.tag_id = n.id) "
-                           "ORDER BY n.name COLLATE NOCASE, n.id", 0);
+    if (ok && sqlite3_get_autocommit(shared_db_handle(db->shared)))
+        own_commit(db);
+    return ok;
 }
 
-/*
- * first_tag — the first tag a query yields, or NULL.
- *
- * Inputs:
- *   a — tag_query's result, freed here
- *
- * Output:
- *   the tag (task_tag_free), or NULL when the query yielded none.
- */
-static TaskTag *
-first_tag(GPtrArray *a)
+/* task_db_tags() — the tags of a scope, alphabetical (see db.h).           */
+GPtrArray *
+task_db_tags(TaskDatabase *db, shared_tags_scope scope)
 {
-    TaskTag *tag = a->len > 0 ? g_ptr_array_steal_index(a, 0) : NULL;
-    task_ptr_array_free_tags(a);
-    return tag;
+    return tag_array(shared_tags_query(db->shared, SHARED_TAGS_OF_TASKS, scope));
 }
 
 /* task_db_tag_get() — one tag, or NULL (see db.h).                         */
-TaskTag *
+shared_tag *
 task_db_tag_get(TaskDatabase *db, gint64 id)
 {
-    return first_tag(tag_query(db, "SELECT " TAG_COLS " FROM tags n "
-                                   "WHERE n.id = ?", id));
+    return shared_tag_get(db->shared, SHARED_TAGS_OF_TASKS, id);
 }
 
-/*
- * task_db_tag_find — the tag of a name (see db.h).
- *
- * Inputs:
- *   db   — the connection
- *   name — the name; trimmed here
- *
- * Output:
- *   the tag (task_tag_free), or NULL when no tag has that name.
- */
-TaskTag *
+/* task_db_tag_find() — the tag of a name (see db.h).                       */
+shared_tag *
 task_db_tag_find(TaskDatabase *db, const gchar *name)
 {
-    gchar        *clean = g_strstrip(g_strdup(name != NULL ? name : ""));
-    sqlite3_stmt *st    = NULL;
-    gint64        id    = 0;
-    if (sqlite3_prepare_v2(shared_db_handle(db->shared),
-            "SELECT id FROM tags WHERE name = ?", -1, &st, NULL) == SQLITE_OK) {
-        sqlite3_bind_text(st, 1, clean, -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(st) == SQLITE_ROW)
-            id = sqlite3_column_int64(st, 0);
-    } else {
-        step_done(db, NULL, "tag find", NULL);
-    }
-    sqlite3_finalize(st);
-    g_free(clean);
-    return id != 0 ? task_db_tag_get(db, id) : NULL;
+    return shared_tag_find(db->shared, SHARED_TAGS_OF_TASKS, name);
 }
 
-/*
- * task_db_tag_set_emoji — a tag's display prefix (see db.h).
- *
- * Inputs:
- *   db    — the connection
- *   id    — the tag
- *   emoji — the emoji, trimmed; NULL or "" for none
- *
- * Output:
- *   TRUE when written.
- */
+/* task_db_tag_set_emoji() — a tag's display prefix (see db.h).             */
 gboolean
 task_db_tag_set_emoji(TaskDatabase *db, gint64 id, const gchar *emoji)
 {
-    gchar *clean = g_strstrip(g_strdup(emoji != NULL ? emoji : ""));
-    gchar *sql   = sqlite3_mprintf("UPDATE tags SET emoji = %Q WHERE id = %lld",
-                                   clean, (long long)id);
-    gboolean ok = exec(db, sql);
-    sqlite3_free(sql);
-    g_free(clean);
-    return ok;
+    return tag_written(db, shared_tag_set_emoji(db->shared, id, emoji));
 }
 
-/*
- * task_db_tag_set_favorite — put a tag in the favorites or take it out
- * (see db.h).
- *
- * Inputs:
- *   db       — the connection
- *   id       — the tag
- *   favorite — the new flag
- *
- * Output:
- *   TRUE when written.
- */
+/* task_db_tag_set_favorite() — put a tag in the favorites or take it out
+ * (see db.h).                                                              */
 gboolean
 task_db_tag_set_favorite(TaskDatabase *db, gint64 id, gboolean favorite)
 {
-    gchar *sql = sqlite3_mprintf("UPDATE tags SET favorite_tasks = %d WHERE id = %lld",
-                                 favorite ? 1 : 0, (long long)id);
-    gboolean ok = exec(db, sql);
-    sqlite3_free(sql);
-    return ok;
+    return tag_written(db, shared_tag_set_favorite(db->shared, SHARED_TAGS_OF_TASKS, id, favorite));
 }
 
 /*
@@ -1543,7 +1425,7 @@ task_db_tag_open_counts(TaskDatabase *db)
  *   db — the connection
  *
  * Output:
- *   task id → GPtrArray of TaskTag* (each array frees its tags); never
+ *   task id → GPtrArray of shared_tag* (each array frees its tags); never
  *   NULL.
  */
 GHashTable *
@@ -1553,10 +1435,10 @@ task_db_tags_by_task(TaskDatabase *db)
                                               (GDestroyNotify)task_ptr_array_free_tags);
     sqlite3_stmt *st  = NULL;
     if (sqlite3_prepare_v2(shared_db_handle(db->shared),
-            "SELECT " TAG_COLS ", tt.task_id FROM task_tags tt "
-            "JOIN tags n ON n.id = tt.tag_id "
+            "SELECT " SHARED_TAG_COLUMNS(tasks) ", tt.task_id FROM task_tags tt "
+            "JOIN tags g ON g.id = tt.tag_id "
             "JOIN tasks t ON t.id = tt.task_id WHERE t.deleted = 0 "
-            "ORDER BY tt.task_id, n.name COLLATE NOCASE, n.id", -1, &st, NULL) == SQLITE_OK) {
+            "ORDER BY tt.task_id, g.name COLLATE NOCASE, g.id", -1, &st, NULL) == SQLITE_OK) {
         while (shared_db_next_row(st, NULL)) {
             gpointer   key  = GINT_TO_POINTER(sqlite3_column_int64(st, 4));
             GPtrArray *tags = g_hash_table_lookup(map, key);
@@ -1564,7 +1446,7 @@ task_db_tags_by_task(TaskDatabase *db)
                 tags = g_ptr_array_new();
                 g_hash_table_insert(map, key, tags);
             }
-            g_ptr_array_add(tags, read_tag(st));
+            g_ptr_array_add(tags, shared_tag_read(st));
         }
     } else {
         step_done(db, NULL, "tags by task", NULL);
@@ -1577,10 +1459,13 @@ task_db_tags_by_task(TaskDatabase *db)
 GPtrArray *
 task_db_task_tags(TaskDatabase *db, gint64 task_id)
 {
-    return tag_query(db, "SELECT " TAG_COLS " FROM task_tags tt "
-                         "JOIN tags n ON n.id = tt.tag_id "
-                         "WHERE tt.task_id = ? ORDER BY n.name COLLATE NOCASE, n.id",
-                     task_id);
+    sqlite3_stmt *st = shared_db_prepare(db->shared,
+        "SELECT " SHARED_TAG_COLUMNS(tasks) " FROM task_tags tt "
+        "JOIN tags g ON g.id = tt.tag_id "
+        "WHERE tt.task_id = ? ORDER BY g.name COLLATE NOCASE, g.id");
+    if (st != NULL)
+        sqlite3_bind_int64(st, 1, task_id);
+    return tag_array(st);
 }
 
 /*

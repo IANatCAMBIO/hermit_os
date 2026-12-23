@@ -1390,7 +1390,7 @@ stored_tag_names
     NSMutableArray<NSString *> *names = [NSMutableArray arrayWithCapacity:tags->len];
 
     for (guint i = 0; i < tags->len; i++) {
-        [names addObject:tasks_string(((const TaskTag *)g_ptr_array_index(tags, i))->name)];
+        [names addObject:tasks_string(((const shared_tag *)g_ptr_array_index(tags, i))->name)];
     }
     task_ptr_array_free_tags(tags);
     return names;
@@ -1426,7 +1426,7 @@ drop_removed_tags
     BOOL       repeats = self.loaded != NULL && self.loaded->recur_interval > 0;
     BOOL       changed = NO;
     for (guint i = 0; i < tags->len; i++) {
-        const TaskTag *tag = g_ptr_array_index(tags, i);
+        const shared_tag *tag = g_ptr_array_index(tags, i);
         if (tasks_has_tag_name(tokens, tasks_string(tag->name))) continue;
         if (repeats && g_ascii_strcasecmp(tag->name, SHARED_DB_RECUR_TAG_NAME) == 0) continue;
 
@@ -1470,7 +1470,7 @@ tokenField:(NSTokenField *)field shouldAddObjects:(NSArray *)tokens atIndex:(NSU
         if (name.length == 0 || tasks_has_tag_name(have, name) || tasks_has_tag_name(added, name)) continue;
 
         int64_t  tag_id = task_db_task_tag_add(self.app->db, self.task_id, name.UTF8String);
-        TaskTag *tag    = tag_id != 0 ? task_db_tag_get(self.app->db, tag_id) : NULL;
+        shared_tag *tag    = tag_id != 0 ? task_db_tag_get(self.app->db, tag_id) : NULL;
         if (tag == NULL) {
             gchar *what = g_strdup_printf("The tag \xe2\x80\x9c%s\xe2\x80\x9d", name.UTF8String);
             task_app_write_failed(self.app, what);
@@ -1478,7 +1478,7 @@ tokenField:(NSTokenField *)field shouldAddObjects:(NSArray *)tokens atIndex:(NSU
             continue;
         }
         [added addObject:tasks_string(tag->name)];
-        task_tag_free(tag);
+        shared_tag_free(tag);
     }
     if (added.count > 0) task_app_notify_tasks(self.app);
     return added;
@@ -3067,9 +3067,9 @@ offer_tags
     if (self.tags_offered || [self stored_tag_names].count > 0) return NO;
 
     NSMutableArray<NSString *> *all  = [NSMutableArray array];
-    GPtrArray                  *tags = task_db_tags(self.app->db, TASK_TAGS_ALL);
+    GPtrArray                  *tags = task_db_tags(self.app->db, SHARED_TAGS_ALL);
     for (guint i = 0; i < tags->len; i++) {
-        [all addObject:tasks_string(((const TaskTag *)g_ptr_array_index(tags, i))->name)];
+        [all addObject:tasks_string(((const shared_tag *)g_ptr_array_index(tags, i))->name)];
     }
     task_ptr_array_free_tags(tags);
 

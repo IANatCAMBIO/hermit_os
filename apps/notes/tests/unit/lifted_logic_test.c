@@ -335,7 +335,7 @@ test_search_job(OnApp *app)
 {
     on_note_new_from_text(app->db, "Recipes", "Soup\nleeks and potatoes");
     on_note_new_from_text(app->db, NULL, "Shopping\npotatoes, onions");
-    OnTag *recipes = on_db_tag_find(app->db, "recipes");
+    shared_tag *recipes = on_db_tag_find(app->db, "recipes");
 
     OnQuery *q = on_query_new("potatoes", FALSE, FALSE, NULL);
     on_search_job_start(app->db->path, q, 0, search_landed, NULL);
@@ -347,7 +347,7 @@ test_search_job(OnApp *app)
     on_search_job_start(app->db->path, q, recipes != NULL ? recipes->id : -1, search_landed, NULL);
     check(check_pump(&search_done, 10.0) && search_hits == 1, "a tag-scoped search finds one");
     check(strcmp(first_hit, "Recipes | Soup") == 0, "a hit carries its title and its tags");
-    on_db_tag_free(recipes);
+    shared_tag_free(recipes);
 
     search_done = false;
     q = on_query_new("potatoes", FALSE, FALSE, NULL);

@@ -66,7 +66,7 @@ NSString *tasks_title_string(const Task *task, NSString *untitled);
  * Output:
  *   the title.
  */
-NSString *tasks_tag_title(const TaskTag *tag);
+NSString *tasks_tag_title(const shared_tag *tag);
 
 /* ── Controls ───────────────────────────────────────────────────────── */
 

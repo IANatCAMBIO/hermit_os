@@ -386,14 +386,14 @@ main(void)
     }
 
     for (size_t i = 0; i < COUNT(seed_areas); i++) {
-        TaskTag *tag = task_db_tag_find(app->db, seed_areas[i].name);
+        shared_tag *tag = task_db_tag_find(app->db, seed_areas[i].name);
         if (tag != NULL && !task_db_tag_set_emoji(app->db, tag->id, seed_areas[i].emoji)) return 1;
-        task_tag_free(tag);
+        shared_tag_free(tag);
     }
     for (size_t i = 0; i < COUNT(seed_favorites); i++) {
-        TaskTag *tag = task_db_tag_find(app->db, seed_favorites[i]);
+        shared_tag *tag = task_db_tag_find(app->db, seed_favorites[i]);
         if (tag == NULL || !task_db_tag_set_favorite(app->db, tag->id, TRUE)) return 1;
-        task_tag_free(tag);
+        shared_tag_free(tag);
     }
 
     gint n_tasks = 0, n_tags = 0;

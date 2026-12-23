@@ -37,7 +37,7 @@ static const task_sel_t rows[] = {
 static int
 label_is(const char *emoji, const char *name, const char *want)
 {
-    TaskTag tag   = { .id = 1, .name = (gchar *)name, .emoji = (gchar *)emoji };
+    shared_tag tag   = { .id = 1, .name = (gchar *)name, .emoji = (gchar *)emoji };
     gchar  *label = task_tag_label(&tag);
     int     same  = strcmp(label, want) == 0;
 

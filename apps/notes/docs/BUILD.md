@@ -35,8 +35,8 @@ the same time (WAL mode), so both link the same SQLite: both Makefiles take
 `pkg-config --cflags --libs glib-2.0 sqlite3`.
 
 **The shared database module.**  `SHARED_DATA_DIR ?= $(HERMIT_ROOT)/lib/shared_data`;
-the Makefile compiles `$(SHARED_DATA_DIR)/src/shared_db.c` with the core's
-flags into `build/shared_db.o` (part of the core) and puts
+the Makefile compiles every `$(SHARED_DATA_DIR)/src/*.c` with the core's
+flags (they are part of the core) and puts
 `$(SHARED_DATA_DIR)/src` on the include path.  It holds the schema, opens
 every connection and resolves the file's location (`shared_data/README.md`);
 its backup and check functions are used by Hermit OS Database Manager
@@ -123,8 +123,8 @@ dev/                    (gitignored) data/, test/, snapshots/
 
 Every `src/*.c` and `src/*.m` is compiled — delete a file you no longer use.
 A `.c` file is part of the core (and so of the seeder and the tests) only if
-it is listed in `CORE_SRCS`; `../../lib/shared_data/src/shared_db.c` is added to
-the core as `build/shared_db.o`.
+it is listed in `CORE_SRCS`; `../../lib/shared_data/src/*.c` is added to
+the core.
 
 The names — app name, bundle name, bundle identifier, data folder,
 environment variable, lock file — are defined once, in `src/identity.h`;

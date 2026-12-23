@@ -293,7 +293,7 @@ test_push_tags(OnDatabase *db)
     gint64 note = on_note_new_from_text(db, "Work", "Tagged\n! Send the quote");
     gint64 uid  = nth_uid(db, note, 0);
     GList *tags = on_db_note_tags(db, note);
-    check(uid != 0 && g_list_length(tags) == 1 && strcmp(((OnTag *)tags->data)->name, "Work") == 0,
+    check(uid != 0 && g_list_length(tags) == 1 && strcmp(((shared_tag *)tags->data)->name, "Work") == 0,
           "push tags: a note born with a tag has it, and its line a uid");
     on_db_tag_list_free(tags);
     check(task_tag_count(db, uid, SHARED_DB_ACTION_LIST_NAME) == 1 && task_tag_count(db, uid, "Work") == 1,

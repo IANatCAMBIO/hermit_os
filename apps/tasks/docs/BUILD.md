@@ -45,8 +45,8 @@ there when it is not on `PATH`.
 
 ### The shared database module
 
-`shared_data/src/shared_db.c` is compiled into the core with this
-project's flags (it becomes `build/shared_db.o`, linked into the app, the
+The files of `shared_data/src` are compiled into the core with this
+project's flags (`build/shared_db.o` and the others, linked into the app, the
 tests, the seed tool and ui-check), and `shared_data/src` is on the include
 path.  The Makefile takes it from
 

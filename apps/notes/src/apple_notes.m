@@ -1318,7 +1318,7 @@ current_state(OnDatabase *db, gint64 note_id, pushed_state_t *state)
     NSMutableArray *names = [NSMutableArray array];
     GList *tags = on_db_note_tags(db, note_id);
     for (GList *l = tags; l != NULL; l = l->next) {
-        [names addObject:@(((OnTag *)l->data)->name)];
+        [names addObject:@(((shared_tag *)l->data)->name)];
     }
     on_db_tag_list_free(tags);
     state->tags = [names componentsJoinedByString:@" "];

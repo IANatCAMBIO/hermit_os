@@ -174,26 +174,26 @@ test_stamps(TaskApp *app)
  *
  * Inputs:
  *   app   — the fixture
- *   scope — TASK_TAGS_CARRIED or TASK_TAGS_ALL
+ *   scope — SHARED_TAGS_CARRIED or SHARED_TAGS_ALL
  *   name  — the tag's name (exact spelling)
  *
  * Output:
  *   TRUE when listed.
  */
 static gboolean
-tag_listed(TaskApp *app, TaskTagScope scope, const char *name)
+tag_listed(TaskApp *app, shared_tags_scope scope, const char *name)
 {
     GPtrArray *tags  = task_db_tags(app->db, scope);
     gboolean   found = FALSE;
     for (guint i = 0; i < tags->len && !found; i++)
-        found = strcmp(((const TaskTag *)g_ptr_array_index(tags, i))->name, name) == 0;
+        found = strcmp(((const shared_tag *)g_ptr_array_index(tags, i))->name, name) == 0;
     task_ptr_array_free_tags(tags);
     return found;
 }
 
 /*
  * test_shared_tags — the tags are Notes' too: a tag only a note carries is
- * offered (TASK_TAGS_ALL) but not shown (TASK_TAGS_CARRIED); tagging a task
+ * offered (SHARED_TAGS_ALL) but not shown (SHARED_TAGS_CARRIED); tagging a task
  * with it, in any case, uses the note's spelling; the tag outlives the
  * task's letting go while the note carries it; Tasks' favorite flag is its
  * own.
@@ -210,17 +210,17 @@ test_shared_tags(TaskApp *app)
                  "INSERT INTO note_tags (note_id, tag_id, in_field)"
                  " SELECT (SELECT MAX(id) FROM notes), id, 1 FROM tags WHERE name = 'Summit';",
                  NULL, NULL, NULL);
-    check(tag_listed(app, TASK_TAGS_ALL, "Summit") &&
-          !tag_listed(app, TASK_TAGS_CARRIED, "Summit"),
+    check(tag_listed(app, SHARED_TAGS_ALL, "Summit") &&
+          !tag_listed(app, SHARED_TAGS_CARRIED, "Summit"),
           "shared tags: a note's tag is offered, not shown");
 
     gint64   id  = task_db_task_create(app->db, 0, "rerun the reports", "Shared");
-    TaskTag *tag = task_db_tag_find(app->db, "SUMMIT");
+    shared_tag *tag = task_db_tag_find(app->db, "SUMMIT");
     check(id > 0 && tag != NULL && task_db_task_tag_add(app->db, id, "summit") == tag->id &&
-          tag_listed(app, TASK_TAGS_CARRIED, "Summit"),
+          tag_listed(app, SHARED_TAGS_CARRIED, "Summit"),
           "shared tags: a task takes the note's tag, its spelling kept, and shows it");
     check(task_db_tag_set_favorite(app->db, tag->id, TRUE), "shared tags: favorite in Tasks");
-    task_tag_free(tag);
+    shared_tag_free(tag);
     tag = task_db_tag_find(app->db, "Summit");
     check(tag != NULL && tag->favorite, "shared tags: Tasks' favorite flag reads back");
     sqlite3_stmt *st = NULL;
@@ -233,10 +233,10 @@ test_shared_tags(TaskApp *app)
     check(notes_flag == 1, "shared tags: Notes' favorite flag is its own");
 
     check(tag != NULL && task_db_task_tag_remove(app->db, id, tag->id) == 1 &&
-          !tag_listed(app, TASK_TAGS_CARRIED, "Summit") &&
-          tag_listed(app, TASK_TAGS_ALL, "Summit"),
+          !tag_listed(app, SHARED_TAGS_CARRIED, "Summit") &&
+          tag_listed(app, SHARED_TAGS_ALL, "Summit"),
           "shared tags: the task lets go; the note still carries it");
-    task_tag_free(tag);
+    shared_tag_free(tag);
 }
 
 /*
@@ -256,7 +256,7 @@ tag_names_of(TaskApp *app, gint64 id)
     GString   *names = g_string_new("");
     for (guint i = 0; i < tags->len; i++) {
         if (i > 0) g_string_append_c(names, ',');
-        g_string_append(names, ((const TaskTag *)g_ptr_array_index(tags, i))->name);
+        g_string_append(names, ((const shared_tag *)g_ptr_array_index(tags, i))->name);
     }
     task_ptr_array_free_tags(tags);
     return g_string_free(names, FALSE);
@@ -284,7 +284,7 @@ test_action_tag(TaskApp *app)
     fixture_link_to_note(app, in_w, "Meeting");
     fixture_link_to_note(app, in_h, "Home");
 
-    TaskTag *action = task_db_tag_find(app->db, SHARED_DB_ACTION_LIST_NAME);
+    shared_tag *action = task_db_tag_find(app->db, SHARED_DB_ACTION_LIST_NAME);
     check(action != NULL && strcmp(action->emoji, SHARED_DB_ACTION_LIST_EMOJI) == 0,
           "action tag: Notes' items carry it, with Notes' emoji");
     gchar *names = tag_names_of(app, in_w);
@@ -306,7 +306,7 @@ test_action_tag(TaskApp *app)
     task_db_task_delete(app->db, in_h);
     check(task_db_tag_get(app->db, action->id) == NULL,
           "action tag: it goes with the last Notes item");
-    task_tag_free(action);
+    shared_tag_free(action);
     (void)plain;
 }
 
@@ -430,8 +430,8 @@ test_tombstones(TaskApp *app)
     names = tag_names_of(app, old);
     check(strcmp(names, "Extra,Tombs") == 0, "tags: ... and the one it was given");
     g_free(names);
-    TaskTag *tombs = task_db_tag_find(app->db, "Tombs");
-    TaskTag *extra = task_db_tag_find(app->db, "Extra");
+    shared_tag *tombs = task_db_tag_find(app->db, "Tombs");
+    shared_tag *extra = task_db_tag_find(app->db, "Extra");
     check(task_db_task_tag_remove(app->db, sub, tombs->id) == 1,
           "tags: a live task's last tag can be taken off (schema 201)");
     names = tag_names_of(app, sub);
@@ -440,7 +440,7 @@ test_tombstones(TaskApp *app)
     check(task_db_task_tag_remove(app->db, old, tombs->id) == 1 &&
           task_db_task_tag_remove(app->db, old, extra->id) == 1,
           "tags: one tag, then the other, both come off");
-    task_tag_free(extra);
+    shared_tag_free(extra);
 
     snprintf(sql, sizeof sql, "UPDATE tasks SET deleted = 1, updated_at = 1 WHERE id = %lld",
              (long long)old);
@@ -452,7 +452,7 @@ test_tombstones(TaskApp *app)
 
     check(task_db_tasks_delete_done(app->db, tombs->id) == 1,
           "tombstone: deleting a tag's done tasks counts the top-level ones");
-    task_tag_free(tombs);
+    shared_tag_free(tombs);
     check(task_column(app, done, "deleted") == 1 &&
           task_column(app, kid, "deleted") == 1,
           "tombstone: ... and takes their live subtasks");

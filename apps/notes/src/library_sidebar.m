@@ -158,7 +158,7 @@ fixed_item(on_sb_kind_t kind)
  * Output: the item.
  */
 static SidebarItem *
-tag_item(const OnTag *t)
+tag_item(const shared_tag *t)
 {
     SidebarItem *it = item_new(on_sb_tag, t->id, shared_ui_tag_label(@(t->emoji), @(t->name)), @(t->name));
     it.favorite = t->favorite;
@@ -279,7 +279,7 @@ build_roots
     if (on_library_sb_row_shown(self.lib, on_sb_actions))
         [roots addObject:fixed_item(on_sb_actions)];
 
-    GList *tags = on_db_tag_list(db, ON_TAGS_CARRIED);
+    GList *tags = on_db_tag_list(db, SHARED_TAGS_CARRIED);
     if (tags != NULL) {
         [roots addObject:fixed_item(on_sb_tags_header)];
         for (GList *l = tags; l != NULL; l = l->next)

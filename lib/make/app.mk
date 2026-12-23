@@ -111,6 +111,7 @@ SHARED_UI_DIR   ?= $(HERMIT_ROOT)/lib/shared_ui
 SHARED_DATA_DIR ?= $(HERMIT_ROOT)/lib/shared_data
 SHARED_UI       ?= $(basename $(notdir $(wildcard $(SHARED_UI_DIR)/src/*.m)))
 SHARED_UI_OBJS   = $(patsubst %,build/%.o,$(SHARED_UI))
+SHARED_DATA_OBJS = $(patsubst $(SHARED_DATA_DIR)/src/%.c,build/%.o,$(wildcard $(SHARED_DATA_DIR)/src/*.c))
 ifeq ($(and $(wildcard $(SHARED_UI_DIR)/src/shared_ui.m),$(wildcard $(SHARED_DATA_DIR)/src/shared_db.c)),)
 $(error $(SHARED_UI_DIR) or $(SHARED_DATA_DIR) not found: expected under lib/ in the Hermit OS repository)
 endif
@@ -179,7 +180,7 @@ build/%.o: src/%.m $(MAKEFILES_USED) | build
 build/%.o: $(SHARED_UI_DIR)/src/%.m $(MAKEFILES_USED) | build
 	$(CC) $(MFLAGS) -c -o $@ $<
 
-build/shared_db.o: $(SHARED_DATA_DIR)/src/shared_db.c $(MAKEFILES_USED) | build
+build/%.o: $(SHARED_DATA_DIR)/src/%.c $(MAKEFILES_USED) | build
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 -include $(wildcard build/*.d)

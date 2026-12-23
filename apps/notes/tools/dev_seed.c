@@ -384,10 +384,10 @@ seed(OnApp *app, GBytes *image, GBytes *photo)
         { "Reading", "\xf0\x9f\x93\x9a", FALSE },
     };
     for (gsize i = 0; i < G_N_ELEMENTS(looks) && ok; i++) {
-        OnTag *tag = on_db_tag_find(db, looks[i].name);
+        shared_tag *tag = on_db_tag_find(db, looks[i].name);
         ok = tag != NULL && on_db_tag_set_emoji(db, tag->id, looks[i].emoji) &&
              on_db_tag_set_favorite(db, tag->id, looks[i].favorite);
-        on_db_tag_free(tag);
+        shared_tag_free(tag);
     }
 
     /* Forty filler notes a day apart, for list scrolling and sorting.      */

@@ -241,9 +241,9 @@ test_collect(TaskApp *app)
     gint64 stamp = task_db_task_create(app->db, b, "find a stamp", NULL);
     task_db_task_set_status(app->db, c, TASK_STATUS_DONE);
 
-    TaskTag   *chores = task_db_tag_find(app->db, "chores");
+    shared_tag   *chores = task_db_tag_find(app->db, "chores");
     task_sel_t sel    = { task_sel_tag, chores->id };
-    task_tag_free(chores);
+    shared_tag_free(chores);
     task_pane_content_t *content = task_pane_collect(app, sel, NULL);
     check(content->rows->count == 4 && strcmp(content->status_text, "#Chores") == 0 &&
           content->rows->rows[1]->id == b && content->rows->rows[2]->id == stamp,
@@ -308,18 +308,18 @@ test_collect(TaskApp *app)
     check(content->rows->count == 0 && strcmp(content->status_text, "All Favorites") == 0,
           "favorites: empty while no tag is a favorite");
     task_pane_content_free(content);
-    TaskTag *fav_tag = task_db_tag_find(app->db, "Chores");
+    shared_tag *fav_tag = task_db_tag_find(app->db, "Chores");
     task_db_tag_set_favorite(app->db, fav_tag->id, TRUE);
-    TaskTag *again = task_db_tag_get(app->db, fav_tag->id);
+    shared_tag *again = task_db_tag_get(app->db, fav_tag->id);
     check(again != NULL && again->favorite, "favorites: a tag is made a favorite");
-    task_tag_free(again);
+    shared_tag_free(again);
     content = task_pane_collect(app, fav, NULL);
     GPtrArray *tagged = task_db_tasks_tagged(app->db, fav_tag->id);
     check(content->rows->count == tagged->len, "favorites: the favorite tag's tasks");
     task_ptr_array_free_tasks(tagged);
     task_pane_content_free(content);
     task_db_tag_set_favorite(app->db, fav_tag->id, FALSE);
-    task_tag_free(fav_tag);
+    shared_tag_free(fav_tag);
 
     (void)a;
 }
@@ -348,10 +348,10 @@ test_notes_item(TaskApp *app)
           strcmp(row->lines[0].text, row->title) == 0,
           "notes item: the row shows the title as it is");
     task_row_free(row);
-    TaskTag *tag = task_db_tag_find(app->db, SHARED_DB_ACTION_LIST_NAME);
+    shared_tag *tag = task_db_tag_find(app->db, SHARED_DB_ACTION_LIST_NAME);
     check(tag != NULL && strcmp(tag->emoji, SHARED_DB_ACTION_LIST_EMOJI) == 0,
           "notes item: it carries the action tag");
-    task_tag_free(tag);
+    shared_tag_free(tag);
 }
 
 /*
@@ -364,10 +364,10 @@ test_notes_item(TaskApp *app)
 static void
 test_new_task_tag(TaskApp *app)
 {
-    TaskTag   *rows = task_db_tag_find(app->db, "Rows");
+    shared_tag   *rows = task_db_tag_find(app->db, "Rows");
     task_sel_t tsel = { task_sel_tag, rows->id };
     task_sel_t all  = task_sel_default();
-    task_tag_free(rows);
+    shared_tag_free(rows);
 
     gchar *name = task_sel_new_task_tag(app, tsel);
     check(name != NULL && strcmp(name, "Rows") == 0, "new task: a selected tag is used");

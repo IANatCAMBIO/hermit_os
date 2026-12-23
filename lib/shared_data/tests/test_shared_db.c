@@ -14,6 +14,7 @@
 #define _DARWIN_C_SOURCE
 
 #include "shared_db.h"
+#include "shared_tags.h"
 #include "shared_db_internal.h"
 
 #include <dirent.h>
@@ -3480,6 +3481,64 @@ test_migrated_behind(void)
 }
 
 /*
+ * test_tags — the tags both apps share (shared_tags.h) and the joined
+ * transactions under them (shared_query.h).
+ */
+static void
+test_tags(void)
+{
+    char *err  = NULL;
+    char *path = NULL;
+    asprintf(&path, "%s/tags.db", test_dir);
+    shared_db *db = shared_db_open(path, &err);
+    CHECK(db != NULL, "open: %s", err ? err : "?");
+    free(path);
+    if (db == NULL) {
+        free(err);
+        return;
+    }
+    CHECK(shared_db_run(db, "INSERT INTO tags (name) VALUES ('work'), ('Acme')"), "two tags");
+
+    sqlite3_stmt *st    = shared_tags_query(db, SHARED_TAGS_OF_TASKS, SHARED_TAGS_ALL);
+    shared_tag   *first = shared_tag_next(st);
+    shared_tag   *next  = shared_tag_next(st);
+    CHECK(first != NULL && strcmp(first->name, "Acme") == 0 && first->emoji[0] == '\0', "in order of name");
+    CHECK(next != NULL && strcmp(next->name, "work") == 0 && shared_tag_next(st) == NULL, "and no more");
+    sqlite3_finalize(st);
+    shared_tag_free(first);
+    shared_tag_free(next);
+    st = shared_tags_query(db, SHARED_TAGS_OF_NOTES, SHARED_TAGS_CARRIED);
+    CHECK(st != NULL && shared_tag_next(st) == NULL, "no note carries one");
+    sqlite3_finalize(st);
+
+    shared_tag *work = shared_tag_find(db, SHARED_TAGS_OF_NOTES, "  WORK\n");
+    CHECK(work != NULL, "found in any case, trimmed");
+    CHECK(shared_tag_find(db, SHARED_TAGS_OF_NOTES, "wor") == NULL, "not by a part");
+    if (work != NULL) {
+        CHECK(shared_tag_set_emoji(db, work->id, " * "), "emoji written");
+        CHECK(shared_tag_set_favorite(db, SHARED_TAGS_OF_NOTES, work->id, true), "favorite written");
+        shared_tag *notes = shared_tag_get(db, SHARED_TAGS_OF_NOTES, work->id);
+        shared_tag *tasks = shared_tag_get(db, SHARED_TAGS_OF_TASKS, work->id);
+        CHECK(notes != NULL && notes->favorite && strcmp(notes->emoji, "*") == 0, "a favorite in Notes");
+        CHECK(tasks != NULL && !tasks->favorite && strcmp(tasks->emoji, "*") == 0, "not in Tasks");
+        shared_tag_free(notes);
+        shared_tag_free(tasks);
+
+        bool outer = false, inner = true;
+        CHECK(shared_db_join(db, &outer) && outer, "the first join begins");
+        CHECK(shared_db_join(db, &inner) && !inner, "the second joins it");
+        CHECK(shared_tag_set_emoji(db, work->id, "x"), "a write inside");
+        CHECK(!shared_db_leave(db, inner, false), "the inner failure is reported");
+        CHECK(!shared_db_leave(db, outer, false), "and the owner rolls back");
+        tasks = shared_tag_get(db, SHARED_TAGS_OF_TASKS, work->id);
+        CHECK(tasks != NULL && strcmp(tasks->emoji, "*") == 0, "nothing of it stays");
+        shared_tag_free(tasks);
+    }
+    shared_tag_free(work);
+    shared_db_close(db);
+}
+
+/*
  * main — run every test against $SHARED_DB_TEST_DIR.
  *
  * Inputs:  none (environment: SHARED_DB_TEST_DIR, a dev/test directory).
@@ -3525,6 +3584,7 @@ main(void)
     test_backup_policy();
     test_restore();
     test_check();
+    test_tags();
     test_stress();
     if (failures != 0) {
         fprintf(stderr, "%d check(s) failed\n", failures);

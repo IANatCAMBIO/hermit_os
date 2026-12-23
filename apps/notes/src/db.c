@@ -25,24 +25,6 @@
 #define ACTION_COLS "note_id, ord, text, done, due, uid"
 
 /* ---------------------------------------------------------------------------
- * exec_simple() — run a parameterless SQL string, logging any error.
- *   db  — open database.
- *   sql — SQL text to execute.
- * Returns TRUE if the statement(s) executed without error.
- * ------------------------------------------------------------------------- */
-static gboolean
-exec_simple(OnDatabase *db, const char *sql)
-{
-    char *errmsg = NULL;                 /* sqlite-allocated error string   */
-    if (sqlite3_exec(db->handle, sql, NULL, NULL, &errmsg) != SQLITE_OK) {
-        g_warning("db: exec failed: %s (sql: %.80s)", errmsg, sql);
-        sqlite3_free(errmsg);
-        return FALSE;
-    }
-    return TRUE;
-}
-
-/* ---------------------------------------------------------------------------
  * txn_begin() — start a write transaction (shared_db_begin: BEGIN
  * IMMEDIATE, so a busy file is waited for up front and a write never fails
  * half-way with SQLITE_BUSY) — or JOIN the caller's, when one is already
@@ -56,17 +38,10 @@ exec_simple(OnDatabase *db, const char *sql)
 static gboolean
 txn_begin(OnDatabase *db, gboolean *own)
 {
-    *own = FALSE;
-    if (sqlite3_get_autocommit(db->handle) == 0)
-        return TRUE;
-    char *err = NULL;                /* the module's message               */
-    if (shared_db_begin(db->shared, &err) != 0) {
-        g_warning("db: cannot begin a transaction: %s", err != NULL ? err : "?");
-        free(err);
-        return FALSE;
-    }
-    *own = TRUE;
-    return TRUE;
+    bool began = false;
+    bool open  = shared_db_join(db->shared, &began);
+    *own = began;
+    return open;
 }
 
 /* One hook registered with on_db_txn_on_end.                               */
@@ -111,49 +86,10 @@ txn_end(OnDatabase *db, gboolean own, gboolean ok)
 {
     if (!own)
         return ok;
-    gboolean committed = FALSE;      /* the work is in the file             */
-    char    *err       = NULL;       /* the module's message                */
-    if (!ok) {
-        shared_db_rollback(db->shared);
-    } else if (shared_db_commit(db->shared, &err) != 0) {
-        g_warning("db: commit failed: %s", err != NULL ? err : "?");
-        free(err);
-    } else {
-        committed = TRUE;
-    }
+    gboolean committed = shared_db_leave(db->shared, true, ok);
     txn_run_hooks(db, committed);
     return committed;
 }
-
-/* ---------------------------------------------------------------------------
- * prepare() — wrap sqlite3_prepare_v2 with error logging.
- *   db  — open database.
- *   sql — single SQL statement with '?' placeholders.
- * Returns a prepared statement to finalize with sqlite3_finalize(), or
- * NULL on error.
- * ------------------------------------------------------------------------- */
-static sqlite3_stmt *
-prepare(OnDatabase *db, const char *sql)
-{
-    sqlite3_stmt *stmt = NULL;           /* the compiled statement          */
-    if (sqlite3_prepare_v2(db->handle, sql, -1, &stmt, NULL) != SQLITE_OK) {
-        g_warning("db: prepare failed: %s (sql: %.80s)",
-                  sqlite3_errmsg(db->handle), sql);
-        return NULL;
-    }
-    return stmt;
-}
-
-/* ---------------------------------------------------------------------------
- * stmt_done() — run a fully-bound single DML statement to completion.
- *   db   — open database (for the error message).
- *   stmt — prepared and bound statement, or NULL (a failed prepare);
- *          consumed (finalized) in every case.
- * Steps once and logs a g_warning() on anything but SQLITE_DONE.
- * Returns TRUE when the statement completed.
- * ------------------------------------------------------------------------- */
-static gboolean
-stmt_done(OnDatabase *db, sqlite3_stmt *stmt);      /* see stmt_finish below */
 
 /* stmt_cache_finalize() — GDestroyNotify wrapper for sqlite3_finalize,
  * used as the value-destroy function of stmt_cache.                          */
@@ -176,57 +112,38 @@ static sqlite3_stmt *
 cached_prepare(OnDatabase *db, const char *sql)
 {
     if (db->stmt_cache == NULL)
-        return prepare(db, sql);
+        return shared_db_prepare(db->shared, sql);
     sqlite3_stmt *stmt = g_hash_table_lookup(db->stmt_cache, sql);
     if (stmt != NULL) {
         sqlite3_reset(stmt);
         sqlite3_clear_bindings(stmt);
         return stmt;
     }
-    stmt = prepare(db, sql);
+    stmt = shared_db_prepare(db->shared, sql);
     if (stmt != NULL)
         g_hash_table_insert(db->stmt_cache, (gpointer)sql, stmt);
     return stmt;
 }
 
 /* ---------------------------------------------------------------------------
- * stmt_finish() — run a fully-bound single DML statement to completion and
- * dispose of it according to who owns it.  The shared body of stmt_done()
- * and cached_stmt_done(), which differ only in that.
- *   cached — TRUE for a statement the cache owns (reset + clear bindings,
- *            never finalize); FALSE for a one-off (finalize).
+ * cached_stmt_done() — run a fully-bound cached DML statement, then reset
+ * it for reuse: the cache owns it, so unlike shared_db_finish this never
+ * finalizes it.
+ *   db   — open database.
+ *   stmt — cached_prepare's statement; NULL counts as a failure.
+ * Returns TRUE when the statement completed.
  * ------------------------------------------------------------------------- */
 static gboolean
-stmt_finish(OnDatabase *db, sqlite3_stmt *stmt, gboolean cached)
+cached_stmt_done(OnDatabase *db, sqlite3_stmt *stmt)
 {
     if (stmt == NULL)
         return FALSE;
     gboolean ok = sqlite3_step(stmt) == SQLITE_DONE;
     if (!ok)
         g_warning("db: statement failed: %s", sqlite3_errmsg(db->handle));
-    if (cached) {
-        sqlite3_reset(stmt);
-        sqlite3_clear_bindings(stmt);
-    } else {
-        sqlite3_finalize(stmt);
-    }
+    sqlite3_reset(stmt);
+    sqlite3_clear_bindings(stmt);
     return ok;
-}
-
-static gboolean
-stmt_done(OnDatabase *db, sqlite3_stmt *stmt)
-{
-    return stmt_finish(db, stmt, FALSE);
-}
-
-/* ---------------------------------------------------------------------------
- * cached_stmt_done() — execute a cached DML statement then reset it for
- * reuse.  Unlike stmt_done(), the statement is NOT finalized.
- * ------------------------------------------------------------------------- */
-static gboolean
-cached_stmt_done(OnDatabase *db, sqlite3_stmt *stmt)
-{
-    return stmt_finish(db, stmt, TRUE);
 }
 
 /* ---------------------------------------------------------------------------
@@ -239,7 +156,7 @@ cached_stmt_done(OnDatabase *db, sqlite3_stmt *stmt)
 static gint64
 query_int64(OnDatabase *db, const char *sql, gint64 bind_id)
 {
-    sqlite3_stmt *stmt = prepare(db, sql);
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, sql);
     if (stmt == NULL)
         return 0;
     if (bind_id >= 0)
@@ -362,7 +279,7 @@ bulk_ids(OnDatabase *db, const char *sql, const gint64 *ids, gsize n)
     if (!txn_begin(db, &own))
         return FALSE;
 
-    sqlite3_stmt *stmt = prepare(db, sql);
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, sql);
     if (stmt == NULL)
         return txn_end(db, own, FALSE);
 
@@ -385,7 +302,7 @@ bulk_ids(OnDatabase *db, const char *sql, const gint64 *ids, gsize n)
 gint64
 on_db_note_create(OnDatabase *db)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "INSERT INTO notes (created_at, updated_at) "
         "VALUES (strftime('%s','now'), strftime('%s','now'))");
     if (stmt == NULL)
@@ -601,7 +518,7 @@ on_db_note_files_keep(OnDatabase *db, gint64 note_id, const gint64 *keep,
                                    keep[i]);
         g_string_append_c(sql, ')');
     }
-    sqlite3_stmt *stmt = n == 0 ? cached_prepare(db, all) : prepare(db, sql->str);
+    sqlite3_stmt *stmt = n == 0 ? cached_prepare(db, all) : shared_db_prepare(db->shared, sql->str);
     gboolean ok = FALSE;
     if (stmt != NULL) {
         sqlite3_bind_int64(stmt, 1, note_id);
@@ -694,7 +611,7 @@ on_db_note_save(OnDatabase *db, gint64 id, const gchar *title,
 gchar *
 on_db_note_body_text(OnDatabase *db, gint64 id)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT body_text FROM notes WHERE id=?");
     if (stmt == NULL)
         return NULL;
@@ -713,13 +630,13 @@ on_db_note_body_text(OnDatabase *db, gint64 id)
 gboolean
 on_db_note_set_body_text(OnDatabase *db, gint64 id, const gchar *body_text)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "UPDATE notes SET body_text=? WHERE id=? AND body_text IS NULL");
     if (stmt != NULL) {
         sqlite3_bind_text(stmt, 1, body_text, -1, SQLITE_TRANSIENT);
         sqlite3_bind_int64(stmt, 2, id);
     }
-    return stmt_done(db, stmt);
+    return shared_db_finish(db->shared, stmt);
 }
 
 /*
@@ -728,13 +645,13 @@ on_db_note_set_body_text(OnDatabase *db, gint64 id, const gchar *body_text)
 gboolean
 on_db_note_set_updated_at(OnDatabase *db, gint64 id, gint64 ts)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "UPDATE notes SET updated_at=? WHERE id=?");
     if (stmt != NULL) {
         sqlite3_bind_int64(stmt, 1, ts);
         sqlite3_bind_int64(stmt, 2, id);
     }
-    return stmt_done(db, stmt);
+    return shared_db_finish(db->shared, stmt);
 }
 
 /*
@@ -745,7 +662,7 @@ on_db_note_load(OnDatabase *db, gint64 id, guint8 **out, gsize *out_len)
 {
     *out     = NULL;
     *out_len = 0;
-    sqlite3_stmt *stmt = prepare(db, "SELECT content FROM notes WHERE id=?");
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, "SELECT content FROM notes WHERE id=?");
     if (stmt == NULL)
         return FALSE;
     sqlite3_bind_int64(stmt, 1, id);
@@ -792,7 +709,7 @@ meta_from_row(sqlite3_stmt *stmt)
 OnNoteMeta *
 on_db_note_get(OnDatabase *db, gint64 id)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT " NOTE_META_COLS " "
         "FROM notes WHERE id=?");
     if (stmt == NULL)
@@ -847,7 +764,7 @@ run_meta_query_cached(sqlite3_stmt *stmt)
 static GList *
 meta_query(OnDatabase *db, const char *sql)
 {
-    sqlite3_stmt *stmt = prepare(db, sql);
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, sql);
     return (stmt != NULL) ? run_meta_query(stmt) : NULL;
 }
 
@@ -892,13 +809,13 @@ on_db_note_list_recent(OnDatabase *db)
 gboolean
 on_db_note_set_pinned(OnDatabase *db, gint64 id, gboolean pinned)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "UPDATE notes SET pinned=? WHERE id=?");
     if (stmt != NULL) {
         sqlite3_bind_int(stmt, 1, pinned ? 1 : 0);
         sqlite3_bind_int64(stmt, 2, id);
     }
-    return stmt_done(db, stmt);
+    return shared_db_finish(db->shared, stmt);
 }
 
 /*
@@ -966,34 +883,23 @@ on_db_note_list_ids(GList *notes, gsize *n)
  * nothing carries any more
  * ========================================================================= */
 
-/* The columns run_tag_query reads, over the tags table aliased g.          */
-#define TAG_COLS "g.id, g.name, g.emoji, g.favorite_notes"
-
 /* ---------------------------------------------------------------------------
- * run_tag_query() — step a prepared statement whose columns are TAG_COLS,
- * then (when `sources`) in_field and in_text, and collect the rows as
- * OnTag structs.  Finalizes `stmt`.
- * Returns a GList of OnTag*; free with on_db_tag_list_free().
+ * tag_list() — the tags a query yields; finalizes it.
+ *   stmt    — the bound query, or NULL (no tags).
+ *   sources — whether columns 4 and 5 are in_field and in_text.
+ * Returns a GList of shared_tag*; free with on_db_tag_list_free().
  * ------------------------------------------------------------------------- */
 static GList *
-run_tag_query(sqlite3_stmt *stmt, gboolean sources)
+tag_list(sqlite3_stmt *stmt, gboolean sources)
 {
-    GList *out = NULL;                   /* accumulated OnTag* rows         */
-    while (shared_db_next_row(stmt, NULL)) {
-        OnTag *t = g_new0(OnTag, 1);
-        t->id       = sqlite3_column_int64(stmt, 0);
-        t->name     = g_strdup((const gchar *)sqlite3_column_text(stmt, 1));
-        t->emoji    = g_strdup((const gchar *)sqlite3_column_text(stmt, 2));
-        t->favorite = sqlite3_column_int(stmt, 3) != 0;
+    GList      *out = NULL;              /* the tags, last first            */
+    shared_tag *tag = NULL;
+    while ((tag = shared_tag_next(stmt)) != NULL) {
         if (sources) {
-            t->in_field = sqlite3_column_int(stmt, 4) != 0;
-            t->in_text  = sqlite3_column_int(stmt, 5) != 0;
+            tag->in_field = sqlite3_column_int(stmt, 4) != 0;
+            tag->in_text  = sqlite3_column_int(stmt, 5) != 0;
         }
-        if (t->name == NULL)
-            t->name = g_strdup("");
-        if (t->emoji == NULL)
-            t->emoji = g_strdup("");
-        out = g_list_prepend(out, t);
+        out = g_list_prepend(out, tag);
     }
     sqlite3_finalize(stmt);
     return g_list_reverse(out);
@@ -1003,27 +909,9 @@ run_tag_query(sqlite3_stmt *stmt, gboolean sources)
  * on_db_tag_list — see db.h.
  */
 GList *
-on_db_tag_list(OnDatabase *db, OnTagScope scope)
+on_db_tag_list(OnDatabase *db, shared_tags_scope scope)
 {
-    sqlite3_stmt *stmt = prepare(db, scope == ON_TAGS_ALL
-        ? "SELECT " TAG_COLS " FROM tags g ORDER BY g.name COLLATE NOCASE, g.id"
-        : "SELECT " TAG_COLS " FROM tags g WHERE EXISTS (SELECT 1 FROM note_tags nt"
-          " JOIN notes n ON n.id = nt.note_id WHERE nt.tag_id = g.id AND n."
-          SHARED_DB_NOTE_VISIBLE_SQL ") ORDER BY g.name COLLATE NOCASE, g.id");
-    return stmt != NULL ? run_tag_query(stmt, FALSE) : NULL;
-}
-
-/*
- * on_db_tag_free — see db.h.
- */
-void
-on_db_tag_free(OnTag *tag)
-{
-    if (tag == NULL)
-        return;
-    g_free(tag->name);
-    g_free(tag->emoji);
-    g_free(tag);
+    return tag_list(shared_tags_query(db->shared, SHARED_TAGS_OF_NOTES, scope), FALSE);
 }
 
 /*
@@ -1032,51 +920,25 @@ on_db_tag_free(OnTag *tag)
 void
 on_db_tag_list_free(GList *tags)
 {
-    g_list_free_full(tags, (GDestroyNotify)on_db_tag_free);
-}
-
-/* first_tag() — the first tag of a run_tag_query list (the rest freed), or
- * NULL for an empty one.                                                   */
-static OnTag *
-first_tag(GList *tags)
-{
-    OnTag *tag = NULL;                   /* the result, taken out of the list */
-    if (tags != NULL) {
-        tag = tags->data;
-        tags->data = NULL;
-    }
-    on_db_tag_list_free(tags);
-    return tag;
+    g_list_free_full(tags, (GDestroyNotify)shared_tag_free);
 }
 
 /*
  * on_db_tag_get — see db.h.
  */
-OnTag *
+shared_tag *
 on_db_tag_get(OnDatabase *db, gint64 id)
 {
-    sqlite3_stmt *stmt = prepare(db, "SELECT " TAG_COLS " FROM tags g WHERE g.id=?");
-    if (stmt == NULL)
-        return NULL;
-    sqlite3_bind_int64(stmt, 1, id);
-    return first_tag(run_tag_query(stmt, FALSE));
+    return shared_tag_get(db->shared, SHARED_TAGS_OF_NOTES, id);
 }
 
 /*
  * on_db_tag_find — see db.h.
  */
-OnTag *
+shared_tag *
 on_db_tag_find(OnDatabase *db, const gchar *name)
 {
-    gchar        *clean = g_strstrip(g_strdup(name != NULL ? name : ""));
-    sqlite3_stmt *stmt  = prepare(db, "SELECT " TAG_COLS " FROM tags g WHERE g.name=?");
-    if (stmt == NULL) {
-        g_free(clean);
-        return NULL;
-    }
-    sqlite3_bind_text(stmt, 1, clean, -1, SQLITE_TRANSIENT);
-    g_free(clean);
-    return first_tag(run_tag_query(stmt, FALSE));
+    return shared_tag_find(db->shared, SHARED_TAGS_OF_NOTES, name);
 }
 
 /*
@@ -1085,14 +947,7 @@ on_db_tag_find(OnDatabase *db, const gchar *name)
 gboolean
 on_db_tag_set_emoji(OnDatabase *db, gint64 id, const gchar *emoji)
 {
-    gchar        *clean = g_strstrip(g_strdup(emoji != NULL ? emoji : ""));
-    sqlite3_stmt *stmt  = prepare(db, "UPDATE tags SET emoji=? WHERE id=?");
-    if (stmt != NULL) {
-        sqlite3_bind_text(stmt, 1, clean, -1, SQLITE_TRANSIENT);
-        sqlite3_bind_int64(stmt, 2, id);
-    }
-    g_free(clean);
-    return stmt_done(db, stmt);
+    return shared_tag_set_emoji(db->shared, id, emoji);
 }
 
 /*
@@ -1101,12 +956,7 @@ on_db_tag_set_emoji(OnDatabase *db, gint64 id, const gchar *emoji)
 gboolean
 on_db_tag_set_favorite(OnDatabase *db, gint64 id, gboolean favorite)
 {
-    sqlite3_stmt *stmt = prepare(db, "UPDATE tags SET favorite_notes=? WHERE id=?");
-    if (stmt != NULL) {
-        sqlite3_bind_int(stmt, 1, favorite ? 1 : 0);
-        sqlite3_bind_int64(stmt, 2, id);
-    }
-    return stmt_done(db, stmt);
+    return shared_tag_set_favorite(db->shared, SHARED_TAGS_OF_NOTES, id, favorite);
 }
 
 /*
@@ -1115,14 +965,14 @@ on_db_tag_set_favorite(OnDatabase *db, gint64 id, gboolean favorite)
 GList *
 on_db_note_tags(OnDatabase *db, gint64 note_id)
 {
-    sqlite3_stmt *stmt = prepare(db,
-        "SELECT " TAG_COLS ", nt.in_field, nt.in_text FROM note_tags nt"
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
+        "SELECT " SHARED_TAG_COLUMNS(notes) ", nt.in_field, nt.in_text FROM note_tags nt"
         " JOIN tags g ON g.id = nt.tag_id WHERE nt.note_id=?"
         " ORDER BY g.name COLLATE NOCASE, g.id");
     if (stmt == NULL)
         return NULL;
     sqlite3_bind_int64(stmt, 1, note_id);
-    return run_tag_query(stmt, TRUE);
+    return tag_list(stmt, TRUE);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1171,7 +1021,7 @@ static GArray *
 note_tag_ids(OnDatabase *db, gint64 note_id)
 {
     GArray       *out  = g_array_new(FALSE, FALSE, sizeof(gint64));
-    sqlite3_stmt *stmt = prepare(db, "SELECT tag_id FROM note_tags WHERE note_id = ?");
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, "SELECT tag_id FROM note_tags WHERE note_id = ?");
     if (stmt == NULL) {
         g_array_unref(out);
         return NULL;
@@ -1280,7 +1130,7 @@ on_db_note_set_text_tags(OnDatabase *db, gint64 note_id, GList *tag_names)
             "DELETE FROM note_tags WHERE note_id = %" G_GINT64_FORMAT
             " AND in_text = 1 AND in_field = 0 AND tag_id NOT IN (%s)",
             note_id, keep->str, note_id, keep->str);
-        ok = exec_simple(db, sql);
+        ok = shared_db_run(db->shared, sql);
         g_free(sql);
     }
     if (ok)
@@ -1297,7 +1147,7 @@ GArray *
 on_db_note_ids_with_tag(OnDatabase *db, gint64 tag_id)
 {
     GArray       *out  = g_array_new(FALSE, FALSE, sizeof(gint64));
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT DISTINCT note_id FROM note_tags WHERE tag_id = ? ORDER BY note_id");
     if (stmt == NULL)
         return out;
@@ -1316,7 +1166,7 @@ on_db_note_ids_with_tag(OnDatabase *db, gint64 tag_id)
 GList *
 on_db_notes_by_tag(OnDatabase *db, gint64 tag_id)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT " NOTE_META_COLS " FROM notes "
         "WHERE id IN (SELECT note_id FROM note_tags WHERE tag_id=?) "
         "  AND " SHARED_DB_NOTE_VISIBLE_SQL " "
@@ -1344,7 +1194,7 @@ on_db_notes_by_tag(OnDatabase *db, gint64 tag_id)
 static gint64
 action_uid_alloc(OnDatabase *db)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT next FROM action_uid_seq WHERE id=1");
     if (stmt == NULL)
         return 0;
@@ -1355,7 +1205,7 @@ action_uid_alloc(OnDatabase *db)
     if (uid <= 0)
         return 0;
 
-    stmt = prepare(db, "UPDATE action_uid_seq SET next=? WHERE id=1");
+    stmt = shared_db_prepare(db->shared, "UPDATE action_uid_seq SET next=? WHERE id=1");
     if (stmt == NULL)
         return 0;
     sqlite3_bind_int64(stmt, 1, uid + 1);
@@ -1509,7 +1359,7 @@ static gboolean
 task_create(OnDatabase *db, const OnActionItem *it, gint64 note_id, gint ord)
 {
     gint64 now = task_now();
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "INSERT INTO tasks (parent_id, title, due, status,"
         "                   completed_at, position, updated_at, created_at, notes)"
         " VALUES (NULL, ?1, ?2, ?3, ?4,"
@@ -1523,11 +1373,11 @@ task_create(OnDatabase *db, const OnActionItem *it, gint64 note_id, gint ord)
     sqlite3_bind_int64(stmt, 4, it->done ? now : 0);
     sqlite3_bind_int64(stmt, 5, now);
     sqlite3_bind_text(stmt, 6, it->context != NULL ? it->context : "", -1, SQLITE_TRANSIENT);
-    if (!stmt_done(db, stmt))
+    if (!shared_db_finish(db->shared, stmt))
         return FALSE;
     gint64 task_id = sqlite3_last_insert_rowid(db->handle);
 
-    stmt = prepare(db,
+    stmt = shared_db_prepare(db->shared, 
         "INSERT INTO note_task (uid, task_id, note_id, ord, seen_title,"
         "                       seen_done, seen_due, seen_deleted)"
         " VALUES (?, ?, ?, ?, ?, ?, ?, 0)");
@@ -1540,17 +1390,17 @@ task_create(OnDatabase *db, const OnActionItem *it, gint64 note_id, gint ord)
     sqlite3_bind_text(stmt, 5, it->text, -1, SQLITE_TRANSIENT);
     sqlite3_bind_int(stmt, 6, it->done ? 1 : 0);
     sqlite3_bind_int64(stmt, 7, it->due);
-    if (!stmt_done(db, stmt))
+    if (!shared_db_finish(db->shared, stmt))
         return FALSE;
 
-    stmt = prepare(db,
+    stmt = shared_db_prepare(db->shared, 
         "INSERT OR IGNORE INTO task_tags (task_id, tag_id)"
         " SELECT ?1, tag_id FROM note_tags WHERE note_id = ?2");
     if (stmt == NULL)
         return FALSE;
     sqlite3_bind_int64(stmt, 1, task_id);
     sqlite3_bind_int64(stmt, 2, note_id);
-    return stmt_done(db, stmt);
+    return shared_db_finish(db->shared, stmt);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1642,7 +1492,7 @@ on_db_action_links(OnDatabase *db, gint64 note_id)
 {
     GArray *rows = g_array_new(FALSE, TRUE, sizeof(OnActionLink));
     g_array_set_clear_func(rows, (GDestroyNotify)on_db_action_link_clear);
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT " LINK_COLS " FROM note_task nt JOIN tasks t ON t.id = nt.task_id"
         " WHERE nt.note_id = ? ORDER BY nt.ord");
     if (stmt == NULL)
@@ -1710,10 +1560,10 @@ on_db_action_link_agree_title(OnActionLink *row, const gchar *text, gsize len)
 gboolean
 on_db_action_link_delete(OnDatabase *db, gint64 uid)
 {
-    sqlite3_stmt *stmt = prepare(db, "DELETE FROM note_task WHERE uid=?");
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, "DELETE FROM note_task WHERE uid=?");
     if (stmt != NULL)
         sqlite3_bind_int64(stmt, 1, uid);
-    return stmt_done(db, stmt);
+    return shared_db_finish(db->shared, stmt);
 }
 
 /*
@@ -1816,7 +1666,7 @@ on_db_note_save_actions(OnDatabase *db, gint64 note_id, GList *items,
      * live (seen_deleted = 0): tombstoned, remembered as Notes' doing.     */
     if (ok) {
         GArray *gone = g_array_new(FALSE, FALSE, sizeof(GoneLine));
-        sqlite3_stmt *stmt = prepare(db,
+        sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
             "SELECT nt.uid, nt.task_id FROM note_task nt"
             " JOIN tasks t ON t.id = nt.task_id"
             " WHERE nt.note_id = ? AND t.deleted = 0 AND nt.seen_deleted = 0");
@@ -1836,11 +1686,11 @@ on_db_note_save_actions(OnDatabase *db, gint64 note_id, GList *items,
             const GoneLine *line = &g_array_index(gone, GoneLine, i);
             ok = task_tombstone(db, line->task_id);
             if (ok) {
-                stmt = prepare(db,
+                stmt = shared_db_prepare(db->shared, 
                     "UPDATE note_task SET seen_deleted=1 WHERE uid=?");
                 if (stmt != NULL)
                     sqlite3_bind_int64(stmt, 1, line->uid);
-                ok = stmt_done(db, stmt);
+                ok = shared_db_finish(db->shared, stmt);
             }
             *changed = TRUE;
         }
@@ -1871,7 +1721,7 @@ GArray *
 on_db_action_pending(OnDatabase *db, gint64 note_id)
 {
     GArray *ids = g_array_new(FALSE, FALSE, sizeof(gint64));
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT DISTINCT nt.note_id FROM note_task nt"
         " JOIN tasks t ON t.id = nt.task_id"
         " WHERE (?1 = 0 OR nt.note_id = ?1) AND " SHARED_DB_SQL_ACTION_PENDING
@@ -1985,7 +1835,7 @@ on_db_txn_on_end(OnDatabase *db, OnDbTxnHook hook, gpointer data)
 
 /* run_action_query() — collect every row of `stmt` (columns:
  * ACTION_COLS) into a list of OnActionItem* and finalize it — the
- * action-item counterpart of run_meta_query()/run_tag_query().             */
+ * action-item counterpart of run_meta_query().             */
 static GList *
 run_action_query(sqlite3_stmt *stmt)
 {
@@ -2010,7 +1860,7 @@ run_action_query(sqlite3_stmt *stmt)
 GList *
 on_db_action_list(OnDatabase *db)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT " ACTION_COLS " FROM " ACTION_VIEW_NAME " "
         "WHERE visible ORDER BY updated_at DESC, note_id, ord");
     return (stmt != NULL) ? run_action_query(stmt) : NULL;
@@ -2022,7 +1872,7 @@ on_db_action_list(OnDatabase *db)
 GList *
 on_db_action_list_for_note(OnDatabase *db, gint64 note_id)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT " ACTION_COLS " FROM " ACTION_VIEW_NAME " "
         "WHERE note_id=? ORDER BY ord");
     if (stmt == NULL)
@@ -2037,7 +1887,7 @@ on_db_action_list_for_note(OnDatabase *db, gint64 note_id)
 OnActionItem *
 on_db_action_get(OnDatabase *db, gint64 uid)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT " ACTION_COLS " FROM " ACTION_VIEW_NAME
         " WHERE uid=?");
     if (stmt == NULL)
@@ -2057,7 +1907,7 @@ on_db_action_counts(OnDatabase *db, gint *total, gint *open)
 {
     if (total != NULL) *total = 0;
     if (open  != NULL) *open  = 0;
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT COUNT(*), COALESCE(SUM(done=0),0) "
         "FROM " ACTION_VIEW_NAME " WHERE visible");
     if (stmt == NULL)
@@ -2109,10 +1959,10 @@ on_db_notes_trash(OnDatabase *db, const gint64 *ids, gsize n)
 gboolean
 on_db_note_restore(OnDatabase *db, gint64 id)
 {
-    sqlite3_stmt *stmt = prepare(db, "UPDATE notes SET trashed=0 WHERE id=?");
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, "UPDATE notes SET trashed=0 WHERE id=?");
     if (stmt != NULL)
         sqlite3_bind_int64(stmt, 1, id);
-    return stmt_done(db, stmt);
+    return shared_db_finish(db->shared, stmt);
 }
 
 /*
@@ -2157,7 +2007,7 @@ run_id_query(sqlite3_stmt *stmt)
 GArray *
 on_db_trash_note_ids(OnDatabase *db)
 {
-    return run_id_query(prepare(db, "SELECT id FROM notes WHERE trashed=1"));
+    return run_id_query(shared_db_prepare(db->shared, "SELECT id FROM notes WHERE trashed=1"));
 }
 
 /*
@@ -2166,7 +2016,7 @@ on_db_trash_note_ids(OnDatabase *db)
 GArray *
 on_db_note_ids_with_files(OnDatabase *db)
 {
-    return run_id_query(prepare(db, "SELECT DISTINCT note_id FROM note_file"));
+    return run_id_query(shared_db_prepare(db->shared, "SELECT DISTINCT note_id FROM note_file"));
 }
 
 /*
@@ -2178,7 +2028,7 @@ GArray *
 on_db_notes_before_version(OnDatabase *db, guint32 version)
 {
     guint8 low = (guint8)MIN(version, 255u);  /* the version's low byte  */
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT id FROM notes WHERE content IS NOT NULL"
         " AND length(content) >= 8 AND substr(content, 5, 1) < ?"
         " ORDER BY id");
@@ -2196,7 +2046,7 @@ on_db_trash_empty(OnDatabase *db)
     gboolean own;                        /* this call's transaction?       */
     if (!txn_begin(db, &own))
         return FALSE;
-    return txn_end(db, own, exec_simple(db, "DELETE FROM notes WHERE trashed=1"));
+    return txn_end(db, own, shared_db_run(db->shared, "DELETE FROM notes WHERE trashed=1"));
 }
 
 /* =========================================================================
@@ -2237,7 +2087,7 @@ on_db_totals(OnDatabase *db, gint *notes, gint *tags)
     if (tags  != NULL) *tags  = 0;
 
     /* Two scalar subqueries in one row: one statement for the dialog.      */
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT (SELECT COUNT(*) FROM notes), "
         "       (SELECT COUNT(DISTINCT tag_id) FROM note_tags)");
     if (stmt == NULL)
@@ -2258,7 +2108,7 @@ count_map_from_query(OnDatabase *db, const gchar *sql)
 {
     GHashTable *map = g_hash_table_new_full(g_int64_hash, g_int64_equal,
                                             g_free, NULL);
-    sqlite3_stmt *stmt = prepare(db, sql);
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, sql);
     if (stmt != NULL) {
         while (shared_db_next_row(stmt, NULL)) {
             gint64 *key = g_new(gint64, 1);
@@ -2346,7 +2196,7 @@ on_db_note_text_map(OnDatabase *db, gint max_chars, const gint64 *ids, gsize n)
     /* One statement, two uses: full text for searching, a leading slice for
      * the list-view previews.  The truncated form used to be a second,
      * near-identical function.                                              */
-    sqlite3_stmt *stmt = prepare(db, ids != NULL
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, ids != NULL
         ? NOTE_TEXT_SQL(" AND id IN (SELECT value FROM json_each(?2))")
         : NOTE_TEXT_SQL(""));
     gchar *json = NULL;                  /* the id filter, while it runs   */
@@ -2369,7 +2219,7 @@ GHashTable *
 on_db_note_tag_names_map(OnDatabase *db, const gint64 *ids, gsize n)
 {
     /* group_concat over a sorted subquery: SQLite keeps the inner order.   */
-    sqlite3_stmt *stmt = prepare(db, ids != NULL
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, ids != NULL
         ? NOTE_TAG_NAMES_SQL(" WHERE nt.note_id IN (SELECT value FROM json_each(?1))")
         : NOTE_TAG_NAMES_SQL(""));
     gchar *json = NULL;                  /* the id filter, while it runs   */
@@ -2431,7 +2281,7 @@ bool
 on_db_calendar_day(OnDatabase *db, int64_t lo, int64_t hi, on_cal_day_t *out)
 {
     memset(out, 0, sizeof *out);
-    sqlite3_stmt *tasks = prepare(db,
+    sqlite3_stmt *tasks = shared_db_prepare(db->shared, 
         "SELECT id, title, scheduled_start, scheduled_duration,"
         "       status = " SHARED_DB_STR(SHARED_DB_TASK_STATUS_DONE)
         "  FROM tasks WHERE deleted = 0 AND scheduled_start >= ? AND scheduled_start < ?"
@@ -2458,7 +2308,7 @@ on_db_calendar_day(OnDatabase *db, int64_t lo, int64_t hi, on_cal_day_t *out)
     }
     sqlite3_finalize(tasks);
 
-    sqlite3_stmt *events = ok ? prepare(db, "SELECT event_id FROM cal_task") : NULL;
+    sqlite3_stmt *events = ok ? shared_db_prepare(db->shared, "SELECT event_id FROM cal_task") : NULL;
     if (events == NULL)
         return false;
     while (ok && sqlite3_step(events) == SQLITE_ROW) {
@@ -2497,7 +2347,7 @@ on_db_calendar_day_free(on_cal_day_t *day)
 int64_t
 on_db_event_note(OnDatabase *db, const char *event_id, int64_t occurrence)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT c.note_id FROM cal_note c JOIN notes n ON n.id = c.note_id"
         " WHERE c.event_id = ? AND c.occurrence = ? AND n." SHARED_DB_NOTE_VISIBLE_SQL);
     if (stmt == NULL)
@@ -2515,7 +2365,7 @@ on_db_event_note(OnDatabase *db, const char *event_id, int64_t occurrence)
 bool
 on_db_note_is_event_note(OnDatabase *db, int64_t note_id)
 {
-    sqlite3_stmt *stmt = prepare(db, "SELECT 1 FROM cal_note WHERE note_id = ?");
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, "SELECT 1 FROM cal_note WHERE note_id = ?");
     if (stmt == NULL)
         return false;
     sqlite3_bind_int64(stmt, 1, note_id);
@@ -2531,7 +2381,7 @@ int64_t
 on_db_note_previous_titled(OnDatabase *db, int64_t note_id, const char *title,
                            int64_t created_at)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "SELECT id FROM notes WHERE " SHARED_DB_NOTE_VISIBLE_SQL " AND title = ? AND id <> ? "
         "AND (created_at < ? OR (created_at = ? AND id < ?)) "
         "ORDER BY created_at DESC, id DESC LIMIT 1");
@@ -2553,12 +2403,12 @@ on_db_note_previous_titled(OnDatabase *db, int64_t note_id, const char *title,
 bool
 on_db_event_note_bind(OnDatabase *db, const char *event_id, int64_t occurrence, int64_t note_id)
 {
-    sqlite3_stmt *stmt = prepare(db,
+    sqlite3_stmt *stmt = shared_db_prepare(db->shared, 
         "INSERT OR REPLACE INTO cal_note (event_id, occurrence, note_id) VALUES (?, ?, ?)");
     if (stmt == NULL)
         return false;
     sqlite3_bind_text(stmt, 1, event_id, -1, SQLITE_TRANSIENT);
     sqlite3_bind_int64(stmt, 2, occurrence);
     sqlite3_bind_int64(stmt, 3, note_id);
-    return stmt_done(db, stmt);
+    return shared_db_finish(db->shared, stmt);
 }

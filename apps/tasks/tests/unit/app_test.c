@@ -377,10 +377,10 @@ test_recurrence_complete(TaskApp *app)
     task_db_task_update(app->db, t, &after);
     task_free(t);
 
-    TaskTag *tag = task_db_tag_find(app->db, SHARED_DB_RECUR_TAG_NAME);
+    shared_tag *tag = task_db_tag_find(app->db, SHARED_DB_RECUR_TAG_NAME);
     check(tag != NULL && strcmp(tag->emoji, SHARED_DB_RECUR_TAG_EMOJI) == 0,
           "recurrence: a repeating task brings the Recurring tag, with its emoji");
-    task_tag_free(tag);
+    shared_tag_free(tag);
     GPtrArray *tags = task_db_task_tags(app->db, id);
     check(tags->len == 2, "recurrence: the task carries its own tag and Recurring");
     task_ptr_array_free_tags(tags);

@@ -429,9 +429,9 @@ tokenField:(NSTokenField *)field shouldAddObjects:(NSArray *)tokens atIndex:(NSU
         if (![token isKindOfClass:NSString.class]) continue;
         NSString *name = [token stringByTrimmingCharactersInSet:
                              NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        TaskTag  *tag  = task_db_tag_find(self.app->db, name.UTF8String);
+        shared_tag  *tag  = task_db_tag_find(self.app->db, name.UTF8String);
         if (tag != NULL) name = tasks_string(tag->name);
-        task_tag_free(tag);
+        shared_tag_free(tag);
         if (name.length == 0 || tasks_has_tag_name(have, name) || tasks_has_tag_name(added, name))
             continue;
         [added addObject:name];

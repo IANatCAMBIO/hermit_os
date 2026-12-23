@@ -107,10 +107,10 @@ tag_matches:(NSString *)typed
     NSArray<NSString *>        *have   = self.names_in_use();
     NSMutableArray<NSString *> *starts = [NSMutableArray array];
     NSMutableArray<NSString *> *inside = [NSMutableArray array];
-    GPtrArray                  *tags   = task_db_tags(self.app->db, TASK_TAGS_ALL);
+    GPtrArray                  *tags   = task_db_tags(self.app->db, SHARED_TAGS_ALL);
 
     for (guint i = 0; i < tags->len; i++) {
-        NSString *name  = tasks_string(((const TaskTag *)g_ptr_array_index(tags, i))->name);
+        NSString *name  = tasks_string(((const shared_tag *)g_ptr_array_index(tags, i))->name);
         NSRange   found = [name rangeOfString:typed options:NSCaseInsensitiveSearch];
         if (found.location == NSNotFound || tasks_has_tag_name(have, name)) continue;
         [found.location == 0 ? starts : inside addObject:name];

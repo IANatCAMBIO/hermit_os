@@ -117,9 +117,9 @@ task_sel_new_task_tag(TaskApp *app, task_sel_t sel)
 {
     if (sel.kind != task_sel_tag) return NULL;
 
-    TaskTag *tag  = task_db_tag_get(app->db, sel.id);
+    shared_tag *tag  = task_db_tag_get(app->db, sel.id);
     gchar   *name = tag != NULL ? g_strdup(tag->name) : NULL;
-    task_tag_free(tag);
+    shared_tag_free(tag);
     return name;
 }
 
@@ -144,12 +144,12 @@ task_pane_collect(TaskApp *app, task_sel_t sel, const TaskSearch *search)
         /* A tag is written as the sidebar's filter, "#<tag>", as Notes'
          * status bar writes it. */
         tasks = task_db_tasks_tagged(app->db, sel.id);
-        TaskTag *tag = task_db_tag_get(app->db, sel.id);
+        shared_tag *tag = task_db_tag_get(app->db, sel.id);
         if (tag != NULL) {
             tag_where = g_strdup_printf("#%s", tag->name);
             where     = tag_where;
         }
-        task_tag_free(tag);
+        shared_tag_free(tag);
     }
 
     TaskRowCtx ctx;

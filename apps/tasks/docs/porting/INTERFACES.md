@@ -62,7 +62,7 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
 
 | Prefix | Meaning |
 |---|---|
-| `task_…`, `Task…` types, `TASK_…` | the core (carried names: `Task`, `TaskApp`, `TaskTag`, …) |
+| `task_…`, `Task…` types, `TASK_…` | the core (carried names: `Task`, `TaskApp`, …) |
 | `task_…_t` | NEW core types written for the fork (`task_row_t`, `task_sel_t`) |
 | `tasks_…` | AppKit-layer C functions (`tasks_string`, `tasks_row_text`); `shared_ui_…` / `shared_look_…` / `Shared…` are the module shared with Notes |
 | `Tasks…` | Objective-C classes, `NS_ENUM` types and their members |

@@ -141,7 +141,7 @@ read-write open migrates it, after its own backup.
 
 ## Installation
 
-Nothing is installed.  Notes, Tasks and Browser compile `src/shared_db.c` into their
+Nothing is installed.  The apps compile the files of `src/` they use into their
 core from `SHARED_DATA_DIR` (default `../../lib/shared_data` from an app's
 folder in the Hermit OS repository).  `make install` only says so.
 
@@ -185,7 +185,11 @@ shared_db_close(worker);
 shared_db_close(db);
 ```
 
-Every function's contract is documented in `src/shared_db.h`.
+Every function's contract is documented in `src/shared_db.h`. Two smaller
+files build on it, for the apps whose own database code writes a lot:
+`src/shared_query.h` (statements that log their failures, and transactions
+that join one already open) and `src/shared_tags.h` (the tags Notes and
+Tasks share).
 
 ## The agent skill
 

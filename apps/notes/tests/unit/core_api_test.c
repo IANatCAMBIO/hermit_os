@@ -47,7 +47,7 @@ note_tags_are(OnDatabase *db, gint64 note)
     GString *out  = g_string_new(NULL);
     GList   *tags = on_db_note_tags(db, note);
     for (GList *l = tags; l != NULL; l = l->next) {
-        const OnTag *t = l->data;
+        const shared_tag *t = l->data;
         g_string_append_printf(out, "%s%s:%c%c", out->len > 0 ? "," : "", t->name,
                                t->in_field ? 'F' : '-', t->in_text ? 'T' : '-');
     }
@@ -60,18 +60,18 @@ note_tags_are(OnDatabase *db, gint64 note)
  *
  * Inputs:
  *   db    — the database
- *   scope — ON_TAGS_CARRIED or ON_TAGS_ALL
+ *   scope — SHARED_TAGS_CARRIED or SHARED_TAGS_ALL
  *   name  — the tag's name (exact spelling)
  *
  * Output: TRUE when listed.
  */
 static gboolean
-tag_listed(OnDatabase *db, OnTagScope scope, const char *name)
+tag_listed(OnDatabase *db, shared_tags_scope scope, const char *name)
 {
     gboolean found = FALSE;
     GList   *tags  = on_db_tag_list(db, scope);
     for (GList *l = tags; l != NULL; l = l->next) {
-        if (strcmp(((OnTag *)l->data)->name, name) == 0) found = TRUE;
+        if (strcmp(((shared_tag *)l->data)->name, name) == 0) found = TRUE;
     }
     on_db_tag_list_free(tags);
     return found;
@@ -277,9 +277,9 @@ tag_count(OnDatabase *db, const char *name)
 {
     int         n      = -1;
     GHashTable *counts = on_db_tag_count_map(db);
-    GList      *tags   = on_db_tag_list(db, ON_TAGS_ALL);
+    GList      *tags   = on_db_tag_list(db, SHARED_TAGS_ALL);
     for (GList *l = tags; l != NULL; l = l->next) {
-        OnTag *t = l->data;
+        shared_tag *t = l->data;
         if (strcmp(t->name, name) == 0) {
             n = GPOINTER_TO_INT(g_hash_table_lookup(counts, &t->id));
         }
@@ -774,18 +774,18 @@ test_given_tags(OnApp *app)
     g_free(tags);
 
     /* Emoji and the favorite flag; the scopes.                             */
-    OnTag *big = on_db_tag_find(db, "bigclient");
+    shared_tag *big = on_db_tag_find(db, "bigclient");
     check(big != NULL && on_db_tag_set_emoji(db, big->id, " \xf0\x9f\x8f\xa2 ") &&
           on_db_tag_set_favorite(db, big->id, TRUE), "tags: an emoji and a favorite set");
-    OnTag *again = big != NULL ? on_db_tag_get(db, big->id) : NULL;
+    shared_tag *again = big != NULL ? on_db_tag_get(db, big->id) : NULL;
     check(again != NULL && strcmp(again->emoji, "\xf0\x9f\x8f\xa2") == 0 && again->favorite,
           "tags: they read back (the emoji trimmed)");
-    on_db_tag_free(again);
+    shared_tag_free(again);
     check(on_db_notes_trash(db, &a, 1) && on_db_notes_trash(db, &b, 1) &&
-          tag_listed(db, ON_TAGS_ALL, "BigClient") &&
-          !tag_listed(db, ON_TAGS_CARRIED, "BigClient"),
+          tag_listed(db, SHARED_TAGS_ALL, "BigClient") &&
+          !tag_listed(db, SHARED_TAGS_CARRIED, "BigClient"),
           "scopes: a tag only trashed notes carry lives, but is not shown");
-    check(on_db_note_restore(db, a) && tag_listed(db, ON_TAGS_CARRIED, "BigClient"),
+    check(on_db_note_restore(db, a) && tag_listed(db, SHARED_TAGS_CARRIED, "BigClient"),
           "scopes: a restored note brings it back, with its tags");
     GHashTable *names = on_db_note_tag_names_map(db, NULL, 0);
     check(strcmp(g_hash_table_lookup(names, &a), "BigClient, Sage") == 0 &&
@@ -801,7 +801,7 @@ test_given_tags(OnApp *app)
     gint64 gone[] = { a, b };
     check(on_db_notes_delete(db, gone, 2) && on_db_tag_find(db, "BigClient") == NULL,
           "delete: deleting the last notes takes their tags");
-    on_db_tag_free(big);
+    shared_tag_free(big);
 }
 
 /* ── Tags ───────────────────────────────────────────────────────────────── */
@@ -848,10 +848,10 @@ test_tags(OnDatabase *db)
     check(tag_count(db, "sage") == 2 && tag_count(db, "urgent") == 1, "tags: counted per tag");
     GList *labelled = on_db_notes_by_tag(db, 0);
     check(labelled == NULL, "tags: no notes for a tag that does not exist");
-    GList *tags = on_db_tag_list(db, ON_TAGS_CARRIED);
+    GList *tags = on_db_tag_list(db, SHARED_TAGS_CARRIED);
     gint64 sage_id = 0;
     for (GList *l = tags; l != NULL; l = l->next) {
-        if (strcmp(((OnTag *)l->data)->name, "sage") == 0) sage_id = ((OnTag *)l->data)->id;
+        if (strcmp(((shared_tag *)l->data)->name, "sage") == 0) sage_id = ((shared_tag *)l->data)->id;
     }
     on_db_tag_list_free(tags);
     labelled = on_db_notes_by_tag(db, sage_id);
@@ -899,9 +899,9 @@ test_tags(OnDatabase *db)
     on_document_free(doc);
     check(on_db_notes_trash(db, &two, 1), "trashed tag: trashed");
     gint64 sage_tag = 0;
-    tags = on_db_tag_list(db, ON_TAGS_ALL);
+    tags = on_db_tag_list(db, SHARED_TAGS_ALL);
     for (GList *l = tags; l != NULL; l = l->next)
-        if (strcmp(((OnTag *)l->data)->name, "sage") == 0) sage_tag = ((OnTag *)l->data)->id;
+        if (strcmp(((shared_tag *)l->data)->name, "sage") == 0) sage_tag = ((shared_tag *)l->data)->id;
     on_db_tag_list_free(tags);
     GArray *carriers = on_db_note_ids_with_tag(db, sage_tag);
     labelled = on_db_notes_by_tag(db, sage_tag);

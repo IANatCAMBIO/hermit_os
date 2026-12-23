@@ -38,7 +38,7 @@ tasks_title_string(const Task *task, NSString *untitled)
  * Inputs/output are documented in ui_util.h.
  */
 NSString *
-tasks_tag_title(const TaskTag *tag)
+tasks_tag_title(const shared_tag *tag)
 {
     gchar    *label = task_tag_label(tag);
     NSString *title = tasks_string(label);

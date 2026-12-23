@@ -512,10 +512,10 @@ test_editor(void)
     }
     pump(0.2);
     gone = on_db_note_get(app.db, tag_only);
-    OnTag *orphan = on_db_tag_find(app.db, "OnlyTag");
+    shared_tag *orphan = on_db_tag_find(app.db, "OnlyTag");
     check(gone == NULL && orphan == NULL,
           "an editor closed on a note holding only a tag deletes it, and the tag nothing carries");
-    on_db_tag_free(orphan);
+    shared_tag_free(orphan);
 
     /* A note that cannot be read is not a blank note: no editor opens on
      * it (an empty one would delete it on close), and it survives.        */
@@ -975,8 +975,8 @@ static BOOL
 tag_shown(const char *name)
 {
     BOOL   found = NO;
-    GList *tags  = on_db_tag_list(app.db, ON_TAGS_CARRIED);
-    for (GList *l = tags; l != NULL; l = l->next) found = found || strcmp(((OnTag *)l->data)->name, name) == 0;
+    GList *tags  = on_db_tag_list(app.db, SHARED_TAGS_CARRIED);
+    for (GList *l = tags; l != NULL; l = l->next) found = found || strcmp(((shared_tag *)l->data)->name, name) == 0;
     on_db_tag_list_free(tags);
     return found;
 }
@@ -1071,7 +1071,7 @@ test_trash(NotesLibrary *lib)
      * the selection falls back to All Notes; Restore brings both back.    */
     on_editor_window_open(&app, inside, NotesEditorRevealNone, 0, nil);
     pump(0.2);
-    OnTag *trash_tag = on_db_tag_find(app.db, "TrashTag");
+    shared_tag *trash_tag = on_db_tag_find(app.db, "TrashTag");
     on_library_refresh_all(lib);
     on_library_sidebar_select(lib, on_sb_tag, trash_tag != NULL ? trash_tag->id : 0);
     pump(0.2);
@@ -1092,7 +1092,7 @@ test_trash(NotesLibrary *lib)
     pump(0.2);
     check(!on_db_note_is_trashed(app.db, inside) && tag_shown("TrashTag"),
           "Restore brings the note back with its tag");
-    on_db_tag_free(trash_tag);
+    shared_tag_free(trash_tag);
 
     /* Empty Trash, with the loose note's editor open again. */
     on_editor_window_open(&app, loose, NotesEditorRevealNone, 0, nil);
@@ -2020,7 +2020,7 @@ note_has_tag(gint64 note_id, const char *name)
     BOOL   found = NO;
     GList *tags  = on_db_note_tags(app.db, note_id);
     for (GList *l = tags; l != NULL; l = l->next) {
-        found = found || strcmp(((const OnTag *)l->data)->name, name) == 0;
+        found = found || strcmp(((const shared_tag *)l->data)->name, name) == 0;
     }
     on_db_tag_list_free(tags);
     return found;
@@ -2066,10 +2066,10 @@ test_editor_tags(NotesLibrary *lib)
     }
     pump(0.2);
 
-    OnTag *field_tag = on_db_tag_find(app.db, "FieldTag");
+    shared_tag *field_tag = on_db_tag_find(app.db, "FieldTag");
     on_library_refresh_all(lib);
     on_library_sidebar_select(lib, on_sb_tag, field_tag != NULL ? field_tag->id : 0);
-    on_db_tag_free(field_tag);
+    shared_tag_free(field_tag);
     pump(0.2);
     on_library_run_command(lib, command_item(@"new-note"));
     pump(0.3);
@@ -2222,9 +2222,9 @@ static void
 test_edit_tag(NotesLibrary *lib)
 {
     new_note_tagged("SmokeTag", "Edit tag note\nbody");
-    OnTag *tag = on_db_tag_find(app.db, "SmokeTag");
+    shared_tag *tag = on_db_tag_find(app.db, "SmokeTag");
     gint64 tag_id = tag != NULL ? tag->id : 0;
-    on_db_tag_free(tag);
+    shared_tag_free(tag);
     on_library_refresh_all(lib);
     on_library_sidebar_select(lib, on_sb_tag, tag_id);
     pump(0.2);
@@ -2251,10 +2251,10 @@ test_edit_tag(NotesLibrary *lib)
         [favorite performClick:nil];
         [ok performClick:nil];
         pump(0.3);
-        OnTag *after = on_db_tag_get(app.db, tag_id);
+        shared_tag *after = on_db_tag_get(app.db, tag_id);
         check(!panel.visible && after != NULL && strcmp(after->emoji, "🧪") == 0 && after->favorite,
               "OK stores the trimmed emoji and the favorite flag, and closes the panel");
-        on_db_tag_free(after);
+        shared_tag_free(after);
         weak_panel = panel;
     }
     pump(0.2);
@@ -2286,10 +2286,10 @@ test_edit_tag(NotesLibrary *lib)
           "Add to Favorites on a favorite leaves it one");
     on_library_run_command(lib, command_item(@"remove-favorite"));
     pump(0.3);
-    OnTag *unfav = on_db_tag_get(app.db, tag_id);
+    shared_tag *unfav = on_db_tag_get(app.db, tag_id);
     check(unfav != NULL && !unfav->favorite && button_titled(lib.window.contentView, @"🧪  SmokeTag") == nil,
           "Remove from Favorites clears the flag and takes the button away");
-    on_db_tag_free(unfav);
+    shared_tag_free(unfav);
     NSMenuItem *add_named = shared_command_menu_item(@"add-favorite", on_library_sb_ref_value(on_sb_tag, tag_id));
     check(on_library_validate_command(lib, add_named), "... and then it can be added, by the tag the item names");
     on_library_run_command(lib, add_named);
@@ -2300,9 +2300,9 @@ test_edit_tag(NotesLibrary *lib)
      * (the favorites_order setting) across a refresh; without it, by
      * name. */
     gint64 aaa_note = new_note_tagged("SmokeAaa", "Order note\nbody");
-    OnTag *aaa = on_db_tag_find(app.db, "SmokeAaa");
+    shared_tag *aaa = on_db_tag_find(app.db, "SmokeAaa");
     gint64 aaa_id = aaa != NULL ? aaa->id : 0;
-    on_db_tag_free(aaa);
+    shared_tag_free(aaa);
     on_db_tag_set_favorite(app.db, aaa_id, TRUE);
     on_library_refresh_all(lib);
     pump(0.2);
@@ -2733,9 +2733,9 @@ test_sidebar(NotesLibrary *lib)
     NSTableView *sidebar_table = (NSTableView *)find_view(lib.window.contentView, sidebar_class(), Nil);
     gint64 crate = new_note_tagged("Crate", "In the crate\nbody");
     gint64 loose = new_note("Loose for drops\nbody");
-    OnTag *tag   = on_db_tag_find(app.db, "Crate");
+    shared_tag *tag   = on_db_tag_find(app.db, "Crate");
     gint64 crate_tag = tag != NULL ? tag->id : 0;
-    on_db_tag_free(tag);
+    shared_tag_free(tag);
     on_library_refresh_all(lib);
     on_library_sidebar_select(lib, on_sb_all, 0);
     pump(0.2);
@@ -2849,8 +2849,8 @@ test_sidebar(NotesLibrary *lib)
           "notes dropped on a tag are accepted");
     GList *loose_tags = on_db_note_tags(app.db, loose);
     gchar *loose_body = on_note_text_cached(app.db, loose);
-    check(g_list_length(loose_tags) == 1 && ((OnTag *)loose_tags->data)->in_text &&
-          strcmp(((OnTag *)loose_tags->data)->name, "Crate") == 0 &&
+    check(g_list_length(loose_tags) == 1 && ((shared_tag *)loose_tags->data)->in_text &&
+          strcmp(((shared_tag *)loose_tags->data)->name, "Crate") == 0 &&
           g_str_has_prefix(loose_body, "#Crate\n"),
           "and get it as a #tag on their tag lines");
     g_free(loose_body);
@@ -3109,9 +3109,9 @@ test_notes_pane(NotesLibrary *lib)
     gint64 bravo   = new_note_tagged("Pane", "Bravo\nbravo body");
     gint64 alpha   = new_note_tagged("Pane", "alpha\n\n   the preview line\nmore");
     gint64 charlie = new_note_tagged("Pane", "Charlie\ncharlie body");
-    OnTag *pane    = on_db_tag_find(app.db, "Pane");
+    shared_tag *pane    = on_db_tag_find(app.db, "Pane");
     gint64 pane_id = pane != NULL ? pane->id : 0;
-    on_db_tag_free(pane);
+    shared_tag_free(pane);
     add_image(charlie);
     lib.grid_pref         = NO;
     app.comfortable_list  = FALSE;
@@ -3737,9 +3737,9 @@ test_secondary_windows(NotesLibrary *lib)
 
     /* Search Here and Find start on the selection when it is a tag. */
     @autoreleasepool {
-        OnTag *pane_tag = on_db_tag_find(app.db, "Pane");
+        shared_tag *pane_tag = on_db_tag_find(app.db, "Pane");
         gint64 pane     = pane_tag != NULL ? pane_tag->id : 0;
-        on_db_tag_free(pane_tag);
+        shared_tag_free(pane_tag);
         on_library_sidebar_select(lib, on_sb_tag, pane);
         on_library_run_command(lib, command_item(@"find"));
         pump(0.3);

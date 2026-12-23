@@ -1610,9 +1610,9 @@ tag_suggestions(OnDatabase *db, const OnDocument *doc)
 {
     gchar *title = on_document_title(doc, "", ON_TITLE_MAX_CHARS);
     NSMutableArray<NSString *> *names = [NSMutableArray array];
-    GList *tags = on_db_tag_list(db, ON_TAGS_ALL);
+    GList *tags = on_db_tag_list(db, SHARED_TAGS_ALL);
     for (GList *l = tags; l != NULL; l = l->next)
-        [names addObject:[NSString stringWithUTF8String:((const OnTag *)l->data)->name]];
+        [names addObject:[NSString stringWithUTF8String:((const shared_tag *)l->data)->name]];
     on_db_tag_list_free(tags);
     NSArray<NSString *> *found =
         shared_ui_title_tag_matches([NSString stringWithUTF8String:title], names);

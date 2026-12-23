@@ -444,10 +444,10 @@ test_drop(TaskApp *app)
     task_db_task_create(app->db, 0, "Two", "Board");
     task_db_task_create(app->db, 0, "Three", "Board");
     task_db_task_create(app->db, 0, "", "Board");
-    TaskTag   *tag = task_db_tag_find(app->db, "Board");
+    shared_tag   *tag = task_db_tag_find(app->db, "Board");
     task_sel_t sel = { task_sel_tag, tag->id };
     snprintf(key, sizeof key, "kanban_order_tag_%lld", (long long)tag->id);
-    task_tag_free(tag);
+    shared_tag_free(tag);
 
     /* The four cards as the board shows them, top to bottom. */
     task_pane_content_t *content;

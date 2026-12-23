@@ -99,7 +99,7 @@ line_add(task_row_t *row, task_row_line_kind_t kind, char *prefix, char *text,
  * apart, as Notes lists them.
  *
  * Inputs:
- *   tags — the task's tags (GPtrArray of TaskTag*), or NULL for none
+ *   tags — the task's tags (GPtrArray of shared_tag*), or NULL for none
  *
  * Output:
  *   new valid UTF-8 string (free it); "" for none; never NULL.
@@ -110,7 +110,7 @@ tags_names(const GPtrArray *tags)
     GString *joined = g_string_new("");
 
     for (guint i = 0; tags != NULL && i < tags->len; i++) {
-        const TaskTag *tag = g_ptr_array_index(tags, i);
+        const shared_tag *tag = g_ptr_array_index(tags, i);
         if (i > 0) g_string_append(joined, ", ");
         g_string_append(joined, tag->name);
     }
@@ -128,7 +128,7 @@ tags_names(const GPtrArray *tags)
  * Inputs:
  *   row       — the row being built (lines allocated, line_count 0)
  *   t         — the task
- *   tags      — the task's tags (GPtrArray of TaskTag*), or NULL for none
+ *   tags      — the task's tags (GPtrArray of shared_tag*), or NULL for none
  *   att_count — the task's attachment count
  *   subs      — the task's visible subtasks (GPtrArray of Task*), or NULL
  *   ctx       — the refresh's context: the bold_task_titles setting

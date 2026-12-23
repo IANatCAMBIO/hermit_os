@@ -178,9 +178,9 @@ reload
         [buttons addObject:[self button_titled:tasks_string(view->label)
                                         tag_id:task_sel_button_id((task_sel_t){ task_sel_view, i })]];
     }
-    GPtrArray *tags = task_db_tags(self.library.app->db, TASK_TAGS_CARRIED);
+    GPtrArray *tags = task_db_tags(self.library.app->db, SHARED_TAGS_CARRIED);
     for (guint i = 0; i < tags->len; i++) {
-        const TaskTag *tag = g_ptr_array_index(tags, i);
+        const shared_tag *tag = g_ptr_array_index(tags, i);
         if (!tag->favorite) continue;
         [buttons addObject:[self button_titled:tasks_tag_title(tag) tag_id:tag->id]];
     }

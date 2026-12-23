@@ -32,8 +32,8 @@
  * alone); a tag exists while a live task or a note carries it, which the
  * shared schema's triggers hold for every writer (shared_db.c, LATE_SQL),
  * and they tag a task Notes writes (or revives) "Action Items".  So Tasks shows the tags ITS tasks carry
- * (TASK_TAGS_CARRIED) and offers every tag where one is chosen
- * (TASK_TAGS_ALL): the vocabulary is the two apps' together.
+ * (SHARED_TAGS_CARRIED) and offers every tag where one is chosen
+ * (SHARED_TAGS_ALL): the vocabulary is the two apps' together.
  *
  * NOTHING belonging to a particular INTEGRATION is here.  An integration
  * keeps its per-row state in its own SIDE TABLE keyed by row id: the
@@ -55,7 +55,7 @@
 #include <glib.h>
 #include <sqlite3.h>
 
-#include "shared_db.h"
+#include "shared_tags.h"
 
 /* ---------------------------------------------------------------------------
  * TaskDatabase — one open connection.  A connection must not cross threads:
@@ -456,60 +456,43 @@ GHashTable *task_db_attachment_counts(TaskDatabase *db);
 
 /* --------------------------------- tags ---------------------------------- */
 
-/* One tag.  Strings are owned by the struct.                               */
-typedef struct {
-    gint64    id;
-    gchar    *name;                  /* never renamed                       */
-    gchar    *emoji;                 /* display prefix, "" for none         */
-    gboolean  favorite;              /* favorite_tasks: in Tasks' Favorites
-                                      * bar and view                       */
-} TaskTag;
-
-/* Which tags task_db_tags lists.                                           */
-typedef enum {
-    TASK_TAGS_CARRIED,               /* those a live task carries: what
-                                      * Tasks shows (sidebar, Favorites)   */
-    TASK_TAGS_ALL                    /* every tag, Notes' too: what Tasks
-                                      * offers wherever a tag is chosen
-                                      * (completion, Add Tag, Settings)    */
-} TaskTagScope;
-
-void task_tag_free(TaskTag *tag);
+/* A tag is the shared library's shared_tag (shared_tags.h), its favorite
+ * flag Tasks' own.                                                         */
 void task_ptr_array_free_tags(GPtrArray *a);
 
 /* task_tag_label() — what a tag is called wherever it is shown: its emoji,
  * two spaces, its name; the name alone when it has no emoji.  Returns a new
  * string (g_free).                                                         */
-gchar *task_tag_label(const TaskTag *tag);
+gchar *task_tag_label(const shared_tag *tag);
 
 /* How many OPEN tasks (live, not Done, of any level) carry each tag, as
  * one query: tag id → count (GINT_TO_POINTER both); a tag carried only by
  * Done tasks is absent (0).  Free with g_hash_table_destroy.               */
 GHashTable *task_db_tag_open_counts(TaskDatabase *db);
 
-/* Every live task's tags, as one query: task id → GPtrArray of TaskTag*
+/* Every live task's tags, as one query: task id → GPtrArray of shared_tag*
  * (alphabetical; the arrays own their tags).  Free with
  * g_hash_table_destroy.                                                    */
 GHashTable *task_db_tags_by_task(TaskDatabase *db);
 
-/* The tags of `scope`, alphabetical (case-insensitive).  TaskTag* elements
+/* The tags of `scope`, alphabetical (case-insensitive).  shared_tag* elements
  * (task_ptr_array_free_tags); never NULL.                                  */
-GPtrArray *task_db_tags(TaskDatabase *db, TaskTagScope scope);
+GPtrArray *task_db_tags(TaskDatabase *db, shared_tags_scope scope);
 
 /* One tag, or NULL when no tag has that id (it has gone).  Free with
- * task_tag_free.                                                           */
-TaskTag   *task_db_tag_get(TaskDatabase *db, gint64 id);
+ * shared_tag_free.                                                           */
+shared_tag   *task_db_tag_get(TaskDatabase *db, gint64 id);
 
 /* The tag of a name (trimmed, compared case-insensitively), or NULL when
- * there is none.  Free with task_tag_free.                                 */
-TaskTag   *task_db_tag_find(TaskDatabase *db, const gchar *name);
+ * there is none.  Free with shared_tag_free.                                 */
+shared_tag   *task_db_tag_find(TaskDatabase *db, const gchar *name);
 
 /* Set a tag's emoji ("" or NULL for none) or its favorite flag.  A tag's
  * name never changes.  Each returns TRUE when written.                     */
 gboolean   task_db_tag_set_emoji(TaskDatabase *db, gint64 id, const gchar *emoji);
 gboolean   task_db_tag_set_favorite(TaskDatabase *db, gint64 id, gboolean favorite);
 
-/* The tags one task carries, alphabetical (case-insensitive).  TaskTag*
+/* The tags one task carries, alphabetical (case-insensitive).  shared_tag*
  * elements (task_ptr_array_free_tags); never NULL.                         */
 GPtrArray *task_db_task_tags(TaskDatabase *db, gint64 task_id);
 

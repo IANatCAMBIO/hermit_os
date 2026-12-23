@@ -158,9 +158,9 @@ static NSDictionary<NSString *, NSString *> *
 tag_emojis(OnDatabase *db)
 {
     NSMutableDictionary<NSString *, NSString *> *emojis = [NSMutableDictionary dictionary];
-    GList *all = on_db_tag_list(db, ON_TAGS_CARRIED);
+    GList *all = on_db_tag_list(db, SHARED_TAGS_CARRIED);
     for (GList *l = all; l != NULL; l = l->next) {
-        const OnTag *t = l->data;
+        const shared_tag *t = l->data;
         if (t->emoji != NULL && t->emoji[0] != '\0') emojis[@(t->name).lowercaseString] = @(t->emoji);
     }
     on_db_tag_list_free(all);

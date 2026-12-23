@@ -30,9 +30,12 @@ Zero warnings is enforced by `-Werror`.
 
 ## How the apps build it
 
-Each app's Makefile sets `SHARED_DATA_DIR ?= $(HERMIT_ROOT)/lib/shared_data`, adds
-`-I $(SHARED_DATA_DIR)/src` and compiles `$(SHARED_DATA_DIR)/src/shared_db.c`
-with its own flags into its core.  The apps include only `shared_db.h`;
+`lib/make/app.mk`, which every app's Makefile includes, finds the library
+(`SHARED_DATA_DIR`), adds its `src` to the include path and compiles its
+files with the app's own flags.  Notes and Tasks link all of them
+(`$(SHARED_DATA_OBJS)`); Browser, Vault and the Database Manager need only
+`build/shared_db.o`.  The apps include `shared_db.h`, `shared_query.h` and
+`shared_tags.h`;
 `shared_db_internal.h` is for this repository's tests.
 
 The module uses CoreFoundation (`CFStringFold`, for the migration's

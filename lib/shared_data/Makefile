@@ -34,7 +34,7 @@ LDLIBS  = -mmacosx-version-min=$(LINK_TARGET) $(PKG_LIBS) -framework CoreFoundat
 override TEST_DIR = $(CURDIR)/dev/test
 
 LIB       = build/libshared_db.a
-LIB_OBJS  = build/shared_db.o
+LIB_OBJS  = $(patsubst src/%.c,build/%.o,$(wildcard src/*.c))
 TEST_BIN  = build/test_shared_db
 
 .PHONY: all test run install clean
