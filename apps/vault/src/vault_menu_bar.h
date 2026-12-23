@@ -4,9 +4,10 @@
  * With Settings ▸ General ▸ "Keep Vault in the menu bar" on (the default)
  * the chest sits in the menu bar, Minimize hides a window into it instead
  * of the Dock, and while no window is open Vault leaves the Dock and ⌘Tab
- * (an accessory app), as Wazir does. A click on the chest brings Vault
- * back; a right or ⌃ click opens its menu. With the setting off Vault is an
- * ordinary Dock app and Minimize goes to the Dock.
+ * (an accessory app), as Wazir does. A click on the chest hides Vault's
+ * windows, or brings them back in front; a right or ⌃ click opens its
+ * menu. With the setting off Vault is an ordinary Dock app and Minimize
+ * goes to the Dock.
  */
 
 #import <Cocoa/Cocoa.h>
@@ -39,9 +40,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (IBAction)minimize_window:(nullable id)sender;
 
 /*
- * show_vault: — bring Vault forward: the windows hidden into the menu
- * bar, else the open ones; with none, what clicking the Dock icon does
- * (the last database or the welcome window).
+ * show_vault: — bring Vault to the front of every app: the windows hidden
+ * into the menu bar and the open ones, else one from the Dock; with none,
+ * what clicking the Dock icon does (the last database or the welcome
+ * window).
  *
  * Inputs:
  *   sender — unused

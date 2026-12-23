@@ -115,6 +115,15 @@ main(int argc, const char *argv[])
         check(window.visible, @"chest: Show Vault brings the hidden window back");
         check(wait_policy(NSApplicationActivationPolicyRegular), @"chest: Vault is back in the Dock");
 
+        [NSApp deactivate];
+        check(check_wait(^bool {
+            return !NSApp.active;
+        }, 3.0), @"click: (Vault is not in front)");
+        [chest performClick:nil];
+        check(!window.visible, @"click: the chest hides the window though Vault is not in front");
+        [chest performClick:nil];
+        check(window.visible, @"click: and shows it again");
+
         [defaults setBool:YES forKey:kMPSettingsKeyQuitOnLastWindowClose];
         check(![delegate applicationShouldTerminateAfterLastWindowClosed:NSApp],
               @"quit: closing the last window does not quit while Vault keeps to the menu bar");

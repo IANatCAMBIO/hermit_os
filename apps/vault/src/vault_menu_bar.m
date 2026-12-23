@@ -124,7 +124,7 @@ apply_setting
 
 /*
  * build_status_item — the chest in the menu bar, and its menu: a left
- * click brings Vault forward or hides it, a right or ⌃ click opens the
+ * click shows or hides Vault's windows, a right or ⌃ click opens the
  * menu. About goes to the app delegate, as the app menu's does; the
  * other items are this object's.
  */
@@ -306,12 +306,25 @@ show_hidden_windows
 - (void)
 show_vault:(nullable id)sender
 {
+    [NSApp unhide:sender];
     [self show_hidden_windows];
     [self update_activation_policy];
     [NSApp activate];
+    /* macOS may turn the activation down, which would leave the windows
+     * behind another app's: raise each one regardless, back to front so
+     * they keep their order.                                            */
     BOOL has_open = NO;
+    for (NSWindow *window in NSApp.orderedWindows.reverseObjectEnumerator) {
+        if (window.visible && is_open_window(window)) {
+            [window orderFrontRegardless];
+            has_open = YES;
+        }
+    }
     for (NSWindow *window in NSApp.windows) {
-        has_open = has_open || is_open_window(window);
+        if (!has_open && window.miniaturized) {
+            [window deminiaturize:sender];
+            has_open = YES;
+        }
     }
     if (!has_open) {
         [NSApp.mp_delegate applicationShouldHandleReopen:NSApp hasVisibleWindows:NO];
@@ -320,8 +333,9 @@ show_vault:(nullable id)sender
 
 /*
  * item_clicked: — the chest: a right or ⌃ click opens its menu. A left
- * click hides Vault's open windows into the menu bar when Vault is in
- * front with windows on screen, and otherwise brings it forward.
+ * click hides Vault's open windows into the menu bar when any is on
+ * screen in this Space, whether or not Vault is the app in front, and
+ * otherwise brings Vault to the front.
  *
  * Inputs:
  *   sender — the item's button
@@ -339,12 +353,14 @@ item_clicked:(id)sender
         return;
     }
     NSMutableArray<NSWindow *> *on_screen = [NSMutableArray array];
+    BOOL showing = NO;
     for (NSWindow *window in NSApp.orderedWindows) {
         if (window.visible && is_open_window(window) && window.attachedSheet == nil) {
             [on_screen addObject:window];
+            showing = showing || window.onActiveSpace;
         }
     }
-    if (!NSApp.active || on_screen.count == 0) {
+    if (NSApp.hidden || !showing) {
         [self show_vault:sender];
         return;
     }

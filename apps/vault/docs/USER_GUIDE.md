@@ -317,10 +317,11 @@ Keep Vault in the menu bar; on by default):
   leaves the Dock and ⌘Tab and lives in the menu bar only. It comes back
   to the Dock as soon as a window opens. Closing the last window never
   quits Vault in this mode.
-- **Click the chest** to bring Vault back: the windows you hid, in the
-  order you left them, or with none the last database (when Reopen last
-  Database after Launch is on) or the welcome window. Click it again while
-  Vault is in front and its windows go back into the menu bar.
+- **Click the chest** to bring Vault back, in front of every other app:
+  the windows you hid, the last one hidden in front, or with none the last database (when Reopen last
+  Database after Launch is on) or the welcome window. Click it while
+  Vault's windows are on screen, even behind another app's, and they go
+  back into the menu bar.
 - **Right-click or Control-click** it for its menu: Show Vault, Lock All
   Databases, Password Generator, Settings…, About Vault and Quit
   Vault.
