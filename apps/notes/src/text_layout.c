@@ -168,6 +168,7 @@ struct on_text_layout {
 
     double          total_w;
     double          total_h;
+    bool            unwrapped;     /* on_text_layout_fits, but for the width  */
 
     /* box rects — indexed by content.boxes order */
     on_rect_t      *box_rects;
@@ -433,6 +434,7 @@ on_text_layout_new(const on_text_content_t *content,
     L->line_x         = malloc(cap * sizeof *L->line_x);
 
     double y_top = 0.0, max_w = 0.0;
+    L->unwrapped = style->flush == 0.0 && content->n_boxes == 0;
     while (pos <= cf_len) {
         if (L->n_lines >= cap) {
             cap *= 2;
@@ -480,6 +482,13 @@ on_text_layout_new(const on_text_content_t *content,
             }
             break;
         }
+
+        /* A line ends at a newline or the text's end, and holds no other
+         * newline (never wrapped, the whole text is one line).             */
+        CFRange nl;
+        bool has_nl = CFStringFindWithOptions(L->cf_str, CFSTR("\n"), CFRangeMake(pos, count), 0, &nl);
+        if (has_nl ? nl.location != pos + count - 1 : pos + count != cf_len)
+            L->unwrapped = false;
 
         CTLineRef line = CTTypesetterCreateLine(ts, CFRangeMake(pos, count));
         CGFloat asc, desc, lead;
@@ -569,6 +578,15 @@ on_text_layout_size(const on_text_layout_t *layout, double *w, double *h)
 {
     *w = layout->total_w;
     *h = layout->total_h;
+}
+
+/*
+ * on_text_layout_fits — see text_layout.h.
+ */
+bool
+on_text_layout_fits(const on_text_layout_t *layout, double width)
+{
+    return layout->unwrapped && layout->total_w <= width;
 }
 
 /*

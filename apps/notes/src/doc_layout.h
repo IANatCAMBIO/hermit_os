@@ -74,8 +74,8 @@ OnDocLayout *on_doc_layout_new(OnDocument *doc, double font_size);
 void on_doc_layout_free(OnDocLayout *layout);
 
 /* ---------------------------------------------------------------------------
- * on_doc_layout_set_width() — the view's width; a change invalidates every
- * block.
+ * on_doc_layout_set_width() — the view's width; a change lays out again
+ * every block that wraps at the old or the new one.
  *
  * Inputs:
  *   layout — the layout
@@ -297,10 +297,38 @@ bool on_doc_layout_take_damage(OnDocLayout *layout, double *y0, double *y1);
 void on_doc_layout_block_band(OnDocLayout *layout, guint first, guint last,
                               double *y0, double *y1);
 
+/* ── Pictures ───────────────────────────────────────────────────────────── */
+
+/*
+ * on_image_ready_t — a picture has been decoded: draw this band again.
+ * Main thread.
+ *
+ * Inputs:
+ *   ctx    — as given to on_doc_layout_on_image_ready
+ *   y0, y1 — the band, content coordinates
+ */
+typedef void (*on_image_ready_t)(void *ctx, double y0, double y1);
+
+/*
+ * on_doc_layout_on_image_ready — decode large pictures on another thread:
+ * a picture not yet decoded is drawn as a plain box, and `ready` is called
+ * once it can be drawn.  Without this every picture is decoded while it is
+ * drawn, which holds the drawing up for a tenth of a second for a camera's.
+ *
+ * Inputs:
+ *   layout — the layout
+ *   ready  — the function
+ *   ctx    — handed to it; must outlive the layout
+ */
+void on_doc_layout_on_image_ready(OnDocLayout *layout, on_image_ready_t ready, void *ctx);
+
 /* ── Painting ───────────────────────────────────────────────────────────── */
 
 typedef struct {
-    on_rect_t clip;                  /* the visible content area            */
+    on_rect_t clip;                  /* the content area to draw            */
+    on_rect_t visible;               /* the area on the screen: pictures far
+                                        from it may be let go; empty = keep
+                                        them all                            */
     bool      has_sel;
     OnPos     sel_a, sel_b;          /* ordered                             */
     bool      caret_visible;

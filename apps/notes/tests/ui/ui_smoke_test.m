@@ -1236,6 +1236,178 @@ draw_layout(OnDocument *doc, double width, OnDocLayout **out)
 }
 
 /*
+ * same_layout — do two layouts of one document place everything alike: the
+ * height, the caret at every position of every block and cell, and what is
+ * drawn?
+ *
+ * Inputs:
+ *   doc   — the document
+ *   a, b  — the layouts
+ *
+ * Output: YES when they do.
+ */
+static BOOL
+same_layout(OnDocument *doc, OnDocLayout *a, OnDocLayout *b)
+{
+    if (on_doc_layout_height(a) != on_doc_layout_height(b)) return NO;
+    for (guint i = 0; i < on_document_n_blocks(doc); i++) {
+        const OnBlock *blk = on_document_block(doc, i);
+        gint cells = blk->kind == ON_BLOCK_TABLE ? blk->rows * blk->cols : 0;
+        for (gint c = cells > 0 ? 0 : -1; c < cells; c++) {
+            OnText *text = on_document_text_at(doc, (OnPos){ i, c, 0 });
+            for (gsize off = 0; off <= text->text->len; off += 3) {
+                on_rect_t ra, rb;
+                on_doc_layout_caret_rect(a, (OnPos){ i, c, off }, &ra);
+                on_doc_layout_caret_rect(b, (OnPos){ i, c, off }, &rb);
+                if (memcmp(&ra, &rb, sizeof ra) != 0) return NO;
+            }
+        }
+    }
+    return YES;
+}
+
+/*
+ * test_resized_layout — a layout whose width changed, which keeps the lines
+ * that do not wrap, is the one a new layout makes at that width.
+ */
+static void
+test_resized_layout(void)
+{
+    OnDocument *doc = on_document_new();
+    static const OnBlockKind kinds[] = { ON_BLOCK_PARA, ON_BLOCK_BULLET, ON_BLOCK_CHECK, ON_BLOCK_NUMBER,
+                                         ON_BLOCK_CODE, ON_BLOCK_CODE, ON_BLOCK_H1, ON_BLOCK_PARA };
+    static const char *texts[] = { "", "short", "a line of some words that is neither long nor short",
+                                   ("a long line, long enough that it wraps at each of the widths tried here, "
+                                    "and then goes on for a good while longer to wrap at the widest one too") };
+    for (guint k = 0; k < G_N_ELEMENTS(kinds) * G_N_ELEMENTS(texts); k++) {
+        guint at = on_document_n_blocks(doc);
+        on_document_insert_block(doc, at, on_block_new_text(kinds[k % G_N_ELEMENTS(kinds)]));
+        const char *s = texts[k / G_N_ELEMENTS(kinds)];
+        on_document_insert_text(doc, (OnPos){ at, -1, 0 }, s, strlen(s), k % 3 == 0 ? ON_FMT_BOLD : 0);
+    }
+    guint table = on_document_n_blocks(doc);
+    on_document_insert_block(doc, table, on_block_new_table(3, 3));
+    static const char *cells[] = { "one\ntwo", "a cell with quite a few words in it", "x", "", "end\n" };
+    for (gint c = 0; c < 5; c++)
+        on_document_insert_text(doc, (OnPos){ table, c, 0 }, cells[c], strlen(cells[c]), 0);
+
+    static const double widths[] = { 700, 420, 260, 900, 1500, 420, 421 };
+    OnDocLayoutStyle style = { .title_line = true, .code_numbers = true };
+    OnDocLayout *kept = on_doc_layout_new(doc, on_look_font_size);
+    on_doc_layout_set_style(kept, &style);
+    BOOL same = YES;
+    for (guint w = 0; w < G_N_ELEMENTS(widths); w++) {
+        on_doc_layout_set_width(kept, widths[w]);
+        OnDocLayout *fresh = on_doc_layout_new(doc, on_look_font_size);
+        on_doc_layout_set_style(fresh, &style);
+        on_doc_layout_set_width(fresh, widths[w]);
+        same = same && same_layout(doc, kept, fresh);
+        on_doc_layout_free(fresh);
+    }
+    check(same, "a layout whose width changed is the one a new layout makes");
+    on_doc_layout_free(kept);
+    on_document_free(doc);
+}
+
+/*
+ * picture_png — a plain red picture.
+ *
+ * Inputs:
+ *   w, h — its size, pixels
+ *
+ * Output: its PNG bytes (g_bytes_unref them).
+ */
+static GBytes *
+picture_png(size_t w, size_t h)
+{
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, w, h, 8, 0, space,
+                                             (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    CGContextSetRGBFillColor(ctx, 1, 0, 0, 1);
+    CGContextFillRect(ctx, CGRectMake(0, 0, w, h));
+    CGImageRef image = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    size_t n;
+    uint8_t *png = on_image_png_encode(image, &n);
+    CGImageRelease(image);
+    GBytes *bytes = g_bytes_new(png, n);
+    free(png);
+    return bytes;
+}
+
+/*
+ * count_ready — an on_image_ready_t that counts its calls.
+ *
+ * Inputs:
+ *   ctx    — the count, an int
+ *   y0, y1 — the band (unused)
+ */
+static void
+count_ready(void *ctx, double y0 __attribute__((unused)), double y1 __attribute__((unused)))
+{
+    (*(int *)ctx)++;
+}
+
+/*
+ * test_pictures_off_main — a large picture is decoded on another thread and
+ * announced; a small one is there at once; one whose layout is freed
+ * meanwhile, or that will not decode, does no harm; and those far from the
+ * screen are let go.
+ */
+static void
+test_pictures_off_main(void)
+{
+    enum { side = 2800, copies = 5 };
+    GBytes *large = picture_png(side, side), *small = picture_png(100, 100);
+    GBytes *whole = g_bytes_new_from_bytes(large, 0, 200);       /* cut off   */
+    OnDocument *doc = on_document_new();
+    guint first = on_document_n_blocks(doc);
+    on_document_insert_block(doc, first, on_block_new_image(small, 0));
+    for (guint k = 0; k < copies; k++)
+        on_document_insert_block(doc, first + 1 + k, on_block_new_image(large, 700));
+    on_document_insert_block(doc, first + 1 + copies, on_block_new_image(whole, 0));
+
+    OnDocLayout *L = on_doc_layout_new(doc, on_look_font_size);
+    int ready = 0;
+    on_doc_layout_on_image_ready(L, count_ready, &ready);
+    on_doc_layout_set_width(L, 800);
+    double h = on_doc_layout_height(L);
+    /* Four pixels to the point: the large picture is drawn at its own size. */
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, 16, 16, 8, 0, space,
+                                             (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    CGContextScaleCTM(ctx, 4, 4);
+    OnDocPaint paint = { .clip = { 0, 0, 800, h }, .visible = { 0, 0, 800, 200 } };
+    on_doc_layout_draw(L, ctx, &paint);
+    check(on_document_block(doc, first)->pixels != NULL, "a small picture is decoded while drawing");
+    check(on_document_block(doc, first + 1)->pixels == NULL, "a large one is not");
+    for (int k = 0; k < 50 && ready == 0; k++) pump(0.05);
+    check(ready == 1 && on_document_block(doc, first + 1)->pixels != NULL,
+          "it is decoded on another thread, once for all its copies, and announced");
+    check(on_document_block(doc, first + copies)->pixels == NULL,
+          "copies far from the screen are let go when they take too much");
+    on_doc_layout_draw(L, ctx, &paint);
+    for (int k = 0; k < 50 && ready == 1; k++) pump(0.05);
+    check(ready == 2, "and decoded again when drawn");
+
+    on_doc_layout_free(L);
+    L = on_doc_layout_new(doc, on_look_font_size);
+    on_doc_layout_on_image_ready(L, count_ready, &ready);
+    on_doc_layout_set_width(L, 800);
+    on_doc_layout_draw(L, ctx, &paint);
+    on_doc_layout_free(L);
+    on_document_free(doc);
+    pump(0.5);
+    check(ready == 2, "a picture decoded after its note closed goes nowhere");
+    CGContextRelease(ctx);
+    g_bytes_unref(large);
+    g_bytes_unref(small);
+    g_bytes_unref(whole);
+}
+
+/*
  * glyph_box — the box the character at bytes [off, next) of a text block
  * fills, taken from the caret boxes on either side of it.
  *
@@ -4358,6 +4530,8 @@ main(void)
         test_open_note_sync();
         test_editor_commands();
         test_shrink_repaint();
+        test_resized_layout();
+        test_pictures_off_main();
         test_restore_repaint();
         test_previous_meeting();
         test_inline_image();

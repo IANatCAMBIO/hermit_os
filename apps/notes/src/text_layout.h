@@ -116,6 +116,19 @@ void on_text_layout_free(on_text_layout_t *layout);
 void on_text_layout_size(const on_text_layout_t *layout, double *w, double *h);
 
 /* ---------------------------------------------------------------------------
+ * on_text_layout_fits() — whether laying the same text out at another width
+ * would give this very layout: flush left, without inline boxes (whose size
+ * follows the page), broken only at its newlines, and no wider than that.
+ *
+ * Inputs:
+ *   layout — the layout
+ *   width  — the other width, > 0
+ *
+ * Output: true when the layout can be kept as it is.
+ * ------------------------------------------------------------------------- */
+bool on_text_layout_fits(const on_text_layout_t *layout, double width);
+
+/* ---------------------------------------------------------------------------
  * on_text_layout_line_count() — how many visual lines the text wrapped to.
  *
  * Inputs:

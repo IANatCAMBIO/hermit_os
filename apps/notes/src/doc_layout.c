@@ -13,6 +13,7 @@
 #include "utf_index.h"
 #include "look.h"
 
+#include <dispatch/dispatch.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,10 +55,23 @@ typedef struct {
     /* TABLE */
     double             *col_w;      /* [cols]                                */
     double             *row_h;      /* [rows]                                */
+    double              full_w;     /* its columns at their own widths,
+                                       before shrinking to the page          */
     on_text_layout_t  **cells;      /* [n_cells]                             */
     size_t              n_cells;    /* rows*cols when cells was made: the
                                        document may have reshaped since     */
 } BL;
+
+/* A picture being decoded on another thread, or one that will not decode
+ * (kept so that it is not tried at every draw).  Main thread, but for
+ * png and need, which the worker reads.                                     */
+typedef struct image_job {
+    struct image_job *next;
+    OnDocLayout      *layout;       /* NULL once the layout is gone          */
+    GBytes           *png;          /* a reference: names the picture too    */
+    int               need;         /* the longest side wanted, pixels       */
+    bool              failed;
+} image_job_t;
 
 struct OnDocLayout {
     OnDocument       *doc;
@@ -95,6 +109,11 @@ struct OnDocLayout {
     bool              dmg_on;
     bool              dmg_tail;
     size_t            dmg_first, dmg_last;
+    /* pictures */
+    on_image_ready_t  ready;
+    void             *ready_ctx;
+    image_job_t      *jobs;
+    on_rect_t         visible;      /* as last drawn (OnDocPaint)            */
 };
 
 /* ── BL helpers ─────────────────────────────────────────────────────────── */
@@ -342,6 +361,44 @@ tag_mark_layout(OnDocLayout *L)
     if (L->tag_mark == NULL)
         L->tag_mark = plain_layout(L, on_look_tag_line_mark, on_look_tag_line_size, false, false);
     return L->tag_mark;
+}
+
+/*
+ * text_indent — how far right of the margin a text block's text starts.
+ *
+ * Inputs:
+ *   L    — the layout
+ *   kind — a text kind
+ *
+ * Output: points.
+ */
+static double
+text_indent(OnDocLayout *L, OnBlockKind kind)
+{
+    if (on_block_kind_is_list(kind)) return LIST_INDENT;
+    if (kind == ON_BLOCK_CODE)
+        return L->style.code_numbers ? CODE_INSET_NUM : CODE_INSET;
+    if (kind != ON_BLOCK_TAGS) return 0.0;
+    /* Room for the mark before a full line of tags.                        */
+    double mw, mh;
+    on_text_layout_size(tag_mark_layout(L), &mw, &mh);
+    return mw + on_look_tag_line_mark_gap;
+}
+
+/*
+ * text_width — the width a text block's text wraps at.
+ *
+ * Inputs:
+ *   L    — the layout
+ *   kind — a text kind
+ *
+ * Output: points.
+ */
+static double
+text_width(OnDocLayout *L, OnBlockKind kind)
+{
+    double w = content_width(L) - text_indent(L, kind) - (kind == ON_BLOCK_CODE ? CODE_INSET : 0.0);
+    return w < 8.0 ? 8.0 : w;
 }
 
 /*
@@ -741,7 +798,7 @@ layout_block(OnDocLayout *L, size_t i)
                 on_text_layout_t *probe = on_text_layout_new(&ct.c, &st);
                 double pw, ph;
                 on_text_layout_size(probe, &pw, &ph);
-                on_text_layout_free(probe);
+                b->cells[r * blk->cols + c] = probe;
                 content_free(&ct);
                 double want = pw + 2.0 * TABLE_PAD + 2.0;
                 if (want > widest) widest = want;
@@ -751,13 +808,15 @@ layout_block(OnDocLayout *L, size_t i)
         /* Shrink if overflows. */
         double sum = 0.0;
         for (int c = 0; c < blk->cols; c++) sum += b->col_w[c];
+        b->full_w = sum;
         if (sum > cw) {
             for (int c = 0; c < blk->cols; c++) {
                 double w = b->col_w[c] * cw / sum;
                 b->col_w[c] = w < TABLE_COL_MIN ? TABLE_COL_MIN : w;
             }
         }
-        /* Lay out cells at their column widths. */
+        /* Lay the cells out at their column widths: those the measuring did not
+         * already lay out as they will be. */
         for (int r = 0; r < blk->rows; r++) {
             double tallest = 0.0;
             for (int c = 0; c < blk->cols; c++) {
@@ -766,12 +825,15 @@ layout_block(OnDocLayout *L, size_t i)
                 bool hdr = blk->header && r == 0;
                 double cw2 = b->col_w[c] - 2.0 * TABLE_PAD;
                 if (cw2 < 8.0) cw2 = 8.0;
-                content_t ct;
-                make_content(L, cell_t, i, ci, &ct);
-                on_text_style_t st = text_style_for(L, blk, i, ci, cw2,
-                                                     hdr, false);
-                b->cells[ci] = on_text_layout_new(&ct.c, &st);
-                content_free(&ct);
+                if (!on_text_layout_fits(b->cells[ci], cw2)) {
+                    content_t ct;
+                    make_content(L, cell_t, i, ci, &ct);
+                    on_text_style_t st = text_style_for(L, blk, i, ci, cw2,
+                                                         hdr, false);
+                    on_text_layout_free(b->cells[ci]);
+                    b->cells[ci] = on_text_layout_new(&ct.c, &st);
+                    content_free(&ct);
+                }
                 double pw, ph;
                 on_text_layout_size(b->cells[ci], &pw, &ph);
                 if (ph > tallest) tallest = ph;
@@ -789,20 +851,8 @@ layout_block(OnDocLayout *L, size_t i)
     }
 
     /* Text block. */
-    double indent = 0.0;
-    if (on_block_kind_is_list(blk->kind)) {
-        indent = LIST_INDENT;
-    } else if (blk->kind == ON_BLOCK_CODE) {
-        indent = L->style.code_numbers ? CODE_INSET_NUM : CODE_INSET;
-    } else if (blk->kind == ON_BLOCK_TAGS) {
-        /* Room for the mark before a full line of tags.                    */
-        double mw, mh;
-        on_text_layout_size(tag_mark_layout(L), &mw, &mh);
-        indent = mw + on_look_tag_line_mark_gap;
-    }
-    b->x = LEFT_MARGIN + indent;
-    double tw = cw - indent - (blk->kind == ON_BLOCK_CODE ? CODE_INSET : 0.0);
-    b->w = tw < 8.0 ? 8.0 : tw;
+    b->x = LEFT_MARGIN + text_indent(L, blk->kind);
+    b->w = text_width(L, blk->kind);
 
     content_t ct;
     make_content(L, blk->text, i, -1, &ct);
@@ -1107,6 +1157,19 @@ image_ord_of(const OnDocLayout *L, size_t i, int k)
 /* ── Public API ─────────────────────────────────────────────────────────── */
 
 /*
+ * image_job_free — release a decode job.
+ *
+ * Inputs:
+ *   job — the job, in no layout's list any more
+ */
+static void
+image_job_free(image_job_t *job)
+{
+    g_bytes_unref(job->png);
+    free(job);
+}
+
+/*
  * on_doc_layout_new — see doc_layout.h.
  */
 OnDocLayout *
@@ -1135,6 +1198,11 @@ on_doc_layout_free(OnDocLayout *L)
     free(L->pre_text);
     free(L->hits);
     decor_free(L);
+    for (image_job_t *job = L->jobs, *next; job != NULL; job = next) {
+        next = job->next;
+        if (job->failed) image_job_free(job);
+        else             job->layout = NULL;    /* freed when it lands      */
+    }
     free(L);
 }
 
@@ -1145,9 +1213,25 @@ void
 on_doc_layout_set_width(OnDocLayout *L, double width)
 {
     if (width == L->width) return;
+    double old_cw = content_width(L);
     L->width = width;
     decor_free(L);                         /* the creation date is flush right */
-    invalidate_all(L);
+    /* Most lines of a note are short: a block that did not wrap and will not
+     * is kept, which is what makes a long note follow a window's edge.     */
+    for (size_t k = 0; k < L->n_bl; k++) {
+        BL *b = &L->bl[k];
+        if (b->valid && b->cells && b->full_w <= old_cw && b->full_w <= content_width(L)) continue;
+        if (b->valid && b->layout) {
+            double w = text_width(L, b->kind);
+            if (on_text_layout_fits(b->layout, w)) {
+                b->w = w;
+                continue;
+            }
+        }
+        bl_clear(b);
+    }
+    L->geometry_valid = false;
+    damage(L, 0, true);
 }
 
 /*
@@ -1388,61 +1472,234 @@ on_doc_layout_block_band(OnDocLayout *L, guint first, guint last, double *y0, do
     *y1 = L->bl[b].y + L->bl[b].h;
 }
 
+/* Pictures of fewer pixels than this are decoded while drawing: a few
+ * milliseconds, and no plain box flashes by.                                */
+#define SYNC_DECODE_PIXELS (1024 * 1024)
+
+/* Decoded pictures kept once they are far from the screen, in bytes, and how
+ * far "far" is, in screenfuls.                                              */
+#define IMAGE_KEEP_BYTES  (64u << 20)
+#define IMAGE_KEEP_PAGES  2.0
+
 /*
- * layout_image — the decoded image of an IMAGE block, or of an inline image
- * of a text block, at the size it is drawn: decoded (image_io.h) to the
- * pixels `r` covers in `ctx` (the screen's scale included), never more than
- * the image has, and cached on the block (OnBlock.pixels, released with it).
+ * image_slot_t — where a picture's decoded form is kept: on its block or on
+ * its inline object (OnBlock.pixels, released with it).
+ */
+typedef struct {
+    GBytes         *png;
+    gpointer       *pixels;
+    GDestroyNotify *release;
+} image_slot_t;
+
+/*
+ * image_slot — picture k of a block.
+ *
+ * Inputs:
+ *   blk — the block
+ *   k   — 0 for an IMAGE block; else the index of the inline object
+ *   out — receives the slot
+ *
+ * Output: false when there is no picture k (an attached file has none).
+ */
+static bool
+image_slot(OnBlock *blk, guint k, image_slot_t *out)
+{
+    if (blk->kind == ON_BLOCK_IMAGE) {
+        *out = (image_slot_t){ blk->png, &blk->pixels, &blk->pixels_free };
+        return k == 0;
+    }
+    if (blk->text == NULL || k >= blk->text->objects->len) return false;
+    OnInlineObject *obj = &g_array_index(blk->text->objects, OnInlineObject, k);
+    *out = (image_slot_t){ obj->png, &obj->pixels, &obj->pixels_free };
+    return obj->kind == ON_OBJECT_IMAGE;
+}
+
+/*
+ * image_slot_count — how many indexes image_slot is to be asked for.
+ *
+ * Inputs:
+ *   blk — the block
+ *
+ * Output: the count.
+ */
+static guint
+image_slot_count(const OnBlock *blk)
+{
+    return blk->kind == ON_BLOCK_IMAGE ? 1 : blk->text != NULL ? blk->text->objects->len : 0;
+}
+
+/*
+ * image_slot_set — keep a decoded picture, or none, in place of the one
+ * there.
+ *
+ * Inputs:
+ *   slot  — the slot
+ *   image — the picture (the slot retains it); NULL empties the slot
+ */
+static void
+image_slot_set(const image_slot_t *slot, CGImageRef image)
+{
+    if (*slot->pixels != NULL) (*slot->release)(*slot->pixels);
+    *slot->pixels  = image != NULL ? CGImageRetain(image) : NULL;
+    *slot->release = image != NULL ? (GDestroyNotify)CGImageRelease : NULL;
+}
+
+/*
+ * drop_far_images — let go of the decoded pictures far from the screen, once
+ * all of those together take more than IMAGE_KEEP_BYTES.  They are decoded
+ * again when they are next drawn.
+ *
+ * Inputs:
+ *   L — the layout (laid out)
+ */
+static void
+drop_far_images(OnDocLayout *L)
+{
+    if (L->visible.h <= 0 || !L->geometry_valid) return;
+    double from = L->visible.y - IMAGE_KEEP_PAGES * L->visible.h;
+    double to   = L->visible.y + (1.0 + IMAGE_KEEP_PAGES) * L->visible.h;
+    size_t held = 0;
+    for (int pass = 0; pass < 2; pass++) {       /* add them up; let them go */
+        for (size_t i = 0; i < L->n_bl; i++) {
+            if (L->bl[i].y + L->bl[i].h >= from && L->bl[i].y <= to) continue;
+            OnBlock *blk = on_document_block(L->doc, (guint)i);
+            image_slot_t slot;
+            for (guint k = 0; k < image_slot_count(blk); k++) {
+                if (!image_slot(blk, k, &slot) || *slot.pixels == NULL) continue;
+                if (pass == 0)
+                    held += CGImageGetBytesPerRow(*slot.pixels) * CGImageGetHeight(*slot.pixels);
+                else
+                    image_slot_set(&slot, NULL);
+            }
+        }
+        if (held <= IMAGE_KEEP_BYTES) return;
+    }
+}
+
+/*
+ * image_job_done — a worker has decoded a picture: keep it wherever the
+ * document shows it now, and have that drawn.  Main thread.
+ *
+ * Inputs:
+ *   job   — the job
+ *   image — the picture (this releases it), or NULL when it will not decode
+ */
+static void
+image_job_done(image_job_t *job, CGImageRef image)
+{
+    OnDocLayout *L = job->layout;
+    if (L == NULL) {
+        CGImageRelease(image);
+        image_job_free(job);
+        return;
+    }
+    if (image == NULL) {
+        job->failed = true;                      /* stays in the list        */
+        return;
+    }
+    image_job_t **link = &L->jobs;
+    while (*link != job) link = &(*link)->next;
+    *link = job->next;
+
+    validate(L);
+    double y0 = HUGE_VAL, y1 = -HUGE_VAL;
+    for (size_t i = 0; i < L->n_bl; i++) {
+        OnBlock *blk = on_document_block(L->doc, (guint)i);
+        image_slot_t slot;
+        for (guint k = 0; k < image_slot_count(blk); k++) {
+            if (!image_slot(blk, k, &slot) || slot.png != job->png) continue;
+            image_slot_set(&slot, image);
+            y0 = fmin(y0, L->bl[i].y);
+            y1 = fmax(y1, L->bl[i].y + L->bl[i].h);
+        }
+    }
+    CGImageRelease(image);
+    image_job_free(job);
+    drop_far_images(L);
+    if (y0 < y1) L->ready(L->ready_ctx, y0, y1);
+}
+
+/*
+ * image_job_start — decode a picture on another thread, unless that is
+ * under way or has failed.
+ *
+ * Inputs:
+ *   L    — the layout
+ *   png  — the picture
+ *   need — its longest side wanted, in pixels
+ */
+static void
+image_job_start(OnDocLayout *L, GBytes *png, int need)
+{
+    for (const image_job_t *job = L->jobs; job != NULL; job = job->next)
+        if (job->png == png) return;
+    image_job_t *job = calloc(1, sizeof *job);
+    if (job == NULL) return;
+    *job = (image_job_t){ .next = L->jobs, .layout = L, .png = g_bytes_ref(png), .need = need };
+    L->jobs = job;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        gsize         n;
+        const guint8 *d     = g_bytes_get_data(job->png, &n);
+        CGImageRef    image = on_image_decode_capped(d, n, job->need);
+        dispatch_async(dispatch_get_main_queue(), ^{ image_job_done(job, image); });
+    });
+}
+
+/*
+ * on_doc_layout_on_image_ready — see doc_layout.h.
+ */
+void
+on_doc_layout_on_image_ready(OnDocLayout *L, on_image_ready_t ready, void *ctx)
+{
+    L->ready     = ready;
+    L->ready_ctx = ctx;
+}
+
+/*
+ * layout_image — the decoded form of a picture, at the size it is drawn:
+ * decoded (image_io.h) to the pixels `r` covers in `ctx` (the screen's scale
+ * included), never more than the picture has, and cached (image_slot_t).
  * Drawn bigger later, it is decoded again; never at full size for a
  * thumbnail.
  *
  * Inputs:
- *   L          — the layout
- *   block      — the block
- *   inline_ord — -1 for an IMAGE block; else the index of the inline image
- *                within the block's text
- *   ctx        — the context it is about to be drawn in
- *   r          — where, in points
+ *   L     — the layout
+ *   block — the block
+ *   k     — which of its pictures (image_slot)
+ *   ctx   — the context it is about to be drawn in
+ *   r     — where, in points
  *
- * Output: the image, BORROWED (valid while the block lives and until the
- *         next call for it), or NULL when the bytes will not decode.
+ * Output: the picture, BORROWED (valid while the block lives and until the
+ *         next call for it) — a smaller one while the right one is being
+ *         decoded — or NULL when there is none yet or the bytes will not
+ *         decode.
  */
 static CGImageRef
-layout_image(OnDocLayout *L, guint block, gint inline_ord, CGContextRef ctx, on_rect_t r)
+layout_image(OnDocLayout *L, guint block, guint k, CGContextRef ctx, on_rect_t r)
 {
-    OnBlock *blk = on_document_block(L->doc, block);
-    if (!blk) return NULL;
-    GBytes *png = NULL;
-    gpointer *cache = &blk->pixels;
-    GDestroyNotify *cfree = &blk->pixels_free;
-    if (blk->kind == ON_BLOCK_IMAGE) {
-        png = blk->png;
-    } else {
-        if (!blk->text || inline_ord < 0 ||
-            (size_t)inline_ord >= blk->text->objects->len)
-            return NULL;
-        OnInlineObject *img =
-            &g_array_index(blk->text->objects, OnInlineObject, (guint)inline_ord);
-        png   = img->png;
-        cache = &img->pixels;
-        cfree = &img->pixels_free;
-    }
-    gsize n;
-    const guint8 *d = g_bytes_get_data(png, &n);
+    image_slot_t slot;
+    if (!image_slot(on_document_block(L->doc, block), k, &slot)) return NULL;
     CGSize dev  = CGContextConvertSizeToDeviceSpace(ctx, CGSizeMake(r.w, r.h));
     int    need = (int)ceil(fmax(fabs(dev.width), fabs(dev.height)));
-    int    sw, sh;                   /* the image's own size                 */
+    CGImageRef cached = *slot.pixels;
+    int    have = cached != NULL ? (int)MAX(CGImageGetWidth(cached), CGImageGetHeight(cached)) : 0;
+    if (have >= need) return cached;
+
+    gsize n;
+    const guint8 *d = g_bytes_get_data(slot.png, &n);
+    int sw = 0, sh = 0;              /* the picture's own size               */
     if (on_image_probe_size(d, n, &sw, &sh)) need = MIN(need, MAX(sw, sh));
-    CGImageRef cached = *cache;
-    if (cached != NULL &&
-        (int)MAX(CGImageGetWidth(cached), CGImageGetHeight(cached)) >= need)
+    if (have >= need && cached != NULL) return cached;
+    if (L->ready != NULL && (int64_t)sw * sh > SYNC_DECODE_PIXELS) {
+        image_job_start(L, slot.png, need);
         return cached;
-    CGImageRef img_ref = on_image_decode_capped(d, n, MAX(need, 1));
-    if (!img_ref) return cached;
-    if (cached != NULL) (*cfree)(cached);
-    *cache = img_ref;
-    *cfree = (GDestroyNotify)CGImageRelease;
-    return img_ref;
+    }
+    CGImageRef image = on_image_decode_capped(d, n, MAX(need, 1));
+    if (image == NULL) return cached;
+    image_slot_set(&slot, image);
+    CGImageRelease(image);
+    drop_far_images(L);
+    return *slot.pixels;
 }
 
 /*
@@ -1940,6 +2197,7 @@ on_doc_layout_draw(OnDocLayout *L, CGContextRef ctx, const OnDocPaint *p)
     validate(L);
     size_t n = L->n_bl;
     if (!n) return;
+    L->visible = p->visible;
     shared_rgba_t selc = shared_look_pick(p->focused ? on_look_selection
                                               : on_look_selection_dim,
                                    L->style.dark);
@@ -1966,7 +2224,7 @@ on_doc_layout_draw(OnDocLayout *L, CGContextRef ctx, const OnDocPaint *p)
 
         if (blk->kind == ON_BLOCK_IMAGE) {
             on_rect_t r = { b->x, b->y, b->w, b->img_h };
-            CGImageRef img = layout_image(L, (guint)i, -1, ctx, r);
+            CGImageRef img = layout_image(L, (guint)i, 0, ctx, r);
             if (img)
                 on_paint_image(ctx, img, r);
             else
@@ -2098,8 +2356,11 @@ on_doc_layout_draw(OnDocLayout *L, CGContextRef ctx, const OnDocPaint *p)
                                         icon_r.y + icon_r.h + on_look_file_pad);
                 continue;
             }
-            CGImageRef cg = layout_image(L, (guint)i, (gint)k, ctx, ir);
-            if (cg) on_paint_image(ctx, cg, ir);
+            CGImageRef cg = layout_image(L, (guint)i, k, ctx, ir);
+            if (cg)
+                on_paint_image(ctx, cg, ir);
+            else
+                on_paint_fill_rect(ctx, ir, shared_look_pick(on_look_code_fill, L->style.dark));
         }
         /* The "copy" word on the first block of a code run. */
         on_rect_t cw;

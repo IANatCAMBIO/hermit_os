@@ -490,6 +490,20 @@ repaint(NotesNoteView *v)
 }
 
 /*
+ * image_ready — a picture was decoded: draw its band (on_image_ready_t).
+ *
+ * Inputs:
+ *   ctx    — the view, which owns the layout and so outlives it
+ *   y0, y1 — the band, view coordinates
+ */
+static void
+image_ready(void *ctx, double y0, double y1)
+{
+    NotesNoteView *v = (__bridge NotesNoteView *)ctx;
+    [v setNeedsDisplayInRect:band_rect(v, y0, y1)];
+}
+
+/*
  * fit_height — make the view as tall as the laid-out note (the width
  * stays: it follows the window), and repaint what changed.  Nothing is
  * laid out before the view has a width (sync_width).
@@ -2501,6 +2515,7 @@ init_with_app:(OnApp *)app
     _app    = app;
     _doc    = on_document_new();
     _layout = on_doc_layout_new(_doc, on_look_font_size);
+    on_doc_layout_on_image_ready(_layout, image_ready, (__bridge void *)self);
     _caret  = (OnPos){ 0, -1, 0 };
     _anchor = (OnPos){ 0, -1, 0 };
     _goal_x = -1;
@@ -2880,8 +2895,10 @@ drawRect:(NSRect)dirty
         .h = dirty.size.height,
     };
 
+    NSRect shown = self.visibleRect;
     OnDocPaint paint = {
         .clip         = clip,
+        .visible      = { NSMinX(shown), NSMinY(shown), NSWidth(shown), NSHeight(shown) },
         .has_sel      = has_selection(self),
         .sel_a        = sel_a,
         .sel_b        = sel_b,
@@ -3535,6 +3552,7 @@ load_document(NotesNoteView *view, OnDocument *doc, BOOL keep_place)
 
     view.doc    = doc;
     view.layout = on_doc_layout_new(doc, on_look_font_size);
+    on_doc_layout_on_image_ready(view.layout, image_ready, (__bridge void *)view);
     view.caret  = (OnPos){ 0, -1, 0 };
     view.anchor = (OnPos){ 0, -1, 0 };
     view.goal_x = -1;
