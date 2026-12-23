@@ -4,8 +4,8 @@
 NSString * const FilesVolumesChangedNotification = @"FilesVolumesChangedNotification";
 
 /*
- * volume_keys — the resource keys mounted_volumes prefetches and the other
- * methods read, defined once.
+ * volume_keys — the resource keys read_volumes prefetches and
+ * can_unmount_volume: reads, defined once.
  *
  * Output: NSArray of NSURLResourceKey, never nil.
  */
@@ -173,6 +173,36 @@ attached_volume(NSURL *image)
     return nil;
 }
 
+@implementation files_volume
+
+/*
+ * init_with_url:name:can_unmount: — a record of what was read.
+ *
+ * Inputs:
+ *   url         — the volume's root
+ *   name        — its display name
+ *   can_unmount — whether the user may unmount it
+ *
+ * Output: the record.
+ */
+- (instancetype)
+init_with_url:(NSURL *)url name:(NSString *)name can_unmount:(BOOL)can_unmount
+{
+    self = [super init];
+    if (!self) return nil;
+    _url         = url;
+    _name        = [name copy];
+    _can_unmount = can_unmount;
+    return self;
+}
+
+@end
+
+@interface FilesVolumeManager ()
+@property (nonatomic, copy)   NSArray<files_volume *> *volumes;
+@property (nonatomic, assign) NSUInteger generation;   /* the latest read_volumes */
+@end
+
 @implementation FilesVolumeManager
 
 /*
@@ -193,7 +223,7 @@ shared
 
 /*
  * init_internal — private initialiser; registers for workspace mount,
- * unmount and rename notifications.
+ * unmount and rename notifications and reads the volumes.
  *
  * Output: self, or nil if [super init] fails.
  */
@@ -213,12 +243,14 @@ init_internal
                       name:name
                     object:nil];
     }
+    _volumes = @[];
+    [self read_volumes];
     return self;
 }
 
 /*
  * volumes_changed: — workspace notification handler (already delivered on
- * the main thread); re-posts it as FilesVolumesChangedNotification.
+ * the main thread); reads the volumes again.
  *
  * Inputs:
  *   note — workspace mount/unmount/rename notification (unused)
@@ -228,9 +260,7 @@ init_internal
 - (void)
 volumes_changed:(NSNotification *)note
 {
-    [NSNotificationCenter.defaultCenter
-        postNotificationName:FilesVolumesChangedNotification
-                      object:self];
+    [self read_volumes];
 }
 
 /*
@@ -264,35 +294,47 @@ cloud_storage_locations
 }
 
 /*
- * mounted_volumes — returns visible mounted volumes with volume_keys()
- * prefetched.
- *
- * Output: NSArray<NSURL *>, never nil.
+ * read_volumes — read every visible mounted volume in the background, then
+ * keep the result and post FilesVolumesChangedNotification. A read
+ * overtaken by a later one is dropped; one held up by a dead volume holds
+ * up only itself.
  */
-- (NSArray<NSURL *> *)
-mounted_volumes
+- (void)
+read_volumes
 {
-    NSArray<NSURL *> *vols =
-        [NSFileManager.defaultManager
+    NSUInteger generation = ++self.generation;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableArray<files_volume *> *read = [NSMutableArray array];
+        NSArray<NSURL *> *urls = [NSFileManager.defaultManager
             mountedVolumeURLsIncludingResourceValuesForKeys:volume_keys()
-            options:NSVolumeEnumerationSkipHiddenVolumes];
-    return vols ?: @[];
+                                                    options:NSVolumeEnumerationSkipHiddenVolumes];
+        for (NSURL *url in urls) {
+            NSString *name = nil;
+            [url getResourceValue:&name forKey:NSURLVolumeLocalizedNameKey error:nil];
+            [read addObject:[[files_volume alloc] init_with_url:url
+                                                           name:name ?: url.lastPathComponent
+                                                    can_unmount:[self can_unmount_volume:url]]];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (generation != self.generation) return;
+            self.volumes = read;
+            [NSNotificationCenter.defaultCenter
+                postNotificationName:FilesVolumesChangedNotification object:self];
+        });
+    });
 }
 
 /*
- * display_name_for_volume: — returns the volume's localized (Finder) name.
- *
- * Inputs:
- *   url — volume root URL
- *
- * Output: display name string, or the last path component on failure.
+ * volume_at: — by path, without asking the file system.
+ * Inputs/output are documented in volume_manager.h.
  */
-- (NSString *)
-display_name_for_volume:(NSURL *)url
+- (files_volume *)
+volume_at:(NSURL *)url
 {
-    NSString *name = nil;
-    [url getResourceValue:&name forKey:NSURLVolumeLocalizedNameKey error:nil];
-    return name ?: url.lastPathComponent;
+    for (files_volume *volume in self.volumes) {
+        if ([volume.url.path isEqualToString:url.path]) return volume;
+    }
+    return nil;
 }
 
 /*

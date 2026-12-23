@@ -1,10 +1,22 @@
 #import <Cocoa/Cocoa.h>
 
 /*
- * FilesVolumesChangedNotification — posted on the main thread when a volume
- * is mounted, unmounted, or renamed.
+ * FilesVolumesChangedNotification — posted on the main thread once the
+ * volumes have been read again (FilesVolumeManager volumes): after a volume
+ * was mounted, unmounted or renamed, and after the first read at launch.
  */
 extern NSString * const FilesVolumesChangedNotification;
+
+/*
+ * files_volume — what is known of one user-visible mounted volume, read
+ * once so that nobody has to ask the volume again: one that stopped
+ * answering would hold up whoever asks.
+ */
+@interface files_volume : NSObject
+@property (nonatomic, readonly) NSURL    *url;          /* its root                         */
+@property (nonatomic, readonly) NSString *name;         /* as Finder shows it               */
+@property (nonatomic, readonly) BOOL      can_unmount;  /* FilesVolumeManager can_unmount_volume: */
+@end
 
 /*
  * FilesVolumeManager — singleton that monitors mounted volumes and provides
@@ -27,13 +39,24 @@ extern NSString * const FilesVolumesChangedNotification;
 + (instancetype)shared;
 
 /*
- * mounted_volumes — returns the current list of user-visible mounted volumes,
- * with the resource values used by display_name_for_volume: and
- * can_unmount_volume: prefetched.
+ * volumes — the user-visible mounted volumes as last read, for the main
+ * thread: it touches no volume. Empty until the first read, begun by
+ * shared, has come back.
  *
- * Output: NSArray<NSURL *> of volume root URLs, never nil.
+ * Output: the volumes, in the system's order; never nil.
  */
-- (NSArray<NSURL *> *)mounted_volumes;
+@property (nonatomic, readonly, copy) NSArray<files_volume *> *volumes;
+
+/*
+ * volume_at: — the volume a folder is the root of, from volumes. Main
+ * thread; touches no volume.
+ *
+ * Inputs:
+ *   url — folder; may be nil
+ *
+ * Output: the volume, or nil if the folder is not a volume's root.
+ */
+- (files_volume *)volume_at:(NSURL *)url;
 
 /*
  * cloud_storage_locations — the cloud storage locations on this Mac:
@@ -48,21 +71,12 @@ extern NSString * const FilesVolumesChangedNotification;
 - (NSArray<NSURL *> *)cloud_storage_locations;
 
 /*
- * display_name_for_volume: — returns the volume name as Finder shows it
- * (NSURLVolumeLocalizedNameKey).
- *
- * Inputs:
- *   url — volume root URL
- *
- * Output: display name string, or the last path component on failure.
- */
-- (NSString *)display_name_for_volume:(NSURL *)url;
-
-/*
  * can_unmount_volume: — decides whether the user may unmount a volume.
  * Rule: never the root (boot) file system; otherwise any network volume,
  * any external (non-internal) volume, and any ejectable or removable volume.
  * Fixed internal local volumes (e.g. system/data partitions) are refused.
+ * Asks the volume, which may not answer: call it off the main thread, where
+ * volumes has the same answer.
  *
  * Inputs:
  *   url — volume root URL

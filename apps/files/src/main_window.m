@@ -101,7 +101,6 @@ static void *first_responder_ctx = &first_responder_ctx;
 @property (nonatomic, assign) BOOL         space_refresh_scheduled;
 @property (nonatomic, strong) NSButton    *floating_btn;
 @property (nonatomic, copy)   NSArray<NSLayoutConstraint *> *fab_anchors; /* its current pin */
-@property (nonatomic, assign) NSUInteger   fab_generation;  /* drops superseded volume checks */
 @property (nonatomic, assign) NSUInteger   transient_status_id;  /* 0 = none showing */
 
 /* Paths of volumes waiting for their open files to close before unmounting. */
@@ -501,22 +500,20 @@ new_browser_with_frame:(NSRect)frame
 }
 
 /*
- * unmountable_volume_root — url itself if it is the root of a volume the
- * user may unmount (FilesVolumeManager can_unmount_volume: — anything but
- * the boot volume and fixed internal disks).
+ * unmountable_volume — the volume a folder is the root of, if the user may
+ * unmount it (FilesVolumeManager can_unmount_volume: — anything but the
+ * boot volume and fixed internal disks).
  *
  * Inputs:
  *   url — folder being shown
  *
- * Output: the volume root URL, or nil.
+ * Output: the volume, or nil.
  */
-static NSURL *
-unmountable_volume_root(NSURL *url)
+static files_volume *
+unmountable_volume(NSURL *url)
 {
-    NSURL *volume = nil;
-    [url getResourceValue:&volume forKey:NSURLVolumeURLKey error:nil];
-    if (!files_same_path(volume, url)) return nil;
-    return [FilesVolumeManager.shared can_unmount_volume:volume] ? volume : nil;
+    files_volume *volume = [FilesVolumeManager.shared volume_at:url];
+    return volume.can_unmount ? volume : nil;
 }
 
 /*
@@ -546,9 +543,7 @@ anchor_floating_button
 /*
  * update_floating_button — shows the floating button for the active pane:
  * Empty Trash while it shows the Trash, Unmount "<name>" while it shows the
- * root of an unmountable volume, hidden otherwise. The volume is checked
- * on a background queue (a slow volume would otherwise block the UI), so
- * the Unmount button appears once that check is in.
+ * root of an unmountable volume, hidden otherwise.
  */
 - (void)
 update_floating_button
@@ -556,7 +551,6 @@ update_floating_button
     [self anchor_floating_button];
     NSURL    *url = [self active_browser].current_url;
     NSButton *btn = self.floating_btn;
-    NSUInteger generation = ++self.fab_generation;
     btn.hidden = YES;
     if (!url) return;
     if (files_same_path(url, files_directory_url(NSTrashDirectory))) {
@@ -570,25 +564,16 @@ update_floating_button
         return;
     }
 
-    __weak FilesMainWindow *ws = self;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSURL *volume  = unmountable_volume_root(url);
-        NSString *name = volume ? [FilesVolumeManager.shared display_name_for_volume:volume] : nil;
-        if (!volume) return;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            FilesMainWindow *s = ws;
-            if (!s || generation != s.fab_generation) return;
-            NSButton *b = s.floating_btn;
-            b.toolTip = [NSString stringWithFormat:@"Unmount \"%@\"", name];
-            b.image   = [[NSImage imageWithSystemSymbolName:@"eject" accessibilityDescription:b.toolTip]
-                            imageWithSymbolConfiguration:
-                                [NSImageSymbolConfiguration configurationWithPointSize:16
-                                                                                weight:NSFontWeightRegular]];
-            b.action  = @selector(unmount_action:);
-            b.enabled = YES;
-            b.hidden  = NO;
-        });
-    });
+    files_volume *volume = unmountable_volume(url);
+    if (volume == nil) return;
+    btn.toolTip = [NSString stringWithFormat:@"Unmount \"%@\"", volume.name];
+    btn.image   = [[NSImage imageWithSystemSymbolName:@"eject" accessibilityDescription:btn.toolTip]
+                      imageWithSymbolConfiguration:
+                          [NSImageSymbolConfiguration configurationWithPointSize:16
+                                                                          weight:NSFontWeightRegular]];
+    btn.action  = @selector(unmount_action:);
+    btn.enabled = YES;
+    btn.hidden  = NO;
 }
 
 /*
@@ -931,9 +916,8 @@ observeValueForKeyPath:(NSString *)keyPath
 static BOOL
 any_unmountable_volume(void)
 {
-    FilesVolumeManager *vm = FilesVolumeManager.shared;
-    for (NSURL *volume in vm.mounted_volumes) {
-        if ([vm can_unmount_volume:volume]) return YES;
+    for (files_volume *volume in FilesVolumeManager.shared.volumes) {
+        if (volume.can_unmount) return YES;
     }
     return NO;
 }
@@ -1691,9 +1675,10 @@ empty_trash_action:(id)sender
 - (IBAction)
 unmount_action:(id)sender
 {
-    NSURL *volume = unmountable_volume_root([self active_browser].current_url);
-    if (!volume) return;
-    NSString *name = [FilesVolumeManager.shared display_name_for_volume:volume];
+    files_volume *shown = unmountable_volume([self active_browser].current_url);
+    if (!shown) return;
+    NSURL    *volume = shown.url;
+    NSString *name   = shown.name;
     self.floating_btn.enabled = NO;
     __weak FilesMainWindow *ws = self;
     [FilesVolumeManager.shared unmount_volume:volume completion:^(NSError *err) {
@@ -1774,7 +1759,7 @@ watch_pending_unmount:(NSURL *)volume name:(NSString *)name delay:(double)delay
                    dispatch_get_main_queue(), ^{
         FilesMainWindow *s = ws;
         if (!s) return;
-        if (![volume checkResourceIsReachableAndReturnError:nil]) {
+        if ([FilesVolumeManager.shared volume_at:volume] == nil) {
             done();
             return;
         }
@@ -1802,11 +1787,19 @@ watch_pending_unmount:(NSURL *)volume name:(NSString *)name delay:(double)delay
 volumes_changed:(NSNotification *)note
 {
     [self update_all_mounts_item];
+    [self update_floating_button];
     for (FilesBrowserView *b in [self all_browsers]) {
         NSURL *url = b.current_url;
-        if (url && ![url checkResourceIsReachableAndReturnError:nil]) {
-            [b navigate_to:[NSURL fileURLWithPath:@"/Volumes" isDirectory:YES]];
-        }
+        if (!url) continue;
+        /* Asked off the main thread: the folder may be on a volume that no
+         * longer answers. */
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            if ([url checkResourceIsReachableAndReturnError:nil]) return;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (![b.current_url isEqual:url]) return;
+                [b navigate_to:[NSURL fileURLWithPath:@"/Volumes" isDirectory:YES]];
+            });
+        });
     }
 }
 

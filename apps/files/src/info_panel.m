@@ -515,6 +515,87 @@ drawRect:(NSRect)dirty
 
 /* ── FilesInfoPanel ──────────────────────────────────────────────────── */
 
+/* What the panel shows of one item, read off the main thread. */
+@interface files_panel_facts : NSObject
+@property (nonatomic, copy)   NSDictionary<NSURLResourceKey, id>     *values;
+@property (nonatomic, copy)   NSDictionary<NSFileAttributeKey, id>   *attributes;  /* nil when unreadable */
+@property (nonatomic, strong) NSImage  *icon;
+@property (nonatomic, assign) BOOL      has_custom_icon;
+@property (nonatomic, copy)   NSString *kind, *opens_with, *comment;
+@property (nonatomic, assign) BOOL      git;                /* a working tree's top */
+@property (nonatomic, strong) NSMutableArray<NSString *> *xattr_keys;
+@property (nonatomic, strong) NSMutableArray<NSData *>   *xattr_vals;
+@end
+
+@implementation files_panel_facts
+@end
+
+/*
+ * read_xattrs — reads all extended attributes of an item via
+ * listxattr/getxattr (XATTR_NOFOLLOW).
+ *
+ * Inputs:
+ *   path — the item
+ *   keys — receives the names
+ *   vals — receives the values, one per name
+ */
+static void
+read_xattrs(const char *path, NSMutableArray<NSString *> *keys, NSMutableArray<NSData *> *vals)
+{
+    ssize_t list_size = listxattr(path, NULL, 0, XATTR_NOFOLLOW);
+    if (list_size <= 0) return;
+    NSMutableData *list = [NSMutableData dataWithLength:(NSUInteger)list_size];
+    ssize_t got = listxattr(path, list.mutableBytes, list.length, XATTR_NOFOLLOW);
+    const char *p = list.bytes, *end = p + MAX(got, 0);
+    while (p < end) {
+        ssize_t        size = getxattr(path, p, NULL, 0, 0, XATTR_NOFOLLOW);
+        NSMutableData *data = [NSMutableData dataWithLength:(NSUInteger)MAX(size, 0)];
+        if (size > 0) {
+            ssize_t n = getxattr(path, p, data.mutableBytes, data.length, 0, XATTR_NOFOLLOW);
+            data.length = (NSUInteger)MAX(n, 0);
+        }
+        [keys addObject:@(p)];
+        [vals addObject:data];
+        p += strlen(p) + 1;
+    }
+}
+
+/*
+ * read_facts — read what the panel shows of an item. Blocks for as long as
+ * its volume takes; call off the main thread.
+ *
+ * Inputs:
+ *   url — the item
+ *
+ * Output: the facts.
+ */
+static files_panel_facts *
+read_facts(NSURL *url)
+{
+    files_panel_facts *facts = [[files_panel_facts alloc] init];
+    /* url often comes from the browser listing with values cached at list
+     * time; read a fresh URL so the panel shows the item's current state
+     * without clearing the browser row's cache. */
+    NSURL *fresh = [NSURL fileURLWithPath:url.path];
+    facts.values = [fresh resourceValuesForKeys:@[
+        NSURLNameKey, NSURLFileSizeKey, NSURLFileAllocatedSizeKey,
+        NSURLIsDirectoryKey,
+        NSURLCreationDateKey, NSURLContentModificationDateKey,
+        NSURLIsUserImmutableKey, NSURLContentTypeKey
+    ] error:nil];
+    facts.attributes      = [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:nil];
+    facts.icon            = files_icon_for_url(fresh, icon_size, NO);
+    facts.has_custom_icon = files_has_custom_icon(fresh);
+    facts.kind            = files_kind_text(fresh);
+    facts.opens_with      = files_opens_with_text(fresh);
+    facts.comment         = files_get_finder_comment(fresh) ?: @"";
+    facts.git             = files_is_git_repo(fresh);
+    facts.xattr_keys      = [NSMutableArray array];
+    facts.xattr_vals      = [NSMutableArray array];
+    read_xattrs(url.fileSystemRepresentation, facts.xattr_keys, facts.xattr_vals);
+    return facts;
+}
+
 @interface FilesInfoPanel () <NSTextFieldDelegate, NSWindowDelegate,
                                NSTableViewDataSource, NSTableViewDelegate>
 
@@ -558,6 +639,7 @@ drawRect:(NSRect)dirty
 @property (nonatomic, strong) NSTextField *pushed_value;
 @property (nonatomic, strong) NSTextField *remote_value;
 @property (nonatomic, assign) NSUInteger   git_generation; /* stale guard for git reads */
+@property (nonatomic, assign) NSUInteger   generation;     /* stale guard for read_item:then: */
 @property (nonatomic, strong) NSArray<NSGridRow *> *git_rows; /* separator, header, rows */
 
 /* Extended-attributes section */
@@ -899,7 +981,34 @@ fit_window
 }
 
 /*
- * show_for_url: — populates all fields and shows the panel.
+ * read_item:then: — reads an item in the background, then makes it the
+ * panel's and fills the fields. A read overtaken by a later one is dropped.
+ * Until then the panel keeps the item it shows, so an edit always goes to
+ * the item on screen.
+ *
+ * Inputs:
+ *   url  — file or directory to inspect
+ *   then — called once the fields are filled; may be nil
+ */
+- (void)
+read_item:(NSURL *)url then:(void (^)(void))then
+{
+    NSUInteger generation = ++self.generation;
+    __weak FilesInfoPanel *ws = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        files_panel_facts *facts = read_facts(url);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            FilesInfoPanel *s = ws;
+            if (!s || s.generation != generation) return;
+            s.current_url = url;
+            [s show_facts:facts];
+            if (then) then();
+        });
+    });
+}
+
+/*
+ * show_for_url: — shows the panel on an item once it has been read.
  *
  * Inputs:
  *   url — file or directory to inspect
@@ -907,12 +1016,12 @@ fit_window
 - (void)
 show_for_url:(NSURL *)url
 {
-    self.current_url = url;
-    [self populate_fields:url];
-    [self showWindow:nil];
-    [self.window makeKeyAndOrderFront:nil];
-    /* Deselect the name field so it doesn't open with all text highlighted. */
-    [self.window makeFirstResponder:nil];
+    [self read_item:url then:^{
+        [self showWindow:nil];
+        [self.window makeKeyAndOrderFront:nil];
+        /* Deselect the name field so it doesn't open with all text highlighted. */
+        [self.window makeFirstResponder:nil];
+    }];
 }
 
 /*
@@ -964,35 +1073,24 @@ start_hash_job:(NSURL *)url
 }
 
 /*
- * populate_fields: — reads file attributes and fills UI fields. Cancels any
- * hash job still running for a previously shown item.
+ * show_facts: — fills the fields for current_url. Cancels any in-flight
+ * hash of the previous item.
  *
  * Inputs:
- *   url — file URL
+ *   facts — what was read of the item
  */
 - (void)
-populate_fields:(NSURL *)url
+show_facts:(files_panel_facts *)facts
 {
+    NSURL *url = self.current_url;
+    NSDictionary<NSURLResourceKey, id> *res = facts.values;
     [self cancel_hash_job];
-
-    NSArray<NSURLResourceKey> *keys = @[
-        NSURLNameKey, NSURLFileSizeKey, NSURLFileAllocatedSizeKey,
-        NSURLIsDirectoryKey,
-        NSURLCreationDateKey, NSURLContentModificationDateKey,
-        NSURLIsUserImmutableKey, NSURLContentTypeKey
-    ];
-    /* url often comes from the browser listing with values cached at list
-     * time; read a fresh URL so the panel shows the item's current state
-     * without clearing the browser row's cache. */
-    NSURL *fresh = [NSURL fileURLWithPath:url.path];
-    NSDictionary<NSURLResourceKey, id> *res =
-        [fresh resourceValuesForKeys:keys error:nil];
 
     /* Icon — the item's own, custom icons included (files_icon_for_url
      * uncached), plus whether that icon is a custom one, which decides
      * whether "revert" is offered (update_icon_controls). */
-    self.icon_view.image         = files_icon_for_url(fresh, icon_size, NO);
-    self.current_has_custom_icon = files_has_custom_icon(fresh);
+    self.icon_view.image         = facts.icon;
+    self.current_has_custom_icon = facts.has_custom_icon;
 
     /* Name */
     NSString *item_name = res[NSURLNameKey] ?: url.lastPathComponent;
@@ -1002,8 +1100,8 @@ populate_fields:(NSURL *)url
     /* Kind: "Folder" for folders, "Application Container" for apps and so on. */
     BOOL is_dir = [res[NSURLIsDirectoryKey] boolValue];
     self.current_is_dir = is_dir;
-    self.kind_value.stringValue       = files_kind_text(fresh);
-    self.opens_with_value.stringValue = files_opens_with_text(fresh);
+    self.kind_value.stringValue       = facts.kind;
+    self.opens_with_value.stringValue = facts.opens_with;
 
     /* "change" is offered only where there is a default application to
      * change: files_opens_with_text says "—" for the items that open
@@ -1035,8 +1133,7 @@ populate_fields:(NSURL *)url
         files_format_date(res[NSURLContentModificationDateKey], NSDateFormatterMediumStyle);
 
     /* POSIX permissions, owner, group via NSDictionary attributes */
-    NSDictionary<NSFileAttributeKey, id> *attrs =
-        [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:nil];
+    NSDictionary<NSFileAttributeKey, id> *attrs = facts.attributes;
     if (attrs) {
         NSNumber *posix = attrs[NSFilePosixPermissions];
         if (posix) {
@@ -1077,18 +1174,20 @@ populate_fields:(NSURL *)url
 
     /* Git — shown only for the top folder of a git working tree. */
     self.git_generation++;
-    BOOL is_git = files_is_git_repo(url);
-    [self set_git_section_visible:is_git];
-    if (is_git) [self start_git_job:url];
+    [self set_git_section_visible:facts.git];
+    if (facts.git) [self start_git_job:url];
 
     /* Spotlight / Finder comment */
-    NSString *comment = files_get_finder_comment(fresh) ?: @"";
+    NSString *comment = facts.comment;
     self.comment_field.stringValue        = comment;
     self.locked_comment_value.stringValue = comment;
     self.comment_original = comment;
 
     /* Extended attributes */
-    [self reload_xattrs];
+    self.xattr_keys = facts.xattr_keys;
+    self.xattr_vals = facts.xattr_vals;
+    [self.xattr_table reloadData];
+    [self update_xattr_buttons];
 }
 
 /*
@@ -1174,7 +1273,7 @@ start_git_job:(NSURL *)repo
  * perms_popup_changed: — reads the three permission popups and applies the new
  * mode to the current item via lchmod(2), preserving file-type and setuid/
  * setgid/sticky bits from the existing mode. lstat/lchmod act on a symlink
- * itself (never its target), matching the mode shown by populate_fields:.
+ * itself (never its target), matching the mode shown by show_facts:.
  * On failure shows an error sheet and reverts the popups.
  *
  * Inputs:
@@ -1293,7 +1392,7 @@ show_hashes_changed
 
 /*
  * lock_toggled: — sets or clears the user-immutable flag (uchg) on the
- * current item via NSURLIsUserImmutableKey — the same key populate_fields:
+ * current item via NSURLIsUserImmutableKey — the same key show_facts:
  * reads, and like it, applied to a symlink itself rather than its target.
  * On failure shows an error sheet and reverts the checkbox.
  *
@@ -1377,7 +1476,7 @@ apply_custom_icon:(NSImage *)icon
                                       : @"Could not remove the icon", err, s.window);
                 return;
             }
-            if (files_same_path(s.current_url, url)) [s populate_fields:s.current_url];
+            if (files_same_path(s.current_url, url)) [s read_item:s.current_url then:nil];
         });
     });
 }
@@ -1671,52 +1770,6 @@ xattr_disclosure_toggled:(NSButton *)sender
     self.xattr_container.hidden = (self.xattr_disclosure.state != NSControlStateValueOn);
     [self xattr_update_disclosure_title];
     [self fit_window];
-}
-
-/*
- * reload_xattrs — reads all extended attributes for the current item via
- * listxattr/getxattr (XATTR_NOFOLLOW) into xattr_keys/xattr_vals, then
- * reloads the table.
- */
-- (void)
-reload_xattrs
-{
-    [self.xattr_keys removeAllObjects];
-    [self.xattr_vals removeAllObjects];
-
-    if (self.current_url) {
-        const char *path = self.current_url.fileSystemRepresentation;
-        ssize_t list_size = listxattr(path, NULL, 0, XATTR_NOFOLLOW);
-        if (list_size > 0) {
-            char *list = malloc((size_t)list_size);
-            if (list) {
-                ssize_t got = listxattr(path, list, (size_t)list_size, XATTR_NOFOLLOW);
-                if (got > 0) {
-                    char *p = list, *end = list + got;
-                    while (p < end) {
-                        NSString *key = @(p);
-                        p += strlen(p) + 1;
-                        ssize_t vsz = getxattr(path, key.UTF8String,
-                                               NULL, 0, 0, XATTR_NOFOLLOW);
-                        NSData *data = [NSData data];
-                        if (vsz > 0) {
-                            NSMutableData *md = [NSMutableData dataWithLength:(NSUInteger)vsz];
-                            ssize_t n = getxattr(path, key.UTF8String, md.mutableBytes,
-                                                 (size_t)vsz, 0, XATTR_NOFOLLOW);
-                            if (n >= 0)
-                                data = [md subdataWithRange:NSMakeRange(0, (NSUInteger)n)];
-                        }
-                        [self.xattr_keys addObject:key];
-                        [self.xattr_vals addObject:data];
-                    }
-                }
-                free(list);
-            }
-        }
-    }
-
-    [self.xattr_table reloadData];
-    [self update_xattr_buttons];
 }
 
 /*

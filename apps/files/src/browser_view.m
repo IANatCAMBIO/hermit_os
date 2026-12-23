@@ -83,6 +83,10 @@ static const CGFloat header_line_h = 1.0;
 /* Delay used to coalesce bursts of file-system events into one reload. */
 #define WATCH_COALESCE_SEC 0.25
 
+/* The pause between two reads of a running search's results: Spotlight
+ * announces a file at a time while files are being written. */
+#define SEARCH_COALESCE_SEC 0.5
+
 /* How long a navigation check or listing may run before the browser
  * reports it as loading (begin_loading), so fast ones do not flash the
  * status bar spinner. */
@@ -652,6 +656,13 @@ mouseDown:(NSEvent *)event
 
 /* Counters that discard results a newer listing or search has superseded. */
 @property (nonatomic, assign) NSUInteger               list_generation;
+/* The listing and the search read in progress (0: none), and whether a
+ * change seen meanwhile asks for another once it is done: a folder that
+ * changes faster than it lists still shows every listing. */
+@property (nonatomic, assign) NSUInteger               listing;
+@property (nonatomic, assign) BOOL                     list_again;
+@property (nonatomic, assign) NSUInteger               search_reading;
+@property (nonatomic, assign) BOOL                     search_again;
 /* Ids begin_loading has handed out, and the newest one not yet ended
  * (0 if none). */
 @property (nonatomic, assign) NSUInteger               loading_counter;
@@ -660,6 +671,10 @@ mouseDown:(NSEvent *)event
 @property (nonatomic, assign) NSUInteger               navigate_generation;
 @property (nonatomic, assign) NSUInteger               search_generation;
 @property (nonatomic, assign) BOOL                     auto_fit_pending;
+/* The drag over the list: its number and the folders its items come from,
+ * read from the pasteboard once per drag, not per mouse move. */
+@property (nonatomic, assign) NSInteger                drag_number;
+@property (nonatomic, copy)   NSSet<NSString *>       *drag_parents;
 
 /* Why the folder could not be listed (shown as the status); nil normally. */
 @property (nonatomic, copy)   NSString                *listing_error;
@@ -1149,7 +1164,9 @@ stop_watching
 
 /*
  * schedule_reload — coalesces watcher events: at most one reload per
- * WATCH_COALESCE_SEC, however many events arrive in that window.
+ * WATCH_COALESCE_SEC, however many events arrive in that window, and none
+ * while a listing is under way: that one is shown first, then the folder is
+ * listed again.
  */
 - (void)
 schedule_reload
@@ -1162,7 +1179,11 @@ schedule_reload
         FilesBrowserView *s = ws;
         if (!s) return;
         s.reload_scheduled = NO;
-        [s reload_directory];
+        if (s.listing != 0) {
+            s.list_again = YES;
+        } else {
+            [s reload_directory];
+        }
     });
 }
 
@@ -1188,6 +1209,7 @@ shut_down
     [self stop_watching];
     [self stop_search_query];
     ++self.list_generation;  /* drop any listing still in flight */
+    self.listing    = 0;
     self.loading_id = 0;
     [self report_loading:NO];
 }
@@ -1283,7 +1305,7 @@ reload_comments
 {
     self.auto_fit_pending = YES;
     if (self.search_active) {
-        if (self.search_query) [self search_results_updated:nil];
+        if (self.search_query) [self read_search_results];
     } else {
         [self reload_directory];
     }
@@ -1686,6 +1708,8 @@ reload_directory
     __weak FilesBrowserView *ws = self;
 
     NSUInteger loading = [self begin_loading];
+    self.listing    = generation;
+    self.list_again = NO;
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError *err = nil;
@@ -1708,6 +1732,8 @@ reload_directory
         dispatch_async(dispatch_get_main_queue(), ^{
             FilesBrowserView *s = ws;
             if (!s || generation != s.list_generation) return;
+            s.listing = 0;
+            if (s.list_again) [s schedule_reload];
             [s end_loading:loading];
             if (s.search_active) return;
             [s watch:dir git_index:git_index];
@@ -2002,6 +2028,8 @@ stop_search_query
         self.search_query = nil;
     }
     ++self.search_generation;
+    self.search_reading  = 0;
+    self.search_again    = NO;
     self.search_active   = NO;
     self.search_overflow = 0;
 }
@@ -2060,18 +2088,52 @@ end_spotlight_search
 }
 
 /*
- * search_results_updated: — NSMetadataQuery notification handler. Takes the
- * paths of the first SEARCH_RESULT_LIMIT results on the main thread, then
- * on a background queue reads the items' attributes and
- * filters and sorts them like a listing, and shows them on the main queue,
- * keeping the selected results selected. A newer update or the end of the
- * search drops the result (search_generation).
+ * search_results_updated: — NSMetadataQuery notification handler: read the
+ * results now, or once the read under way is done.
  *
  * Inputs:
  *   note — NSMetadataQueryDidUpdateNotification or DidFinishGatheringNotification
  */
 - (void)
 search_results_updated:(NSNotification *)note
+{
+    if (self.search_reading != 0) {
+        self.search_again = YES;
+    } else {
+        [self read_search_results];
+    }
+}
+
+/*
+ * search_read_ended: — a read of the results is done: SEARCH_COALESCE_SEC
+ * later the next may begin, and does if the results changed meanwhile.
+ *
+ * Inputs:
+ *   generation — the read's; ignored unless it is the latest
+ */
+- (void)
+search_read_ended:(NSUInteger)generation
+{
+    __weak FilesBrowserView *ws = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(SEARCH_COALESCE_SEC * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        FilesBrowserView *s = ws;
+        if (!s || s.search_reading != generation) return;
+        s.search_reading = 0;
+        if (s.search_again) [s read_search_results];
+    });
+}
+
+/*
+ * read_search_results — takes the
+ * paths of the first SEARCH_RESULT_LIMIT results on the main thread, then
+ * on a background queue reads the items' attributes and
+ * filters and sorts them like a listing, and shows them on the main queue,
+ * keeping the selected results selected. A newer update or the end of the
+ * search drops the result (search_generation).
+ */
+- (void)
+read_search_results
 {
     NSMetadataQuery *query = self.search_query;
     [query disableUpdates];
@@ -2085,6 +2147,8 @@ search_results_updated:(NSNotification *)note
     [query enableUpdates];
 
     NSUInteger generation = ++self.search_generation;
+    self.search_reading   = generation;
+    self.search_again     = NO;
     NSString *order       = [self row_order];
     NSString *sort_key    = self.sort_key;
     BOOL ascending        = self.sort_ascending;
@@ -2115,6 +2179,7 @@ search_results_updated:(NSNotification *)note
         dispatch_async(dispatch_get_main_queue(), ^{
             FilesBrowserView *s = ws;
             if (!s || generation != s.search_generation || !s.search_active) return;
+            [s search_read_ended:generation];
             s.row_icons       = icons;
             s.row_comments    = comments;
             s.all_items       = items;
@@ -2696,22 +2761,19 @@ open_with:(id)sender
 }
 
 /*
- * application_urls: — the application bundles among urls.
+ * selected_applications — the application bundles among the selected rows.
  *
- * Inputs:
- *   urls — listed file URLs (NSURLIsApplicationKey prefetched)
- *
- * Output: the subset that are applications, possibly empty.
+ * Output: their file URLs, possibly empty.
  */
-static NSArray<NSURL *> *
-application_urls(NSArray<NSURL *> *urls)
+- (NSArray<NSURL *> *)
+selected_applications
 {
-    return [urls filteredArrayUsingPredicate:
-        [NSPredicate predicateWithBlock:^BOOL(NSURL *url, NSDictionary *b) {
-            NSNumber *is_app = nil;
-            [url getResourceValue:&is_app forKey:NSURLIsApplicationKey error:nil];
-            return is_app.boolValue;
-        }]];
+    NSMutableArray<NSURL *> *apps = [NSMutableArray array];
+    [self.table.selectedRowIndexes enumerateIndexesUsingBlock:^(NSUInteger idx, BOOL *stop) {
+        files_item *item = idx < self.filtered_items.count ? self.filtered_items[idx] : nil;
+        if (item.is_application) [apps addObject:item.url];
+    }];
+    return apps;
 }
 
 /*
@@ -2725,7 +2787,7 @@ application_urls(NSArray<NSURL *> *urls)
 run_application:(id)sender
 {
     __weak NSWindow *win = self.window;
-    for (NSURL *app in application_urls([self selected_urls])) {
+    for (NSURL *app in [self selected_applications]) {
         [NSWorkspace.sharedWorkspace openApplicationAtURL:app
                                             configuration:[NSWorkspaceOpenConfiguration configuration]
                                         completionHandler:^(NSRunningApplication *ra, NSError *err) {
@@ -2837,7 +2899,7 @@ validateMenuItem:(NSMenuItem *)item
         return ok;
     }
     if (item.action == @selector(run_application:)) {
-        BOOL has_app = application_urls([self selected_urls]).count > 0;
+        BOOL has_app = [self selected_applications].count > 0;
         item.hidden  = !has_app;
         return has_app;
     }
@@ -3578,19 +3640,23 @@ validateDrop:(id<NSDraggingInfo>)info
 proposedRow:(NSInteger)row
 proposedDropOperation:(NSTableViewDropOperation)op
 {
-    NSArray<NSURL *> *srcs =
-        [info.draggingPasteboard readObjectsForClasses:@[NSURL.class]
-             options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
-    if (srcs.count == 0) return NSDragOperationNone;
+    if (self.drag_parents == nil || self.drag_number != info.draggingSequenceNumber) {
+        NSMutableSet<NSString *> *parents = [NSMutableSet set];
+        for (NSURL *src in [info.draggingPasteboard readObjectsForClasses:@[NSURL.class]
+                                options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}]) {
+            [parents addObject:src.URLByDeletingLastPathComponent.URLByStandardizingPath.path];
+        }
+        self.drag_parents = parents;
+        self.drag_number  = info.draggingSequenceNumber;
+    }
+    if (self.drag_parents.count == 0) return NSDragOperationNone;
 
     NSURL *dest = [self dest_url_for_row:row op:op];
     if (files_same_path(dest, self.current_dir)) {
         [tv setDropRow:-1 dropOperation:NSTableViewDropOn];
     }
 
-    for (NSURL *src in srcs) {
-        if (files_same_path(src.URLByDeletingLastPathComponent, dest)) return NSDragOperationNone;
-    }
+    if ([self.drag_parents containsObject:dest.URLByStandardizingPath.path]) return NSDragOperationNone;
     return drop_operation(info);
 }
 

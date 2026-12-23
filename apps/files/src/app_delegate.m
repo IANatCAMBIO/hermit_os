@@ -776,12 +776,12 @@ menuNeedsUpdate:(NSMenu *)menu
     [menu removeAllItems];
 
     FilesVolumeManager *vm = FilesVolumeManager.shared;
-    NSArray<NSURL *> *vols = vm.mounted_volumes;
+    NSArray<files_volume *> *vols = vm.volumes;
     if (vols.count > 0) {
         [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Mounted Filesystems"]];
     }
-    for (NSURL *vol in vols) {
-        [self add_location_item:menu url:vol name:[vm display_name_for_volume:vol] icon:nil];
+    for (files_volume *vol in vols) {
+        [self add_location_item:menu url:vol.url name:vol.name icon:nil];
     }
 
     NSArray<NSURL *> *clouds = vm.cloud_storage_locations;

@@ -40,6 +40,7 @@
 #import "browser_view.h"
 #import "prefs_window.h"
 #import "info_panel.h"
+#import "info_sidebar.h"
 #import "mounts_panel.h"
 #import "default_apps_panel.h"
 #import "util.h"
@@ -211,6 +212,63 @@ check_panel(NSWindow *window, NSString *label, NSString *dir)
 }
 
 /*
+ * shows_text — whether a view or one inside it is a label with a text.
+ *
+ * Inputs:
+ *   root — the view
+ *   text — the text
+ *
+ * Output: YES if a visible label reads so.
+ */
+static BOOL
+shows_text(NSView *root, NSString *text)
+{
+    if (root.hidden) return NO;
+    if ([root isKindOfClass:NSTextField.class] &&
+        [((NSTextField *)root).stringValue isEqualToString:text]) return YES;
+    for (NSView *sub in root.subviews) {
+        if (shows_text(sub, text)) return YES;
+    }
+    return NO;
+}
+
+/*
+ * check_info_sidebar — an item's facts arrive from the background, a later
+ * selection's win over an earlier one's, and several items show their total.
+ *
+ * Inputs:
+ *   scratch — a folder with notes.txt and page.html, 7 bytes each, and "a folder"
+ */
+static void
+check_info_sidebar(NSURL *scratch)
+{
+    FilesInfoSidebar *sidebar = [[FilesInfoSidebar alloc] initWithFrame:NSMakeRect(0, 0, 220, 600)];
+    NSURL *file   = [scratch URLByAppendingPathComponent:@"notes.txt"];
+    NSURL *page   = [scratch URLByAppendingPathComponent:@"page.html"];
+    NSURL *folder = [scratch URLByAppendingPathComponent:@"a folder"];
+    NSString *one = files_format_bytes(7), *both = files_format_bytes(14);
+
+    [sidebar show_url:file];
+    check(check_wait(^bool { return shows_text(sidebar, one) && shows_text(sidebar, @"notes.txt"); }, 5.0),
+          "info sidebar: a file's facts are read and shown");
+    [sidebar show_url:file];
+    [sidebar show_url:folder];
+    check(check_wait(^bool { return shows_text(sidebar, @"Folder"); }, 5.0), "info sidebar: a folder's too");
+    check_spin(0.3);
+    check(shows_text(sidebar, @"a folder") && !shows_text(sidebar, one),
+          "info sidebar: the item asked for last is the one shown");
+    NSArray<NSURL *> *mixed = @[file, page, folder];
+    NSString *total = [both stringByAppendingString:@" (excl. folders)"];
+    [sidebar show_urls:mixed];
+    check(check_wait(^bool { return shows_text(sidebar, total); }, 5.0),
+          "info sidebar: several items show the files' total");
+    [sidebar show_urls:mixed];
+    [sidebar clear];
+    check_spin(0.3);
+    check(!shows_text(sidebar, total), "info sidebar: nothing arrives after it was cleared");
+}
+
+/*
  * main — builds a scratch folder, then every window, and checks each one.
  *
  * Inputs:
@@ -255,11 +313,14 @@ main(int argc, const char *argv[])
         [NSApp finishLaunching];
 
         check_browser_window(scratch, dir);
+        check_info_sidebar(scratch);
 
         [FilesPrefsWindow.shared show_window];
         check_panel(FilesPrefsWindow.shared.window, @"preferences", dir);
 
         [FilesInfoPanel.shared show_for_url:[scratch URLByAppendingPathComponent:@"notes.txt"]];
+        check(check_wait(^bool { return FilesInfoPanel.shared.window.visible; }, 5.0),
+              "get-info: shown once the item has been read");
         check_panel(FilesInfoPanel.shared.window, @"get-info", dir);
 
         [FilesMountsPanel.shared show_panel];
