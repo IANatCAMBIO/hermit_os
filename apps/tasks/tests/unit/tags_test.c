@@ -3,7 +3,7 @@
  * any case, or a new one), the refusals, removal, the schema deleting a
  * tag nothing carries any more, and a tag's proto-list in the task pane
  * (task_pane.h) with its own saved order (task_order.h), and the default
- * tags of new tasks (task_ops.h).
+ * tags of new tasks and the tags of Save +1's next one (task_ops.h).
  */
 
 #include "fixture.h"
@@ -280,6 +280,46 @@ test_default_tags(TaskApp *app)
 }
 
 /*
+ * test_create_like — Save +1's new task has the source's tags and not the
+ * default ones, leaves a repeating task's Recurring tag behind, and beside
+ * a subtask is a subtask of the same parent.
+ *
+ * Inputs:
+ *   app — the fixture
+ */
+static void
+test_create_like(TaskApp *app)
+{
+    gint64 first = task_db_task_create(app->db, 0, "First", "Alpha");
+    task_db_task_tag_add(app->db, first, "Beta");
+    task_ops_default_tags_set((const gchar *const[]){ "Inbox", NULL });
+
+    Task  *source = task_db_task_get(app->db, first);
+    gint64 next   = task_ops_task_create_like(app, "Next", source);
+    check(next != 0 && names_are(app, next, "Alpha,Beta"),
+          "like: the source's tags, without the default ones");
+
+    Task *repeating = task_dup(source);
+    repeating->recur_interval = 1;
+    check(task_db_task_update(app->db, source, repeating) > 0 &&
+          names_are(app, first, "Alpha,Beta,Recurring"), "like: (the source repeats)");
+    next = task_ops_task_create_like(app, "After repeating", repeating);
+    check(names_are(app, next, "Alpha,Beta"), "like: the Recurring tag stays behind");
+    task_free(repeating);
+    task_free(source);
+
+    gint64 parent = task_db_task_create(app->db, 0, "Parent", "Alpha");
+    source        = task_db_task_get(app->db, task_db_task_create(app->db, parent, "Sub", "Gamma"));
+    Task *sibling = task_db_task_get(app->db, task_ops_task_create_like(app, "Sub 2", source));
+    check(sibling != NULL && sibling->parent_id == parent &&
+          names_are(app, sibling->id, "Alpha,Gamma"), "like: beside a subtask, a subtask");
+    task_free(sibling);
+    task_free(source);
+
+    task_ops_default_tags_set((const gchar *const[]){ NULL });
+}
+
+/*
  * main — run the tag tests on a fresh database.
  *
  * Output:
@@ -293,6 +333,7 @@ main(void)
     test_add_remove(app);
     test_proto_list(app);
     test_default_tags(app);
+    test_create_like(app);
 
     fixture_close(app);
     return check_result();

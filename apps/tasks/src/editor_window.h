@@ -32,7 +32,8 @@ void tasks_editor_open(TaskApp *app, int64_t task_id);
 
 /*
  * tasks_editor_open_new — tasks_editor_open for a task New Task or Quick
- * Task has JUST created: the same window plus a Cancel button, which closes
+ * Task has JUST created (the editor's own Save +1 opens its next task the
+ * same way): the same window plus a Cancel button, which closes
  * the editor and deletes the task again.  This is a separate entry point
  * because Cancel must never do that to a task that existed before.
  *

@@ -49,4 +49,21 @@ void task_ops_default_tags_set(const gchar *const *names);
  * ------------------------------------------------------------------------- */
 gint64 task_ops_task_create(TaskApp *app, const gchar *title, const gchar *tag);
 
+/* ---------------------------------------------------------------------------
+ * task_ops_task_create_like() — create a task beside an existing one, with
+ * its tags and nothing else of it, in one transaction.  The default tags
+ * are not added.  The Recurring tag of a task that repeats is left behind:
+ * it marks the schedule (recur.h), which the new task does not have.
+ *
+ *   app    — the context
+ *   title  — the title
+ *   source — the task to take the tags from; for a subtask the new task is
+ *            a subtask of the same parent, and so has the parent's tags too
+ *            (task_db_task_create)
+ *
+ * Returns the new id, or 0 when a write failed (logged; nothing is
+ * written then).
+ * ------------------------------------------------------------------------- */
+gint64 task_ops_task_create_like(TaskApp *app, const gchar *title, const Task *source);
+
 #endif /* TASK_OPS_H */

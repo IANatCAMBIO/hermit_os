@@ -7,6 +7,7 @@
 #include "recur.h"
 #include "task_dates.h"
 #include "task_edit.h"
+#include "task_ops.h"
 #include "task_paths.h"
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -689,6 +690,8 @@ editors(void)
  * the one before, so a second editor does not hide the first. */
 static NSPoint next_cascade;
 
+static void open_editor(TaskApp *app, int64_t task_id, BOOL is_new, BOOL corner);
+
 @implementation TasksEditorWindow
 
 /* ── Construction ───────────────────────────────────────────────────── */
@@ -1136,8 +1139,8 @@ build_recurrence
 
 /*
  * build_foot — the row at the window's bottom edge: the Advanced link at
- * the left; Save at the right, with Cancel before it for a new task.  Save
- * is the default button; Escape is Cancel.
+ * the left; Save +1 and Save at the right, with Cancel before them for a new
+ * task.  Save is the default button; Escape is Cancel.
  *
  * Output:
  *   the row.
@@ -1156,6 +1159,11 @@ build_foot
     save.font          = [NSFont systemFontOfSize:shared_look_ui_font];
     save.keyEquivalent = @"\r";
 
+    NSButton *save_next = [NSButton buttonWithTitle:@"Save +1" target:self
+                                             action:@selector(save_next_action:)];
+    save_next.font    = [NSFont systemFontOfSize:shared_look_ui_font];
+    save_next.toolTip = @"Save this task and start a new one with the same tags";
+
     NSMutableArray<NSView *> *views = [NSMutableArray arrayWithObjects:
         self.advanced_button, spacer(), nil];
     if (self.is_new) {
@@ -1165,6 +1173,7 @@ build_foot
         cancel.keyEquivalent = @"\e";
         [views addObject:cancel];
     }
+    [views addObject:save_next];
     [views addObject:save];
     return row_stack(views);
 }
@@ -2949,6 +2958,41 @@ save_action:(id)sender
         return;
     }
     [self close];
+}
+
+/*
+ * save_next_action: — Save +1: save and close as Save does, then open the
+ * editor of a new task with the same tags (task_ops_task_create_like) where
+ * this one was.  The edit in progress is ended first, so a tag still being
+ * typed is on the task before its tags are read.  When the save or the
+ * creation fails this window stays open.  The editor may be released by the
+ * time this returns, so what follows the close is copied out first.
+ *
+ * Inputs:
+ *   sender — the button (unused)
+ */
+- (void)
+save_next_action:(id)sender
+{
+    [self.window makeFirstResponder:nil];
+    if (![self save_now]) {
+        [self unsaved_notice];
+        return;
+    }
+
+    TaskApp *app     = self.app;
+    int64_t  next_id = task_ops_task_create_like(app, "New Task", self.loaded);
+    if (next_id == 0) {
+        task_app_status(app, "Could not create the task");
+        return;
+    }
+
+    NSRect  frame    = self.window.frame;
+    NSPoint top_left = NSMakePoint(NSMinX(frame), NSMaxY(frame));
+    [self close];
+    task_app_notify_changed(app);
+    open_editor(app, next_id, YES, NO);
+    [editors()[@(next_id)].window setFrameTopLeftPoint:top_left];
 }
 
 /*

@@ -66,3 +66,25 @@ task_ops_task_create(TaskApp *app, const gchar *title, const gchar *tag)
     g_strfreev(defaults);
     return task_db_transaction_end(app->db, ok) ? id : 0;
 }
+
+/*
+ * task_ops_task_create_like — a new task with an existing one's tags.
+ * Inputs/output are documented in task_ops.h.
+ */
+gint64
+task_ops_task_create_like(TaskApp *app, const gchar *title, const Task *source)
+{
+    if (!task_db_transaction_begin(app->db)) return 0;
+
+    gint64     id   = task_db_task_create(app->db, source->parent_id, title, NULL);
+    gboolean   ok   = id != 0;
+    GPtrArray *tags = task_db_task_tags(app->db, source->id);
+    for (guint i = 0; ok && i < tags->len; i++) {
+        const shared_tag *tag = g_ptr_array_index(tags, i);
+        if (source->recur_interval > 0 &&
+            g_ascii_strcasecmp(tag->name, SHARED_DB_RECUR_TAG_NAME) == 0) continue;
+        ok = task_db_task_tag_add(app->db, id, tag->name) != 0;
+    }
+    task_ptr_array_free_tags(tags);
+    return task_db_transaction_end(app->db, ok) ? id : 0;
+}

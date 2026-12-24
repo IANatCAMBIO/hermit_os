@@ -2105,7 +2105,7 @@ send_escape(NSWindow *win)
 
 /*
  * check_editor_window — exercise editor semantics: dedup open, cancel-on-new
- * deletes the task, refresh-all closes an editor whose task is gone, an
+ * deletes the task, Save +1 opens the next one, refresh-all closes an editor whose task is gone, an
  * outside change merged under an unsaved edit, and the "From note" line of
  * a Notes action item (snapshot editor-note-item), which follows a rename
  * made in Notes.
@@ -2163,6 +2163,42 @@ check_editor_window(TaskApp *app, NSString *dir)
             check_spin(0.05);
             check(visible_windows() == 0, "editor: Cancel on a new task deletes the task");
         }
+    }
+
+    /* Save +1: the task is saved, and a new task with its tags takes its
+     * place on screen. */
+    {
+        gint64 first = task_db_task_create(app->db, 0, "next-test", "UI Next");
+        tasks_editor_open(app, first);
+        check_spin(0.05);
+        NSWindow *first_win = nil;
+        for (NSWindow *w in NSApp.windows) {
+            if (w.visible && [w.title isEqualToString:@"next-test"]) first_win = w;
+        }
+        NSRect       before = first_win.frame;
+        NSTextField *title  = (NSTextField *)find_text(first_win.contentView, @"next-test");
+        title.stringValue = @"next-test saved";
+        [find_button(first_win.contentView, @"Save +1") performClick:nil];
+        check_spin(0.2);
+
+        Task *saved = task_db_task_get(app->db, first);
+        check(saved != NULL && strcmp(saved->title, "next-test saved") == 0,
+              "editor: Save +1 saves the task");
+        task_free(saved);
+
+        NSWindow *next_win = nil;
+        for (NSWindow *w in NSApp.windows) {
+            if (w.visible && [w.title isEqualToString:@"New Task"]) next_win = w;
+        }
+        NSTokenField *tags = (NSTokenField *)find_view(next_win.contentView, NSTokenField.class);
+        check(visible_windows() == 1 && next_win != nil && [tags.objectValue isEqual:@[@"UI Next"]],
+              "editor: ... and opens a new task with the same tags in its place");
+        check(NSMinX(next_win.frame) == NSMinX(before) && NSMaxY(next_win.frame) == NSMaxY(before),
+              "editor: ... at the same position");
+        if (next_win) send_escape(next_win);
+        check_spin(0.2);
+        task_db_task_delete(app->db, first);
+        task_app_notify_changed(app);
     }
 
     /* An outside change while the editor has an unsaved edit: the typed

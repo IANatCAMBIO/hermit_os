@@ -55,6 +55,10 @@ row says what it is tagged.
   none to begin with. Tasks you already have are not changed, and a tag can
   still be taken off a new task in its editor. Action items written in
   Notes do not get them.
+- **Save +1**, beside Save in the editor, saves the task and opens a new
+  one with the same tags in its place (exactly those: the default tags are
+  not added, and a repeating task's Recurring tag is not carried over).
+  From a subtask, the new task is another subtask of the same parent.
 - New Task also gives the selected tag, if one is selected. A subtask is
   born with its parent's tags instead.
 - **Tags are shared with Notes**: a note can carry the same tags (its Tags
