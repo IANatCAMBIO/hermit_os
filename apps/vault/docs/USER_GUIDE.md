@@ -42,7 +42,18 @@ Strongbox and KeePassium use, so the same file opens on other platforms.
   starter groups; you set its master password, a key file, or both, when
   you first save it. It is KDBX 4, encrypted with AES-256, its key derived
   with Argon2id (64 MiB of memory, 30 passes, 4 threads; about half a
-  second to unlock on an Apple M1).
+  second to unlock on an Apple M1). The save panel starts in the folder of
+  the database the Hermit OS apps share, `~/Library/Application Support/Hermit
+  OS` unless you moved it; you can save anywhere.
+- **Having it monitored.** When you save a database to a new file (a new
+  database, **Save As**, or upgrading a `.kdb` file), Vault asks whether
+  [Hermit OS Database Manager](../../hermit_db/README.md) should monitor it:
+  check it for damage and back it up. **Monitor** hands it the file, starting
+  the app if need be. It monitors one Vault database at a time, so if it has
+  another, the question names the one it would drop, and Return means
+  **Don't Monitor**. Vault does not ask when the Database Manager is not
+  installed or has that file already. You can change your mind in the
+  Database Manager, under Settings ▸ Vault.
 - **Upgrading an older database.** When you unlock a database in an older
   format, Vault offers once per opening to upgrade it: a KeePass 1
   (`.kdb`) file, a KDBX 3.1 file, a KDBX 4 file still on AES key

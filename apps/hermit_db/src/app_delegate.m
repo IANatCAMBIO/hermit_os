@@ -42,6 +42,8 @@ static const CGFloat item_icon_size = 18.0;
 @property (nonatomic, strong) cdb_window   *window;
 @property (nonatomic, strong) cdb_settings_window *settings;  /* nil until first shown */
 @property (nonatomic, assign) cdb_service  *service;         /* owned; NULL before start */
+@property (nonatomic, copy)   NSString     *vault_to_manage; /* a file Vault handed over, until it is taken on */
+- (void)take_on_vault;
 @end
 
 /* ── The service's hooks ────────────────────────────────────────────────── */
@@ -63,6 +65,10 @@ hook_state_changed(cdb_service *service, void *ctx)
     }
     if (d.settings.window.isVisible) {
         [d.settings refresh];
+    }
+    if (d.vault_to_manage != nil) {
+        /* Not from here: the service is still telling what just ended. */
+        dispatch_async(dispatch_get_main_queue(), ^{ [d take_on_vault]; });
     }
 }
 
@@ -123,6 +129,44 @@ applicationDidFinishLaunching:(NSNotification *)n
 
     [self build_status_item];
     self.window = [[cdb_window alloc] init_with_service:self.service];
+    [self take_on_vault];
+}
+
+/* ── A file from Vault ───────────────────────────────────────────────────── */
+
+/*
+ * application:openURLs: — Vault hands over a database the user has just
+ * created and wants looked after (apps/vault, manager_offer.m).  At launch
+ * this comes before applicationDidFinishLaunching:.
+ *
+ * Inputs:
+ *   app  — NSApplication (unused)
+ *   urls — the file; of several, the last one
+ */
+- (void)
+application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls
+{
+    if (urls.lastObject.isFileURL) {
+        self.vault_to_manage = urls.lastObject.path;
+        [self take_on_vault];
+    }
+}
+
+/*
+ * take_on_vault — make the file handed over the Vault database, as choosing
+ * it in Settings does.  While the service has not started, or is busy with
+ * the present one, the file waits: hook_state_changed calls again.
+ */
+- (void)
+take_on_vault
+{
+    NSString *path = self.vault_to_manage;
+    if (path == nil || self.service == NULL || cdb_service_db(self.service) == NULL ||
+        cdb_service_busy(self.service, cdb_vault)) {
+        return;
+    }
+    self.vault_to_manage = nil;
+    cdb_service_set_vault(self.service, path.fileSystemRepresentation);
 }
 
 /*

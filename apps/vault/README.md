@@ -57,9 +57,12 @@ Launch Vault from `~/Applications`, or with `make run`. The welcome window
 offers your recent databases; File ▸ New Database (⌥⌘N) makes a new one,
 File ▸ Open (⌘O) opens an existing `.kdbx` or `.kdb` file.
 
-To have the database checked and backed up daily, choose it in
-[Hermit OS Database Manager](../hermit_db/README.md), under Settings ▸ Vault.
-It never needs your master password.
+The first time you save a new database, the save panel starts in
+`~/Library/Application Support/Hermit OS`, beside the data the other Hermit
+OS apps share; choose another folder if you like. Vault then asks whether
+[Hermit OS Database Manager](../hermit_db/README.md) should monitor the file:
+check it daily and back it up, without your master password. For a database
+you already had, choose it there, under Settings ▸ Vault.
 
 Vault asks for nothing until you use a feature that needs it:
 

@@ -73,7 +73,9 @@ the policy stored in the database (on by default: daily, keeping the
 newest 2) and makes one when it is: a verified copy under
 `~/Library/Application Support/Hermit OS/backups/`, or a folder you choose.
 
-**The Vault database.** Open **Settings ▸ Vault**, press
+**The Vault database.** When you save a new database in Vault, it asks
+whether this app should monitor it; say yes and there is nothing more to
+do. For one you already have, open **Settings ▸ Vault**, press
 **Choose Database…** and pick the `.kdbx` file you already use. It stays
 where it is; the app records its path, checks it, and makes a first
 backup at once. If the file is in iCloud Drive, macOS may ask once whether

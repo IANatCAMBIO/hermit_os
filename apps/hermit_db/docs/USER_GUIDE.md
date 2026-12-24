@@ -245,7 +245,9 @@ it never decrypts it and never asks for the password.
 **Choosing it.** In **Settings ▸ Vault**, **Choose Database…**
 opens in the folder of the file Vault opened last. Pick the file you
 already use, wherever it is; it is not moved or changed. A file that is not
-a KeePass file is refused. **Stop Managing** forgets it; the file and its
+a KeePass file is refused. Vault can choose it for you: when you save a
+database to a new file there, it asks whether this app should monitor it,
+and a yes does the same as choosing it here. **Stop Managing** forgets it; the file and its
 backups stay. If it is in iCloud Drive, macOS may ask whether the app may
 read files there, and a file iCloud has evicted is downloaded when it is
 checked.

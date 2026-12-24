@@ -67,6 +67,10 @@ so `lib/shared_data/src/shared_db.c` is compiled in; it is all Vault does
 with that database, and Vault never creates it. Set `VAULT_PROOF_DIR` to
 find the header elsewhere.
 
+**Hermit OS Database Manager:** `src/manager_offer.m` hands it a new
+database to look after. Its bundle identifier is read from
+`apps/hermit_db/src/identity.h` (`MANAGER_IDENTITY`).
+
 **SQLite:** MacPorts' (`sudo port install sqlite3 pkgconf`), the build every
 Hermit OS app uses on that file. Its static library is linked in, so Vault
 runs without MacPorts. MacPorts builds it for the macOS it runs on, so that
@@ -155,6 +159,7 @@ The sample databases are `tests/data/test_password_1234.kdb` and
 | `tests/features/autotype_test.m` | an entry's default sequence becomes keystrokes; global Auto-Type picks entries by window title and by window association; the Auto-Type builder's Set Autotype Sequence writes to the entry |
 | `tests/features/password_generator_test.m` | the generator honours length, character classes, "ensure occurrence" and custom characters; entropy grows with length |
 | `tests/features/totp_test.m` | an `otpauth://` URL saved to an entry gives the RFC 6238 test codes |
+| `tests/features/manager_offer_test.m` | a new database's save panel starts in the shared database's folder, one with a file is left alone; the question about Hermit OS Database Manager names the file, says which file would be dropped, and is not asked about the managed one |
 | `tests/features/browser_fill_test.m` | what Vault tells Browser: which entries match a site (host or a domain above it, same port; never a lookalike, a shared suffix or an IP address's tail), closest first; nothing while locked; a login or one-time code only for an entry of the site asked about; malformed requests refused |
 | `tests/features/open_panel_test.m` | the open panel accepts every type registered for kdb and kdbx, or any file with "Allow all files"; a file's type comes from its contents |
 | `tests/ui/ui_check.m` | the database window (with its entry and group inspectors), Settings (every tab), Database Settings (every tab), Password Edit, Password Creator and the welcome window: a real title bar, the database window's toolbar, no overlapping sibling views, no ambiguous layout, release on close, light and dark snapshots in `build/ui` |

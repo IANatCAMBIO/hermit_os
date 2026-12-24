@@ -44,6 +44,7 @@
 #import "MPIconHelper.h"
 #import "NSString+MPHash.h"
 #import "database_upgrade.h"
+#import "manager_offer.h"
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -692,7 +693,9 @@ _upgrade_database
       if(error) {
         document.tree.metaData.keyDerivationParameters = previous_kdf;
         [document presentError:error modalForWindow:self.window delegate:nil didPresentSelector:NULL contextInfo:NULL];
+        return;
       }
+      manager_offer_file(panel.URL);
     }];
   }];
 }

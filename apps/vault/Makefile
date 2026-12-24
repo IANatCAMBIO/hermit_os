@@ -64,6 +64,14 @@ ifeq ($(BROWSER_FILL_CLIENT_ID),)
 $(error $(BROWSER_IDENTITY) does not define BROWSER_BUNDLE_ID: expected apps/browser in the Hermit OS repository, or set BROWSER_IDENTITY)
 endif
 
+# A new database is offered to Hermit OS Database Manager
+# (src/manager_offer.m), named the same way.
+MANAGER_IDENTITY ?= $(HERMIT_ROOT)/apps/hermit_db/src/identity.h
+MANAGER_BUNDLE_ID := $(shell sed -n 's/^\#define CDB_BUNDLE_ID *"\(.*\)"/\1/p' $(MANAGER_IDENTITY) 2>/dev/null)
+ifeq ($(MANAGER_BUNDLE_ID),)
+$(error $(MANAGER_IDENTITY) does not define CDB_BUNDLE_ID: expected apps/hermit_db in the Hermit OS repository, or set MANAGER_IDENTITY)
+endif
+
 # Vendored objects mirror their source path under build/vendor, so two files
 # of the same name in different libraries cannot collide.
 VENDOR_OBJS = $(patsubst %,build/%.o,$(basename $(VENDOR_SRCS)))
@@ -90,7 +98,8 @@ LIB_FLAGS   = -fmodules -I build/include $(addprefix -I build/include/,$(INCLUDE
               -I $(LIBXML2_INCLUDE)
 OBJC_PREFIX = -include Cocoa/Cocoa.h
 MFLAGS     += $(LIB_FLAGS) $(OBJC_PREFIX) -I $(VAULT_FILL_DIR)/src -I $(VAULT_PROOF_DIR)/src \
-              -DBROWSER_FILL_CLIENT_ID='"$(BROWSER_FILL_CLIENT_ID)"'
+              -DBROWSER_FILL_CLIENT_ID='"$(BROWSER_FILL_CLIENT_ID)"' \
+              -DMANAGER_BUNDLE_ID='"$(MANAGER_BUNDLE_ID)"'
 
 # Vendored code is upstream's, kept as it was published so it can be
 # compared and updated, so its warnings are upstream's to fix, not Vault's.

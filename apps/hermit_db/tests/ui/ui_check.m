@@ -342,6 +342,22 @@ main(int argc, char *argv[])
                       i == 0 ? "vault: changed since Vault verified it, in full" : "vault: verified by Vault, in full");
             }
             check(snapshot(win, dir, @"vault-verified"), "snapshot: the Vault database, verified");
+
+            /* A file Vault hands over during a check is taken on after it. */
+            NSString *fresh = [db_dir stringByAppendingPathComponent:@"Fresh.kdbx"];
+            [NSFileManager.defaultManager copyItemAtPath:vault toPath:fresh error:NULL];
+            cdb_service_check_now(s, cdb_vault);
+            [delegate application:NSApp openURLs:@[[NSURL fileURLWithPath:fresh]]];
+            check([@(cdb_service_path(s, cdb_vault)).lastPathComponent isEqualToString:@"Master.kdbx"],
+                  "vault: a file handed over waits for the check under way");
+            end = CFAbsoluteTimeGetCurrent() + 20.0;
+            while ((cdb_service_busy(s, cdb_vault) ||
+                    ![@(cdb_service_path(s, cdb_vault)).lastPathComponent isEqualToString:@"Fresh.kdbx"]) &&
+                   CFAbsoluteTimeGetCurrent() < end) {
+                check_pump(NULL, 0.05);
+            }
+            check([@(cdb_service_path(s, cdb_vault)).lastPathComponent isEqualToString:@"Fresh.kdbx"],
+                  "vault: and is then the Vault database");
         }
         [controller show_which:cdb_shared];
         check([data.stringValue hasSuffix:@"tags"], "vault: and back to the shared side");

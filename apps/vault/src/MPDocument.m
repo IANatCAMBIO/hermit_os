@@ -38,6 +38,7 @@
 #import "MPPasswordInputController.h"
 #import "contents_proof.h"
 #import "database_upgrade.h"
+#import "manager_offer.h"
 #import "vault_ui.h"
 
 #import "KeePassKit/KeePassKit.h"
@@ -93,6 +94,9 @@ NSString *const MPDocumentGroupKey                            = @"MPDocumentGrou
 /* The save under way, for its read-back (contents_proof.h): the key it is encrypted with and the SHA-256 of what it writes. */
 @property (atomic, strong) KPKCompositeKey *writtenKey;
 @property (atomic, copy) NSData *writtenHash;
+
+/* Whether the next save goes where the user said in a save panel. */
+@property (nonatomic, assign) BOOL savePanelShown;
 
 @end
 
@@ -260,13 +264,18 @@ read_tree(NSData *data, KPKCompositeKey *key, void (^done)(KPKTree *tree, NSErro
  * saveToURL:… — save, then have the file read back from disk and opened
  * (contents_proof.h): a save that went wrong is found now, while the
  * database is still in memory, not at the next unlock. Not for a copy
- * saved elsewhere, which is not the user's database.
+ * saved elsewhere, which is not the user's database. A database the user
+ * put in a new file is offered to Hermit OS Database Manager
+ * (manager_offer.h) before the save is reported as done: closing and
+ * quitting wait for that.
  *
  * Inputs:
  *   as NSDocument's
  */
 - (void)saveToURL:(NSURL *)url ofType:(NSString *)typeName forSaveOperation:(NSSaveOperationType)saveOperation completionHandler:(void (^)(NSError *))completionHandler {
   BOOL isDatabase = saveOperation == NSSaveOperation || saveOperation == NSSaveAsOperation || saveOperation == NSAutosaveInPlaceOperation;
+  BOOL isNewFile = saveOperation == NSSaveAsOperation && self.savePanelShown;
+  self.savePanelShown = NO;
   [super saveToURL:url ofType:typeName forSaveOperation:saveOperation completionHandler:^(NSError *error) {
     KPKCompositeKey *key = self.writtenKey;
     NSData *hash = self.writtenHash;
@@ -277,6 +286,9 @@ read_tree(NSData *data, KPKCompositeKey *key, void (^done)(KPKTree *tree, NSErro
       contents_proof_saved(url, key, hash, ^(NSString *reason) {
         [weakSelf _warnAboutSavedFile:url reason:reason];
       });
+    }
+    if(!error && isNewFile) {
+      manager_offer_file(url);
     }
     completionHandler(error);
   }];
@@ -339,7 +351,22 @@ read_tree(NSData *data, KPKCompositeKey *key, void (^done)(KPKTree *tree, NSErro
   return NO;
 }
 
+/*
+ * prepareSavePanel: — the panel Save, Save As and Save a Copy show: with
+ * the format to choose, and for a database without a file yet starting in
+ * the shared database's folder.
+ *
+ * Inputs:
+ *   savePanel — the panel AppKit is about to run
+ *
+ * Output: YES, to run it.
+ */
 - (BOOL)prepareSavePanel:(NSSavePanel *)savePanel {
+  self.savePanelShown = YES;
+  NSURL *folder = self.fileURL ? nil : manager_offer_folder();
+  if(folder) {
+    savePanel.directoryURL = folder;
+  }
   if(!self.savePanelViewController) {
     self.savePanelViewController = [[MPSavePanelAccessoryViewController alloc] init];
   }

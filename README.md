@@ -46,7 +46,7 @@ is what moving the suite to another toolkit would take.
 | Database | Holds | Where it is |
 |---|---|---|
 | The shared database | notes, tasks and Browser's data, in one SQLite file | `~/Library/Application Support/Hermit OS/shared_data.db` |
-| The Vault database | your passwords, in a KeePass file (`.kdbx`) encrypted with your master password | wherever you save it, iCloud Drive included |
+| The Vault database | your passwords, in a KeePass file (`.kdbx`) encrypted with your master password | wherever you save it; Vault suggests `~/Library/Application Support/Hermit OS/` |
 
 They are kept apart on purpose: Vault never writes a password to the shared
 database, and any KeePass app can open the Vault one. Hermit OS Database Manager looks
@@ -150,9 +150,11 @@ file; they say so and quit if it is missing. Turn on **Start at login** in
 its window so it is always running.
 
 For your passwords, open **Vault** and make a database (File ▸ New Database)
-or open the KeePass file you already have. Then choose that file in the
-Database Manager, under **Settings ▸ Vault ▸ Choose Database…**: until you
-do, it is neither checked nor backed up.
+or open the KeePass file you already have. When you first save a new one,
+Vault asks whether the Database Manager should monitor it. For a file you
+already had, or if you said no, choose it in the Database Manager under
+**Settings ▸ Vault ▸ Choose Database…**: until then it is neither checked
+nor backed up.
 
 Then open the other apps from `~/Applications`. Each app's README covers
 its own first run and settings.
@@ -195,8 +197,8 @@ needs `sudo`. Relaunch an app to see the change in it.
   database elsewhere, quit the apps, move it, and write its absolute path
   as the one line of `~/Library/Application Support/Hermit OS/location`;
   every app follows that file. The backup folder is chosen in the Database
-  Manager's window. The Vault database is not in this folder unless you
-  save it there, but its backups go to the same backup folder.
+  Manager's window. Vault suggests this folder for a new database, but
+  you can save it anywhere; its backups go to the same backup folder.
 - **Per-app settings** are in each app's Settings window and in the macOS
   preferences domain `io.camb.hermit.<app>`.
 - **Which apps a tweak applies to** is a list of names beside each
