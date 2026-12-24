@@ -22,6 +22,7 @@ changes the look of macOS itself.
 | go_fish | the Cmd-Tab app switcher (it switches windows) | [apps/go_fish](apps/go_fish) |
 | AppCleaner | dragging apps to the Trash (it also removes the files they leave behind) | [apps/appcleaner](apps/appcleaner) |
 | Shepherd | — (the running instances, sessions, context files and backups of Claude Code) | [apps/shepherd](apps/shepherd) |
+| Marshal | the macOS firewall, which only checks incoming connections (it decides which programs may connect out; a fork of LuLu, installed on its own) | [apps/marshal](apps/marshal) |
 | Vault | Passwords (a KeePass-compatible fork of MacPass) | [apps/vault](apps/vault) |
 | Solitaire | — | [apps/solitaire](apps/solitaire) |
 | Hermit OS Database Manager | — (the menu bar app that owns the database Notes, Tasks and Browser share) | [apps/hermit_db](apps/hermit_db) |
@@ -33,8 +34,9 @@ Browser and Vault say when Browser fills a sign-in from Vault,
 `vault_proof`, how Vault tells the Database Manager which files it found
 sound, and `make`,
 the Makefile fragments they include: `app.mk` (building, signing,
-installing and checking an app), `tweak.mk` (the same for a mod) and
-`app_icon.mk` (the icon). `test` is the harness every test program
+installing and checking an app), `tweak.mk` (the same for a mod),
+`app_icon.mk` (the icon) and `cert.mk` (a signing certificate of an app's
+own). `test` is the harness every test program
 uses.
 
 Each app has its own README (what it does, first run, uninstalling), and
@@ -136,10 +138,14 @@ cd hermit_os
 make install
 ```
 
-`make install` builds every app and copies it to `~/Applications`
+`make install` builds every app but Marshal and copies it to `~/Applications`
 (per user; no `sudo`). A running copy is asked to quit first and reopened
 afterwards. To build or install one app, run `make` or `make install` in
 its folder.
+
+Marshal is installed on its own, because it needs System Integrity
+Protection off and goes in `/Applications`: see
+[its README](apps/marshal/README.md).
 
 ### First run
 
@@ -243,6 +249,7 @@ under the BSD 3-Clause license ([LICENSE](LICENSE)). Vault is a fork of
 MacPass: the code that comes from MacPass stays under MacPass's own
 license, GPL 3.0
 ([apps/vault/LICENSE.macpass](apps/vault/LICENSE.macpass)), and vendored
-libraries keep theirs. Ammonia, in
+libraries keep theirs. Marshal is a fork of LuLu, whose code stays under
+GPL 3.0 too ([apps/marshal/LICENSE.lulu](apps/marshal/LICENSE.lulu)). Ammonia, in
 [mods/ammonia](mods/ammonia), is a modified copy of a project that publishes
 no license; see its [NOTICE](mods/ammonia/NOTICE.md).

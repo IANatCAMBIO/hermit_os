@@ -3,7 +3,7 @@
 #
 #   make                build the shared libraries, every app and the mods
 #   make run APP=notes  build and run one app (any folder under apps/)
-#   make install        install every app in ~/Applications (no sudo)
+#   make install        install every app but Marshal in ~/Applications (no sudo)
 #   make install-mods   install the mods (needs sudo and Ammonia; see mods/README.md)
 #   make test           run every release check that has one
 #   make clean          remove every build product
@@ -19,7 +19,10 @@
 LIBS = lib/shared_data lib/shared_ui
 APPS = apps/hermit_db apps/notes apps/tasks apps/browser apps/files apps/vault \
        apps/markdown_preview apps/appcleaner apps/solitaire apps/go_fish \
-       apps/shepherd
+       apps/shepherd apps/marshal
+# Marshal needs System Integrity Protection off, a certificate of its own and
+# a place in /Applications, so `make install` leaves it out: its README says how.
+OPTIONAL = apps/marshal
 MODS = mods
 
 TESTED = $(LIBS) $(APPS) $(MODS)
@@ -39,7 +42,7 @@ run:
 	$(MAKE) -C apps/$(APP) run
 
 install:
-	@for d in $(APPS); do \
+	@for d in $(filter-out $(OPTIONAL),$(APPS)); do \
 	    echo "==> $$d"; $(MAKE) -C $$d install || exit 1; done
 
 install-mods:

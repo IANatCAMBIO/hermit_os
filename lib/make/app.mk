@@ -27,7 +27,9 @@
 #   PKGS            MacPorts (or Homebrew) libraries, by pkg-config name
 #   SHARED_UI       the lib/shared_ui modules it uses   (default all)
 #   DEFS            more preprocessor flags
-#   SIGN_AS         a certificate to prefer (go_fish's own)
+#   SIGN_AS         a certificate to prefer (go_fish's own); cert.mk makes one
+#   SIGN_OWN_ONLY   1 when an Apple Development certificate will not do: ad hoc
+#                   without SIGN_AS's
 #   SIGN_FLAGS      more codesign flags (hardened runtime, entitlements)
 #   OWN_TEST_BUILD  1 when the app has a test-build of its own
 #   BUILD_CHECK     a shell command test-build runs on the finished bundle
@@ -149,7 +151,7 @@ ifneq ($(if $(MAKECMDGOALS),$(filter-out clean clean-dev,$(MAKECMDGOALS)),all),)
 ifeq ($(origin CODESIGN_IDENTITY),undefined)
 first_identity = $(shell security find-identity -v -p codesigning 2>/dev/null \
     | sed -n 's/.*"\($(1)[^"]*\)".*/\1/p' | head -n 1)
-CODESIGN_IDENTITY := $(or $(if $(SIGN_AS),$(call first_identity,$(SIGN_AS))),$(call first_identity,Apple Development: ),-)
+CODESIGN_IDENTITY := $(or $(if $(SIGN_AS),$(call first_identity,$(SIGN_AS))),$(if $(SIGN_OWN_ONLY),,$(call first_identity,Apple Development: )),-)
 endif
 
 # build/codesign.id records the identity.  When it changes it is rewritten
