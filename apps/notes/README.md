@@ -16,11 +16,21 @@ experimental, and keeps that app's document model and database.
 
 - macOS 14 (Sonoma) or later
 - Xcode Command Line Tools: `xcode-select --install`
-- MacPorts with `glib2`, `sqlite3` and `pkgconf`:
+- GLib, SQLite and pkgconf, from MacPorts:
 
   ```sh
   sudo port install glib2 sqlite3 pkgconf
   ```
+
+  or from Homebrew:
+
+  ```sh
+  brew install glib sqlite pkgconf
+  ```
+
+  Homebrew also needs the two `export` lines in the
+  [Hermit OS README](../../README.md#prerequisites). Use the same one for every
+  Hermit OS app.
 
 **Clone and build.** Notes compiles in the `shared_data` and `shared_ui`
 modules from `lib/` in the Hermit OS repository — the build looks for
@@ -30,7 +40,7 @@ modules from `lib/` in the Hermit OS repository — the build looks for
 ```sh
 git clone https://github.com/IANatCAMBIO/hermit_os.git
 cd hermit_os/apps/notes
-export PATH=/opt/local/bin:$PATH   # MacPorts pkg-config
+export PATH=/opt/local/bin:$PATH   # MacPorts; with Homebrew, its two export lines instead
 make install
 ```
 
@@ -51,7 +61,7 @@ the bundle, so reinstalling never touches them.
 To try it without touching real data, `make seed && make run`.
 
 The sources compile against macOS 14, but the binary is linked for the
-macOS version your MacPorts GLib was built for, so that is the oldest
+macOS version your GLib was built for, so that is the oldest
 system it really runs on. See [BUILD.md](docs/BUILD.md) for the toolchain,
 dependencies, test targets and the platform notes.
 

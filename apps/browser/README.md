@@ -16,7 +16,10 @@ sheet or a C library, no store and no signing.
 
 - macOS 14.0 (Sonoma) or later
 - Xcode Command Line Tools: `xcode-select --install`
-- MacPorts `sqlite3` and `pkgconf`: `sudo port install sqlite3 pkgconf`
+- SQLite and pkgconf: `sudo port install sqlite3 pkgconf` with MacPorts, or
+  `brew install sqlite pkgconf` with Homebrew, which also needs the two
+  `export` lines in the [Hermit OS README](../../README.md#prerequisites).
+  Use the same one for every Hermit OS app
 - Hermit OS Database Manager, which creates and maintains the shared
   database Browser stores its bookmarks and history in
 

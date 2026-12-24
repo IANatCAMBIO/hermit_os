@@ -17,12 +17,18 @@ Safari (Auto-Type, ⌃⌥M), and fills them in
 
 - macOS 14.0 (Sonoma) or later
 - Xcode Command Line Tools: `xcode-select --install`
+- SQLite and pkgconf: `sudo port install sqlite3 pkgconf` with MacPorts, or
+  `brew install sqlite pkgconf` with Homebrew, which also needs the two
+  `export` lines in the [Hermit OS README](../../README.md#prerequisites).
+  Use the same one for every Hermit OS app
 
-Nothing else: the libraries Vault needs are in `vendor/`, compiled in
-from source.
+SQLite is only for telling Hermit OS Database Manager that your database was
+found sound; your passwords are never in it. It is linked in whole, so the
+built app runs without MacPorts or Homebrew. The other libraries Vault needs
+are in `vendor/`, compiled in from source.
 
-**Clone and build.** Vault compiles in the `shared_ui` module from
-`lib/` in the Hermit OS repository:
+**Clone and build.** Vault compiles in shared modules from `lib/` in the
+Hermit OS repository:
 
 ```sh
 git clone https://github.com/IANatCAMBIO/hermit_os.git
@@ -50,6 +56,10 @@ the test targets.
 Launch Vault from `~/Applications`, or with `make run`. The welcome window
 offers your recent databases; File ▸ New Database (⌥⌘N) makes a new one,
 File ▸ Open (⌘O) opens an existing `.kdbx` or `.kdb` file.
+
+To have the database checked and backed up daily, choose it in
+[Hermit OS Database Manager](../hermit_db/README.md), under Settings ▸ Vault.
+It never needs your master password.
 
 Vault asks for nothing until you use a feature that needs it:
 

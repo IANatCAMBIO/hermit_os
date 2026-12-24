@@ -30,7 +30,7 @@ include $(HERMIT_ROOT)/lib/make/app.mk
 # MacPorts being there.
 SQLITE_LIB := $(wildcard $(shell $(PKGCONF) --variable=libdir sqlite3)/libsqlite3.a)
 ifeq ($(SQLITE_LIB),)
-$(error libsqlite3.a not found: sudo port install sqlite3)
+$(error libsqlite3.a not found: sudo port install sqlite3; with Homebrew, see the Hermit OS README.md, Prerequisites)
 endif
 PKG_LIBS := $(SQLITE_LIB) -lz -lxml2
 

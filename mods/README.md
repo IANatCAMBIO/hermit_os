@@ -50,7 +50,8 @@ For the tweaks (`classic_cursor` lists its own):
 
 * macOS 26 (Tahoe) on Apple silicon — the dylibs are built for `arm64` and
   `arm64e`.
-* Ammonia installed and working, which in turn requires SIP disabled and the
+* Ammonia installed and working, which in turn requires SIP disabled
+  ([how](../docs/DISABLING_SIP.md)) and the
   `-arm64e_preview_abi` boot argument set.
 * Xcode Command Line Tools (`clang`, `codesign`).
 

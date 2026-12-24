@@ -29,7 +29,8 @@ change per process avoids both problems.
 ## Prerequisites
 
 * macOS 26 on Apple silicon (built for `arm64` and `arm64e`).
-* Ammonia installed and working, with SIP disabled and the
+* Ammonia installed and working, with SIP disabled
+  ([how](../../docs/DISABLING_SIP.md)) and the
   `-arm64e_preview_abi` boot argument set, as Ammonia requires.
 * Xcode Command Line Tools (`clang`, `codesign`).
 

@@ -28,7 +28,7 @@ SQL_LIBS    := $(shell $(PKGCONF) --libs sqlite3 2>/dev/null)
 # work without it.
 ifneq ($(filter-out clean run install,$(or $(MAKECMDGOALS),all)),)
 ifeq ($(GLIB_LIBS),)
-$(error glib-2.0 not found by $(PKGCONF): sudo port install glib2 pkgconf)
+$(error glib-2.0 not found by $(PKGCONF): sudo port install glib2 pkgconf; with Homebrew, see the Hermit OS README.md, Prerequisites)
 endif
 endif
 

@@ -24,7 +24,7 @@
 #   IDENT           instead of the three above: the prefix of the names in
 #                   src/identity.h (<IDENT>_APP_NAME, _BUNDLE_NAME, _BUNDLE_ID)
 #   FRAMEWORKS      the frameworks the app links
-#   PKGS            MacPorts libraries, by pkg-config name
+#   PKGS            MacPorts (or Homebrew) libraries, by pkg-config name
 #   SHARED_UI       the lib/shared_ui modules it uses   (default all)
 #   DEFS            more preprocessor flags
 #   SIGN_AS         a certificate to prefer (go_fish's own)
@@ -97,7 +97,7 @@ PKG_CFLAGS := $(shell $(PKGCONF) --cflags $(PKGS))
 PKG_LIBS   := $(shell $(PKGCONF) --libs $(PKGS))
 LINK_MACOS := $(shell sw_vers -productVersion | cut -d. -f1).0
 ifeq ($(PKG_LIBS),)
-$(error $(PKGS) not found by $(PKGCONF): sudo port install pkgconf and the libraries (docs/BUILD.md))
+$(error $(PKGS) not found by $(PKGCONF): sudo port install pkgconf and the libraries (docs/BUILD.md); with Homebrew, see the Hermit OS README.md, Prerequisites)
 endif
 endif
 

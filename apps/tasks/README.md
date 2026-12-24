@@ -15,11 +15,21 @@ in either app shows up in the other.
 
 - macOS 14 (Sonoma) or later
 - Xcode Command Line Tools: `xcode-select --install`
-- MacPorts with `glib2`, `sqlite3` and `pkgconf`:
+- GLib, SQLite and pkgconf, from MacPorts:
 
   ```sh
   sudo port install glib2 sqlite3 pkgconf
   ```
+
+  or from Homebrew:
+
+  ```sh
+  brew install glib sqlite pkgconf
+  ```
+
+  Homebrew also needs the two `export` lines in the
+  [Hermit OS README](../../README.md#prerequisites). Use the same one for every
+  Hermit OS app.
 
 **Clone and build.** Tasks compiles in the `shared_data` and `shared_ui`
 modules from `lib/` in the Hermit OS repository — the build looks for
@@ -29,7 +39,7 @@ modules from `lib/` in the Hermit OS repository — the build looks for
 ```sh
 git clone https://github.com/IANatCAMBIO/hermit_os.git
 cd hermit_os/apps/tasks
-export PATH=/opt/local/bin:$PATH   # MacPorts pkg-config
+export PATH=/opt/local/bin:$PATH   # MacPorts; with Homebrew, its two export lines instead
 make install
 ```
 
@@ -50,7 +60,7 @@ To try it without touching real data, `make seed && make run`; it points
 the app at `dev/data` inside the source tree and at a shared database
 there (`dev/data/shared_data.db`).
 
-While MacPorts GLib is linked in, the built app runs on the macOS version
+While GLib is linked in, the built app runs on the macOS version
 it was built on, or later. See [BUILD.md](docs/BUILD.md) for the toolchain,
 dependencies, test targets and the platform notes.
 

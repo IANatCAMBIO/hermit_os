@@ -22,9 +22,11 @@ keeper, whether or not Notes or Tasks happens to be running.
 
 - macOS 14.0 (Sonoma) or later
 - Xcode Command Line Tools: `xcode-select --install`
-- MacPorts `sqlite3` and `pkgconf`: `sudo port install sqlite3 pkgconf`
-  (the same SQLite Notes and Tasks link, so every process on the one file
-  runs one SQLite)
+- SQLite and pkgconf: `sudo port install sqlite3 pkgconf` with MacPorts, or
+  `brew install sqlite pkgconf` with Homebrew, which also needs the two
+  `export` lines in the [Hermit OS README](../../README.md#prerequisites).
+  Use the same one for every Hermit OS app, so that every process on the one
+  file runs one SQLite
 
 **Clone and build.** The app compiles in the `shared_data` module (the
 database itself) and `shared_ui` (the interface parts all the apps have in

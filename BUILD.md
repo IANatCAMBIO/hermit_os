@@ -1,7 +1,8 @@
 # Building Hermit OS
 
 Every component is plain C or Objective-C built by a plain Makefile with
-`clang`: no Xcode project, no SwiftUI, no package manager beyond MacPorts.
+`clang`: no Xcode project, no SwiftUI, no package manager beyond MacPorts
+(or Homebrew).
 The top-level `Makefile` runs the components' own Makefiles in order; each
 component's `docs/BUILD.md` has its details (every
 target, test layout, platform notes).
@@ -20,9 +21,29 @@ target, test layout, platform notes).
 Put MacPorts first on the path so its `pkg-config` is found:
 `export PATH=/opt/local/bin:$PATH`.
 
+### Homebrew instead of MacPorts
+
+MacPorts is what the suite is developed and tested with. The Makefiles take
+every library from `pkg-config`, so Homebrew's can be used in its place:
+
+```sh
+brew install sqlite glib pkgconf
+export PATH="$(brew --prefix)/bin:$PATH"
+export PKG_CONFIG_PATH="$(brew --prefix sqlite)/lib/pkgconfig"
+```
+
+`PKG_CONFIG_PATH` is required. Homebrew's `sqlite` is keg-only (not linked
+into Homebrew's `lib`), and its `pkg-config` also knows macOS's own SQLite,
+so without the variable most apps build against the wrong library (Vault,
+which links `libsqlite3.a`, stops with an error).
+`pkg-config --libs sqlite3` shows which one is found.
+
+### One SQLite
+
 Every process that opens the shared database must link the **same**
-SQLite (MacPorts), never the system's: the apps and the Database Manager
-share one file in WAL mode.
+SQLite, never the system's: the apps and the Database Manager share one
+file in WAL mode. Build every app with the same package manager; to change
+over, run `make clean` and then `make install` for the whole suite.
 
 ## Layout
 
@@ -35,9 +56,11 @@ lib/make/          Makefile fragments: app.mk (building, signing, installing and
                    tweak.mk (the same for a mod), app_icon.mk (the icon)
 lib/test/          test_check.h, the harness every test program uses
 apps/<app>/        one app each, every one laid out the same way (below)
-mods/<mod>/        one system tweak each (need SIP off and Ammonia), laid out as the apps are
+mods/<mod>/        one optional change to macOS each, laid out as the apps are; ammonia/ is the
+                   loader the tweaks among them need
 icons/             the masters of every app's icon, kept for reuse
-docs/              PORTING.md: what moving the suite to another toolkit would take
+docs/              PORTING.md: what moving the suite to another toolkit would take;
+                   DISABLING_SIP.md: turning System Integrity Protection off for the tweaks, and on again
 tools/migrate/     the one-time camb.io → Hermit OS migration (make migrate), and the move of
                    Notes' and Tasks' files into the Hermit OS folder (their make install)
 tools/git-hooks/   the pre-push hook (make hooks)
@@ -82,7 +105,7 @@ Run from the repository root:
 | `make` | build the libraries, every app and the mods, stopping at the first failure |
 | `make run APP=<app>` | build and run one app (`APP` is a folder under `apps/`); apps that use the database run against sandbox data under their own `dev/`, never your real data |
 | `make install` | install every app in `~/Applications` (no `sudo`) |
-| `make install-mods` | install the mods (each asks for `sudo`; needs Ammonia) |
+| `make install-mods` | install the mods (the tweaks ask for `sudo` and need Ammonia; `classic_cursor` and the window-corner settings do not) |
 | `make test` | run every component's release checks; all run, and the failures are listed at the end |
 | `make clean` | remove every component's build products |
 | `make migrate` | build `tools/migrate/build/hermit_migrate`, then move this Mac from the camb.io apps to Hermit OS (README.md, "Migrating from camb.io") |
@@ -98,10 +121,11 @@ test targets (`test-unit`, `test-features`, `test-ui`).
   `UIDesignRequiresCompatibility` in their `Info.plist`, so they keep the
   pre-26 appearance without a tweak.
 - **GLib and the deployment target.** Notes and Tasks compile against
-  macOS 14, but MacPorts' GLib is built for the macOS it was installed on,
-  so the linked binary runs on that version or later.
+  macOS 14, but the package manager's GLib is built for the macOS it was
+  installed on, so the linked binary runs on that version or later.
 - **Interface tests** (`test-ui`) open real windows; run them in a logged-in
   session, not over SSH.
-- **The mods** are injected into other processes by Ammonia, which needs
-  System Integrity Protection off and the arm64e ABI enabled; see
+- **The tweaks** in `mods/` (all but `classic_cursor`) are injected into
+  other processes by Ammonia, which needs System Integrity Protection off and
+  the arm64e ABI enabled; see `docs/DISABLING_SIP.md` and
   `mods/ammonia/README.md`.

@@ -15,7 +15,7 @@ PKGCONF    := $(shell command -v pkg-config 2>/dev/null || echo /opt/local/bin/p
 PKG_CFLAGS := $(shell $(PKGCONF) --cflags sqlite3)
 PKG_LIBS   := $(shell $(PKGCONF) --libs sqlite3)
 ifeq ($(PKG_LIBS),)
-$(error sqlite3 not found by $(PKGCONF): sudo port install sqlite3 pkgconf)
+$(error sqlite3 not found by $(PKGCONF): sudo port install sqlite3 pkgconf; with Homebrew, see the Hermit OS README.md, Prerequisites)
 endif
 
 # The code is written for macOS 14, like both apps; the test binary is
