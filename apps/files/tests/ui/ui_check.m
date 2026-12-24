@@ -38,6 +38,7 @@
 
 #import "main_window.h"
 #import "browser_view.h"
+#import "grid_view.h"
 #import "prefs_window.h"
 #import "info_panel.h"
 #import "info_sidebar.h"
@@ -126,8 +127,12 @@ check_snapshots(NSWindow *window, NSString *dir, NSString *name)
     window.appearance = was;
 }
 
-/* The address bar's action, which the window keeps to itself. */
+/* Actions the window and its browser keep to themselves. */
+@interface FilesBrowserView (ui_check)
+- (void)begin_rename:(id)sender;
+@end
 @interface FilesMainWindow (ui_check)
+- (void)toggle_view_action:(id)sender;
 - (void)address_bar_action:(NSTextField *)sender;
 @end
 
@@ -159,6 +164,154 @@ check_address_bar(FilesMainWindow *controller, NSURL *folder)
     [controller address_bar_action:field];
     check(check_wait(^bool { return [field.stringValue isEqualToString:here]; }, 5.0) &&
           [browser.current_url.path isEqualToString:here], "address bar: an unknown path is put back");
+}
+
+/*
+ * find_grid — the grid inside a view.
+ *
+ * Inputs:
+ *   root — the view to search
+ *
+ * Output: the grid, or nil.
+ */
+static files_grid_view *
+find_grid(NSView *root)
+{
+    if ([root isKindOfClass:files_grid_view.class]) return (files_grid_view *)root;
+    for (NSView *sub in root.subviews) {
+        files_grid_view *found = find_grid(sub);
+        if (found) return found;
+    }
+    return nil;
+}
+
+/*
+ * card_named — the grid's card for a file.
+ *
+ * Inputs:
+ *   grid — the grid
+ *   name — the file's name
+ *
+ * Output: the card, or nil when there is none in view.
+ */
+static NSCollectionViewItem *
+card_named(NSCollectionView *grid, NSString *name)
+{
+    for (NSCollectionViewItem *card in grid.visibleItems) {
+        if ([card.textField.stringValue isEqualToString:name]) return card;
+    }
+    return nil;
+}
+
+/*
+ * press_key — hands a view a key-down.
+ *
+ * Inputs:
+ *   view — the view
+ *   key  — the character
+ */
+static void
+press_key(NSView *view, unichar key)
+{
+    NSString *chars = [NSString stringWithCharacters:&key length:1];
+    [view keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
+                                  timestamp:NSProcessInfo.processInfo.systemUptime
+                               windowNumber:view.window.windowNumber context:nil characters:chars
+                charactersIgnoringModifiers:chars isARepeat:NO keyCode:0]];
+}
+
+/*
+ * write_picture — writes a PNG wider than it is tall.
+ *
+ * Inputs:
+ *   url — the file
+ *
+ * Output: YES when it was written.
+ */
+static BOOL
+write_picture(NSURL *url)
+{
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
+        initWithBitmapDataPlanes:NULL pixelsWide:600 pixelsHigh:300 bitsPerSample:8 samplesPerPixel:4
+                        hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+                     bytesPerRow:0 bitsPerPixel:0];
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+    [NSColor.systemTealColor setFill];
+    NSRectFill(NSMakeRect(0, 0, 600, 300));
+    [NSColor.systemOrangeColor setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(200, 50, 200, 200)] fill];
+    [NSGraphicsContext restoreGraphicsState];
+    return [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToURL:url atomically:YES];
+}
+
+/*
+ * check_grid — the grid shows a card per item and an image as its
+ * thumbnail, shares the list's selection both ways, renames in place, and
+ * the view chosen last is the one a new window opens in.
+ *
+ * Inputs:
+ *   folder — the scratch folder, holding "notes.txt" and "picture.png"
+ *   dir    — folder to write the PNGs into
+ */
+static void
+check_grid(NSURL *folder, NSString *dir)
+{
+    @autoreleasepool {
+        FilesMainWindow *controller = [[FilesMainWindow alloc] init_with_url:folder];
+        FilesBrowserView *browser   = controller.active_browser;
+        files_grid_view *grid       = find_grid(browser);
+        check(!browser.shows_grid && grid.numberOfSections > 0 && [grid numberOfItemsInSection:0] == 0,
+              "grid: a browser opens as a list");
+        check_spin(0.6);
+        [browser reveal_items:@[@"notes.txt"] in_folder:folder];
+        check_spin(0.6);
+
+        [controller toggle_view_action:nil];
+        check_spin(0.3);
+        check(browser.shows_grid && [grid numberOfItemsInSection:0] > 0 && card_named(grid, @"a folder") != nil,
+              "grid: the toolbar button shows a card per item");
+        check(card_named(grid, @"notes.txt").selected && grid.selectionIndexPaths.count == 1,
+              "grid: the list's selection is kept");
+        check([controller.window.toolbar.visibleItems.lastObject isKindOfClass:NSSearchToolbarItem.class],
+              "grid: the view button leaves room for the rest of the toolbar");
+        check(check_wait(^bool {
+                  NSSize size = card_named(grid, @"picture.png").imageView.image.size;
+                  return size.width > 0 && fabs(size.width - 2 * size.height) < 2;
+              }, 10.0), "grid: an image is shown as its thumbnail");
+
+        [grid selectAll:nil];
+        check(browser.selected_urls.count == (NSUInteger)[grid numberOfItemsInSection:0],
+              "grid: Select All is the browser's selection too");
+        press_key(grid, 'p');
+        check(browser.selected_urls.count == 1 && [browser.selected_urls.firstObject.lastPathComponent hasPrefix:@"p"] &&
+              grid.selectionIndexPaths.count == 1, "grid: a typed letter selects by name");
+        NSURL *before = browser.selected_urls.firstObject;
+        press_key(grid, NSLeftArrowFunctionKey);
+        check(browser.selected_urls.count == 1 && ![browser.selected_urls.firstObject isEqual:before],
+              "grid: an arrow key moves the selection");
+
+        [browser reveal_items:@[@"picture.png"] in_folder:folder];
+        check_spin(0.6);
+        check_snapshots(controller.window, dir, @"browser-grid");
+        [browser begin_rename:nil];
+        NSTextField *name = card_named(grid, @"picture.png").textField;
+        check(name.editable && [name.currentEditor.string isEqualToString:@"picture.png"] &&
+              name.currentEditor.selectedRange.length == 7, "grid: a card's name is edited in place");
+        [controller toggle_view_action:nil];
+        check(!browser.shows_grid && !name.editable && [grid numberOfItemsInSection:0] == 0 &&
+              [browser.selected_urls.firstObject.lastPathComponent isEqualToString:@"picture.png"],
+              "grid: back to the list, the edit ended and the selection kept");
+
+        [controller toggle_view_action:nil];
+        FilesMainWindow *second = [[FilesMainWindow alloc] init_with_url:folder];
+        check(second.active_browser.shows_grid, "grid: a new window opens in the view chosen last");
+        [controller toggle_view_action:nil];
+        check(second.active_browser.shows_grid, "grid: switching one window leaves the others");
+        [second.window close];
+        [controller.window close];
+    }
+    check_spin(0.3);
 }
 
 /*
@@ -341,6 +494,7 @@ main(int argc, const char *argv[])
         }
         [fm createDirectoryAtURL:[scratch URLByAppendingPathComponent:@"a folder"]
        withIntermediateDirectories:YES attributes:nil error:NULL];
+        write_picture([scratch URLByAppendingPathComponent:@"picture.png"]);
 
         /* An accessory app: windows build and render, but no Dock icon
          * appears and the user's front app keeps the keyboard. */
@@ -349,6 +503,7 @@ main(int argc, const char *argv[])
         [NSApp finishLaunching];
 
         check_browser_window(scratch, dir);
+        check_grid(scratch, dir);
         check_info_sidebar(scratch);
 
         [FilesPrefsWindow.shared show_window];

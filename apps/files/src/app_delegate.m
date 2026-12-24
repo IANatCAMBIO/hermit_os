@@ -838,6 +838,9 @@ build_menu_bar
                          action:@selector(toggleToolbarShown:)
                   keyEquivalent:@""];
     [view_menu addItem:NSMenuItem.separatorItem];
+    [view_menu addItem:make_item(@"as List", @selector(view_as_list_action:), @"1", 0)];
+    [view_menu addItem:make_item(@"as Grid", @selector(view_as_grid_action:), @"2", 0)];
+    [view_menu addItem:NSMenuItem.separatorItem];
     [view_menu addItem:make_item(@"Dual Pane",
                                  @selector(toggle_dual_pane:),
                                  @"2", NSEventModifierFlagShift)];

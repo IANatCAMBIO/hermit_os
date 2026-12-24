@@ -6,6 +6,7 @@
 #import "archive.h"
 #import "file_ops.h"
 #import "git_info.h"
+#import "grid_view.h"
 #import "info_panel.h"
 #import "util.h"
 #import "volume_manager.h"
@@ -591,12 +592,22 @@ mouseDown:(NSEvent *)event
 @interface FilesBrowserView () <NSTableViewDataSource,
                                 NSTableViewDelegate,
                                 NSTextFieldDelegate,
+                                NSCollectionViewDataSource,
+                                NSCollectionViewDelegate,
                                 NSMenuDelegate,
                                 QLPreviewPanelDataSource,
                                 QLPreviewPanelDelegate>
 
 @property (nonatomic, strong) NSTableView             *table;
 @property (nonatomic, strong) NSScrollView            *scroll;
+/* The same rows as a grid (shows_grid); empty while the table is shown. The
+ * table holds the selection in either view, so everything that acts on it
+ * is written once: a selection made in the grid is passed on to the table
+ * (grid_selection_changed), and the grid shows the table's
+ * (mirror_selection). */
+@property (nonatomic, strong) files_grid_view         *grid;
+@property (nonatomic, strong) NSScrollView            *grid_scroll;
+@property (nonatomic, assign) NSInteger                grid_clicked_row;  /* right-clicked; -1: empty space */
 @property (nonatomic, strong) NSMutableArray<NSURL *> *back_stack;
 @property (nonatomic, strong) NSMutableArray<NSURL *> *forward_stack;
 @property (nonatomic, strong) NSURL                   *current_dir;
@@ -686,7 +697,7 @@ mouseDown:(NSEvent *)event
 @property (nonatomic, assign) BOOL                     pending_rename;
 @property (nonatomic, strong) NSURL                   *reveal_dir;
 
-/* Inline rename: the Name cell's own text field while it is being edited,
+/* Inline rename: the Name cell's or grid card's own text field while it is being edited,
  * the item being renamed, and whether a listing reload was postponed so
  * it would not destroy the cell mid-edit. */
 @property (nonatomic, weak)   NSTextField             *rename_field;
@@ -806,7 +817,10 @@ init_with_frame:(NSRect)frame
     self.size_queue     = dispatch_queue_create("files.browser.folder_sizes",
         dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
 
+    _shows_grid         = [NSUserDefaults.standardUserDefaults boolForKey:files_pref_grid_view];
     [self build_table];
+    [self build_grid];
+    [self place_views];
     [self update_sort_indicators];
     [self apply_view_prefs];
     /* Every browser in every window follows the view preferences, wherever
@@ -827,7 +841,42 @@ init_with_frame:(NSRect)frame
 - (NSView *)
 list_view
 {
-    return self.scroll.contentView;
+    return [self shown_scroll].contentView;
+}
+
+/*
+ * shown_scroll — the scroll view of the view in use, table or grid.
+ *
+ * Output: scroll or grid_scroll.
+ */
+- (NSScrollView *)
+shown_scroll
+{
+    return self.shows_grid ? self.grid_scroll : self.scroll;
+}
+
+/*
+ * focus_view — the view that takes keyboard focus for the file list.
+ *
+ * Output: the grid or the table, whichever is shown.
+ */
+- (NSView *)
+focus_view
+{
+    return self.shows_grid ? self.grid : self.table;
+}
+
+/*
+ * scrollers — the scrollers of both views, whose hiding and showing is
+ * watched (observeValueForKeyPath:…).
+ *
+ * Output: four scrollers.
+ */
+- (NSArray<NSScroller *> *)
+scrollers
+{
+    return @[self.scroll.verticalScroller, self.scroll.horizontalScroller,
+             self.grid_scroll.verticalScroller, self.grid_scroll.horizontalScroller];
 }
 
 /*
@@ -836,12 +885,13 @@ list_view
 - (NSEdgeInsets)
 list_insets
 {
-    NSScroller *v = self.scroll.verticalScroller;
-    NSScroller *h = self.scroll.horizontalScroller;
-    BOOL legacy   = self.scroll.scrollerStyle == NSScrollerStyleLegacy;
+    NSScrollView *shown = [self shown_scroll];
+    NSScroller *v = shown.verticalScroller;
+    NSScroller *h = shown.horizontalScroller;
+    BOOL legacy   = shown.scrollerStyle == NSScrollerStyleLegacy;
     return NSEdgeInsetsMake(0, 0,
-                            legacy && self.scroll.hasHorizontalScroller && !h.hidden ? NSHeight(h.frame) : 0,
-                            legacy && self.scroll.hasVerticalScroller && !v.hidden ? NSWidth(v.frame) : 0);
+                            legacy && shown.hasHorizontalScroller && !h.hidden ? NSHeight(h.frame) : 0,
+                            legacy && shown.hasVerticalScroller && !v.hidden ? NSWidth(v.frame) : 0);
 }
 
 /*
@@ -910,10 +960,221 @@ build_table
     self.scroll.autohidesScrollers    = YES;
     self.scroll.autoresizingMask      = NSViewWidthSizable | NSViewHeightSizable;
     [self addSubview:self.scroll];
-    for (NSScroller *scroller in @[self.scroll.verticalScroller, self.scroll.horizontalScroller]) {
+}
+
+/*
+ * build_grid — creates the grid and its scroll view, and starts watching
+ * the scrollers of both views.
+ */
+- (void)
+build_grid
+{
+    self.grid = [[files_grid_view alloc] init_with_frame:self.bounds];
+    self.grid.dataSource = self;
+    self.grid.delegate   = self;
+
+    __weak FilesBrowserView *ws = self;
+    self.grid.activate_handler = ^(NSSet<NSIndexPath *> *paths) {
+        for (NSIndexPath *path in paths) [ws open_row:path.item];
+    };
+    self.grid.menu_handler = ^NSMenu *(NSIndexPath *path) {
+        ws.grid_clicked_row = path ? path.item : -1;
+        return ws.table.menu;
+    };
+    self.grid.select_handler = ^{ [ws grid_selection_changed]; };
+    /* The table finds an item by the letters typed, and passes Space on to
+     * keyDown: here; the grid can do neither. */
+    self.grid.key_handler = ^(NSEvent *event) {
+        FilesBrowserView *s = ws;
+        NSIndexSet *before  = s.table.selectedRowIndexes;
+        [s.table keyDown:event];
+        NSIndexSet *after   = s.table.selectedRowIndexes;
+        if (after.count > 0 && ![after isEqualToIndexSet:before]) [s scroll_to_row:after.firstIndex];
+    };
+
+    NSDragOperation drag_ops = NSDragOperationMove | NSDragOperationCopy;   /* as the table's */
+    [self.grid setDraggingSourceOperationMask:drag_ops forLocal:YES];
+    [self.grid setDraggingSourceOperationMask:drag_ops forLocal:NO];
+    [self.grid registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
+
+    self.grid_scroll = [[NSScrollView alloc] initWithFrame:self.bounds];
+    self.grid_scroll.documentView          = self.grid;
+    self.grid_scroll.hasVerticalScroller   = YES;
+    self.grid_scroll.hasHorizontalScroller = YES;
+    self.grid_scroll.autohidesScrollers    = YES;
+    self.grid_scroll.autoresizingMask      = NSViewWidthSizable | NSViewHeightSizable;
+    [self addSubview:self.grid_scroll];
+
+    for (NSScroller *scroller in [self scrollers]) {
         [scroller addObserver:self forKeyPath:@"hidden" options:0 context:NULL];
     }
     self.watching_scrollers = YES;
+}
+
+/* ── List and grid ───────────────────────────────────────────────────── */
+
+/*
+ * place_views — shows the table or the grid, as shows_grid says, and hides
+ * the other.
+ */
+- (void)
+place_views
+{
+    self.scroll.hidden      = self.shows_grid;
+    self.grid_scroll.hidden = !self.shows_grid;
+}
+
+/*
+ * setShows_grid: — switches between the list and the grid.
+ * Inputs are documented in browser_view.h (shows_grid).
+ */
+- (void)
+setShows_grid:(BOOL)shows_grid
+{
+    if (_shows_grid == shows_grid) return;
+    if (self.rename_url) [self.window makeFirstResponder:self];   /* commits the edit */
+    BOOL focused = self.window.firstResponder == [self focus_view];
+    _shows_grid  = shows_grid;
+    [NSUserDefaults.standardUserDefaults setBool:shows_grid forKey:files_pref_grid_view];
+
+    [self place_views];
+    [self.grid reloadData];
+    [self mirror_selection];
+    NSIndexSet *selected = self.table.selectedRowIndexes;
+    if (selected.count > 0) [self scroll_to_row:selected.firstIndex];
+    if (focused) [self.window makeFirstResponder:[self focus_view]];
+    [self relist];                     /* icons in the other size; scaled until then */
+    if (self.list_layout_handler) self.list_layout_handler();
+}
+
+/*
+ * reload_rows — has both views take filtered_items afresh.
+ */
+- (void)
+reload_rows
+{
+    [self.table reloadData];
+    [self.grid reloadData];
+}
+
+/*
+ * mirror_selection — shows the table's selection in the grid.
+ */
+- (void)
+mirror_selection
+{
+    if (!self.shows_grid) return;
+    NSMutableSet<NSIndexPath *> *paths = [NSMutableSet set];
+    [self.table.selectedRowIndexes enumerateIndexesUsingBlock:^(NSUInteger row, BOOL *stop) {
+        [paths addObject:[NSIndexPath indexPathForItem:(NSInteger)row inSection:0]];
+    }];
+    if (![paths isEqualToSet:self.grid.selectionIndexPaths]) self.grid.selectionIndexPaths = paths;
+}
+
+/*
+ * grid_selection_changed — makes a selection the user made in the grid the
+ * table's, whose delegate method then reports it
+ * (tableViewSelectionDidChange:).
+ */
+- (void)
+grid_selection_changed
+{
+    NSMutableIndexSet *rows = [NSMutableIndexSet indexSet];
+    for (NSIndexPath *path in self.grid.selectionIndexPaths) [rows addIndex:(NSUInteger)path.item];
+    [self.table selectRowIndexes:rows byExtendingSelection:NO];
+}
+
+/*
+ * scroll_to_row: — scrolls the view shown until an item can be seen.
+ *
+ * Inputs:
+ *   row — index into filtered_items, in range
+ */
+- (void)
+scroll_to_row:(NSUInteger)row
+{
+    if (!self.shows_grid) {
+        [self.table scrollRowToVisible:(NSInteger)row];
+        return;
+    }
+    [self.grid_scroll layoutSubtreeIfNeeded];   /* a grid just reloaded has no places yet */
+    NSIndexPath *path = [NSIndexPath indexPathForItem:(NSInteger)row inSection:0];
+    [self.grid scrollRectToVisible:[self.grid layoutAttributesForItemAtIndexPath:path].frame];
+}
+
+/*
+ * icon_of:size: — an item's icon as the listing read it, or, for an item
+ * it has none for, from the shared cache.
+ *
+ * Inputs:
+ *   item — the item
+ *   size — edge length in points, if it has to be read
+ *
+ * Output: the icon.
+ */
+- (NSImage *)
+icon_of:(files_item *)item size:(CGFloat)size
+{
+    return self.row_icons[item.path] ?: files_icon_cached(item.path, shared_icon_type(item), size);
+}
+
+/*
+ * collectionView:numberOfItemsInSection: — a card per row, or none while the
+ * table is shown.
+ *
+ * Inputs:
+ *   cv      — the grid
+ *   section — the only section
+ *
+ * Output: number of cards.
+ */
+- (NSInteger)
+collectionView:(NSCollectionView *)cv numberOfItemsInSection:(NSInteger)section
+{
+    return self.shows_grid ? (NSInteger)self.filtered_items.count : 0;
+}
+
+/*
+ * collectionView:itemForRepresentedObjectAtIndexPath: — the card of a row.
+ *
+ * Inputs:
+ *   cv   — the grid
+ *   path — the row's place
+ *
+ * Output: the card.
+ */
+- (NSCollectionViewItem *)
+collectionView:(NSCollectionView *)cv
+itemForRepresentedObjectAtIndexPath:(NSIndexPath *)path
+{
+    files_item *item = self.filtered_items[(NSUInteger)path.item];
+    return [self.grid card_for:path item:item icon:[self icon_of:item size:files_grid_picture_size]];
+}
+
+/*
+ * collectionView:didSelectItemsAtIndexPaths: — the user selected cards.
+ *
+ * Inputs:
+ *   cv    — the grid
+ *   paths — the cards (unused: the whole selection is taken)
+ */
+- (void)
+collectionView:(NSCollectionView *)cv didSelectItemsAtIndexPaths:(NSSet<NSIndexPath *> *)paths
+{
+    [self grid_selection_changed];
+}
+
+/*
+ * collectionView:didDeselectItemsAtIndexPaths: — the user deselected cards.
+ *
+ * Inputs:
+ *   cv    — the grid
+ *   paths — the cards (unused: the whole selection is taken)
+ */
+- (void)
+collectionView:(NSCollectionView *)cv didDeselectItemsAtIndexPaths:(NSSet<NSIndexPath *> *)paths
+{
+    [self grid_selection_changed];
 }
 
 /*
@@ -1198,8 +1459,7 @@ shut_down
     self.is_shut_down = YES;
     if (self.watching_scrollers) {
         self.watching_scrollers = NO;
-        [self.scroll.verticalScroller removeObserver:self forKeyPath:@"hidden"];
-        [self.scroll.horizontalScroller removeObserver:self forKeyPath:@"hidden"];
+        for (NSScroller *scroller in [self scrollers]) [scroller removeObserver:self forKeyPath:@"hidden"];
     }
     [self reset_folder_sizes];
     [self stop_watching];
@@ -1300,6 +1560,16 @@ apply_view_prefs
 reload_comments
 {
     self.auto_fit_pending = YES;
+    [self relist];
+}
+
+/*
+ * relist — reads again what is shown, a folder or the results of a search,
+ * for what the rows now need of it (reload_comments, setShows_grid:).
+ */
+- (void)
+relist
+{
     if (self.search_active) {
         if (self.search_query) [self read_search_results];
     } else {
@@ -1327,6 +1597,17 @@ row_height
 icon_size
 {
     return self.large_rows ? 2.0 * icon_size_normal : icon_size_normal;
+}
+
+/*
+ * listing_icon_size — the size a listing reads its icons in.
+ *
+ * Output: the grid's picture size while it is shown, else icon_size.
+ */
+- (CGFloat)
+listing_icon_size
+{
+    return self.shows_grid ? files_grid_picture_size : [self icon_size];
 }
 
 /* ── Navigation ──────────────────────────────────────────────────────── */
@@ -1711,7 +1992,7 @@ reload_directory
     NSString *cache_stamp = same_dir ? self.git_cache_stamp : nil;
     NSSet<NSString *> *cache_tracked = same_dir ? self.git_cache_tracked : nil;
     NSDictionary<NSString *, NSNumber *> *sizes = [self.folder_sizes copy];
-    CGFloat icon_sz       = [self icon_size];
+    CGFloat icon_sz       = [self listing_icon_size];
     BOOL want_comments    = [self shows_column:col_comment];
     BOOL show_sizes       = self.show_folder_sizes;
     NSArray<NSString *> *fit_cols = [self columns_to_fit];
@@ -1834,13 +2115,14 @@ show_rows:(NSArray<files_item *> *)rows selecting:(NSSet<NSString *> *)paths rev
         return;
     }
     self.filtered_items = rows;
-    [self.table reloadData];
+    [self reload_rows];
     NSIndexSet *sel = [rows indexesOfObjectsPassingTest:
         ^BOOL(files_item *item, NSUInteger idx, BOOL *stop) {
             return [paths containsObject:item.path];
         }];
     [self.table selectRowIndexes:sel byExtendingSelection:NO];
-    if (reveal && sel.count > 0) [self.table scrollRowToVisible:(NSInteger)sel.firstIndex];
+    [self mirror_selection];
+    if (reveal && sel.count > 0) [self scroll_to_row:sel.firstIndex];
 
     [self update_status_bar];
     if (self.auto_fit_pending && (rows.count > 0 || !self.search_active)) {
@@ -1993,7 +2275,7 @@ show_listing:(NSArray<files_item *> *)items rows:(NSArray<files_item *> *)rows
      * keys in the wrong view. Not during a rename: show_rows: deferred the
      * listing, and taking first responder would end the edit. */
     if (reveal && !self.rename_url && self.table.numberOfSelectedRows > 0) {
-        [self.window makeFirstResponder:self.table];
+        [self.window makeFirstResponder:[self focus_view]];
     }
 
     if (self.pending_rename) {
@@ -2063,7 +2345,7 @@ begin_spotlight_search:(NSString *)query
     [self set_git_tracked:nil];
     self.all_items      = @[];
     self.filtered_items = @[];
-    [self.table reloadData];
+    [self reload_rows];
     [self update_status_bar];
 
     self.search_query = [[NSMetadataQuery alloc] init];
@@ -2165,7 +2447,7 @@ read_search_results
     BOOL folders_first    = self.folders_first;
     BOOL show_hidden      = [self shows_hidden_items];
     NSDictionary<NSString *, NSNumber *> *sizes = [self.folder_sizes copy];
-    CGFloat icon_sz       = [self icon_size];
+    CGFloat icon_sz       = [self listing_icon_size];
     BOOL want_comments    = [self shows_column:col_comment];
     BOOL show_sizes       = self.show_folder_sizes;
     NSArray<NSString *> *fit_cols = [self columns_to_fit];
@@ -2578,8 +2860,7 @@ viewForTableColumn:(NSTableColumn *)col
     cell_context_t ctx = [self cell_context];
     cell.textField.stringValue = cell_text(ident, item, &ctx);
     if ([ident isEqualToString:col_name]) {
-        cell.imageView.image = self.row_icons[item.path]
-            ?: files_icon_cached(item.path, shared_icon_type(item), icon_sz);
+        cell.imageView.image = [self icon_of:item size:icon_sz];
     }
     return cell;
 }
@@ -2646,8 +2927,8 @@ didClickTableColumn:(NSTableColumn *)col
 }
 
 /*
- * tableViewSelectionDidChange: — refreshes the status text and informs the
- * sidebar handler of the new selection.
+ * tableViewSelectionDidChange: — passes the selection on to the grid,
+ * refreshes the status text and informs the sidebar handler.
  *
  * Inputs:
  *   note — NSTableViewSelectionDidChangeNotification (unused)
@@ -2655,12 +2936,26 @@ didClickTableColumn:(NSTableColumn *)col
 - (void)
 tableViewSelectionDidChange:(NSNotification *)note
 {
+    [self mirror_selection];
     [self update_status_bar];
     if (self.sidebar_handler) self.sidebar_handler([self selected_urls]);
     [self.preview_panel reloadData];  /* Quick Look follows the selection */
 }
 
 /* ── Opening items ───────────────────────────────────────────────────── */
+
+/*
+ * open_row: — opens the item of a row (navigate_to:).
+ *
+ * Inputs:
+ *   row — row index; out of range does nothing
+ */
+- (void)
+open_row:(NSInteger)row
+{
+    if (row < 0 || (NSUInteger)row >= self.filtered_items.count) return;
+    [self navigate_to:self.filtered_items[(NSUInteger)row].url];
+}
 
 /*
  * row_double_clicked: — opens the double-clicked item (navigate_to: shows
@@ -2672,9 +2967,7 @@ tableViewSelectionDidChange:(NSNotification *)note
 - (void)
 row_double_clicked:(id)sender
 {
-    NSInteger row = self.table.clickedRow;
-    if (row < 0 || (NSUInteger)row >= self.filtered_items.count) return;
-    [self navigate_to:self.filtered_items[row].url];
+    [self open_row:self.table.clickedRow];
 }
 
 /*
@@ -2686,12 +2979,12 @@ row_double_clicked:(id)sender
  * versions use.
  *
  * Inputs:
- *   menu — the table's context menu (unused)
+ *   menu — the context menu of the table and the grid (unused)
  */
 - (void)
 menuNeedsUpdate:(NSMenu *)menu
 {
-    NSInteger row = self.table.clickedRow;
+    NSInteger row = self.shows_grid ? self.grid_clicked_row : self.table.clickedRow;
     if (row < 0) {
         [self.table deselectAll:nil];
     } else if (![self.table isRowSelected:row]) {
@@ -2972,7 +3265,7 @@ acceptsFirstResponder
  * (open_selected:: folders are shown, files open in their default app;
  * rename is in the context menu); Space opens or closes
  * Quick Look for the selection; ← and → (no modifiers) go back and
- * forward. Move to Trash is deliberately not bound
+ * forward in the list; in the grid they move the selection. Move to Trash is deliberately not bound
  * to a bare Delete key: it is only reachable via ⌘⌫ (Edit menu key
  * equivalent), matching Finder.
  *
@@ -2995,11 +3288,11 @@ keyDown:(NSEvent *)event
         return;
     }
     unichar key = chars.length == 1 ? [chars characterAtIndex:0] : 0;
-    if (mods == 0 && key == NSLeftArrowFunctionKey) {
+    if (mods == 0 && key == NSLeftArrowFunctionKey && !self.shows_grid) {
         [self go_back];
         return;
     }
-    if (mods == 0 && key == NSRightArrowFunctionKey) {
+    if (mods == 0 && key == NSRightArrowFunctionKey && !self.shows_grid) {
         [self go_forward];
         return;
     }
@@ -3102,7 +3395,7 @@ previewPanel:(QLPreviewPanel *)panel previewItemAtIndex:(NSInteger)idx
  * previewPanel:handleEvent: — while the panel is key, the arrow keys move
  * the list's selection (Quick Look follows via
  * tableViewSelectionDidChange:), as in Finder; Space reaches keyDown:
- * through the table and closes the panel.
+ * through the table and closes the panel. ← and → move only the grid's.
  *
  * Inputs:
  *   panel — the Quick Look panel (unused)
@@ -3116,8 +3409,10 @@ previewPanel:(QLPreviewPanel *)panel handleEvent:(NSEvent *)event
     if (event.type != NSEventTypeKeyDown) return NO;
     unichar ch = event.charactersIgnoringModifiers.length
                ? [event.charactersIgnoringModifiers characterAtIndex:0] : 0;
-    if (ch != NSUpArrowFunctionKey && ch != NSDownArrowFunctionKey && ch != ' ') return NO;
-    [self.table keyDown:event];
+    BOOL sideways = ch == NSLeftArrowFunctionKey || ch == NSRightArrowFunctionKey;
+    if (ch != NSUpArrowFunctionKey && ch != NSDownArrowFunctionKey && ch != ' ' &&
+        !(sideways && self.shows_grid)) return NO;
+    [[self focus_view] keyDown:event];
     return YES;
 }
 
@@ -3143,6 +3438,12 @@ previewPanel:(QLPreviewPanel *)panel sourceFrameOnScreenForPreviewItem:(id<QLPre
         }
     }
     if (row < 0) return NSZeroRect;
+    if (self.shows_grid) {
+        NSImageView *picture = [self.grid itemAtIndexPath:
+            [NSIndexPath indexPathForItem:row inSection:0]].imageView;
+        if (!picture || NSIsEmptyRect(picture.visibleRect)) return NSZeroRect;
+        return [self.window convertRectToScreen:[picture convertRect:picture.bounds toView:nil]];
+    }
     NSRect icon = [self.table frameOfCellAtColumn:[self.table columnWithIdentifier:col_name]
                                               row:row];
     icon.size.width = [self icon_size];
@@ -3423,7 +3724,7 @@ selectAll:(id)sender
 
 /*
  * begin_rename: — edits the selected item's name in place, in the Name
- * cell's own text field (so it lines up with the row and scrolls with it).
+ * cell's, or the grid card's, own text field (so it lines up with the row and scrolls with it).
  * The field is focused with the name selected minus its extension —
  * "report" of "report.pdf", "Safari" of "Safari.app" — ready for typing;
  * a folder's whole name is selected, since dots in folder names are not
@@ -3438,10 +3739,16 @@ begin_rename:(id)sender
     NSInteger row = self.table.selectedRow;
     if (row < 0 || (NSUInteger)row >= self.filtered_items.count || self.rename_url) return;
 
-    [self.table scrollRowToVisible:row];
-    NSInteger col = [self.table columnWithIdentifier:col_name];
-    NSTableCellView *cell = [self.table viewAtColumn:col row:row makeIfNecessary:YES];
-    NSTextField *tf = cell.textField;
+    [self scroll_to_row:(NSUInteger)row];
+    NSTextField *tf;
+    if (self.shows_grid) {
+        [self.grid layoutSubtreeIfNeeded];      /* makes the card, if it was out of view */
+        tf = [self.grid itemAtIndexPath:[NSIndexPath indexPathForItem:row inSection:0]].textField;
+    } else {
+        NSInteger col = [self.table columnWithIdentifier:col_name];
+        NSTableCellView *cell = [self.table viewAtColumn:col row:row makeIfNecessary:YES];
+        tf = cell.textField;
+    }
     if (!tf) return;
 
     files_item *item = self.filtered_items[row];
@@ -3464,8 +3771,8 @@ begin_rename:(id)sender
 }
 
 /*
- * finish_rename — returns the Name cell's text field to its display state,
- * gives focus back to the table and runs any reload that was postponed
+ * finish_rename — returns the name's text field to its display state,
+ * gives focus back to the table or grid and runs any reload that was postponed
  * while editing.
  */
 - (void)
@@ -3478,7 +3785,7 @@ finish_rename
     tf.editable        = NO;
     tf.bordered        = NO;
     tf.drawsBackground = NO;
-    [self.window makeFirstResponder:self.table];
+    [self.window makeFirstResponder:[self focus_view]];
 
     if (self.reload_deferred) {
         self.reload_deferred = NO;
@@ -3574,6 +3881,22 @@ pasteboardWriterForRow:(NSInteger)row
     return self.filtered_items[row].url;
 }
 
+/*
+ * collectionView:pasteboardWriterForItemAtIndexPath: — the same for a card.
+ *
+ * Inputs:
+ *   cv   — the grid (unused)
+ *   path — the card's place
+ *
+ * Output: the item's NSURL.
+ */
+- (id<NSPasteboardWriting>)
+collectionView:(NSCollectionView *)cv
+pasteboardWriterForItemAtIndexPath:(NSIndexPath *)path
+{
+    return [self tableView:self.table pasteboardWriterForRow:path.item];
+}
+
 /* ── Drag destination ─────────────────────────────────────────────────── */
 
 /*
@@ -3594,20 +3917,19 @@ folder_at_row:(NSInteger)row
 }
 
 /*
- * dest_url_for_row:op: — resolves the drop destination: the folder under the
- * pointer for an "on" drop onto a folder row, otherwise the current folder.
+ * dest_url_for_row:on: — resolves the drop destination: the folder under the
+ * pointer for a drop onto a folder's row or card, otherwise the current folder.
  *
  * Inputs:
  *   row — proposed drop row (-1 = whole table)
- *   op  — drop operation
+ *   on  — YES for a drop onto the row, NO for one beside it
  *
  * Output: destination directory URL, or nil if none is loaded.
  */
 - (NSURL *)
-dest_url_for_row:(NSInteger)row op:(NSTableViewDropOperation)op
+dest_url_for_row:(NSInteger)row on:(BOOL)on
 {
-    NSURL *folder = (op == NSTableViewDropOn) ? [self folder_at_row:row] : nil;
-    return folder ?: self.current_dir;
+    return (on ? [self folder_at_row:row] : nil) ?: self.current_dir;
 }
 
 /*
@@ -3630,10 +3952,70 @@ drop_operation(id<NSDraggingInfo> info)
 }
 
 /*
+ * validate_drop:into: — whether what is being dragged may be dropped into a
+ * folder: file URLs only, and not into the folder they are already in.
+ *
+ * Inputs:
+ *   info — dragging session info
+ *   dest — the folder; nil refuses
+ *
+ * Output: drop_operation(info) (Move unless ⌥ is held), or
+ *         NSDragOperationNone if the drop is refused.
+ */
+- (NSDragOperation)
+validate_drop:(id<NSDraggingInfo>)info into:(NSURL *)dest
+{
+    if (self.drag_parents == nil || self.drag_number != info.draggingSequenceNumber) {
+        NSMutableSet<NSString *> *parents = [NSMutableSet set];
+        for (NSURL *src in [info.draggingPasteboard readObjectsForClasses:@[NSURL.class]
+                                options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}]) {
+            [parents addObject:src.URLByDeletingLastPathComponent.URLByStandardizingPath.path];
+        }
+        self.drag_parents = parents;
+        self.drag_number  = info.draggingSequenceNumber;
+    }
+    if (self.drag_parents.count == 0 || !dest ||
+        [self.drag_parents containsObject:dest.URLByStandardizingPath.path]) return NSDragOperationNone;
+    return drop_operation(info);
+}
+
+/*
+ * accept_drop:into: — moves (default) or, with ⌥, copies dragged files into
+ * a folder via FilesFileOps transfer_urls (progress panel unless Simple
+ * Copies is on).
+ *
+ * Inputs:
+ *   info — dragging session info
+ *   dest — the folder; nil does nothing
+ *
+ * Output: YES if the move/copy was initiated.
+ */
+- (BOOL)
+accept_drop:(id<NSDraggingInfo>)info into:(NSURL *)dest
+{
+    NSArray<NSURL *> *srcs =
+        [info.draggingPasteboard readObjectsForClasses:@[NSURL.class]
+             options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+    NSDragOperation drop_op = drop_operation(info);
+    if (srcs.count == 0 || !dest || drop_op == NSDragOperationNone) return NO;
+
+    BOOL is_move = (drop_op == NSDragOperationMove);
+    __weak FilesBrowserView *ws = self;
+    [FilesFileOps transfer_urls:srcs to:dest is_cut:is_move completion:^(NSError *err) {
+        FilesBrowserView *s = ws;
+        if (!s) return;
+        if (err && err.code != NSUserCancelledError) {
+            files_show_error(is_move ? @"Move failed" : @"Copy failed", err, s.window);
+        }
+        [s reload_directory];
+    }];
+    return YES;
+}
+
+/*
  * tableView:validateDrop:proposedRow:proposedDropOperation: — accepts file-URL
- * drags. Highlights a folder row when the pointer is over one; otherwise
- * highlights the whole table (drop into the current folder). Refuses drops
- * into the items' own parent folder.
+ * drags (validate_drop:into:). Highlights a folder row when the pointer is
+ * over one; otherwise highlights the whole table (drop into the current folder).
  *
  * Inputs:
  *   tv   — table view
@@ -3650,30 +4032,38 @@ validateDrop:(id<NSDraggingInfo>)info
 proposedRow:(NSInteger)row
 proposedDropOperation:(NSTableViewDropOperation)op
 {
-    if (self.drag_parents == nil || self.drag_number != info.draggingSequenceNumber) {
-        NSMutableSet<NSString *> *parents = [NSMutableSet set];
-        for (NSURL *src in [info.draggingPasteboard readObjectsForClasses:@[NSURL.class]
-                                options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}]) {
-            [parents addObject:src.URLByDeletingLastPathComponent.URLByStandardizingPath.path];
-        }
-        self.drag_parents = parents;
-        self.drag_number  = info.draggingSequenceNumber;
-    }
-    if (self.drag_parents.count == 0) return NSDragOperationNone;
-
-    NSURL *dest = [self dest_url_for_row:row op:op];
+    NSURL *dest = [self dest_url_for_row:row on:op == NSTableViewDropOn];
     if (files_same_path(dest, self.current_dir)) {
         [tv setDropRow:-1 dropOperation:NSTableViewDropOn];
     }
-
-    if ([self.drag_parents containsObject:dest.URLByStandardizingPath.path]) return NSDragOperationNone;
-    return drop_operation(info);
+    return [self validate_drop:info into:dest];
 }
 
 /*
- * tableView:acceptDrop:row:dropOperation: — moves (default) or, with ⌥,
- * copies dragged files to the resolved destination via FilesFileOps
- * transfer_urls (progress panel unless Simple Copies is on).
+ * collectionView:validateDrop:proposedIndexPath:dropOperation: — the same
+ * for the grid; only a folder's card marks itself as the target.
+ *
+ * Inputs:
+ *   cv   — the grid
+ *   info — dragging session info
+ *   path — proposed card
+ *   op   — on the card, or beside it
+ *
+ * Output: as validate_drop:into:.
+ */
+- (NSDragOperation)
+collectionView:(NSCollectionView *)cv
+validateDrop:(id<NSDraggingInfo>)info
+proposedIndexPath:(NSIndexPath **)path
+dropOperation:(NSCollectionViewDropOperation *)op
+{
+    return [self validate_drop:info into:[self dest_url_for_row:(*path).item
+                                                             on:*op == NSCollectionViewDropOn]];
+}
+
+/*
+ * tableView:acceptDrop:row:dropOperation: — a drop on the table
+ * (accept_drop:into:).
  *
  * Inputs:
  *   tv   — table view
@@ -3689,24 +4079,29 @@ acceptDrop:(id<NSDraggingInfo>)info
        row:(NSInteger)row
 dropOperation:(NSTableViewDropOperation)op
 {
-    NSArray<NSURL *> *srcs =
-        [info.draggingPasteboard readObjectsForClasses:@[NSURL.class]
-             options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
-    NSURL *dest = [self dest_url_for_row:row op:op];
-    NSDragOperation drop_op = drop_operation(info);
-    if (srcs.count == 0 || !dest || drop_op == NSDragOperationNone) return NO;
+    return [self accept_drop:info into:[self dest_url_for_row:row on:op == NSTableViewDropOn]];
+}
 
-    BOOL is_move = (drop_op == NSDragOperationMove);
-    __weak FilesBrowserView *ws = self;
-    [FilesFileOps transfer_urls:srcs to:dest is_cut:is_move completion:^(NSError *err) {
-        FilesBrowserView *s = ws;
-        if (!s) return;
-        if (err && err.code != NSUserCancelledError) {
-            files_show_error(is_move ? @"Move failed" : @"Copy failed", err, s.window);
-        }
-        [s reload_directory];
-    }];
-    return YES;
+/*
+ * collectionView:acceptDrop:indexPath:dropOperation: — a drop on the grid
+ * (accept_drop:into:).
+ *
+ * Inputs:
+ *   cv   — the grid
+ *   info — dragging session info
+ *   path — the card
+ *   op   — on the card, or beside it
+ *
+ * Output: YES if the move/copy was initiated.
+ */
+- (BOOL)
+collectionView:(NSCollectionView *)cv
+acceptDrop:(id<NSDraggingInfo>)info
+ indexPath:(NSIndexPath *)path
+dropOperation:(NSCollectionViewDropOperation)op
+{
+    return [self accept_drop:info into:[self dest_url_for_row:path.item
+                                                           on:op == NSCollectionViewDropOn]];
 }
 
 @end

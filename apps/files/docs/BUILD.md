@@ -226,6 +226,8 @@ src/
 ├── browser_view.h/.m       — file list (NSTableView): listing, filtering and
 │                             sorting off the main thread, FSEvents watcher,
 │                             Git column, Spotlight search, history
+├── grid_view.h/.m          — the same rows as a grid of cards: image
+│                             thumbnails (Quick Look), icons, selection look
 ├── dir_listing.h/.m        — a folder's contents and every attribute the
 │                             list shows, read in batched getattrlistbulk
 │                             calls (files_item records)

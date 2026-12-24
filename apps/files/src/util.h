@@ -26,6 +26,7 @@ extern NSString * const files_pref_human_readable_sizes; /* format sizes as KB/M
 extern NSString * const files_pref_full_path_title;      /* window title shows the full path, not the folder name (default on) */
 extern NSString * const files_pref_hide_system_mounts;   /* All Mounts lists only volumes the user mounted (default on) */
 extern NSString * const files_pref_folders_first;        /* folders sort before files, whatever the sort column (default on) */
+extern NSString * const files_pref_grid_view;            /* new browsers open as a grid, not a list (FilesBrowserView shows_grid) */
 extern NSString * const files_pref_hermit_app_icons;     /* installed Hermit OS apps get their own icon shape (app_icons.h; default on) */
 
 /* NSUserDefaults key (array of column identifiers): file-list columns the

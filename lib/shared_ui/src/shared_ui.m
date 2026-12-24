@@ -784,6 +784,77 @@ shared_ui_activated_rows(SharedTable *table)
     return [NSIndexSet indexSet];         /* a double-click on empty space */
 }
 
+@implementation shared_grid
+
+/*
+ * initWithFrame: — a grid that activates on a double-click until told
+ * otherwise.
+ *
+ * Inputs:
+ *   frame — the initial frame
+ *
+ * Output: the grid.
+ */
+- (instancetype)
+initWithFrame:(NSRect)frame
+{
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _activate_clicks = 2;
+    return self;
+}
+
+/*
+ * mouseDown: — NSCollectionView selects; the activate_clicks-th click on
+ * an item then activates it.
+ *
+ * Inputs:
+ *   event — the mouse event
+ */
+- (void)
+mouseDown:(NSEvent *)event
+{
+    [super mouseDown:event];
+    if (event.clickCount != self.activate_clicks || !self.activate_handler) return;
+    NSPoint      at   = [self convertPoint:event.locationInWindow fromView:nil];
+    NSIndexPath *path = [self indexPathForItemAtPoint:at];
+    if (path) self.activate_handler([NSSet setWithObject:path]);
+}
+
+/*
+ * menuForEvent: — the item under a right click gets menu_handler's menu.
+ *
+ * Inputs:
+ *   event — the click
+ *
+ * Output: the menu, or nil.
+ */
+- (NSMenu *)
+menuForEvent:(NSEvent *)event
+{
+    if (!self.menu_handler) return [super menuForEvent:event];
+    NSPoint at = [self convertPoint:event.locationInWindow fromView:nil];
+    return self.menu_handler([self indexPathForItemAtPoint:at]);
+}
+
+/*
+ * keyDown: — Return or Enter activates the selection; every other key
+ * goes to NSCollectionView.
+ *
+ * Inputs:
+ *   event — the key event
+ */
+- (void)
+keyDown:(NSEvent *)event
+{
+    if (activation_is_key(event) && self.selectionIndexPaths.count > 0 && self.activate_handler) {
+        self.activate_handler(self.selectionIndexPaths);
+        return;
+    }
+    [super keyDown:event];
+}
+
+@end
+
 /*
  * text_width — a text's width in the apps' list font, remembered: the
  * same dates and labels recur across rows and refreshes.  The memo is

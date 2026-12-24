@@ -23,7 +23,6 @@
 
 #import "search_window.h"
 
-#import "activation.h"
 #import "editor_window.h"
 #import "library_sidebar.h"
 #import "look.h"

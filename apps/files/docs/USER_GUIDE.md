@@ -26,6 +26,18 @@ The full reference for Files. See [README.md](../README.md) to install it and
   (Finder-style name order), right-click the headers to show or hide
   columns (every list follows). The Permissions and Comment headers do not
   sort, as neither holds a value a list can be put in order by.
+- Grid view: the toolbar's grid button, or View ▸ as Grid (⌘2), shows the
+  folder as cards instead, with images as thumbnails and everything else
+  as its icon; the button then turns into a list button, and View ▸ as
+  List (⌘1) does the same. It switches the active pane only, so one pane
+  can show pictures beside a list in the other, and new windows open in
+  the view chosen last. The selection carries over, and everything that
+  works on the list works on the grid: the right-click menu, dragging,
+  renaming, Quick Look, type-select and search results. The arrow keys
+  move between cards, so ← and → do not go back and forward there. The
+  grid follows the list's sort order; to change it, click a header in the
+  list or set the default sort. Thumbnails are made in the background as
+  cards come into view, and an image shows its icon until its own is ready.
 - Default sort (Settings ▸ View): the column every new window and
   folder starts sorted by — Name, Size, Kind, Date Modified or Date
   Created — and its direction, worded for the column ("Newest first",
@@ -63,7 +75,7 @@ The full reference for Files. See [README.md](../README.md) to install it and
 - Quick Look: Space previews the selection (Space or Esc closes it; the
   arrow keys move through the list and the preview follows).
 - Address bar in the toolbar (accepts `~` and relative paths), with the
-  bookmark star beside it, between Reload and the hidden-files eye. It
+  bookmark star beside it, between Reload and the list/grid button. It
   stretches to every point the other toolbar items can spare and gives
   them back as the window narrows; the buttons and the search field stay
   packed against the right edge of the toolbar, and when the window gets
@@ -71,7 +83,7 @@ The full reference for Files. See [README.md](../README.md) to install it and
   address bar takes the room it gives up. The toolbar has no Back and
   Forward buttons: the address bar takes the room they would want, and
   Go ▸ Back (⌘[) and Go ▸ Forward (⌘]) navigate without them. Up, Open in
-  Terminal, show/hide hidden files (View ▸ Show Hidden Files, ⇧⌘., or the
+  Terminal, list or grid, show/hide hidden files (View ▸ Show Hidden Files, ⇧⌘., or the
   toolbar's eye button — macOS flags `/Volumes`, `/usr`, `/private` and
   the other Unix directories hidden, so `/` lists only four items until
   this is on). An ⏏ toolbar button opens All Mounts, and appears only
@@ -601,14 +613,16 @@ folder.
 | Move to Trash  | ⌘⌫                 |
 | Add Bookmark   | ⌘D                 |
 | Open in Terminal | ⌘⇧T              |
+| as List        | ⌘1                 |
+| as Grid        | ⌘2                 |
 | Dual Pane      | ⌘⇧2                |
 | Show Hidden Files | ⌘⇧.             |
 | New Folder     | ⌘⇧N                |
 | Get Info       | ⌘I                 |
 | Select All     | ⌘A                 |
 | Open           | Return             |
-| Back           | ⌘[ or ←            |
-| Forward        | ⌘] or →            |
+| Back           | ⌘[ or ← (list)     |
+| Forward        | ⌘] or → (list)     |
 | Home           | ⌘⇧H                |
 | Desktop        | ⌘⇧D                |
 | Downloads      | ⌘⇧L                |

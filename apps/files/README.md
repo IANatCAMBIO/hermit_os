@@ -107,6 +107,8 @@ Compared with Finder:
   setting touched
 - **Dual-pane browsing** (⇧⌘2), Tab to switch, or open any folder in a
   split pane
+- **List or grid in one click** — a toolbar button (or ⌘1 / ⌘2) turns a
+  folder of pictures into a grid of thumbnails, one pane at a time
 - **Columns Finder doesn't have**: Permissions, Git status, Date Created,
   and real folder sizes (totalled in the background, sortable)
 - **Copies you can trust**: APFS clones where possible, extended

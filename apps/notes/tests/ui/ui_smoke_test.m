@@ -33,7 +33,6 @@
 
 #include "check.h"
 
-#import "activation.h"
 #import "editor_window.h"
 #import "image_viewer.h"
 #import "library_commands.h"
@@ -3404,8 +3403,7 @@ test_notes_pane(NotesLibrary *lib)
     lib.grid_pref = YES;
     on_library_notes_refresh(lib);
     pump(0.6);
-    NotesActivatingGrid *grid = (NotesActivatingGrid *)find_view(lib.window.contentView,
-                                                                 NSCollectionView.class, Nil);
+    shared_grid *grid = (shared_grid *)find_view(lib.window.contentView, NSCollectionView.class, Nil);
     check(grid != nil && grid.selectionIndexPaths.count == 1 &&
           on_library_notes_selected_ids(lib).firstObject.longLongValue == alpha,
           "the grid shows the same selection");

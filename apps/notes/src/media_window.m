@@ -24,7 +24,6 @@
 
 #import "media_window.h"
 
-#import "activation.h"
 #import "editor_window.h"
 #import "image_viewer.h"
 #import "look.h"
@@ -118,7 +117,7 @@ loadView
 @interface NotesMediaWindow : NSWindowController <NSWindowDelegate, NSCollectionViewDataSource>
 @property (nonatomic, weak)   NotesLibrary        *lib;
 @property (nonatomic, copy)   NSString            *scope;
-@property (nonatomic, strong) NotesActivatingGrid *grid;
+@property (nonatomic, strong) shared_grid *grid;
 @property (nonatomic, strong) NotesImageViewer    *viewer;
 @property (nonatomic, strong) NSTextField         *status;
 @property (nonatomic, strong) NSProgressIndicator *spinner;
@@ -201,7 +200,7 @@ build
     layout.minimumInteritemSpacing = 6;
     layout.minimumLineSpacing      = 6;
     layout.sectionInset            = NSEdgeInsetsMake(8, 8, 8, 8);
-    self.grid = [[NotesActivatingGrid alloc] initWithFrame:NSZeroRect];
+    self.grid = [[shared_grid alloc] initWithFrame:NSZeroRect];
     self.grid.collectionViewLayout = layout;
     self.grid.dataSource           = self;
     self.grid.selectable           = YES;

@@ -1,8 +1,8 @@
 #import <Cocoa/Cocoa.h>
 
 /*
- * FilesBrowserView — NSView subclass containing the file-list table, the
- * folder watcher (FSEvents), Spotlight search, and the back/forward history.
+ * FilesBrowserView — NSView subclass containing the file list (a table, or a grid
+ * of thumbnails over the same rows and selection), the folder watcher (FSEvents), Spotlight search, and the back/forward history.
  * It has no status bar of its own; it reports status text through
  * status_text_handler. All methods must be called on the main thread.
  */
@@ -137,6 +137,14 @@ NSSet<NSString *> *files_paths_named(NSArray<NSURL *> *items, NSSet<NSString *> 
  * once it lands, is superseded or the browser shuts down.
  */
 @property (nonatomic, assign, readonly) BOOL loading;
+
+/*
+ * shows_grid — whether the items are shown as a grid, images as thumbnails,
+ * rather than as the list. Setting it switches this browser, keeping the
+ * selection, and is remembered (files_pref_grid_view) as the view the next
+ * browser opens in; the ones already open stay as they are.
+ */
+@property (nonatomic, assign) BOOL shows_grid;
 
 /*
  * The clip view showing the rows: the file list's visible area, which ends

@@ -31,6 +31,7 @@ NSString * const files_pref_hide_system_mounts   = @"files.mounts.hide_system";
 NSString * const files_pref_sort_column          = @"files.sort_column";
 NSString * const files_pref_sort_ascending       = @"files.sort_ascending";
 NSString * const files_pref_folders_first        = @"files.folders_first";
+NSString * const files_pref_grid_view            = @"files.grid_view";
 NSString * const files_pref_hermit_app_icons     = @"files.hermit_app_icons";
 
 /*

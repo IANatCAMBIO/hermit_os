@@ -409,6 +409,21 @@ void shared_ui_reload_keeping_selection(NSTableView *table, NSArray *before, NSA
 NSIndexSet *shared_ui_activated_rows(SharedTable *table);
 
 /*
+ * shared_grid — THE collection view of the apps' grids: cards that stand for
+ * something open on a click and on Return / keypad Enter, as SharedTable's
+ * rows do.  NSCollectionView has no double-click at all; this adds it.  A
+ * click on an item (the activate_clicks-th: 2 by default, 1 for a grid where
+ * one click opens) and Return/Enter on the selection go to activate_handler.
+ */
+@interface shared_grid : NSCollectionView
+@property (nonatomic, assign) NSInteger activate_clicks;
+@property (nonatomic, copy)   void (^activate_handler)(NSSet<NSIndexPath *> *paths);
+/* The menu for a right click (or Control-click) on an item, given the
+ * item's path (nil for empty space); nil = no menu. */
+@property (nonatomic, copy)   NSMenu *(^menu_handler)(NSIndexPath *path);
+@end
+
+/*
  * shared_ui_fit_columns — size a table's fitted columns to their content
  * and give its fill column exactly what is left, so the table is as wide
  * as its pane.  A column's role is its resizing mask: THE fill column

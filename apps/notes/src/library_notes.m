@@ -27,13 +27,12 @@
  *                 local day; a double-click on a due date sets it in a tool
  *                 panel, anywhere else opens the note at the item.
  *
- * Both views open a note on a double-click or Return (activation.h), drag
+ * Both views open a note on a double-click or Return (shared_ui.h), drag
  * notes (on_library_drag_item) and show the per-note menu on a right click.
  */
 
 #import "library_notes.h"
 
-#import "activation.h"
 #import "commands.h"
 #import "editor_window.h"
 #import "library_commands.h"
@@ -756,7 +755,7 @@ setSelected:(BOOL)selected
 @property (nonatomic, weak)   NotesLibrary         *lib;
 @property (nonatomic, strong) NSView               *view;          /* the pane */
 @property (nonatomic, strong) SharedTable *list;
-@property (nonatomic, strong) NotesActivatingGrid  *grid;
+@property (nonatomic, strong) shared_grid *grid;
 @property (nonatomic, strong) SharedTable *actions;
 @property (nonatomic, strong) NSScrollView         *list_scroll;
 @property (nonatomic, strong) NSScrollView         *grid_scroll;
@@ -880,7 +879,7 @@ init_with_lib:(NotesLibrary *)lib
     layout.minimumInteritemSpacing = card_pad;
     layout.minimumLineSpacing      = card_pad;
     layout.sectionInset = NSEdgeInsetsMake(2 * card_pad, 2 * card_pad, 2 * card_pad, 2 * card_pad);
-    _grid = [[NotesActivatingGrid alloc] initWithFrame:NSZeroRect];
+    _grid = [[shared_grid alloc] initWithFrame:NSZeroRect];
     _grid.collectionViewLayout    = layout;
     _grid.selectable              = YES;
     _grid.allowsMultipleSelection = YES;

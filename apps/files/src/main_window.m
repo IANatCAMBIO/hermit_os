@@ -15,6 +15,7 @@ static NSString * const tb_up            = @"files.up";
 static NSString * const tb_reload        = @"files.reload";
 static NSString * const tb_address       = @"files.address";
 static NSString * const tb_hidden_files  = @"files.hidden-files";
+static NSString * const tb_view          = @"files.view";
 static NSString * const tb_search        = @"files.search";
 static NSString * const tb_open_terminal = @"files.open-terminal";
 static NSString * const tb_dual_pane     = @"files.dual-pane";
@@ -32,7 +33,7 @@ static const CGFloat status_h        = 20.0;
  * It takes every point the toolbar can spare (fit_address_item), down to
  * this floor, which the other items still clear at the window's 700 pt
  * minimum. */
-static const CGFloat address_item_min_w = 240.0;
+static const CGFloat address_item_min_w = 180.0;
 static const CGFloat address_item_h     = 24.0;
 
 /* NSToolbar's own metrics, measured from the laid-out item views: the
@@ -1034,7 +1035,7 @@ toolbar_identifiers(BOOL with_all_mounts)
            NSToolbarSpaceItemIdentifier,
            tb_address,
            NSToolbarFlexibleSpaceItemIdentifier,
-           tb_hidden_files, tb_dual_pane, tb_sidebar,
+           tb_view, tb_hidden_files, tb_dual_pane, tb_sidebar,
            NSToolbarSpaceItemIdentifier,
            tb_open_terminal,
            tb_new_item] mutableCopy];
@@ -1233,6 +1234,9 @@ willBeInsertedIntoToolbar:(BOOL)flag
         return button_item(identifier, @"Up", @"arrow.up", @selector(go_up_action:), self);
     if ([identifier isEqualToString:tb_reload])
         return button_item(identifier, @"Reload", @"arrow.clockwise", @selector(reload_action:), self);
+    if ([identifier isEqualToString:tb_view])
+        return button_item(identifier, @"Show as Grid", @"square.grid.2x2",
+                           @selector(toggle_view_action:), self);
     if ([identifier isEqualToString:tb_hidden_files])
         return button_item(identifier, @"Show Hidden Files", @"eye.slash",
                            @selector(toggle_hidden_files_action:), self);
@@ -1299,7 +1303,8 @@ willBeInsertedIntoToolbar:(BOOL)flag
 
 /*
  * validateToolbarItem: — enables Back/Forward/Up only when they can act and
- * swaps the Hidden Files and Dual Pane images to reflect their state.
+ * swaps the Hidden Files and Dual Pane images to reflect their state, and
+ * the view button's to the view a click switches to.
  *
  * Inputs:
  *   item — toolbar item being validated
@@ -1321,6 +1326,12 @@ validateToolbarItem:(NSToolbarItem *)item
         BOOL on = [NSUserDefaults.standardUserDefaults boolForKey:files_pref_show_hidden];
         item.image = [NSImage imageWithSystemSymbolName:on ? @"eye" : @"eye.slash"
                                accessibilityDescription:item.label];
+    } else if (action == @selector(toggle_view_action:)) {
+        item.label   = b.shows_grid ? @"Show as List" : @"Show as Grid";
+        item.toolTip = item.label;
+        item.image   = [NSImage imageWithSystemSymbolName:b.shows_grid ? @"list.bullet"
+                                                                       : @"square.grid.2x2"
+                                 accessibilityDescription:item.label];
     } else if (action == @selector(toggle_dual_pane:)) {
         item.image = [NSImage imageWithSystemSymbolName:self.secondary_browser
                                                         ? @"rectangle.split.2x1.fill"
@@ -1835,7 +1846,57 @@ toggle_hidden_files_action:(id)sender
 }
 
 /*
- * validateMenuItem: — sets the Dual Pane and search-scope checkmarks and
+ * show_as_grid: — shows the active pane as a grid or a list.
+ *
+ * Inputs:
+ *   grid — YES for the grid
+ */
+- (void)
+show_as_grid:(BOOL)grid
+{
+    [self active_browser].shows_grid = grid;
+    [self.window.toolbar validateVisibleItems];
+}
+
+/*
+ * toggle_view_action: — the toolbar's view button: the other view of the
+ * active pane.
+ *
+ * Inputs:
+ *   sender — toolbar item (unused)
+ */
+- (IBAction)
+toggle_view_action:(id)sender
+{
+    [self show_as_grid:![self active_browser].shows_grid];
+}
+
+/*
+ * view_as_list_action: — View ▸ as List.
+ *
+ * Inputs:
+ *   sender — menu item (unused)
+ */
+- (IBAction)
+view_as_list_action:(id)sender
+{
+    [self show_as_grid:NO];
+}
+
+/*
+ * view_as_grid_action: — View ▸ as Grid.
+ *
+ * Inputs:
+ *   sender — menu item (unused)
+ */
+- (IBAction)
+view_as_grid_action:(id)sender
+{
+    [self show_as_grid:YES];
+}
+
+/*
+ * validateMenuItem: — sets the view, Dual Pane and search-scope checkmarks and
  * enables Back/Forward only when possible.
  *
  * Inputs:
@@ -1850,6 +1911,10 @@ validateMenuItem:(NSMenuItem *)item
     if (action == @selector(toggle_hidden_files_action:)) {
         item.state = [NSUserDefaults.standardUserDefaults boolForKey:files_pref_show_hidden]
                          ? NSControlStateValueOn : NSControlStateValueOff;
+    } else if (action == @selector(view_as_list_action:) || action == @selector(view_as_grid_action:)) {
+        BOOL grid  = action == @selector(view_as_grid_action:);
+        item.state = [self active_browser].shows_grid == grid ? NSControlStateValueOn
+                                                              : NSControlStateValueOff;
     } else if (action == @selector(toggle_dual_pane:)) {
         item.state = self.secondary_browser ? NSControlStateValueOn : NSControlStateValueOff;
     } else if (action == @selector(set_search_scope:)) {
