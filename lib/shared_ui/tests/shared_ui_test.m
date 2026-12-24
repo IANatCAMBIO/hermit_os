@@ -10,6 +10,7 @@
 #import "shared_commands.h"
 #import "shared_day_planner.h"
 #import "shared_settings.h"
+#import "shared_sidebar.h"
 #import "shared_ui.h"
 #import "shared_tool_panel.h"
 
@@ -400,6 +401,18 @@ main(void)
         shared_ui_reload_keeping_selection(table, @[@"a", @"b", @"c"], names.names);
         check(table.selectedRowIndexes.count == 0, "reload: an item that is gone selects nothing in its place");
         table.dataSource = nil;
+
+        /* A sidebar's one column follows its pane. */
+        SharedTable *list = [[SharedTable alloc] initWithFrame:NSZeroRect];
+        NSView *list_host = shared_sidebar_host(list);
+        list_host.translatesAutoresizingMaskIntoConstraints = YES;
+        list_host.frame = NSMakeRect(0, 0, 180, 100);
+        [list_host layoutSubtreeIfNeeded];
+        CGFloat list_width = list.tableColumns.firstObject.width;
+        list_host.frame = NSMakeRect(0, 0, 350, 100);
+        [list_host layoutSubtreeIfNeeded];
+        check(fabs(list.tableColumns.firstObject.width - list_width - 170.0) < 0.5,
+              "sidebar: the column widens with the pane");
 
         /* The split controller reports its sidebar's width once shown. */
         SharedSplitController *split = [[SharedSplitController alloc] init];

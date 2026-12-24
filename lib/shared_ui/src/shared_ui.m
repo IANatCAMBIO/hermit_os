@@ -675,6 +675,25 @@ activation_is_key(NSEvent *event)
 @implementation SharedTable
 
 /*
+ * viewWillMoveToSuperview: — stop watching the clip view being left.  Before
+ * super, and that view only: NSTableView watches its clip view's frame through
+ * the same notification, and without its own observer the columns no longer
+ * follow the pane (a sidebar widened by its divider kept its names cut).
+ *
+ * Inputs:
+ *   superview — the view moved to, or nil
+ */
+- (void)
+viewWillMoveToSuperview:(NSView *)superview
+{
+    if (self.superview != nil) {
+        [NSNotificationCenter.defaultCenter removeObserver:self name:NSViewFrameDidChangeNotification
+                                                    object:self.superview];
+    }
+    [super viewWillMoveToSuperview:superview];
+}
+
+/*
  * viewDidMoveToSuperview — in a scroll view, watch the clip view's frame
  * (a resize does not count as a change of its bounds): a pane resized under a table wider than it places the fill column
  * again.
@@ -684,7 +703,6 @@ viewDidMoveToSuperview
 {
     [super viewDidMoveToSuperview];
     if (self.needed_widths == nil) self.needed_widths = [NSMutableDictionary dictionary];
-    [NSNotificationCenter.defaultCenter removeObserver:self name:NSViewFrameDidChangeNotification object:nil];
     if ([self.superview isKindOfClass:NSClipView.class]) {
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(clip_resized:)
                                                    name:NSViewFrameDidChangeNotification
