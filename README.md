@@ -21,6 +21,7 @@ changes the look of macOS itself.
 | Markdown Preview | Quick Look for Markdown | [apps/markdown_preview](apps/markdown_preview) |
 | go_fish | the Cmd-Tab app switcher (it switches windows) | [apps/go_fish](apps/go_fish) |
 | AppCleaner | dragging apps to the Trash (it also removes the files they leave behind) | [apps/appcleaner](apps/appcleaner) |
+| Shepherd | — (the running instances, sessions, context files and backups of Claude Code) | [apps/shepherd](apps/shepherd) |
 | Vault | Passwords (a KeePass-compatible fork of MacPass) | [apps/vault](apps/vault) |
 | Solitaire | — | [apps/solitaire](apps/solitaire) |
 | Hermit OS Database Manager | — (the menu bar app that owns the database Notes, Tasks and Browser share) | [apps/hermit_db](apps/hermit_db) |

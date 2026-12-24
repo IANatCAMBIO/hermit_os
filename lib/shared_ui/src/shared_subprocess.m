@@ -1,7 +1,7 @@
 /*
- * subprocess.m — running another program and collecting what it prints.
+ * shared_subprocess.m — running another program and collecting what it prints.
  */
-#import "subprocess.h"
+#import "shared_subprocess.h"
 
 #include <fcntl.h>
 #include <signal.h>
@@ -10,16 +10,16 @@
 static const NSTimeInterval stop_grace = 3.0;
 
 /*
- * subprocess_environment — this process's environment with Claude Code's
+ * shared_subprocess_environment — this process's environment with Claude Code's
  * own session variables taken out.
  *
- * AppCleaner may itself have been started from inside a Claude Code session —
+ * The app may itself have been started from inside a Claude Code session —
  * from a terminal running one, or by that session — in which case it inherits
  * CLAUDECODE, CLAUDE_CODE_SESSION_ID, the messaging socket and the rest. A
  * claude launched with those set takes itself for a nested child of that
  * session and will not use the signed-in account: it answers "Not logged in"
  * however well signed in the user is. Clearing them makes the subprocess an
- * ordinary top-level run whatever launched AppCleaner.
+ * ordinary top-level run whatever launched the app.
  *
  * An ANTHROPIC_* variable that is set but empty goes too, for the reason
  * given at that test. One with a value is the user's own API configuration
@@ -29,7 +29,7 @@ static const NSTimeInterval stop_grace = 3.0;
  *   the environment to give a subprocess.
  */
 static NSDictionary<NSString *, NSString *> *
-subprocess_environment(void)
+shared_subprocess_environment(void)
 {
     NSMutableDictionary<NSString *, NSString *> *environment =
         [NSProcessInfo.processInfo.environment mutableCopy];
@@ -91,7 +91,7 @@ stop_task(NSTask *task)
 }
 
 /*
- * subprocess_run — run a program, feed it input, and collect what it prints.
+ * shared_subprocess_run — run a program, feed it input, and collect what it prints.
  *
  * Inputs:
  *   launch_path — the executable
@@ -108,7 +108,7 @@ stop_task(NSTask *task)
  *   program exits, so call it off the main thread.
  */
 NSString *
-subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString *input,
+shared_subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString *input,
             NSTimeInterval timeout, BOOL (^should_stop)(void), NSString **errors, BOOL *timed_out,
             int *status)
 {
@@ -124,7 +124,7 @@ subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString *input
 
     task.executableURL = [NSURL fileURLWithPath:launch_path];
     task.arguments = args;
-    NSDictionary<NSString *, NSString *> *environment = subprocess_environment();
+    NSDictionary<NSString *, NSString *> *environment = shared_subprocess_environment();
 
     if (environment != nil) {
         task.environment = environment;
@@ -202,7 +202,7 @@ subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString *input
 }
 
 /*
- * subprocess_quote — quote a string as one single-quoted shell word.
+ * shared_subprocess_quote — quote a string as one single-quoted shell word.
  *
  * Inputs:
  *   text — any string
@@ -210,13 +210,13 @@ subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString *input
  *   the quoted word, with embedded single quotes escaped.
  */
 NSString *
-subprocess_quote(NSString *text)
+shared_subprocess_quote(NSString *text)
 {
     return [NSString stringWithFormat:@"'%@'", [text stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"]];
 }
 
 /*
- * subprocess_arguments — quote a list of words into one shell argument list.
+ * shared_subprocess_arguments — quote a list of words into one shell argument list.
  *
  * Inputs:
  *   words — the words, each quoted as a single shell word
@@ -224,12 +224,12 @@ subprocess_quote(NSString *text)
  *   the words quoted and separated by spaces; "" for an empty list.
  */
 NSString *
-subprocess_arguments(NSArray<NSString *> *words)
+shared_subprocess_arguments(NSArray<NSString *> *words)
 {
     NSMutableArray<NSString *> *quoted = [NSMutableArray arrayWithCapacity:words.count];
 
     for (NSString *word in words) {
-        [quoted addObject:subprocess_quote(word)];
+        [quoted addObject:shared_subprocess_quote(word)];
     }
     return [quoted componentsJoinedByString:@" "];
 }

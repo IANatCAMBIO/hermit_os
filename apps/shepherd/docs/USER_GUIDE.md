@@ -1,0 +1,151 @@
+# Shepherd user guide
+
+Installing is covered in the [README](../README.md), building in
+[BUILD.md](BUILD.md).
+
+- [Running](#running)
+- [Sessions](#sessions)
+- [Context](#context)
+- [Backups](#backups)
+- [Clean Up](#clean-up)
+- [Settings](#settings)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Where things are kept](#where-things-are-kept)
+
+The sidebar picks what the window lists. Search narrows the list to rows that
+contain every word you type. Click a column's header to sort by it. A
+right-click on a row has its commands.
+
+## Running
+
+The Claude Code instances open on this Mac, read again every second while the
+window can be seen.
+
+| Column | Shows |
+|---|---|
+| State | **Busy**; **Needs you**, when it has a question or wants permission; or **Idle** |
+| Session | the session's name. Hover for its ID, process and start time |
+| Doing | the tool in use and on what, or how long it has been idle |
+| Context | the tokens the session holds now: what the model read and wrote in its last answer |
+| Used | the tokens used since the session began: input, output and what was written to the cache. Reading from the cache is not counted, nor are subagents |
+| Model | the model that answered last |
+| Folder | where it was started |
+
+- **Double-click** an instance to bring its Terminal tab to the front. One in
+  another terminal app, in an editor or in the background cannot be shown.
+- **Quit Instance** asks first, and warns you if the instance is busy. The
+  session is kept and can be resumed.
+- **New Session** (⌘N) asks for a folder and starts Claude Code there.
+
+## Sessions
+
+Every session kept on this Mac, with its title, folder, last use, size and ID.
+A dot before the title means it is open now.
+
+- **Double-click** a session to resume it in a new Terminal window, in the
+  folder it was started in. One that is already open is shown instead.
+- If the **folder is gone**, Shepherd asks where the project is now. It copies
+  the session to that folder's sessions and leaves the original in place.
+- **Copy Session ID** (⇧⌘C) copies it, for `claude --resume`.
+- **Move to Trash** (⌘⌫) removes a session that is not open. Put it back from
+  the Trash if you change your mind.
+
+A title is the name you gave the session; failing that, the one Claude Code
+gave it, or your last prompt.
+
+Claude Code itself deletes sessions it has not used for a while; its
+`cleanupPeriodDays` setting says how long it keeps them.
+
+## Context
+
+The files that tell Claude Code what to know and how to work:
+
+| Row | Files |
+|---|---|
+| Instructions | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and rules |
+| Memory | what Claude noted for itself about a project |
+| Skills | each skill's `SKILL.md` |
+| Agents & Commands | agents and slash commands |
+| Plans | plans Claude wrote |
+| Settings | `settings.json`, `settings.local.json`, `.mcp.json` |
+
+Shepherd looks in `~/.claude`, in the folder of every session, and wherever
+Spotlight knows of an instructions file in your home folder.
+`~/.claude.json` is not listed: Claude Code rewrites it all the time.
+
+Select a file to read or change it below the list. **Save** is ⌘S. A file with
+unsaved changes says "edited", and you can look at others meanwhile. Shepherd
+asks before it replaces a file that changed on disk since you opened it, and
+before it saves a `.json` file with a mistake in it. A running instance may
+not notice a change until its next session.
+
+## Backups
+
+**Back Up Now** (⌘B) writes `claude-backup-<date>-<time>.tgz`, which holds
+`~/.claude.json` and `~/.claude` without the caches and other things Claude
+Code makes again.
+
+> A backup holds your sessions and sign-ins and is not encrypted. Only your
+> account can read the file, but be careful where you copy it.
+
+You can back up while Claude Code is running. If a session was being written
+at that moment, Shepherd says so; the backup is still good.
+
+**Restore Backup** checks the whole archive first, and refuses one that is
+damaged or that holds anything but Claude Code's configuration. Then:
+
+- a **merge**, the default, puts back what the backup has and keeps
+  everything else;
+- a **clean restore** also removes everything added since. If it fails, what
+  was there is put back.
+
+Leave **Wait for Claude Code to quit first** on: an instance that is running
+can write its old configuration back as it quits. Shepherd does not quit
+instances for you.
+
+**Restore from File** restores an archive from anywhere. Archives made by the
+`claude_code_bkup` script work here, and Shepherd's work with the script.
+
+## Clean Up
+
+Lists what no backup includes, with its size, and deletes it if you agree:
+caches, logs, temporary state, old copies of settings and `.DS_Store` files.
+Claude Code makes again what it needs. These are deleted at once, not moved to
+the Trash.
+
+It includes `~/.claude/file-history`, which Claude Code uses to rewind files
+to an earlier point in a session. After a clean-up you cannot rewind to points
+before it.
+
+## Settings
+
+**Backups ▸ Keep backups in** chooses the folder. Archives already made stay
+where they are, and the list shows the chosen folder's.
+
+## Keyboard shortcuts
+
+| Keys | Command |
+|---|---|
+| ⌘N | New Session |
+| ⌘O, or Return in the list | Resume in Terminal, or show it if it is open |
+| ⇧⌘C | Copy Session ID |
+| ⇧⌘R | Show in Files |
+| ⌘⌫ | Move to Trash |
+| ⌘S | Save |
+| ⌘B | Back Up Now |
+| ⌘R | Refresh |
+| ⌘F | Search |
+| ⌃⌘S | Hide or show the sidebar |
+| ⌘, | Settings |
+
+## Where things are kept
+
+| What | Where |
+|---|---|
+| Backups | `~/Library/Application Support/Hermit OS/shepherd/backups`, unless you chose another folder |
+| Preferences | `defaults read io.camb.hermit.shepherd` |
+| Running instances (Claude Code's) | `~/.claude/sessions` |
+| Sessions (Claude Code's) | `~/.claude/projects` |
+
+Claude Code does not document the format of its files, so a future version may
+change it. Shepherd then shows less, such as a session without a title.

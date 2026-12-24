@@ -1,0 +1,42 @@
+/*
+ * panes.h — the window's lists: what each shows of its records.
+ */
+#import "context_files.h"
+#import "list_pane.h"
+
+/* The running instances (instance_record): state, name, what each is doing,
+ * its tokens. */
+@interface dashboard_pane : list_pane
+- (instancetype)init;
+
+/*
+ * summary — the instances in a line, for the status bar.
+ *
+ * Output: e.g. "3 instances, 2 busy, 75.8K tokens in context".
+ */
+- (NSString *)summary;
+@end
+
+/* Every session (session_record). */
+@interface sessions_pane : list_pane
+- (instancetype)init;
+
+/* The ids of the sessions an instance has open, marked in the list. */
+@property (nonatomic, copy) NSSet<NSString *> *open_ids;
+@end
+
+/* The context files (context_file). */
+@interface context_pane : list_pane
+- (instancetype)init;
+
+/* The one kind shown, a context_kind; context_kind_count for all. */
+@property (nonatomic) context_kind kind;
+
+/* The paths of the files with changes not saved, marked in the list. */
+@property (nonatomic, copy) NSSet<NSString *> *edited;
+@end
+
+/* The archives (backup_archive). */
+@interface backups_pane : list_pane
+- (instancetype)init;
+@end

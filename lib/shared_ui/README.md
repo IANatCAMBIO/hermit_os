@@ -49,6 +49,9 @@ exists once and the apps cannot drift apart:
 - `src/shared_progress.[hm]` — `shared_progress`, a tool panel with a bar, a
   line and Cancel for long work on another thread (AppCleaner's scans,
   Files' archives).
+- `src/shared_subprocess.[hm]` — `shared_subprocess_run`, another program run
+  to its end with its input, output, a time limit and a way to stop it, and
+  the quoting of words for a shell (AppCleaner, Shepherd).
 - `src/shared_day_planner.[hm]` — `SharedDayPlanner`, the day planner
   panel both library windows show at their right: a day's hours with its
   scheduled tasks and calendar events, the date header, the

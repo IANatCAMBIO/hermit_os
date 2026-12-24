@@ -93,7 +93,7 @@ src/
   review_panel           the panel that asks
   orphan_search          the orphan scan and its review, with shared_progress's panel
   claude_review          one request to Claude Code
-  subprocess, trash      running a program; moving to the Trash, as you or as root
+  trash                  moving to the Trash, as you or as root
 resources/
   Info.plist    bundle metadata copied into AppCleaner.app (version and build date stamped by make)
   app_icon.png  the app icon, 1024 px; packed into build/app_icon.icns by
@@ -103,7 +103,7 @@ resources/
 tests/
   unit/orphan_test.c  checks for orphan.c and the helpers it uses
   unit/stub_test.c    checks for stub.c: identity, the bundle, the stub marker
-  features/plan_test.m  plans, Claude's answers, subprocess.m
+  features/plan_test.m  plans, Claude's answers, shared_subprocess.m
   ui/ui_check.m       the windows
 VERSION         the bundle version; edit it to change it
 build/          objects, the appcleaner tool, the icon and test binaries (generated)

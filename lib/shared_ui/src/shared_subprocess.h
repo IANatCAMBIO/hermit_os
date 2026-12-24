@@ -1,10 +1,10 @@
 /*
- * subprocess.h — running another program and collecting what it prints.
+ * shared_subprocess.h — running another program and collecting what it prints.
  */
 #import <Foundation/Foundation.h>
 
 /*
- * subprocess_run — run a program, feed it input, and collect what it prints.
+ * shared_subprocess_run — run a program, feed it input, and collect what it prints.
  *
  * Inputs:
  *   launch_path — the executable
@@ -21,26 +21,26 @@
  *   its standard output, or nil if it could not be started. Blocks until the
  *   program exits: call it off the main thread.
  */
-NSString *subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString *input,
+NSString *shared_subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString *input,
                          NSTimeInterval timeout, BOOL (^should_stop)(void), NSString **errors, BOOL *timed_out,
                          int *status);
 
 /*
- * subprocess_quote — quote a string as one single-quoted shell word.
+ * shared_subprocess_quote — quote a string as one single-quoted shell word.
  *
  * Inputs:
  *   text — any string
  * Output:
  *   the quoted word.
  */
-NSString *subprocess_quote(NSString *text);
+NSString *shared_subprocess_quote(NSString *text);
 
 /*
- * subprocess_arguments — quote words into one shell argument list.
+ * shared_subprocess_arguments — quote words into one shell argument list.
  *
  * Inputs:
  *   words — the words
  * Output:
  *   the words quoted and separated by spaces; "" for none.
  */
-NSString *subprocess_arguments(NSArray<NSString *> *words);
+NSString *shared_subprocess_arguments(NSArray<NSString *> *words);

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- CFBundleName, CFBundleDisplayName, CFBundleIdentifier and
+         CFBundleExecutable (from src/identity.h), CFBundleShortVersionString
+         and CFBundleVersion (from VERSION), LSMinimumSystemVersion,
+         CFBundleIconFile and HermitBuildDate (UTC, ISO 8601) are added by
+         lib/make/app.mk. -->
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 Ian Campbell. BSD 3-Clause License.</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <!-- The look of before macOS 26, as the other apps with a sidebar have. -->
+    <key>UIDesignRequiresCompatibility</key>
+    <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Shepherd brings the Terminal tab a Claude Code instance runs in to the front.</string>
+</dict>
+</plist>

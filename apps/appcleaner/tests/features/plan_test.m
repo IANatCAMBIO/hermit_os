@@ -7,7 +7,7 @@
 #import "app_inventory.h"
 #import "claude_review.h"
 #import "delete_plan.h"
-#import "subprocess.h"
+#import "shared_subprocess.h"
 
 #include "scan.h"
 #include "test_check.h"
@@ -136,25 +136,25 @@ test_subprocess(void)
     BOOL timed_out = NO;
     int status = -2;
 
-    check(subprocess_run(@"/bin/cat", @[], large, 20, nil, NULL, NULL, &status).length == large.length && status == 0,
+    check(shared_subprocess_run(@"/bin/cat", @[], large, 20, nil, NULL, NULL, &status).length == large.length && status == 0,
           "run: a megabyte in and out again");
-    subprocess_run(@"/usr/bin/true", @[], large, 20, nil, NULL, NULL, &status);
+    shared_subprocess_run(@"/usr/bin/true", @[], large, 20, nil, NULL, NULL, &status);
     check(status == 0, "run: a program that reads none of its input does not end this one");
-    subprocess_run(@"/bin/sh", @[ @"-c", @"echo no >&2; exit 3" ], nil, 20, nil, &errors, NULL, &status);
+    shared_subprocess_run(@"/bin/sh", @[ @"-c", @"echo no >&2; exit 3" ], nil, 20, nil, &errors, NULL, &status);
     check(status == 3 && [errors isEqualToString:@"no"], "run: the exit status and standard error");
-    check(subprocess_run(@"/nonexistent", @[], nil, 20, nil, &errors, NULL, &status) == nil && status == -1,
+    check(shared_subprocess_run(@"/nonexistent", @[], nil, 20, nil, &errors, NULL, &status) == nil && status == -1,
           "run: a program that is not there");
 
     start = [NSDate date];
-    subprocess_run(@"/bin/sh", @[ @"-c", @"trap '' TERM; while :; do sleep 0.2; done" ], nil, 0.5, nil, NULL,
+    shared_subprocess_run(@"/bin/sh", @[ @"-c", @"trap '' TERM; while :; do sleep 0.2; done" ], nil, 0.5, nil, NULL,
                    &timed_out, &status);
     check(timed_out && status == -1 && -start.timeIntervalSinceNow < 10,
           "run: one that ignores being stopped is killed");
-    subprocess_run(@"/bin/sleep", @[ @"30" ], nil, 20, ^BOOL { return YES; }, NULL, &timed_out, &status);
+    shared_subprocess_run(@"/bin/sleep", @[ @"30" ], nil, 20, ^BOOL { return YES; }, NULL, &timed_out, &status);
     check(!timed_out && -start.timeIntervalSinceNow < 12, "run: cancelled is not timed out");
 
-    check_str(subprocess_run(@"/bin/sh", @[ @"-c", [@"printf %s " stringByAppendingString:
-                                                       subprocess_quote(@"it's $HOME \"here\"")] ],
+    check_str(shared_subprocess_run(@"/bin/sh", @[ @"-c", [@"printf %s " stringByAppendingString:
+                                                       shared_subprocess_quote(@"it's $HOME \"here\"")] ],
                              nil, 20, nil, NULL, NULL, NULL),
               @"it's $HOME \"here\"", @"quote: a shell gives the word back unchanged");
 }

@@ -1,0 +1,345 @@
+/*
+ * panes.m — the window's lists.
+ */
+#import "panes.h"
+
+#import "backup.h"
+#import "claude_paths.h"
+#import "instances.h"
+#import "session_history.h"
+#import "shared_commands.h"
+#import "shared_ui.h"
+
+#define COUNT_OF(table) (sizeof(table) / sizeof((table)[0]))
+
+/* ── Running ────────────────────────────────────────────────────────────── */
+
+static const list_column dashboard_columns[] = {
+    { @"state", @"State", @"state", 80, YES, NO, NO },
+    { @"name", @"Session", @"name", 120, YES, NO, NO },
+    { @"activity", @"Doing", @"activity", 160, YES, YES, NO },
+    { @"context", @"Context", @"context_tokens", 60, NO, NO, YES },
+    { @"used", @"Used", @"used_tokens", 60, NO, NO, YES },
+    { @"model", @"Model", @"model", 60, YES, NO, NO },
+    { @"folder", @"Folder", @"folder", 100, YES, NO, NO },
+};
+
+@implementation dashboard_pane
+
+/*
+ * init — the pane; those that need the user come first.
+ *
+ * Output: the pane.
+ */
+- (instancetype)
+init
+{
+    return [super init_with_columns:dashboard_columns count:COUNT_OF(dashboard_columns) sorted_by:@"state"
+                               menu:@[ @"open", @"copy-id", @"reveal", shared_command_rule, @"quit-instance" ]];
+}
+
+/*
+ * text_for:column: — see list_pane.h.
+ */
+- (NSString *)
+text_for:(instance_record *)row column:(NSString *)ident
+{
+    if ([ident isEqualToString:@"state"]) {
+        return [@"● " stringByAppendingString:instance_state_text(row.state)];
+    }
+    if ([ident isEqualToString:@"name"]) {
+        return row.name;
+    }
+    if ([ident isEqualToString:@"activity"]) {
+        return row.activity;
+    }
+    if ([ident isEqualToString:@"context"]) {
+        return list_token_text(row.context_tokens);
+    }
+    if ([ident isEqualToString:@"used"]) {
+        return list_token_text(row.used_tokens);
+    }
+    if ([ident isEqualToString:@"model"]) {
+        return [row.model hasPrefix:@"claude-"] ? [row.model substringFromIndex:7] : row.model ?: @"";
+    }
+    return row.folder.stringByAbbreviatingWithTildeInPath;
+}
+
+/*
+ * tip_for:column: — see list_pane.h.  The token columns say what they count,
+ * the name what else is known.
+ */
+- (NSString *)
+tip_for:(instance_record *)row column:(NSString *)ident
+{
+    if ([ident isEqualToString:@"context"]) {
+        return [NSString stringWithFormat:@"%lld tokens in the context window as of the last answer",
+                                          row.context_tokens];
+    }
+    if ([ident isEqualToString:@"used"]) {
+        return [NSString stringWithFormat:@"This session, without its subagents:\n%lld input\n%lld output\n"
+                                           "%lld written to the cache\n%lld read from the cache (not counted here)",
+                                          row.input_tokens, row.output_tokens, row.cache_write_tokens,
+                                          row.cache_read_tokens];
+    }
+    if ([ident isEqualToString:@"name"]) {
+        return [NSString stringWithFormat:@"%@\nSession %@\nProcess %d, started %@", row.name, row.session_id, row.pid,
+                                          shared_ui_format_date(row.started, shared_ui_date_list)];
+    }
+    return [super tip_for:row column:ident];
+}
+
+/*
+ * colour_for:column: — see list_pane.h.
+ */
+- (NSColor *)
+colour_for:(instance_record *)row column:(NSString *)ident
+{
+    if (![ident isEqualToString:@"state"]) {
+        return row.state == instance_state_idle && [ident isEqualToString:@"activity"] ? NSColor.secondaryLabelColor
+                                                                                       : NSColor.labelColor;
+    }
+    switch (row.state) {
+    case instance_state_waiting:
+        return NSColor.systemOrangeColor;
+    case instance_state_busy:
+        return NSColor.systemGreenColor;
+    case instance_state_idle:
+        return NSColor.secondaryLabelColor;
+    }
+    return NSColor.labelColor;
+}
+
+/*
+ * summary — see panes.h.
+ */
+- (NSString *)
+summary
+{
+    int64_t tokens = 0;
+    NSUInteger busy = 0, waiting = 0;
+    NSMutableString *text = [list_count_text(self.all_rows.count, @"instance") mutableCopy];
+
+    for (instance_record *row in self.all_rows) {
+        tokens += row.context_tokens;
+        busy += row.state == instance_state_busy;
+        waiting += row.state == instance_state_waiting;
+    }
+    if (waiting > 0) {
+        [text appendFormat:@", %lu waiting for you", (unsigned long)waiting];
+    }
+    if (busy > 0) {
+        [text appendFormat:@", %lu busy", (unsigned long)busy];
+    }
+    if (tokens > 0) {
+        [text appendFormat:@", %@ tokens in context", list_token_text(tokens)];
+    }
+    return text;
+}
+
+@end
+
+/* ── Sessions ───────────────────────────────────────────────────────────── */
+
+static const list_column session_columns[] = {
+    { @"title", @"Title", @"title", 160, YES, YES, NO },
+    { @"folder", @"Folder", @"folder", 120, YES, NO, NO },
+    { @"modified", @"Last Active", @"modified", 100, NO, NO, NO },
+    { @"size", @"Size", @"size", 60, NO, NO, YES },
+    { @"id", @"Session ID", @"session_id", 100, YES, NO, NO },
+};
+
+@implementation sessions_pane
+
+/*
+ * init — the pane, the latest session first.
+ *
+ * Output: the pane.
+ */
+- (instancetype)
+init
+{
+    self = [super init_with_columns:session_columns count:COUNT_OF(session_columns) sorted_by:@"modified"
+                               menu:@[ @"open", @"copy-id", @"reveal", shared_command_rule, @"trash" ]];
+    if (self != nil) {
+        _open_ids = [NSSet set];
+    }
+    return self;
+}
+
+/*
+ * setOpen_ids: — see panes.h.
+ */
+- (void)
+setOpen_ids:(NSSet<NSString *> *)ids
+{
+    if (![ids isEqualToSet:_open_ids]) {
+        _open_ids = [ids copy];
+        [self reshow];
+    }
+}
+
+/*
+ * text_for:column: — see list_pane.h.
+ */
+- (NSString *)
+text_for:(session_record *)row column:(NSString *)ident
+{
+    if ([ident isEqualToString:@"title"]) {
+        return [self.open_ids containsObject:row.session_id] ? [@"● " stringByAppendingString:row.title] : row.title;
+    }
+    if ([ident isEqualToString:@"folder"]) {
+        return row.folder.stringByAbbreviatingWithTildeInPath;
+    }
+    if ([ident isEqualToString:@"modified"]) {
+        return shared_ui_format_date(row.modified, shared_ui_date_list);
+    }
+    if ([ident isEqualToString:@"size"]) {
+        return shared_ui_format_bytes(row.size);
+    }
+    return row.session_id;
+}
+
+/*
+ * tip_for:column: — see list_pane.h.
+ */
+- (NSString *)
+tip_for:(session_record *)row column:(NSString *)ident
+{
+    if ([ident isEqualToString:@"title"] && [self.open_ids containsObject:row.session_id]) {
+        return [row.title stringByAppendingString:@"\nRunning now"];
+    }
+    return [super tip_for:row column:ident];
+}
+
+@end
+
+/* ── Context files ──────────────────────────────────────────────────────── */
+
+static const list_column context_columns[] = {
+    { @"name", @"Name", @"name", 140, YES, YES, NO },
+    { @"kind", @"Kind", @"kind_text", 80, YES, NO, NO },
+    { @"location", @"Project", @"location", 120, YES, NO, NO },
+    { @"modified", @"Modified", @"modified", 100, NO, NO, NO },
+    { @"size", @"Size", @"size", 60, NO, NO, YES },
+};
+
+@implementation context_pane
+
+/*
+ * init — the pane, by project.
+ *
+ * Output: the pane.
+ */
+- (instancetype)
+init
+{
+    self = [super init_with_columns:context_columns count:COUNT_OF(context_columns) sorted_by:@"location"
+                               menu:@[ @"open", @"reveal", shared_command_rule, @"trash" ]];
+    if (self != nil) {
+        _kind = context_kind_count;
+        _edited = [NSSet set];
+    }
+    return self;
+}
+
+/*
+ * setKind: — see panes.h.
+ */
+- (void)
+setKind:(context_kind)kind
+{
+    _kind = kind;
+    [self reshow];
+}
+
+/*
+ * setEdited: — see panes.h.
+ */
+- (void)
+setEdited:(NSSet<NSString *> *)edited
+{
+    if (![edited isEqualToSet:_edited]) {
+        _edited = [edited copy];
+        [self reshow];
+    }
+}
+
+/*
+ * wants: — see list_pane.h.
+ */
+- (BOOL)
+wants:(context_file *)row
+{
+    return self.kind == context_kind_count || row.kind == self.kind;
+}
+
+/*
+ * text_for:column: — see list_pane.h.
+ */
+- (NSString *)
+text_for:(context_file *)row column:(NSString *)ident
+{
+    if ([ident isEqualToString:@"name"]) {
+        return [self.edited containsObject:row.path] ? [row.name stringByAppendingString:@" — edited"] : row.name;
+    }
+    if ([ident isEqualToString:@"kind"]) {
+        return row.kind_text;
+    }
+    if ([ident isEqualToString:@"location"]) {
+        return row.location;
+    }
+    if ([ident isEqualToString:@"modified"]) {
+        return shared_ui_format_date(row.modified, shared_ui_date_list);
+    }
+    return shared_ui_format_bytes(row.size);
+}
+
+/*
+ * tip_for:column: — see list_pane.h.
+ */
+- (NSString *)
+tip_for:(context_file *)row column:(NSString *)ident
+{
+    return [ident isEqualToString:@"name"] ? row.path.stringByAbbreviatingWithTildeInPath
+                                           : [super tip_for:row column:ident];
+}
+
+@end
+
+/* ── Backups ────────────────────────────────────────────────────────────── */
+
+static const list_column backup_columns[] = {
+    { @"name", @"Archive", @"name", 200, YES, YES, NO },
+    { @"modified", @"Made", @"modified", 120, NO, NO, NO },
+    { @"size", @"Size", @"size", 80, NO, NO, YES },
+};
+
+@implementation backups_pane
+
+/*
+ * init — the pane, the latest archive first.
+ *
+ * Output: the pane.
+ */
+- (instancetype)
+init
+{
+    return [super init_with_columns:backup_columns count:COUNT_OF(backup_columns) sorted_by:@"modified"
+                               menu:@[ @"restore", @"reveal", shared_command_rule, @"trash" ]];
+}
+
+/*
+ * text_for:column: — see list_pane.h.
+ */
+- (NSString *)
+text_for:(backup_archive *)row column:(NSString *)ident
+{
+    if ([ident isEqualToString:@"name"]) {
+        return row.name;
+    }
+    return [ident isEqualToString:@"modified"] ? shared_ui_format_date(row.modified, shared_ui_date_list)
+                                               : shared_ui_format_bytes(row.size);
+}
+
+@end

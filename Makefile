@@ -18,7 +18,8 @@
 
 LIBS = lib/shared_data lib/shared_ui
 APPS = apps/hermit_db apps/notes apps/tasks apps/browser apps/files apps/vault \
-       apps/markdown_preview apps/appcleaner apps/solitaire apps/go_fish
+       apps/markdown_preview apps/appcleaner apps/solitaire apps/go_fish \
+       apps/shepherd
 MODS = mods
 
 TESTED = $(LIBS) $(APPS) $(MODS)

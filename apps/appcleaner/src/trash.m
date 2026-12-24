@@ -4,7 +4,7 @@
  */
 #import "trash.h"
 
-#import "subprocess.h"
+#import "shared_subprocess.h"
 
 #include <unistd.h>
 
@@ -86,7 +86,7 @@ trash_as_admin(NSArray<NSString *> *paths)
          "case \"$p\" in /Library/LaunchDaemons/*.plist) launchctl bootout system \"$p\" 2>/dev/null;; esac; "
          "while [ -e \"$d\" ] || [ -L \"$d\" ]; do n=$((n+1)); d=\"$t/$b $n\"; done; "
          "mv -- \"$p\" \"$d\" && chown -R -h %u:%u \"$d\"; done",
-        subprocess_quote(trash), subprocess_arguments(eligible), getuid(), getgid()];
+        shared_subprocess_quote(trash), shared_subprocess_arguments(eligible), getuid(), getgid()];
     source = [NSString stringWithFormat:
         @"do shell script \"%@\" with prompt \"AppCleaner needs permission to move protected items to the Trash.\" "
          "with administrator privileges",

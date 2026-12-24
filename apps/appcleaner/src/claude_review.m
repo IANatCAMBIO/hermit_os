@@ -4,7 +4,7 @@
  */
 #import "claude_review.h"
 
-#import "subprocess.h"
+#import "shared_subprocess.h"
 
 static const NSUInteger max_paths  = 5;    /* paths per group in the prompt */
 static const int rounds_max        = 4;    /* tries per batch when the sign-in reads as absent */
@@ -56,7 +56,7 @@ claude_path(void)
         }
     }
     /* A login shell knows about version managers, which put it anywhere. */
-    found = [subprocess_run(shell, @[ @"-lc", @"command -v claude" ], nil, 20.0, nil, NULL, NULL, NULL)
+    found = [shared_subprocess_run(shell, @[ @"-lc", @"command -v claude" ], nil, 20.0, nil, NULL, NULL, NULL)
                 stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     found = [found componentsSeparatedByString:@"\n"].firstObject;
     return found.length > 0 && [fm isExecutableFileAtPath:found] ? found : nil;
@@ -251,7 +251,7 @@ credential_probe(void)
 {
     int status = -1;
     NSString *problems = nil;
-    NSString *secret = subprocess_run(@"/usr/bin/security",
+    NSString *secret = shared_subprocess_run(@"/usr/bin/security",
                                    @[ @"find-generic-password", @"-a", @"claude-code-user",
                                       @"-w", @"-s", @"Claude Code-credentials" ],
                                    nil, 60.0, nil, &problems, NULL, &status);
@@ -280,7 +280,7 @@ static BOOL
 signed_in(NSString *claude, NSMutableString *report)
 {
     int status = -1;
-    NSString *answer = subprocess_run(claude, @[ @"auth", @"status" ], nil, 120.0, nil, NULL, NULL, &status);
+    NSString *answer = shared_subprocess_run(claude, @[ @"auth", @"status" ], nil, 120.0, nil, NULL, NULL, &status);
     NSDictionary *parsed = nil;
 
     [report appendFormat:@"\n\n--- claude auth status (exit %d) ---\n%@", status, answer ?: @"(nothing)"];
@@ -415,8 +415,8 @@ claude_review_batch(NSArray<delete_plan *> *plans, NSRange range, shared_progres
     NSArray<NSArray *> *attempts = @[
         @[ claude, @[ @"-p", @"--system-prompt", role ] ],
         @[ shell, @[ @"-lc", [NSString stringWithFormat:@"exec %@ %@",
-                                                        subprocess_quote(claude),
-                                                        subprocess_arguments(fallback)] ] ],
+                                                        shared_subprocess_quote(claude),
+                                                        shared_subprocess_arguments(fallback)] ] ],
     ];
     NSMutableString *trace = [NSMutableString string];
     NSMutableString *report = [NSMutableString stringWithFormat:
@@ -460,7 +460,7 @@ claude_review_batch(NSArray<delete_plan *> *plans, NSRange range, shared_progres
         for (NSArray *attempt in attempts) {
             int status = -1;
 
-            answer = subprocess_run(attempt[0], attempt[1], prompt, answer_timeout,
+            answer = shared_subprocess_run(attempt[0], attempt[1], prompt, answer_timeout,
                                  ^BOOL{ return progress.cancelled; }, &problems, &timed_out, &status);
             [report appendFormat:@"\n--- ran: %@ %@\nexit %d%@\n--- stdout ---\n%@\n"
                                   "--- stderr ---\n%@\n",

@@ -1,0 +1,44 @@
+/*
+ * app_prefs.m — what Shepherd remembers.
+ */
+#import "app_prefs.h"
+
+#import "shared_look.h"
+
+#include "identity.h"
+
+NSString *const pref_sidebar_width = @"sidebar_width";
+NSString *const backup_dir_changed = @"backup_dir_changed";
+
+static NSString *const pref_backup_dir = @"backup_dir";
+
+/*
+ * app_prefs_register — see app_prefs.h.
+ */
+void
+app_prefs_register(void)
+{
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{ pref_sidebar_width : @(shared_look_sidebar_w) }];
+}
+
+/*
+ * app_prefs_backup_dir — see app_prefs.h.
+ */
+NSString *
+app_prefs_backup_dir(void)
+{
+    NSString *chosen = [NSUserDefaults.standardUserDefaults stringForKey:pref_backup_dir];
+
+    return chosen ?: [NSHomeDirectory() stringByAppendingPathComponent:
+                         @"Library/Application Support/Hermit OS/" SHEPHERD_DATA_DIR_NAME "/backups"];
+}
+
+/*
+ * app_prefs_set_backup_dir — see app_prefs.h.
+ */
+void
+app_prefs_set_backup_dir(NSString *dir)
+{
+    [NSUserDefaults.standardUserDefaults setObject:dir forKey:pref_backup_dir];
+    [NSNotificationCenter.defaultCenter postNotificationName:backup_dir_changed object:nil];
+}
