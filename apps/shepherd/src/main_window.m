@@ -55,6 +55,27 @@ static const NSInteger side_row_count = sizeof(side_rows) / sizeof(side_rows[0])
 static const NSTimeInterval wait_poll = 0.5;    /* between looks at whether Claude Code has closed */
 enum { claude_pids_max = 256 };
 
+/* A window that Minimize closes instead: closed, it waits in the menu bar
+ * (menu_bar_item.h). */
+@interface shepherd_window : NSWindow
+@end
+
+@implementation shepherd_window
+
+/*
+ * miniaturize: — Minimize, from the yellow button or the Window menu.
+ *
+ * Inputs:
+ *   sender — the button or the item
+ */
+- (void)
+miniaturize:(id)sender
+{
+    [self close];
+}
+
+@end
+
 @interface main_window () <NSWindowDelegate, NSToolbarDelegate, NSTableViewDataSource, NSTableViewDelegate,
                            NSSearchFieldDelegate>
 @end
@@ -91,12 +112,12 @@ enum { claude_pids_max = 256 };
 - (instancetype)
 init
 {
-    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, look_window_w, look_window_h)
-                                                   styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-                                                             NSWindowStyleMaskMiniaturizable |
-                                                             NSWindowStyleMaskResizable
-                                                     backing:NSBackingStoreBuffered
-                                                       defer:NO];
+    NSWindow *window = [[shepherd_window alloc] initWithContentRect:NSMakeRect(0, 0, look_window_w, look_window_h)
+                                                          styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                                                                    NSWindowStyleMaskMiniaturizable |
+                                                                    NSWindowStyleMaskResizable
+                                                            backing:NSBackingStoreBuffered
+                                                              defer:NO];
 
     self = [super initWithWindow:window];
     if (self == nil) {
@@ -1435,22 +1456,6 @@ validate_command:(id)item
 /* ── Quitting ───────────────────────────────────────────────────────────── */
 
 /*
- * windowShouldClose: — closing the window is quitting, which asks about
- * changes not saved.
- *
- * Inputs:
- *   sender — the window
- *
- * Output: NO: Quit takes the window with it.
- */
-- (BOOL)
-windowShouldClose:(NSWindow *)sender
-{
-    [NSApp terminate:nil];
-    return NO;
-}
-
-/*
  * may_quit — see main_window.h.
  */
 - (NSApplicationTerminateReply)
@@ -1458,12 +1463,14 @@ may_quit
 {
     if (_work != nil) {
         _quit_when_done = YES;
+        [self.window orderFront:nil];
         shared_ui_status_show(_status, [_work stringByAppendingString:@" is finished first; then Shepherd quits."], NO);
         return NSTerminateLater;
     }
     if (_editor.edited.count == 0) {
         return NSTerminateNow;
     }
+    [self.window orderFront:nil];
     shared_ui_confirm(self.window, [NSString stringWithFormat:@"Quit without saving %@?",
                                                               list_count_text(_editor.edited.count, @"file")],
                       @"Their changes will be lost. The files are marked “edited” under Context.", @"Quit Anyway", YES,

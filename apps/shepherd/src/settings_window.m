@@ -9,6 +9,7 @@
 
 @implementation settings_window {
     NSTextField *_dir_label;
+    NSArray<NSButton *> *_menu_bar_buttons;     /* the tokens, the icon */
 }
 
 /*
@@ -44,7 +45,19 @@ init
         [NSButton buttonWithTitle:@"Use Default" target:self action:@selector(use_default:)],
     ]];
 
+    _menu_bar_buttons = @[
+        [NSButton radioButtonWithTitle:@"The tokens used today" target:self action:@selector(menu_bar_chosen:)],
+        [NSButton radioButtonWithTitle:@"Shepherd’s icon" target:self action:@selector(menu_bar_chosen:)],
+    ];
+
     [self install_sections:@[
+        [[shared_settings_section alloc]
+            init_with_ident:@"general" label:@"General" symbol:@"gearshape" colour:NSColor.systemGrayColor
+                       rows:@[ shared_ui_heading(@"Show in the menu bar"), _menu_bar_buttons[0], _menu_bar_buttons[1],
+                               shared_ui_note(@"The tokens are those of every Claude Code session on this Mac since "
+                                               "midnight, subagents included: input, output and what was written to "
+                                               "the cache. Reading from the cache is not counted.",
+                                              shared_settings_text_w()) ]],
         [[shared_settings_section alloc]
             init_with_ident:@"backups" label:@"Backups" symbol:@"archivebox" colour:NSColor.systemBlueColor
                        rows:@[ shared_ui_heading(@"Keep backups in"), _dir_label, buttons,
@@ -58,7 +71,7 @@ init
 }
 
 /*
- * section_shown: — bring the folder up to date.
+ * section_shown: — bring the controls up to date.
  *
  * Inputs:
  *   ident — the section
@@ -66,8 +79,22 @@ init
 - (void)
 section_shown:(NSString *)ident
 {
+    shared_ui_select_radio(_menu_bar_buttons, _menu_bar_buttons[app_prefs_menu_bar_icon() ? 1 : 0]);
     _dir_label.stringValue = app_prefs_backup_dir().stringByAbbreviatingWithTildeInPath;
     [self fit];
+}
+
+/*
+ * menu_bar_chosen: — what the menu bar shows.
+ *
+ * Inputs:
+ *   sender — its radio button
+ */
+- (void)
+menu_bar_chosen:(NSButton *)sender
+{
+    app_prefs_set_menu_bar_icon(sender == _menu_bar_buttons[1]);
+    [self section_shown:self.shown_section];
 }
 
 /*

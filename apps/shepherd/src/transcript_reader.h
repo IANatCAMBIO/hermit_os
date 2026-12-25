@@ -1,12 +1,17 @@
 /*
  * transcript_reader.h — follows one session's transcript as Claude Code
  * writes it: what the session is doing and how many tokens it has used.
- *
- * A transcript is a file of JSON objects, one per line, only ever added to.
- * Each update reads what was added since the last, so following a session
- * costs little however long it has grown.  Use from one thread at a time.
+ * Use from one thread at a time.
  */
 #import <Foundation/Foundation.h>
+
+/* One message's token counts. */
+typedef struct {
+    int64_t input;
+    int64_t output;
+    int64_t cache_write;
+    int64_t cache_read;
+} transcript_usage;
 
 @interface transcript_reader : NSObject
 
@@ -47,6 +52,16 @@
 - (void)update;
 
 @end
+
+/*
+ * transcript_usage_of — the tokens a message of the model's took.
+ *
+ * Inputs:
+ *   message — the record's message; may be nil
+ *
+ * Output: the counts; zeros if it has none.
+ */
+transcript_usage transcript_usage_of(NSDictionary *message);
 
 /*
  * transcript_tool_text — what a tool call does, in a few words.

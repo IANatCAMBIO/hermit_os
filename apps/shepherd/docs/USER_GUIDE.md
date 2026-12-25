@@ -3,6 +3,7 @@
 Installing is covered in the [README](../README.md), building in
 [BUILD.md](BUILD.md).
 
+- [In the menu bar](#in-the-menu-bar)
 - [Running](#running)
 - [Sessions](#sessions)
 - [Context](#context)
@@ -15,6 +16,25 @@ Installing is covered in the [README](../README.md), building in
 The sidebar picks what the window lists. Search narrows the list to rows that
 contain every word you type. Click a column's header to sort by it. A
 right-click on a row has its commands.
+
+## In the menu bar
+
+While Shepherd runs, the menu bar shows how many tokens Claude Code has used
+today, such as `950`, `1k`, `1.5k` or `1.2M`. Hover for the exact number. It
+is brought up to date every five seconds.
+
+It counts every session on this Mac since midnight, running or not, with
+their subagents: input, output and what was written to the cache. Reading
+from the cache is not counted. Moving a session to the Trash does not lower
+the count until Shepherd is next started.
+
+To have Shepherd's icon there instead, see [Settings](#settings).
+
+- **Click** it to show the window, or to hide it.
+- **Right-click** it for a menu with Show Shepherd, Settings, About and Quit.
+- **Minimize** and **Close** hide the window into the menu bar. With no window
+  open, Shepherd leaves the Dock and ⌘Tab. Changes not saved are kept.
+- **Quit** (⌘Q) quits Shepherd and takes it out of the menu bar.
 
 ## Running
 
@@ -119,6 +139,9 @@ before it.
 
 ## Settings
 
+**General ▸ Show in the menu bar** chooses between the tokens used today, the
+default, and Shepherd's icon.
+
 **Backups ▸ Keep backups in** chooses the folder. Archives already made stay
 where they are, and the list shows the chosen folder's.
 
@@ -136,7 +159,9 @@ where they are, and the list shows the chosen folder's.
 | ⌘R | Refresh |
 | ⌘F | Search |
 | ⌃⌘S | Hide or show the sidebar |
+| ⌘M, ⌘W | Hide the window into the menu bar |
 | ⌘, | Settings |
+| ⌘Q | Quit |
 
 ## Where things are kept
 

@@ -134,6 +134,6 @@ NSString *list_count_text(NSUInteger count, NSString *noun);
  * Inputs:
  *   tokens — the number
  *
- * Output: e.g. "950", "75.8K", "1.2M".
+ * Output: e.g. "950", "1k", "1.5k", "1.2M".
  */
 NSString *list_token_text(int64_t tokens);

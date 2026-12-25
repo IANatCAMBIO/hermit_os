@@ -4,6 +4,7 @@
  */
 #import "claude_paths.h"
 #import "context_files.h"
+#import "day_tokens.h"
 #import "instances.h"
 #import "list_pane.h"
 #import "session_history.h"
@@ -108,6 +109,38 @@ test_reader(void)
 }
 
 /*
+ * test_day — the tokens of a day, over sessions, subagents and copies.
+ */
+static void
+test_day(void)
+{
+    NSDate *now = NSDate.date;
+    NSISO8601DateFormatter *format = [[NSISO8601DateFormatter alloc] init];
+    NSString *(^at)(NSTimeInterval, NSString *) = ^(NSTimeInterval ago, NSString *line) {
+        NSString *time = [format stringFromDate:[now dateByAddingTimeInterval:-ago]];
+
+        return [line stringByReplacingOccurrencesOfString:@"{\"isSidechain\":false,"
+                    withString:[NSString stringWithFormat:@"{\"isSidechain\":true,\"timestamp\":\"%@.123Z\",",
+                                                          [time substringToIndex:time.length - 1]]];
+    };
+    NSString *text = @"{\"type\":\"text\"}";
+    NSString *path = check_write(@".claude/projects/day/s1.jsonl",
+                                 [at(2 * 86400, answer(@"d0", 500, text)) stringByAppendingString:
+                                     at(0, answer(@"d1", 5, text))]);
+    day_tokens *tokens = [[day_tokens alloc] init];
+
+    check([tokens count_on:now] == 115, "day: today's, without the cache's or an earlier day's");
+    append(path, at(0, answer(@"d1", 50, text)));
+    check([tokens count_on:now] == 160, "day: a message in several lines counts once");
+    check_write(@".claude/projects/day/s1/subagents/agent-1.jsonl", at(0, answer(@"d2", 90, text)));
+    check([tokens count_on:now] == 360, "day: subagents count");
+    check_write(@".claude/projects/other/s1.jsonl", at(0, answer(@"d1", 50, text)));
+    check([tokens count_on:now] == 360, "day: a copied session does not count twice");
+    check([[[day_tokens alloc] init] count_on:now] == 360, "day: the same read afresh");
+    check([tokens count_on:[now dateByAddingTimeInterval:2 * 86400]] == 0, "day: another day starts from nothing");
+}
+
+/*
  * test_words — tool calls in words.
  */
 static void
@@ -120,8 +153,12 @@ test_words(void)
     check_str(transcript_tool_text(@"Novel", nil), @"Using Novel", @"words: a tool not known");
     check_str(transcript_tool_text(@"Read", (@{ @"file_path" : @7 })), @"Reading", @"words: input of another type");
     check_str(list_token_text(950), @"950", @"tokens: few");
-    check_str(list_token_text(75814), @"75.8K", @"tokens: thousands");
-    check_str(list_token_text(999999), @"1.0M", @"tokens: almost a million");
+    check_str(list_token_text(1000), @"1k", @"tokens: a thousand");
+    check_str(list_token_text(1500), @"1.5k", @"tokens: one and a half");
+    check_str(list_token_text(75814), @"75.8k", @"tokens: thousands");
+    check_str(list_token_text(999949), @"999.9k", @"tokens: the last of the thousands");
+    check_str(list_token_text(999999), @"1M", @"tokens: almost a million");
+    check_str(list_token_text(1250000000), @"1.3B", @"tokens: billions");
 }
 
 /*
@@ -284,6 +321,7 @@ main(void)
     @autoreleasepool {
         check_sandbox();
         test_reader();
+        test_day();
         test_words();
         test_instances();
         test_sessions();

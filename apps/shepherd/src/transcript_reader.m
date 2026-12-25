@@ -4,13 +4,8 @@
 #import "transcript_reader.h"
 
 #import "claude_paths.h"
+#import "transcript_lines.h"
 
-#include <fcntl.h>
-#include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
-static const size_t read_block = 4u << 20;
 static const NSUInteger detail_max = 200;   /* characters of a command or a prompt shown */
 
 /* How each tool's call is put into words: the verb, and the input that says
@@ -40,19 +35,10 @@ static const struct {
 /* The tools that wait for the user. */
 static NSString *const asking_tools[] = { @"AskUserQuestion", @"ExitPlanMode" };
 
-/* One request's token counts. */
-typedef struct {
-    int64_t input;
-    int64_t output;
-    int64_t cache_write;
-    int64_t cache_read;
-} usage_t;
-
 @implementation transcript_reader {
-    NSString *_path;
-    off_t _offset;                  /* the start of the first line not read yet */
-    usage_t _total;
-    usage_t _last;                  /* the last message's, already in the total */
+    transcript_lines *_lines;
+    transcript_usage _total;
+    transcript_usage _last;                  /* the last message's, already in the total */
     NSString *_message_id;          /* that message                             */
     NSString *_phase;               /* what it is doing between tool calls      */
     NSMutableArray<NSString *> *_call_ids;   /* tool calls without a result, oldest first ... */
@@ -67,7 +53,7 @@ init_with_path:(NSString *)path
 {
     self = [super init];
     if (self != nil) {
-        _path = [path copy];
+        _lines = [[transcript_lines alloc] init_with_path:path types:@[ @"assistant", @"user" ]];
         [self reset];
     }
     return self;
@@ -79,9 +65,8 @@ init_with_path:(NSString *)path
 - (void)
 reset
 {
-    _offset = 0;
-    _total = (usage_t){ 0 };
-    _last = (usage_t){ 0 };
+    _total = (transcript_usage){ 0 };
+    _last = (transcript_usage){ 0 };
     _message_id = nil;
     _model = nil;
     _phase = @"Thinking";
@@ -162,74 +147,18 @@ asks_user
 - (void)
 update
 {
-    int file = open(_path.fileSystemRepresentation, O_RDONLY | O_CLOEXEC);
-    struct stat info;
-    NSMutableData *held = [NSMutableData data];   /* from _offset on */
-
-    if (file < 0) {
-        return;
-    }
-    if (fstat(file, &info) != 0) {
-        close(file);
-        return;
-    }
-    if (info.st_size < _offset) {
+    [_lines read:^(NSDictionary *record) {
+        [self read_record:record];
+    } restarted:^{
         [self reset];
-    }
-    for (;;) {
-        NSUInteger have = held.length;
-        ssize_t got;
-
-        held.length = have + read_block;
-        got = pread(file, (char *)held.mutableBytes + have, read_block, _offset + (off_t)have);
-        held.length = have + (got > 0 ? (NSUInteger)got : 0);
-        if (got <= 0) {
-            break;
-        }
-        @autoreleasepool {
-            size_t used = [self read_lines:held];
-
-            _offset += (off_t)used;
-            [held replaceBytesInRange:NSMakeRange(0, used) withBytes:NULL length:0];
-        }
-    }
-    close(file);
-}
-
-/*
- * read_lines: — take in the whole lines at the start of some text.
- *
- * Inputs:
- *   text — the text, starting at the start of a line
- *
- * Output: how many bytes they were; what follows is a line still being
- *         written.
- */
-- (size_t)
-read_lines:(NSData *)text
-{
-    const char *start = text.bytes, *line = start, *end = start + text.length, *stop;
-
-    while (line < end && (stop = memchr(line, '\n', (size_t)(end - line))) != NULL) {
-        size_t length = (size_t)(stop - line);
-
-        /* Most lines are records of other kinds; parsing them would be most
-         * of the work. */
-        if (memmem(line, length, "\"type\":\"assistant\"", 18) != NULL ||
-            memmem(line, length, "\"type\":\"user\"", 13) != NULL) {
-            [self read_record:claude_json_object([NSData dataWithBytesNoCopy:(void *)line length:length
-                                                                freeWhenDone:NO])];
-        }
-        line = stop + 1;
-    }
-    return (size_t)(line - start);
+    }];
 }
 
 /*
  * read_record: — take in one line.
  *
  * Inputs:
- *   record — the line's object, or nil
+ *   record — the line's object
  */
 - (void)
 read_record:(NSDictionary *)record
@@ -259,16 +188,12 @@ read_record:(NSDictionary *)record
 read_answer:(NSDictionary *)message
 {
     NSString *ident = claude_string(message, @"id");
-    NSDictionary *usage = claude_dictionary(message, @"usage");
-    usage_t counts = {
-        claude_number(usage, @"input_tokens"), claude_number(usage, @"output_tokens"),
-        claude_number(usage, @"cache_creation_input_tokens"), claude_number(usage, @"cache_read_input_tokens"),
-    };
+    transcript_usage counts = transcript_usage_of(message);
 
     /* An error is noted as an answer with no tokens; it says nothing about
      * the context or the model. */
     if (counts.input + counts.output + counts.cache_write + counts.cache_read > 0) {
-        usage_t before = ident != nil && [ident isEqualToString:_message_id] ? _last : (usage_t){ 0 };
+        transcript_usage before = ident != nil && [ident isEqualToString:_message_id] ? _last : (transcript_usage){ 0 };
 
         _total.input       += counts.input - before.input;
         _total.output      += counts.output - before.output;
@@ -320,6 +245,20 @@ read_input:(NSDictionary *)message
 }
 
 @end
+
+/*
+ * transcript_usage_of — see transcript_reader.h.
+ */
+transcript_usage
+transcript_usage_of(NSDictionary *message)
+{
+    NSDictionary *usage = claude_dictionary(message, @"usage");
+
+    return (transcript_usage){
+        claude_number(usage, @"input_tokens"), claude_number(usage, @"output_tokens"),
+        claude_number(usage, @"cache_creation_input_tokens"), claude_number(usage, @"cache_read_input_tokens"),
+    };
+}
 
 /*
  * transcript_tool_text — see transcript_reader.h.

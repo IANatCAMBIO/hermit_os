@@ -5,6 +5,7 @@
 
 #import "app_prefs.h"
 #import "main_window.h"
+#import "menu_bar_item.h"
 #import "settings_window.h"
 #import "shared_commands.h"
 #import "shared_menus.h"
@@ -16,6 +17,7 @@
 static const shared_command_t commands[] = {
     { @"about", @"About " @SHEPHERD_APP_NAME, @"", 0, SharedCommandScopeApp, nil, nil },
     { @"settings", @"Settings…", @",", NSEventModifierFlagCommand, SharedCommandScopeApp, nil, nil },
+    { @"show-window", @"Show " @SHEPHERD_APP_NAME, @"", 0, SharedCommandScopeApp, nil, nil },
     { @"new-session", @"New Session…", @"n", NSEventModifierFlagCommand, SharedCommandScopeApp, @"plus",
       @"Start Claude Code in a folder" },
     { @"open", @"Resume in Terminal", @"o", NSEventModifierFlagCommand, SharedCommandScopeApp, @"terminal", nil },
@@ -44,6 +46,7 @@ static const shared_command_t commands[] = {
 
 @implementation app_delegate {
     main_window *_window;
+    menu_bar_item *_menu_bar_item;
 }
 
 /*
@@ -60,7 +63,8 @@ run_about(id target, id sender)
 }
 
 /*
- * run_settings — Settings….
+ * run_settings — Settings…, which the menu bar item's menu has too, when
+ * another app may be in front.
  *
  * Inputs:
  *   target — the app_delegate
@@ -70,11 +74,28 @@ static void
 run_settings(id target, id sender)
 {
     [settings_window.shared showWindow:nil];
+    [NSApp activate];
+}
+
+/*
+ * run_show_window — Show Shepherd.
+ *
+ * Inputs:
+ *   target — the app_delegate
+ *   sender — the menu item
+ */
+static void
+run_show_window(id target, id sender)
+{
+    app_delegate *delegate = target;
+
+    [delegate->_menu_bar_item show_window];
 }
 
 static const shared_command_handler_t handlers[] = {
     { @"about", run_about, NULL },
     { @"settings", run_settings, NULL },
+    { @"show-window", run_show_window, NULL },
 };
 static const size_t handler_count = sizeof(handlers) / sizeof(handlers[0]);
 
@@ -134,7 +155,7 @@ build_menu_bar
     shared_menu_add_full_screen(view_menu);
     shared_command_add_items(shared_menu_add(bar, @"Backup"), @[ @"back-up", @"restore", @"restore-file",
                                                                  shared_command_rule, @"clean-up" ]);
-    shared_menu_add_window_menu(bar, nil);
+    shared_menu_add_window_menu(bar, @[ shared_command_menu_item(@"show-window", nil) ]);
     NSApp.mainMenu = bar;
 }
 
@@ -152,8 +173,26 @@ applicationDidFinishLaunching:(NSNotification *)note
     shared_ui_quit_on_signals(nil);
     [self build_menu_bar];
     _window = [[main_window alloc] init];
+    _menu_bar_item = [[menu_bar_item alloc] init_with_window:_window.window];
     [_window showWindow:nil];
     [NSApp activate];
+}
+
+/*
+ * applicationShouldHandleReopen:hasVisibleWindows: — the app was opened
+ * again, from the Dock or a file browser: show the window.
+ *
+ * Inputs:
+ *   app     — the application
+ *   visible — whether any window is on screen
+ *
+ * Output: NO: it is done.
+ */
+- (BOOL)
+applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible
+{
+    [_menu_bar_item show_window];
+    return NO;
 }
 
 /*

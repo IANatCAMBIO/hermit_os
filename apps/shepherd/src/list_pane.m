@@ -351,10 +351,20 @@ list_count_text(NSUInteger count, NSString *noun)
 NSString *
 list_token_text(int64_t tokens)
 {
-    if (tokens < 1000) {
-        return [NSString stringWithFormat:@"%lld", tokens];
+    static const struct {
+        double size;
+        const char *letter;
+    } units[] = { { 1e9, "B" }, { 1e6, "M" }, { 1e3, "k" } };
+
+    for (size_t i = 0; i < sizeof(units) / sizeof(units[0]); i++) {
+        /* A little less than a unit would round up to "1000k". */
+        if (tokens >= units[i].size * 0.99995 && tokens >= 1000) {
+            int64_t tenths = llround((double)tokens / units[i].size * 10);
+
+            return tenths % 10 == 0 ? [NSString stringWithFormat:@"%lld%s", tenths / 10, units[i].letter]
+                                    : [NSString stringWithFormat:@"%lld.%lld%s", tenths / 10, tenths % 10,
+                                                                 units[i].letter];
+        }
     }
-    /* From 999,950 on, a thousandth would round to "1000.0K". */
-    return tokens < 999950 ? [NSString stringWithFormat:@"%.1fK", tokens / 1e3]
-                           : [NSString stringWithFormat:@"%.1fM", tokens / 1e6];
+    return [NSString stringWithFormat:@"%lld", tokens];
 }

@@ -1,5 +1,6 @@
 /*
- * settings_window.h — Shepherd's Settings: where backups are kept.
+ * settings_window.h — Shepherd's Settings: what the menu bar shows, and where
+ * backups are kept.
  */
 #import "shared_settings.h"
 

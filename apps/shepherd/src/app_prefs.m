@@ -9,8 +9,10 @@
 
 NSString *const pref_sidebar_width = @"sidebar_width";
 NSString *const backup_dir_changed = @"backup_dir_changed";
+NSString *const menu_bar_changed = @"menu_bar_changed";
 
 static NSString *const pref_backup_dir = @"backup_dir";
+static NSString *const pref_menu_bar_icon = @"menu_bar_icon";
 
 /*
  * app_prefs_register — see app_prefs.h.
@@ -41,4 +43,23 @@ app_prefs_set_backup_dir(NSString *dir)
 {
     [NSUserDefaults.standardUserDefaults setObject:dir forKey:pref_backup_dir];
     [NSNotificationCenter.defaultCenter postNotificationName:backup_dir_changed object:nil];
+}
+
+/*
+ * app_prefs_menu_bar_icon — see app_prefs.h.
+ */
+BOOL
+app_prefs_menu_bar_icon(void)
+{
+    return [NSUserDefaults.standardUserDefaults boolForKey:pref_menu_bar_icon];
+}
+
+/*
+ * app_prefs_set_menu_bar_icon — see app_prefs.h.
+ */
+void
+app_prefs_set_menu_bar_icon(BOOL icon)
+{
+    [NSUserDefaults.standardUserDefaults setBool:icon forKey:pref_menu_bar_icon];
+    [NSNotificationCenter.defaultCenter postNotificationName:menu_bar_changed object:nil];
 }

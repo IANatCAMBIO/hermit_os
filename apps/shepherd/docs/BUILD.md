@@ -38,7 +38,7 @@ None of the test targets is a dependency of `all`, `run` or `install`.
 ```sh
 make test           # all of the below
 make test-build     # clean rebuild with no warnings, plutil -lint, codesign --verify
-make test-unit      # transcripts, instances, sessions, context files, the Terminal script
+make test-unit      # transcripts, the day's tokens, instances, sessions, context files, the Terminal script
 make test-features  # backing up, both restores, archives to refuse, rollback, clean-up
 make test-ui        # the windows, built in-process; snapshots in dev/snapshots
 ```
@@ -55,7 +55,9 @@ src/
   What it reads and does, without an interface:
   processes.c/h        Claude Code's processes: start time, terminal
   claude_paths         where Claude Code keeps things; reading its JSON
-  transcript_reader    follows a transcript as it grows: tokens, activity
+  transcript_lines     follows a transcript as it grows
+  transcript_reader    one session's: tokens, activity
+  day_tokens           the tokens used today, over every transcript
   instances            the running instances, from ~/.claude/sessions
   session_history      every session kept, and moving one to another folder
   context_files        finding, reading and saving context files
@@ -67,6 +69,7 @@ src/
   identity.h, look.h   names; sizes and timings
   app_prefs            the user defaults
   main_window          the window, its commands and their questions
+  menu_bar_item        the menu bar's count or icon; hiding the window there
   list_pane, panes     what the lists have in common; the four lists
   context_editor       the editor under the context files
   settings_window      Settings

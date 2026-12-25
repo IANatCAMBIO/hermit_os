@@ -221,7 +221,7 @@ make_up(void)
     strftime(started, sizeof(started), "%a %b %e %H:%M:%S %Y", &parts);
     check_write([NSString stringWithFormat:@".claude/projects/%@/%@.jsonl", claude_project_name(folder), live],
                 [start stringByAppendingString:
-                    @"{\"type\":\"assistant\",\"message\":{\"id\":\"m\",\"model\":\"claude-opus-5-6\",\"usage\":"
+                    @"{\"type\":\"assistant\",\"timestamp\":\"9999\",\"message\":{\"id\":\"m\",\"model\":\"claude-opus-5-6\",\"usage\":"
                      "{\"input_tokens\":4,\"output_tokens\":1088,\"cache_creation_input_tokens\":23517,"
                      "\"cache_read_input_tokens\":52293},\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":"
                      "\"Bash\",\"input\":{\"description\":\"Count the sheep\"}}]}}\n"
@@ -281,7 +281,7 @@ test_lists(NSWindow *window, NSString *dir)
 
     check_str(cell_text(list, 0, @"state"), @"● Busy", @"running: its state");
     check_str(cell_text(list, 0, @"activity"), @"Running: Count the sheep", @"running: what it is doing");
-    check_str(cell_text(list, 0, @"context"), @"76.9K", @"running: its context");
+    check_str(cell_text(list, 0, @"context"), @"76.9k", @"running: its context");
     check(!menu_item(@"quit-instance").enabled, "running: nothing selected, nothing to quit");
     [list selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
     check(menu_item(@"quit-instance").enabled, "running: an instance can be quit");
@@ -389,6 +389,50 @@ test_backups(NSWindow *window, NSString *dir)
 }
 
 /*
+ * test_menu_bar — the item, what Settings makes of it, and the window hidden
+ * into it.
+ *
+ * Inputs:
+ *   window — the window
+ */
+static void
+test_menu_bar(NSWindow *window)
+{
+    NSStatusBarButton *button = nil;
+    NSButton *icon = find(settings_window.shared.window.contentView, NSButton.class, @"Shepherd’s icon");
+    NSButton *tokens = find(settings_window.shared.window.contentView, NSButton.class, @"The tokens used today");
+
+    for (NSWindow *each in NSApp.windows) {
+        button = button ?: find(each.contentView, NSStatusBarButton.class, nil);
+    }
+    if (!check(button != nil && icon != nil && tokens != nil, "menu bar: the item, and its choice in Settings")) {
+        return;
+    }
+    check_wait(^bool { return [button.title isEqualToString:@"24.6k"]; }, read_limit);
+    check_str(button.title, @"24.6k", @"menu bar: the tokens used today");
+    [icon performClick:nil];
+    check(button.title.length == 0 && [button.toolTip isEqualToString:@SHEPHERD_APP_NAME], "menu bar: the icon");
+    [tokens performClick:nil];
+    check_wait(^bool { return [button.title isEqualToString:@"24.6k"]; }, read_limit);
+    check_str(button.title, @"24.6k", @"menu bar: the tokens again");
+
+    [settings_window.shared close];
+    [window performMiniaturize:nil];
+    check_spin(0.3);
+    check(!window.visible && !window.miniaturized, "minimize: the window is hidden, not in the Dock");
+    check(NSApp.activationPolicy == NSApplicationActivationPolicyAccessory, "minimize: nor is Shepherd");
+    [button performClick:nil];
+    check_spin(0.3);
+    check(window.visible && NSApp.activationPolicy == NSApplicationActivationPolicyRegular,
+          "menu bar: a click brings both back");
+    [window performClose:nil];
+    check_spin(0.3);
+    check(!window.visible, "close: hides it too");
+    choose(@"show-window");
+    check(window.visible, "menu bar: so does Show Shepherd");
+}
+
+/*
  * main — build the app on the made-up configuration and run the checks.
  *
  * Inputs:
@@ -422,6 +466,7 @@ main(int argc, const char *argv[])
             [settings_window.shared showWindow:nil];
             check_spin(0.3);
             snapshot(settings_window.shared.window, dir, @"settings");
+            test_menu_bar(window);
         }
     }
     return check_result();

@@ -29,3 +29,21 @@ void app_prefs_set_backup_dir(NSString *dir);
 
 /* Posted on the main thread when it is chosen. */
 extern NSString *const backup_dir_changed;
+
+/*
+ * app_prefs_menu_bar_icon — what the menu bar shows.
+ *
+ * Output: YES for Shepherd's icon, NO for the tokens used today.
+ */
+BOOL app_prefs_menu_bar_icon(void);
+
+/*
+ * app_prefs_set_menu_bar_icon — choose that.
+ *
+ * Inputs:
+ *   icon — app_prefs_menu_bar_icon's
+ */
+void app_prefs_set_menu_bar_icon(BOOL icon);
+
+/* Posted on the main thread when it is chosen. */
+extern NSString *const menu_bar_changed;

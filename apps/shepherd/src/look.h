@@ -20,4 +20,7 @@ static const double look_list_share   = 0.45;   /* the list's share over the edi
 static const double look_refresh_s    = 1.0;    /* the dashboard is read this often      */
 static const double look_sessions_s   = 15.0;   /* and the session history this often    */
 
+static const double look_menu_bar_icon = 18.0;
+static const double look_tokens_s     = 5.0;    /* the menu bar's tokens are counted this often */
+
 #endif /* SHEPHERD_LOOK_H */
