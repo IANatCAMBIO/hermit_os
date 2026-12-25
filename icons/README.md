@@ -7,9 +7,9 @@ Vault's key files.
 
 | Picture | Size |
 |---|---|
-| `appcleaner`, `browser`, `files`, `hermit_db`, `solitaire`, `tasks` | 2048 px |
+| `appcleaner`, `browser`, `files`, `hermit_db`, `solitaire`, `tasks`, `vault` | 2048 px |
 | `markdown_preview`, `marshal`, `shepherd` | 1024 px |
-| `notes`, `vault`, `vault_key` | 800 px |
+| `notes`, `vault_key` | 800 px |
 | `go_fish` | 512 px |
 
 An app builds its icon from its own `resources/app_icon.png`, not from
@@ -20,6 +20,9 @@ here. To change an icon:
 2. Put the picture in the app at 1024 px:
    `sips -z 1024 1024 icons/<app>.png --out apps/<app>/resources/app_icon.png`
    (Vault's key icon is `apps/vault/resources/key_file_icon.png`).
+3. Vault only: remake `apps/vault/resources/menu_bar_icon.png`, the same
+   chest cropped to its edges at 128 px. Vault's menu bar item and Browser's
+   Vault button use it.
 
 The Markdown Preview icon is a rendering of Apple's Preview icon, for
 personal use only.
