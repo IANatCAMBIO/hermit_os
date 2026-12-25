@@ -19,7 +19,7 @@
 LIBS = lib/shared_data lib/shared_ui
 APPS = apps/hermit_db apps/notes apps/tasks apps/browser apps/files apps/vault \
        apps/markdown_preview apps/appcleaner apps/solitaire apps/go_fish \
-       apps/shepherd apps/sparrow
+       apps/santa_cam apps/shepherd apps/sparrow
 # Sparrow needs System Integrity Protection off, a certificate of its own and
 # a place in /Applications, so `make install` leaves it out: its README says how.
 OPTIONAL = apps/sparrow

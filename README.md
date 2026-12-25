@@ -25,6 +25,7 @@ changes the look of macOS itself.
 | Sparrow | the macOS firewall, which only checks incoming connections (it decides which programs may connect out; a fork of LuLu, installed on its own) | [apps/sparrow](apps/sparrow) |
 | Vault | Passwords (a KeePass-compatible fork of MacPass) | [apps/vault](apps/vault) |
 | Solitaire | — | [apps/solitaire](apps/solitaire) |
+| Santa Cam | — (photographs Santa Claus when he moves in front of the camera) | [apps/santa_cam](apps/santa_cam) |
 | Hermit OS Database Manager | — (the menu bar app that owns the database Notes, Tasks and Browser share) | [apps/hermit_db](apps/hermit_db) |
 
 Shared code lives in [lib/](lib): `shared_data`, the one SQLite database

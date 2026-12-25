@@ -8,7 +8,7 @@ Vault's key files.
 | Picture | Size |
 |---|---|
 | `appcleaner`, `browser`, `files`, `hermit_db`, `shepherd`, `solitaire`, `sparrow`, `tasks`, `vault` | 2048 px |
-| `markdown_preview` | 1024 px |
+| `markdown_preview`, `santa_cam` | 1024 px |
 | `notes`, `vault_key` | 800 px |
 | `go_fish` | 512 px |
 
