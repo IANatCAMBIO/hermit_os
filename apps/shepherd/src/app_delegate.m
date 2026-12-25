@@ -174,6 +174,12 @@ applicationDidFinishLaunching:(NSNotification *)note
     [self build_menu_bar];
     _window = [[main_window alloc] init];
     _menu_bar_item = [[menu_bar_item alloc] init_with_window:_window.window];
+
+    menu_bar_item *item = _menu_bar_item;
+
+    _window.instances_read = ^(NSArray<instance_record *> *instances) {
+        [item show_instances:instances];
+    };
     [_window showWindow:nil];
     [NSApp activate];
 }

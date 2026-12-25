@@ -74,8 +74,9 @@ Claude Code and its sessions are not affected.
 
 - **See every instance at once**: busy, idle or waiting for you, what each is
   doing this second, and how many tokens it holds and has used.
-- **Today's tokens in the menu bar**: a running count for every session, or
-  just the app's icon if you prefer. The window minimizes there too.
+- **A glance at the menu bar**: whether a session is working (🟢), waiting for
+  you (⚠️) or neither (🔴), and the tokens used today or the app's icon. The
+  window minimizes there too.
 - **Reopen any session**: double-click it, and Terminal opens in its folder
   with the session restored.
 - **Jump to a running instance**: double-click it to bring its Terminal tab

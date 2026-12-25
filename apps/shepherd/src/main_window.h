@@ -4,7 +4,13 @@
  */
 #import <Cocoa/Cocoa.h>
 
+#import "instances.h"
+
 @interface main_window : NSWindowController
+
+/* Given what is running each time it has been read, on the main thread,
+ * whether or not the window can be seen. */
+@property (nonatomic, copy) void (^instances_read)(NSArray<instance_record *> *instances);
 
 /*
  * init — the window, not yet shown, reading what is running.  Needs the

@@ -100,6 +100,7 @@ miniaturize:(id)sender
     instance_monitor *_monitor;
     NSTimer *_timer;
     BOOL _reading;              /* a read of the instances is under way              */
+    NSDate *_instances_at;      /* when that last began                         */
     NSDate *_sessions_read;     /* when the sessions were last read                  */
 
     NSString *_work;            /* the long work under way: "The restore"; nil for none */
@@ -499,13 +500,16 @@ show_status
 /* ── Reading ────────────────────────────────────────────────────────────── */
 
 /*
- * tick — the clock: read the instances, and now and then the sessions, while
- * the window can be seen.
+ * tick — the clock: read the instances, less often if only the menu bar
+ * shows them, and now and then the sessions while the window can be seen.
  */
 - (void)
 tick
 {
     if ((self.window.occlusionState & NSWindowOcclusionStateVisible) == 0) {
+        if (-_instances_at.timeIntervalSinceNow >= look_hidden_s) {
+            [self read_instances];
+        }
         return;
     }
     [self read_instances];
@@ -553,6 +557,7 @@ read_instances
         return;
     }
     _reading = YES;
+    _instances_at = NSDate.date;
     dispatch_async(_reader, ^{
         NSArray<instance_record *> *found = [self->_monitor read];
 
@@ -562,6 +567,9 @@ read_instances
             self->_reading = NO;
             [self->_running show_rows:found];
             self->_sessions.open_ids = [NSSet setWithArray:[found valueForKey:@"session_id"]];
+            if (self.instances_read != nil) {
+                self.instances_read(found);
+            }
             if (recount) {
                 [self show_counts];
             }

@@ -389,6 +389,26 @@ test_backups(NSWindow *window, NSString *dir)
 }
 
 /*
+ * check_sign — give the instance a state, and see the menu bar say so.
+ *
+ * Inputs:
+ *   button — the menu bar item's
+ *   status — the state, as Claude Code writes it
+ *   title  — what the menu bar should show
+ */
+static void
+check_sign(NSButton *button, NSString *status, NSString *title)
+{
+    NSString *path = claude_path(@"sessions/1.json");
+    NSMutableDictionary *entry = [claude_json_object([NSData dataWithContentsOfFile:path]) mutableCopy];
+
+    entry[@"status"] = status;
+    [[NSJSONSerialization dataWithJSONObject:entry options:0 error:NULL] writeToFile:path atomically:YES];
+    check_wait(^bool { return [button.title isEqualToString:title]; }, read_limit);
+    check_str(button.title, title, [@"menu bar: " stringByAppendingString:status]);
+}
+
+/*
  * test_menu_bar — the item, what Settings makes of it, and the window hidden
  * into it.
  *
@@ -408,19 +428,22 @@ test_menu_bar(NSWindow *window)
     if (!check(button != nil && icon != nil && tokens != nil, "menu bar: the item, and its choice in Settings")) {
         return;
     }
-    check_wait(^bool { return [button.title isEqualToString:@"24.6k"]; }, read_limit);
-    check_str(button.title, @"24.6k", @"menu bar: the tokens used today");
+    check_wait(^bool { return [button.title isEqualToString:@"🟢 24.6k"]; }, read_limit);
+    check_str(button.title, @"🟢 24.6k", @"menu bar: the tokens used today");
     [icon performClick:nil];
-    check(button.title.length == 0 && [button.toolTip isEqualToString:@SHEPHERD_APP_NAME], "menu bar: the icon");
+    check_str(button.title, @"🟢", @"menu bar: the icon, in place of the tokens");
     [tokens performClick:nil];
-    check_wait(^bool { return [button.title isEqualToString:@"24.6k"]; }, read_limit);
-    check_str(button.title, @"24.6k", @"menu bar: the tokens again");
+    check_wait(^bool { return [button.title isEqualToString:@"🟢 24.6k"]; }, read_limit);
+    check_str(button.title, @"🟢 24.6k", @"menu bar: the tokens again");
 
     [settings_window.shared close];
     [window performMiniaturize:nil];
     check_spin(0.3);
     check(!window.visible && !window.miniaturized, "minimize: the window is hidden, not in the Dock");
     check(NSApp.activationPolicy == NSApplicationActivationPolicyAccessory, "minimize: nor is Shepherd");
+    check_sign(button, @"waiting", @"⚠️ 24.6k");
+    check_sign(button, @"idle", @"🔴 24.6k");
+    check_sign(button, @"busy", @"🟢 24.6k");
     [button performClick:nil];
     check_spin(0.3);
     check(window.visible && NSApp.activationPolicy == NSApplicationActivationPolicyRegular,

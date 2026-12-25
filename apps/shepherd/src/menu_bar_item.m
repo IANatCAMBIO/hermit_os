@@ -12,6 +12,20 @@
 #include "identity.h"
 #include "look.h"
 
+/* What the menu bar says of the running sessions, and in words. */
+typedef struct {
+    NSString * __unsafe_unretained sign;
+    NSString * __unsafe_unretained tip;
+} instance_sign;
+
+/* By state, the one that matters most first, as instance_state has them.
+ * The last is also for when nothing runs. */
+static const instance_sign signs[] = {
+    [instance_state_waiting] = { @"⚠️", @"A session is waiting for you" },
+    [instance_state_busy]    = { @"🟢", @"Claude Code is working" },
+    [instance_state_idle]    = { @"🔴", @"No session is working" },
+};
+
 @implementation menu_bar_item {
     NSWindow *_window;
     NSStatusItem *_item;
@@ -20,6 +34,9 @@
     dispatch_queue_t _counter;      /* serial: _tokens is on it                   */
     day_tokens *_tokens;
     BOOL _counting;
+    NSString *_tokens_text;         /* nil while the icon shows                   */
+    NSString *_tokens_tip;          /* the exact number; nil before it is known   */
+    const instance_sign *_sign;     /* NULL before the instances have been read   */
 }
 
 /*
@@ -49,6 +66,7 @@ init_with_window:(NSWindow *)window
     button = _item.button;
     button.font = [NSFont monospacedDigitSystemFontOfSize:[NSFont menuBarFontOfSize:0].pointSize
                                                    weight:NSFontWeightRegular];
+    button.imagePosition = NSImageTrailing;
     button.target = self;
     button.action = @selector(clicked:);
     [button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
@@ -74,8 +92,8 @@ dealloc
 /* ── What it shows ──────────────────────────────────────────────────────── */
 
 /*
- * show_choice — show what Settings says: the tokens, counted now and then,
- * or the icon.
+ * show_choice — do as Settings says: count the tokens now and then, or show
+ * the icon.
  */
 - (void)
 show_choice
@@ -84,20 +102,61 @@ show_choice
 
     [_timer invalidate];
     _timer = nil;
-    if (app_prefs_menu_bar_icon()) {
-        _item.button.title = @"";
-        _item.button.image = shared_ui_app_icon(@"app_icon.icns", look_menu_bar_icon);
-        _item.button.toolTip = @SHEPHERD_APP_NAME;
-        return;
+    _tokens_text = nil;
+    _tokens_tip = nil;
+    if (!app_prefs_menu_bar_icon()) {
+        _tokens_text = @"…";
+        _timer = [NSTimer timerWithTimeInterval:look_tokens_s repeats:YES block:^(NSTimer *timer) {
+            [weak_self count];
+        }];
+        _timer.tolerance = look_tokens_s / 5;
+        [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
+        [self count];
     }
-    _item.button.image = nil;
-    _item.button.title = @"…";
-    _timer = [NSTimer timerWithTimeInterval:look_tokens_s repeats:YES block:^(NSTimer *timer) {
-        [weak_self count];
-    }];
-    _timer.tolerance = look_tokens_s / 5;
-    [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
-    [self count];
+    [self show];
+}
+
+/*
+ * show — put it all in the menu bar: the sign, then the tokens or the icon.
+ */
+- (void)
+show
+{
+    NSMutableArray<NSString *> *title = [NSMutableArray array], *tip = [NSMutableArray array];
+
+    if (_sign != NULL) {
+        [title addObject:_sign->sign];
+        [tip addObject:_sign->tip];
+    }
+    if (_tokens_text != nil) {
+        [title addObject:_tokens_text];
+    }
+    if (_tokens_tip != nil) {
+        [tip addObject:_tokens_tip];
+    }
+    _item.button.image = _timer == nil ? shared_ui_app_icon(@"app_icon.icns", look_menu_bar_icon) : nil;
+    _item.button.title = [title componentsJoinedByString:@" "];
+    _item.button.toolTip = [tip componentsJoinedByString:@"\n"];
+}
+
+/*
+ * show_instances: — see menu_bar_item.h.  One that waits for the user counts
+ * for more than one that is busy.
+ */
+- (void)
+show_instances:(NSArray<instance_record *> *)instances
+{
+    const instance_sign *sign = &signs[instance_state_idle];
+
+    for (instance_record *instance in instances) {
+        if (&signs[instance.state] < sign) {
+            sign = &signs[instance.state];
+        }
+    }
+    if (sign != _sign) {
+        _sign = sign;
+        [self show];
+    }
 }
 
 /*
@@ -114,15 +173,16 @@ count
         int64_t tokens = [self->_tokens count_on:NSDate.date];
 
         dispatch_async(dispatch_get_main_queue(), ^{
+            NSString *exact = [NSNumberFormatter localizedStringFromNumber:@(tokens)
+                                                               numberStyle:NSNumberFormatterDecimalStyle];
+
             self->_counting = NO;
             if (self->_timer == nil) {
                 return;             /* the icon was chosen meanwhile */
             }
-            self->_item.button.title = list_token_text(tokens);
-            self->_item.button.toolTip =
-                [NSString stringWithFormat:@"Claude Code has used %@ tokens today",
-                                           [NSNumberFormatter localizedStringFromNumber:@(tokens)
-                                                                            numberStyle:NSNumberFormatterDecimalStyle]];
+            self->_tokens_text = list_token_text(tokens);
+            self->_tokens_tip = [NSString stringWithFormat:@"Claude Code has used %@ tokens today", exact];
+            [self show];
         });
     });
 }

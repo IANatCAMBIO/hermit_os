@@ -19,16 +19,23 @@ right-click on a row has its commands.
 
 ## In the menu bar
 
-While Shepherd runs, the menu bar shows how many tokens Claude Code has used
-today, such as `950`, `1k`, `1.5k` or `1.2M`. Hover for the exact number. It
-is brought up to date every five seconds.
+While Shepherd runs, the menu bar shows what your sessions are up to:
+
+| Sign | Means |
+|---|---|
+| ⚠️ | a running session is waiting for you: a question, a plan or a permission |
+| 🟢 | at least one is working, and none is waiting |
+| 🔴 | none is working, or none is running |
+
+Beside it is how many tokens Claude Code has used today, such as `950`, `1k`, `1.5k` or `1.2M`. Hover for the exact number. The
+sign is at most a few seconds behind, the number five.
 
 It counts every session on this Mac since midnight, running or not, with
 their subagents: input, output and what was written to the cache. Reading
 from the cache is not counted. Moving a session to the Trash does not lower
 the count until Shepherd is next started.
 
-To have Shepherd's icon there instead, see [Settings](#settings).
+To have Shepherd's icon in place of the number, see [Settings](#settings).
 
 - **Click** it to show the window, or to hide it.
 - **Right-click** it for a menu with Show Shepherd, Settings, About and Quit.
@@ -39,7 +46,7 @@ To have Shepherd's icon there instead, see [Settings](#settings).
 ## Running
 
 The Claude Code instances open on this Mac, read again every second while the
-window can be seen.
+window can be seen, and every three while it is hidden.
 
 | Column | Shows |
 |---|---|

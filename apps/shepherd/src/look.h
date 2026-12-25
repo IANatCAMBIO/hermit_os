@@ -18,6 +18,7 @@ static const double look_editor_min_h = 80.0;
 static const double look_list_share   = 0.45;   /* the list's share over the editor      */
 
 static const double look_refresh_s    = 1.0;    /* the dashboard is read this often      */
+static const double look_hidden_s     = 3.0;    /* ... and this often with the window hidden */
 static const double look_sessions_s   = 15.0;   /* and the session history this often    */
 
 static const double look_menu_bar_icon = 18.0;
