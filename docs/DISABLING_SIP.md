@@ -7,8 +7,8 @@ into other apps, which SIP prevents, so they need it off.
 
 | | Needs SIP off |
 |---|---|
-| Every Hermit OS app but Marshal | no |
-| Marshal, whose network extension is not signed by Apple | yes |
+| Every Hermit OS app but Sparrow | no |
+| Sparrow, whose network extension is not signed by Apple | yes |
 | `classic_cursor` and the window-corner settings | no |
 | `classic_titlebar`, `firefox_titlebar`, `liquid_glass_off`, `window_corners` | yes |
 | Ammonia, the loader those four run under | yes |
@@ -23,7 +23,7 @@ protections: it turns library validation off for the whole system and allows
 the arm64e preview ABI.
 
 Don't do it on a Mac your employer or school manages without asking them, or
-if you are not comfortable with the risk. The apps other than Marshal work
+if you are not comfortable with the risk. The apps other than Sparrow work
 fully without it.
 
 You need an administrator's password, and a few minutes with the Mac out of

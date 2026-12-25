@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- The names, the version, LSMinimumSystemVersion and
+         NetworkExtension.NEMachServiceName are added by the Makefile. -->
+    <key>CFBundlePackageType</key>
+    <string>SYSX</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>A fork of LuLu, © Objective-See. GPL 3.0.</string>
+    <key>NSSystemExtensionUsageDescription</key>
+    <string>Sparrow allows or blocks outgoing network connections with this extension.</string>
+    <key>NetworkExtension</key>
+    <dict>
+        <key>NEProviderClasses</key>
+        <dict>
+            <key>com.apple.networkextension.filter-data</key>
+            <string>FilterDataProvider</string>
+        </dict>
+    </dict>
+</dict>
+</plist>

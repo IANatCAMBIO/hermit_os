@@ -1,9 +1,0 @@
-# Built by `make`: the app; objects, the icon and tests in build/
-Marshal.app/
-build/
-
-# macOS metadata
-.DS_Store
-
-# The tests' home folders and snapshots
-dev/
