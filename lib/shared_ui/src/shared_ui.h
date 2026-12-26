@@ -567,6 +567,18 @@ NSTextField *shared_ui_note(NSString *text, CGFloat width);
 @end
 
 /*
+ * shared_ui_open_in_files — show a path in the Files app
+ * (io.camb.hermit.files): a file is selected in its folder, a folder is
+ * opened.  Asked for by name, because macOS opens a folder in the Finder
+ * whatever the file viewer is set to.  When Files is not installed the
+ * Finder does the same.
+ *
+ * Inputs:
+ *   url — a file URL
+ */
+void shared_ui_open_in_files(NSURL *url);
+
+/*
  * shared_ui_link — a borderless word or phrase that acts as a link, in the
  * link colour and the apps' text size ("Show in Files", "Open Downloads
  * Folder"): a shared_link_button with its title styled.

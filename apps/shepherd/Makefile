@@ -6,7 +6,7 @@ HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 IDENT      = SHEPHERD
 FRAMEWORKS = Cocoa UniformTypeIdentifiers
 SHARED_UI  = shared_ui shared_tool_panel shared_progress shared_settings shared_commands shared_menus \
-             shared_sidebar shared_subprocess
+             shared_sidebar shared_subprocess shared_list_pane shared_menu_bar
 include $(HERMIT_ROOT)/lib/make/app.mk
 
 OBJS     = $(call objects,$(wildcard src/*.m src/*.c)) $(SHARED_UI_OBJS)

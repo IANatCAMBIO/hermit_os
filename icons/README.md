@@ -7,7 +7,7 @@ Vault's key files.
 
 | Picture | Size |
 |---|---|
-| `appcleaner`, `browser`, `files`, `hermit_db`, `pomodoro`, `shepherd`, `solitaire`, `sparrow`, `tasks`, `vault` | 2048 px |
+| `appcleaner`, `browser`, `drives`, `files`, `hermit_db`, `pomodoro`, `shepherd`, `solitaire`, `sparrow`, `tasks`, `vault` | 2048 px |
 | `markdown_preview`, `santa_cam` | 1024 px |
 | `notes`, `vault_key` | 800 px |
 | `go_fish` | 512 px |
@@ -24,7 +24,9 @@ here. To change an icon:
    the same picture cropped to its edges at 128 px. Vault's menu bar item and Browser's
    Vault button use it.
 
-Pomodoro's is drawn by a program: `make -C apps/pomodoro icon` does all of this.
+Drives' and Pomodoro's are drawn by programs, with `lib/icon_draw`:
+`make -C apps/drives icon` (or `apps/pomodoro`) does all of this,
+and draws Drives' menu bar icon, the cask without the cloud.
 
 The Markdown Preview icon is a rendering of Apple's Preview icon, for
 personal use only.

@@ -1,0 +1,13 @@
+# Built by `make`: the app; objects, the icon and tests in build/
+Drives.app/
+build/
+
+# macOS metadata
+.DS_Store
+
+# The tests' home folders and snapshots
+dev/
+
+# A Google client to read into Settings: holds a secret, never committed
+google_client.json
+client_secret*.json

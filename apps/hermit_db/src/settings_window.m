@@ -4,8 +4,7 @@
 
 #import "settings_window.h"
 
-#import <ServiceManagement/ServiceManagement.h>
-
+#import "shared_login_item.h"
 #import "shared_look.h"
 #import "shared_ui.h"
 
@@ -28,19 +27,6 @@ row(NSArray<NSView *> *views, CGFloat inset)
     stack.spacing    = 6;
     stack.edgeInsets = NSEdgeInsetsMake(0, inset, 0, 0);
     return stack;
-}
-
-/*
- * login_state — whether the app is registered to start at login
- * (SMAppService; the registration belongs to the bundle that made it).
- *
- * Output: the checkbox's state.
- */
-static NSControlStateValue
-login_state(void)
-{
-    return SMAppService.mainAppService.status == SMAppServiceStatusEnabled ? NSControlStateValueOn
-                                                                           : NSControlStateValueOff;
 }
 
 @interface cdb_settings_window ()
@@ -182,7 +168,7 @@ refresh
                     : db != NULL  ? [NSString stringWithFormat:@"No backup folder: %s", why != NULL ? why : "unknown error"]
                     : @"The shared database, which holds these settings, is closed.";
 
-    self.login_box.state   = login_state();
+    self.login_box.state   = shared_login_item_state();
     self.backup_on.state   = on ? NSControlStateValueOn : NSControlStateValueOff;
     self.backup_on.enabled = db != NULL;
     for (NSControl *c in @[self.interval, self.interval_step, self.keep, self.keep_step, self.choose]) {
@@ -360,9 +346,7 @@ forget_vault:(id)sender
 }
 
 /*
- * login_toggled: — register or unregister the app as a login item.  A
- * refusal (macOS asks the user to allow it under System Settings the
- * first time, or the bundle moved) is shown and the box put back.
+ * login_toggled: — start at login, or not.
  *
  * Inputs:
  *   sender — the checkbox
@@ -370,15 +354,7 @@ forget_vault:(id)sender
 - (void)
 login_toggled:(NSButton *)sender
 {
-    NSError *error = nil;
-    BOOL     on    = sender.state == NSControlStateValueOn;
-    BOOL     ok    = on ? [SMAppService.mainAppService registerAndReturnError:&error]
-                        : [SMAppService.mainAppService unregisterAndReturnError:&error];
-    if (!ok) {
-        shared_ui_notice(self.window, on ? @"Could not add the login item" : @"Could not remove the login item",
-                         error.localizedDescription, nil);
-    }
-    sender.state = login_state();
+    shared_login_item_toggled(sender);
 }
 
 @end

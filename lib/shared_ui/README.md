@@ -13,6 +13,7 @@ exists once and the apps cannot drift apart:
 - `src/shared_ui.[hm]` — the helpers: `shared_ui_color`,
   `shared_ui_symbol`, `shared_ui_app_icon`, `shared_ui_image_view`,
   `shared_ui_notice` / `shared_ui_confirm` / `shared_ui_pick_path`,
+  `shared_ui_open_in_files`,
   `shared_ui_status_label`, `shared_ui_use_ui_font`, `SharedTable`,
   `shared_grid`,
   `shared_ui_reload_keeping_selection`,
@@ -36,6 +37,16 @@ exists once and the apps cannot drift apart:
 - `src/shared_menus.[hm]` — the standard parts of every app's menu bar: the
   end of the app menu (Services, Hide, Quit), the Edit items, Enter Full
   Screen and the Window menu.
+- `src/shared_list_pane.[hm]` — `shared_list_pane`, a list of records: sortable
+  columns, a search, a row's menu, and a selection that survives a reload
+  (Shepherd's lists, Drives' drives).  An app subclasses it to say what its
+  cells show.
+- `src/shared_menu_bar.[hm]` — `shared_menu_bar_item`, for an app that lives in
+  the menu bar: Minimize and Close hide its window there, and with none open it
+  leaves the Dock (Shepherd, Drives).
+- `src/shared_login_item.h` — the state and action of a Settings check box that
+  starts the app at login (the Database Manager, Drives, Sparrow).  A header
+  alone; an app that includes it links ServiceManagement.
 - `src/shared_settings.[hm]` — `shared_settings_window`, THE Settings
   window of every Hermit OS app (Browser, Files, Notes, Tasks, go_fish,
   Vault): a row of sections under the title, each a full-colour tile icon

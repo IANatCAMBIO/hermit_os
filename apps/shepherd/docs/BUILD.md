@@ -69,8 +69,8 @@ src/
   identity.h, look.h   names; sizes and timings
   app_prefs            the user defaults
   main_window          the window, its commands and their questions
-  menu_bar_item        the menu bar's count or icon; hiding the window there
-  list_pane, panes     what the lists have in common; the four lists
+  menu_bar_item        the menu bar's count or icon, on shared_menu_bar_item
+  panes                the four lists, each a shared_list_pane
   context_editor       the editor under the context files
   settings_window      Settings
 resources/

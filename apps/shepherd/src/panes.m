@@ -5,6 +5,7 @@
 
 #import "backup.h"
 #import "claude_paths.h"
+#import "day_tokens.h"
 #import "instances.h"
 #import "session_history.h"
 #import "shared_commands.h"
@@ -14,7 +15,7 @@
 
 /* ── Running ────────────────────────────────────────────────────────────── */
 
-static const list_column dashboard_columns[] = {
+static const shared_list_column dashboard_columns[] = {
     { @"state", @"State", @"state", 80, YES, NO, NO },
     { @"name", @"Session", @"name", 120, YES, NO, NO },
     { @"activity", @"Doing", @"activity", 160, YES, YES, NO },
@@ -39,7 +40,7 @@ init
 }
 
 /*
- * text_for:column: — see list_pane.h.
+ * text_for:column: — see shared_list_pane.h.
  */
 - (NSString *)
 text_for:(instance_record *)row column:(NSString *)ident
@@ -54,10 +55,10 @@ text_for:(instance_record *)row column:(NSString *)ident
         return row.activity;
     }
     if ([ident isEqualToString:@"context"]) {
-        return list_token_text(row.context_tokens);
+        return token_text(row.context_tokens);
     }
     if ([ident isEqualToString:@"used"]) {
-        return list_token_text(row.used_tokens);
+        return token_text(row.used_tokens);
     }
     if ([ident isEqualToString:@"model"]) {
         return [row.model hasPrefix:@"claude-"] ? [row.model substringFromIndex:7] : row.model ?: @"";
@@ -66,7 +67,7 @@ text_for:(instance_record *)row column:(NSString *)ident
 }
 
 /*
- * tip_for:column: — see list_pane.h.  The token columns say what they count,
+ * tip_for:column: — see shared_list_pane.h.  The token columns say what they count,
  * the name what else is known.
  */
 - (NSString *)
@@ -90,7 +91,7 @@ tip_for:(instance_record *)row column:(NSString *)ident
 }
 
 /*
- * colour_for:column: — see list_pane.h.
+ * colour_for:column: — see shared_list_pane.h.
  */
 - (NSColor *)
 colour_for:(instance_record *)row column:(NSString *)ident
@@ -118,7 +119,7 @@ summary
 {
     int64_t tokens = 0;
     NSUInteger busy = 0, waiting = 0;
-    NSMutableString *text = [list_count_text(self.all_rows.count, @"instance") mutableCopy];
+    NSMutableString *text = [shared_list_count_text(self.all_rows.count, @"instance") mutableCopy];
 
     for (instance_record *row in self.all_rows) {
         tokens += row.context_tokens;
@@ -132,7 +133,7 @@ summary
         [text appendFormat:@", %lu busy", (unsigned long)busy];
     }
     if (tokens > 0) {
-        [text appendFormat:@", %@ tokens in context", list_token_text(tokens)];
+        [text appendFormat:@", %@ tokens in context", token_text(tokens)];
     }
     return text;
 }
@@ -141,7 +142,7 @@ summary
 
 /* ── Sessions ───────────────────────────────────────────────────────────── */
 
-static const list_column session_columns[] = {
+static const shared_list_column session_columns[] = {
     { @"title", @"Title", @"title", 160, YES, YES, NO },
     { @"folder", @"Folder", @"folder", 120, YES, NO, NO },
     { @"modified", @"Last Active", @"modified", 100, NO, NO, NO },
@@ -180,7 +181,7 @@ setOpen_ids:(NSSet<NSString *> *)ids
 }
 
 /*
- * text_for:column: — see list_pane.h.
+ * text_for:column: — see shared_list_pane.h.
  */
 - (NSString *)
 text_for:(session_record *)row column:(NSString *)ident
@@ -201,7 +202,7 @@ text_for:(session_record *)row column:(NSString *)ident
 }
 
 /*
- * tip_for:column: — see list_pane.h.
+ * tip_for:column: — see shared_list_pane.h.
  */
 - (NSString *)
 tip_for:(session_record *)row column:(NSString *)ident
@@ -216,7 +217,7 @@ tip_for:(session_record *)row column:(NSString *)ident
 
 /* ── Context files ──────────────────────────────────────────────────────── */
 
-static const list_column context_columns[] = {
+static const shared_list_column context_columns[] = {
     { @"name", @"Name", @"name", 140, YES, YES, NO },
     { @"kind", @"Kind", @"kind_text", 80, YES, NO, NO },
     { @"location", @"Project", @"location", 120, YES, NO, NO },
@@ -266,7 +267,7 @@ setEdited:(NSSet<NSString *> *)edited
 }
 
 /*
- * wants: — see list_pane.h.
+ * wants: — see shared_list_pane.h.
  */
 - (BOOL)
 wants:(context_file *)row
@@ -275,7 +276,7 @@ wants:(context_file *)row
 }
 
 /*
- * text_for:column: — see list_pane.h.
+ * text_for:column: — see shared_list_pane.h.
  */
 - (NSString *)
 text_for:(context_file *)row column:(NSString *)ident
@@ -296,7 +297,7 @@ text_for:(context_file *)row column:(NSString *)ident
 }
 
 /*
- * tip_for:column: — see list_pane.h.
+ * tip_for:column: — see shared_list_pane.h.
  */
 - (NSString *)
 tip_for:(context_file *)row column:(NSString *)ident
@@ -309,7 +310,7 @@ tip_for:(context_file *)row column:(NSString *)ident
 
 /* ── Backups ────────────────────────────────────────────────────────────── */
 
-static const list_column backup_columns[] = {
+static const shared_list_column backup_columns[] = {
     { @"name", @"Archive", @"name", 200, YES, YES, NO },
     { @"modified", @"Made", @"modified", 120, NO, NO, NO },
     { @"size", @"Size", @"size", 80, NO, NO, YES },
@@ -330,7 +331,7 @@ init
 }
 
 /*
- * text_for:column: — see list_pane.h.
+ * text_for:column: — see shared_list_pane.h.
  */
 - (NSString *)
 text_for:(backup_archive *)row column:(NSString *)ident

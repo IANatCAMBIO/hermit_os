@@ -10,7 +10,6 @@ static const double look_window_h     = 620.0;
 static const double look_window_min_w = 640.0;
 static const double look_window_min_h = 360.0;
 static const double look_pane_min_w   = 380.0;
-static const double look_row_h        = 22.0;
 static const double look_state_icon   = 9.0;    /* the state dot's point size            */
 static const double look_editor_font  = 12.0;
 static const double look_editor_inset = 8.0;

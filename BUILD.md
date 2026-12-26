@@ -52,9 +52,11 @@ lib/shared_data/   the shared SQLite database module (schema, location, backups,
 lib/shared_ui/     the shared AppKit interface pieces (tool panel, tables, About panel, ...)
 lib/vault_fill/    what Browser and Vault say when Browser fills from Vault (one header)
 lib/vault_proof/   what Vault proved about its database, for the Database Manager (one header)
+lib/icon_draw/     draws an app's icon from a description of its shape
 lib/make/          Makefile fragments: app.mk (building, signing, installing and checking an app),
-                   tweak.mk (the same for a mod), app_icon.mk (the icon)
-lib/test/          test_check.h, the harness every test program uses
+                   tweak.mk (the same for a mod), app_icon.mk (the icon),
+                   draw_icon.mk (an icon drawn by a program)
+lib/test/          test_check.h, the harness every test program uses; test_ui.h, for the interface tests
 apps/<app>/        one app each, every one laid out the same way (below)
 mods/<mod>/        one optional change to macOS each, laid out as the apps are; ammonia/ is the
                    loader the tweaks among them need

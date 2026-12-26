@@ -3,9 +3,8 @@
  */
 #import "settings_window.h"
 
-#import <ServiceManagement/ServiceManagement.h>
-
 #import "consts.h"
+#import "shared_login_item.h"
 #import "shared_ui.h"
 
 #include "look.h"
@@ -321,8 +320,7 @@ refresh
     [_profiles reloadData];
     _new_profile.enabled = _add_profile.enabled = on;
     [self refresh_profile_buttons];
-    _login.state = SMAppService.mainAppService.status == SMAppServiceStatusEnabled ? NSControlStateValueOn
-                                                                                   : NSControlStateValueOff;
+    _login.state = shared_login_item_state();
 }
 
 /*
@@ -604,15 +602,7 @@ delete_profile:(id)sender
 - (void)
 login_clicked:(NSButton *)sender
 {
-    NSError *error = nil;
-    BOOL ok = sender.state == NSControlStateValueOn
-                  ? [SMAppService.mainAppService registerAndReturnError:&error]
-                  : [SMAppService.mainAppService unregisterAndReturnError:&error];
-
-    if (!ok) {
-        shared_ui_notice(self.window, @"The login item was not changed", error.localizedDescription, nil);
-    }
-    [self refresh];
+    shared_login_item_toggled(sender);
 }
 
 /*

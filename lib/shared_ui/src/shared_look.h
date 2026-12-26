@@ -119,6 +119,7 @@ static const shared_color_t shared_look_due_ahead   = { { 0.149, 0.635, 0.412, 1
 
 /* ── Lists ────────────────────────────────────────────────────────────────── */
 
+static const double shared_look_list_row_h  = 22.0;    /* a shared_list_pane's row              */
 static const double shared_look_check_col_w = 28.0;    /* a list's done-checkbox column        */
 static const double shared_look_cell_pad_h  = 4.0;     /* a list cell's text, from either edge */
 static const double shared_look_label_inset = 2.0;     /* an NSTextField draws its text this

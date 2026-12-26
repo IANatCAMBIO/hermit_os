@@ -21,3 +21,13 @@
 - (int64_t)count_on:(NSDate *)now;
 
 @end
+
+/*
+ * token_text — a number of tokens, short.
+ *
+ * Inputs:
+ *   tokens — the number
+ *
+ * Output: e.g. "950", "1k", "1.5k", "1.2M".
+ */
+NSString *token_text(int64_t tokens);

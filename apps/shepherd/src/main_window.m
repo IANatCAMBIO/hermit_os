@@ -10,6 +10,7 @@
 #import "panes.h"
 #import "session_history.h"
 #import "shared_commands.h"
+#import "shared_menu_bar.h"
 #import "shared_progress.h"
 #import "shared_sidebar.h"
 #import "shared_tool_panel.h"
@@ -55,27 +56,6 @@ static const NSInteger side_row_count = sizeof(side_rows) / sizeof(side_rows[0])
 static const NSTimeInterval wait_poll = 0.5;    /* between looks at whether Claude Code has closed */
 enum { claude_pids_max = 256 };
 
-/* A window that Minimize closes instead: closed, it waits in the menu bar
- * (menu_bar_item.h). */
-@interface shepherd_window : NSWindow
-@end
-
-@implementation shepherd_window
-
-/*
- * miniaturize: — Minimize, from the yellow button or the Window menu.
- *
- * Inputs:
- *   sender — the button or the item
- */
-- (void)
-miniaturize:(id)sender
-{
-    [self close];
-}
-
-@end
-
 @interface main_window () <NSWindowDelegate, NSToolbarDelegate, NSTableViewDataSource, NSTableViewDelegate,
                            NSSearchFieldDelegate>
 @end
@@ -113,12 +93,12 @@ miniaturize:(id)sender
 - (instancetype)
 init
 {
-    NSWindow *window = [[shepherd_window alloc] initWithContentRect:NSMakeRect(0, 0, look_window_w, look_window_h)
-                                                          styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-                                                                    NSWindowStyleMaskMiniaturizable |
-                                                                    NSWindowStyleMaskResizable
-                                                            backing:NSBackingStoreBuffered
-                                                              defer:NO];
+    NSWindow *window = [[shared_menu_bar_window alloc]
+        initWithContentRect:NSMakeRect(0, 0, look_window_w, look_window_h)
+                  styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable |
+                            NSWindowStyleMaskResizable
+                    backing:NSBackingStoreBuffered
+                      defer:NO];
 
     self = [super initWithWindow:window];
     if (self == nil) {
@@ -180,7 +160,7 @@ build_panes
     _context = [[context_pane alloc] init];
     _backups = [[backups_pane alloc] init];
     _editor = [[context_editor alloc] init];
-    for (list_pane *pane in @[ _running, _sessions, _context, _backups ]) {
+    for (shared_list_pane *pane in @[ _running, _sessions, _context, _backups ]) {
         pane.activated = ^{
             [weak_self open_selected];
         };
@@ -450,7 +430,7 @@ tableViewSelectionDidChange:(NSNotification *)note
  *
  * Output: the list.
  */
-- (list_pane *)
+- (shared_list_pane *)
 pane
 {
     switch (_shown) {
@@ -481,17 +461,17 @@ show_counts
 - (void)
 show_status
 {
-    list_pane *pane = [self pane];
+    shared_list_pane *pane = [self pane];
     NSString *text;
 
     if (_shown == pane_running) {
         text = [_running summary];
     } else if (_shown == pane_sessions) {
-        text = list_count_text(pane.rows.count, @"session");
+        text = shared_list_count_text(pane.rows.count, @"session");
     } else if (_shown == pane_context) {
-        text = _context_read ? list_count_text(pane.rows.count, @"file") : @"Looking for files…";
+        text = _context_read ? shared_list_count_text(pane.rows.count, @"file") : @"Looking for files…";
     } else {
-        text = [NSString stringWithFormat:@"%@ in %@", list_count_text(pane.rows.count, @"backup"),
+        text = [NSString stringWithFormat:@"%@ in %@", shared_list_count_text(pane.rows.count, @"backup"),
                                           app_prefs_backup_dir().stringByAbbreviatingWithTildeInPath];
     }
     shared_ui_status_show(_status, text, NO);
@@ -898,7 +878,7 @@ trash_selected
     shared_ui_confirm(self.window,
                       chosen.count == 1 ? [NSString stringWithFormat:@"Move “%@” to the Trash?", name]
                                         : [NSString stringWithFormat:@"Move %@ to the Trash?",
-                                                                     list_count_text(chosen.count, noun)],
+                                                                     shared_list_count_text(chosen.count, noun)],
                       @"You can put it back from the Trash until you empty it.", @"Move to Trash", YES,
                       ^(BOOL confirmed) {
         if (confirmed) {
@@ -1023,7 +1003,7 @@ wait_for_claude(backup_report report)
 
     while ((count = process_claude_pids(pids, claude_pids_max)) > 0) {
         if (!report([NSString stringWithFormat:@"Waiting for Claude Code to quit: %@ running",
-                                               list_count_text(count, @"process")])) {
+                                               shared_list_count_text(count, @"process")])) {
             return NO;
         }
         [NSThread sleepForTimeInterval:wait_poll];
@@ -1194,7 +1174,7 @@ clean_up
         scroll.borderType = NSBezelBorder;
         [scroll.widthAnchor constraintEqualToConstant:shared_look_tool_msg_w].active = YES;
         [scroll.heightAnchor constraintEqualToConstant:shared_look_tool_msg_max_h / 2].active = YES;
-        [self ask:[NSString stringWithFormat:@"Delete %@, %@?", list_count_text(cruft.count, @"item"),
+        [self ask:[NSString stringWithFormat:@"Delete %@, %@?", shared_list_count_text(cruft.count, @"item"),
                                              shared_ui_format_bytes(size)]
           message:@"Caches, state and leftovers that no backup includes. Claude Code makes again what it needs. The "
                    "undo history of file edits (/rewind) and Claude Code's own copies of ~/.claude.json go too. This "
@@ -1480,7 +1460,7 @@ may_quit
     }
     [self.window orderFront:nil];
     shared_ui_confirm(self.window, [NSString stringWithFormat:@"Quit without saving %@?",
-                                                              list_count_text(_editor.edited.count, @"file")],
+                                                              shared_list_count_text(_editor.edited.count, @"file")],
                       @"Their changes will be lost. The files are marked “edited” under Context.", @"Quit Anyway", YES,
                       ^(BOOL confirmed) {
         [NSApp replyToApplicationShouldTerminate:confirmed];

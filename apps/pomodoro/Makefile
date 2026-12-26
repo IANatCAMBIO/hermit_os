@@ -23,18 +23,10 @@ run: all
 	@open $(BUNDLE)
 
 # ── Developer tools ──────────────────────────────────────────────────────
-.PHONY: icon focus-tool
+.PHONY: focus-tool
 
-# Draw the icon again: the master in icons/, and the app's own from it.
-MASTER_ICON = $(HERMIT_ROOT)/icons/pomodoro.png
-
-icon: build/draw_icon
-	build/draw_icon 2048 $(MASTER_ICON)
-	sips -z 1024 1024 $(MASTER_ICON) --out resources/app_icon.png >/dev/null
-	@$(MAKE) -C $(HERMIT_ROOT)/icons
-
-build/draw_icon: tools/draw_icon.c $(MAKEFILES_USED) | build
-	$(CC) $(CFLAGS) -O3 -ffast-math $(LDFLAGS) -o $@ $< -framework ApplicationServices
+# Draw the icon again: make icon
+include $(HERMIT_ROOT)/lib/make/draw_icon.mk
 
 # Do Not Disturb from the command line: build/focus_tool on|off
 focus-tool: build/focus_tool

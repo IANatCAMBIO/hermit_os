@@ -10,8 +10,6 @@
 
 #include "downloads.h"
 
-static NSString *const files_bundle_id = @"io.camb.hermit.files";
-
 /*
  * browser_downloads_folder — see downloads_popover.h.
  */
@@ -19,34 +17,6 @@ NSURL *
 browser_downloads_folder(void)
 {
     return [NSFileManager.defaultManager URLsForDirectory:NSDownloadsDirectory inDomains:NSUserDomainMask].firstObject;
-}
-
-/*
- * open_in_files — show a path in the Files app (io.camb.hermit.files): a file
- * is selected in its folder, a folder is opened.  When Files is not
- * installed the Finder does the same.
- *
- * Inputs:
- *   url — a file URL
- */
-static void
-open_in_files(NSURL *url)
-{
-    NSURL *files = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:files_bundle_id];
-    if (files != nil) {
-        /* Files reveals files and opens folders itself (its application:openURLs:). */
-        [NSWorkspace.sharedWorkspace openURLs:@[url] withApplicationAtURL:files
-                                configuration:[NSWorkspaceOpenConfiguration configuration] completionHandler:nil];
-        return;
-    }
-    NSNumber *is_dir = nil, *is_pkg = nil;
-    [url getResourceValue:&is_dir forKey:NSURLIsDirectoryKey error:NULL];
-    [url getResourceValue:&is_pkg forKey:NSURLIsPackageKey error:NULL];
-    if (is_dir.boolValue && !is_pkg.boolValue) {
-        [NSWorkspace.sharedWorkspace openURL:url];
-    } else {
-        [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[url]];
-    }
 }
 
 /*
@@ -264,7 +234,7 @@ clear:(id)sender
 show_file:(NSButton *)sender
 {
     if (sender.tag >= 0 && (NSUInteger)sender.tag < self.files.count) {
-        open_in_files(self.files[(NSUInteger)sender.tag]);
+        shared_ui_open_in_files(self.files[(NSUInteger)sender.tag]);
     }
     [self close];
 }
@@ -296,7 +266,7 @@ open_folder:(id)sender
 {
     NSURL *folder = browser_downloads_folder();
     if (folder != nil) {
-        open_in_files(folder);
+        shared_ui_open_in_files(folder);
     }
     [self close];
 }

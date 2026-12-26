@@ -23,6 +23,7 @@ changes the look of macOS itself.
 | AppCleaner | dragging apps to the Trash (it also removes the files they leave behind) | [apps/appcleaner](apps/appcleaner) |
 | Shepherd | — (the running instances, sessions, context files and backups of Claude Code) | [apps/shepherd](apps/shepherd) |
 | Pomodoro | the timers in Clock, for the Pomodoro technique (it can keep Do Not Disturb on while you work) | [apps/pomodoro](apps/pomodoro) |
+| Drives | Google Drive for desktop (it mounts your Google Drive and shared drives as folders) | [apps/drives](apps/drives) |
 | Sparrow | the macOS firewall, which only checks incoming connections (it decides which programs may connect out; a fork of LuLu, installed on its own) | [apps/sparrow](apps/sparrow) |
 | Vault | Passwords (a KeePass-compatible fork of MacPass) | [apps/vault](apps/vault) |
 | Solitaire | — | [apps/solitaire](apps/solitaire) |
@@ -37,9 +38,9 @@ Browser and Vault say when Browser fills a sign-in from Vault,
 sound, and `make`,
 the Makefile fragments they include: `app.mk` (building, signing,
 installing and checking an app), `tweak.mk` (the same for a mod),
-`app_icon.mk` (the icon) and `cert.mk` (a signing certificate of an app's
-own). `test` is the harness every test program
-uses.
+`app_icon.mk` (the icon), `draw_icon.mk` (an icon drawn by a program, with
+`icon_draw`) and `cert.mk` (a signing certificate of an app's own). `test` is
+the harness every test program uses.
 
 Each app has its own README (what it does, first run, uninstalling), and
 in its `docs/` folder its build notes (BUILD.md) and, for the larger ones,

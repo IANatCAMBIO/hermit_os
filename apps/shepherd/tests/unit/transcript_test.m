@@ -6,7 +6,6 @@
 #import "context_files.h"
 #import "day_tokens.h"
 #import "instances.h"
-#import "list_pane.h"
 #import "session_history.h"
 #import "terminal.h"
 #import "transcript_reader.h"
@@ -152,13 +151,13 @@ test_words(void)
     check_str(transcript_tool_text(@"mcp__jira__get_issue", nil), @"Using jira: get_issue", @"words: an MCP tool");
     check_str(transcript_tool_text(@"Novel", nil), @"Using Novel", @"words: a tool not known");
     check_str(transcript_tool_text(@"Read", (@{ @"file_path" : @7 })), @"Reading", @"words: input of another type");
-    check_str(list_token_text(950), @"950", @"tokens: few");
-    check_str(list_token_text(1000), @"1k", @"tokens: a thousand");
-    check_str(list_token_text(1500), @"1.5k", @"tokens: one and a half");
-    check_str(list_token_text(75814), @"75.8k", @"tokens: thousands");
-    check_str(list_token_text(999949), @"999.9k", @"tokens: the last of the thousands");
-    check_str(list_token_text(999999), @"1M", @"tokens: almost a million");
-    check_str(list_token_text(1250000000), @"1.3B", @"tokens: billions");
+    check_str(token_text(950), @"950", @"tokens: few");
+    check_str(token_text(1000), @"1k", @"tokens: a thousand");
+    check_str(token_text(1500), @"1.5k", @"tokens: one and a half");
+    check_str(token_text(75814), @"75.8k", @"tokens: thousands");
+    check_str(token_text(999949), @"999.9k", @"tokens: the last of the thousands");
+    check_str(token_text(999999), @"1M", @"tokens: almost a million");
+    check_str(token_text(1250000000), @"1.3B", @"tokens: billions");
 }
 
 /*

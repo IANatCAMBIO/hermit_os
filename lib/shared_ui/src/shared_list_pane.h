@@ -1,8 +1,8 @@
 /*
- * list_pane.h — what the window's four lists have in common: a table of
- * records with sortable columns, a search, a menu, and rows that stay
- * selected as the list is read again.  Each list is a subclass that says
- * what its columns show.
+ * shared_list_pane.h — a list of records in a window: a table with sortable
+ * columns, a search, a menu, and rows that stay selected as the list is read
+ * again (Shepherd's lists, Drives' drives).  Each list is a subclass that
+ * says what its columns show.
  *
  * A record is an object with a row_id (an NSString) that is its own.
  */
@@ -17,9 +17,9 @@ typedef struct {
     BOOL ascending;                             /* the first click on the header sorts so */
     BOOL fills;                                 /* takes the room the others leave: one   */
     BOOL right;                                 /* numbers                                */
-} list_column;
+} shared_list_column;
 
-@interface list_pane : NSObject <NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate>
+@interface shared_list_pane : NSObject <NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate>
 
 /* The pane's view, to place in the window. */
 @property (nonatomic, readonly) NSView *view;
@@ -53,7 +53,7 @@ typedef struct {
  *
  * Output: the pane.
  */
-- (instancetype)init_with_columns:(const list_column *)columns count:(size_t)count
+- (instancetype)init_with_columns:(const shared_list_column *)columns count:(size_t)count
                         sorted_by:(NSString *)ident menu:(NSArray<NSString *> *)menu;
 
 /*
@@ -118,7 +118,7 @@ typedef struct {
 @end
 
 /*
- * list_count_text — a count of things, for a status bar.
+ * shared_list_count_text — a count of things, for a status bar.
  *
  * Inputs:
  *   count — how many
@@ -126,14 +126,4 @@ typedef struct {
  *
  * Output: e.g. "1 session", "152 sessions".
  */
-NSString *list_count_text(NSUInteger count, NSString *noun);
-
-/*
- * list_token_text — a number of tokens, short.
- *
- * Inputs:
- *   tokens — the number
- *
- * Output: e.g. "950", "1k", "1.5k", "1.2M".
- */
-NSString *list_token_text(int64_t tokens);
+NSString *shared_list_count_text(NSUInteger count, NSString *noun);

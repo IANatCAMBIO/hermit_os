@@ -1132,6 +1132,33 @@ cursorUpdate:(NSEvent *)event
 
 @end
 
+/* The Files app. */
+static NSString *const files_bundle_id = @"io.camb.hermit.files";
+
+/*
+ * shared_ui_open_in_files — show a path in the Files app.
+ * Inputs/output are documented in shared_ui.h.
+ */
+void
+shared_ui_open_in_files(NSURL *url)
+{
+    NSURL *files = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:files_bundle_id];
+    if (files != nil) {
+        /* Files reveals files and opens folders itself (its application:openURLs:). */
+        [NSWorkspace.sharedWorkspace openURLs:@[url] withApplicationAtURL:files
+                                configuration:[NSWorkspaceOpenConfiguration configuration] completionHandler:nil];
+        return;
+    }
+    NSNumber *is_dir = nil, *is_pkg = nil;
+    [url getResourceValue:&is_dir forKey:NSURLIsDirectoryKey error:NULL];
+    [url getResourceValue:&is_pkg forKey:NSURLIsPackageKey error:NULL];
+    if (is_dir.boolValue && !is_pkg.boolValue) {
+        [NSWorkspace.sharedWorkspace openURL:url];
+    } else {
+        [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[url]];
+    }
+}
+
 /*
  * shared_ui_link — a styled link button.
  * Inputs/output are documented in shared_ui.h.

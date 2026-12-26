@@ -1,15 +1,13 @@
 /*
- * list_pane.m — what the window's four lists have in common.
+ * shared_list_pane.m — a list of records in a window.
  */
-#import "list_pane.h"
+#import "shared_list_pane.h"
 
 #import "shared_commands.h"
 #import "shared_ui.h"
 
-#include "look.h"
-
-@implementation list_pane {
-    const list_column *_columns;
+@implementation shared_list_pane {
+    const shared_list_column *_columns;
     size_t _column_count;
     SharedTable *_table;
     NSScrollView *_scroll;
@@ -17,10 +15,10 @@
 }
 
 /*
- * init_with_columns:count:sorted_by:menu: — see list_pane.h.
+ * init_with_columns:count:sorted_by:menu: — see shared_list_pane.h.
  */
 - (instancetype)
-init_with_columns:(const list_column *)columns count:(size_t)count sorted_by:(NSString *)ident
+init_with_columns:(const shared_list_column *)columns count:(size_t)count sorted_by:(NSString *)ident
 menu:(NSArray<NSString *> *)menu
 {
     self = [super init];
@@ -33,7 +31,7 @@ menu:(NSArray<NSString *> *)menu
     _rows = @[];
     _search = @"";
     _table = [[SharedTable alloc] initWithFrame:NSZeroRect];
-    _table.rowHeight = look_row_h;
+    _table.rowHeight = shared_look_list_row_h;
     _table.style = NSTableViewStyleFullWidth;
     _table.usesAlternatingRowBackgroundColors = YES;
     _table.columnAutoresizingStyle = NSTableViewNoColumnAutoresizing;
@@ -69,7 +67,7 @@ menu:(NSArray<NSString *> *)menu
 }
 
 /*
- * view — see list_pane.h.
+ * view — see shared_list_pane.h.
  */
 - (NSView *)
 view
@@ -78,7 +76,7 @@ view
 }
 
 /*
- * table — see list_pane.h.
+ * table — see shared_list_pane.h.
  */
 - (NSTableView *)
 table
@@ -87,7 +85,7 @@ table
 }
 
 /*
- * selected — see list_pane.h.
+ * selected — see shared_list_pane.h.
  */
 - (NSArray *)
 selected
@@ -96,7 +94,7 @@ selected
 }
 
 /*
- * setSearch: — see list_pane.h.
+ * setSearch: — see shared_list_pane.h.
  */
 - (void)
 setSearch:(NSString *)search
@@ -106,7 +104,7 @@ setSearch:(NSString *)search
 }
 
 /*
- * show_rows: — see list_pane.h.
+ * show_rows: — see shared_list_pane.h.
  */
 - (void)
 show_rows:(NSArray *)rows
@@ -135,7 +133,7 @@ row_text:(id)row
 }
 
 /*
- * reshow — see list_pane.h.
+ * reshow — see shared_list_pane.h.
  */
 - (void)
 reshow
@@ -172,10 +170,10 @@ reshow
     _drawn = drawn;
     shared_ui_reload_keeping_selection(_table, before, [shown valueForKey:@"row_id"]);
 
-    __weak list_pane *weak_self = self;
+    __weak shared_list_pane *weak_self = self;
 
     shared_ui_fit_columns(_table, NO, ^NSString *(NSTableColumn *column, NSInteger row) {
-        list_pane *pane = weak_self;
+        shared_list_pane *pane = weak_self;
 
         return row < (NSInteger)pane.rows.count ? [pane text_for:pane.rows[(NSUInteger)row] column:column.identifier]
                                                 : @"";
@@ -299,7 +297,7 @@ tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(N
 /* ── What a subclass overrides ──────────────────────────────────────────── */
 
 /*
- * text_for:column: — see list_pane.h.
+ * text_for:column: — see shared_list_pane.h.
  */
 - (NSString *)
 text_for:(id)row column:(NSString *)ident
@@ -308,7 +306,7 @@ text_for:(id)row column:(NSString *)ident
 }
 
 /*
- * tip_for:column: — see list_pane.h.
+ * tip_for:column: — see shared_list_pane.h.
  */
 - (NSString *)
 tip_for:(id)row column:(NSString *)ident
@@ -317,7 +315,7 @@ tip_for:(id)row column:(NSString *)ident
 }
 
 /*
- * colour_for:column: — see list_pane.h.
+ * colour_for:column: — see shared_list_pane.h.
  */
 - (NSColor *)
 colour_for:(id)row column:(NSString *)ident
@@ -326,7 +324,7 @@ colour_for:(id)row column:(NSString *)ident
 }
 
 /*
- * wants: — see list_pane.h.
+ * wants: — see shared_list_pane.h.
  */
 - (BOOL)
 wants:(id)row
@@ -337,34 +335,10 @@ wants:(id)row
 @end
 
 /*
- * list_count_text — see list_pane.h.
+ * shared_list_count_text — see shared_list_pane.h.
  */
 NSString *
-list_count_text(NSUInteger count, NSString *noun)
+shared_list_count_text(NSUInteger count, NSString *noun)
 {
     return [NSString stringWithFormat:@"%lu %@%@", (unsigned long)count, noun, count == 1 ? @"" : @"s"];
-}
-
-/*
- * list_token_text — see list_pane.h.
- */
-NSString *
-list_token_text(int64_t tokens)
-{
-    static const struct {
-        double size;
-        const char *letter;
-    } units[] = { { 1e9, "B" }, { 1e6, "M" }, { 1e3, "k" } };
-
-    for (size_t i = 0; i < sizeof(units) / sizeof(units[0]); i++) {
-        /* A little less than a unit would round up to "1000k". */
-        if (tokens >= units[i].size * 0.99995 && tokens >= 1000) {
-            int64_t tenths = llround((double)tokens / units[i].size * 10);
-
-            return tenths % 10 == 0 ? [NSString stringWithFormat:@"%lld%s", tenths / 10, units[i].letter]
-                                    : [NSString stringWithFormat:@"%lld.%lld%s", tenths / 10, tenths % 10,
-                                                                 units[i].letter];
-        }
-    }
-    return [NSString stringWithFormat:@"%lld", tokens];
 }

@@ -12,10 +12,9 @@
 #import "rule_panels.h"
 #import "rules_window.h"
 #import "settings_window.h"
-#import "shared_commands.h"
 
 #include "fake_engine.h"
-#include "test_check.h"
+#include "test_ui.h"
 
 static const double wait_limit = 8.0;
 
@@ -31,84 +30,6 @@ static const shared_command_t commands[] = {
     { @"show-in-finder", @"Show Program in Finder", @"", 0, SharedCommandScopeWindow, nil, nil },
     { @"toggle-sidebar", @"Hide Sidebar", @"", 0, SharedCommandScopeWindow, @"sidebar.left", nil },
 };
-
-/*
- * find — the first shown view of a class under another, with a given title
- * if it is a button.
- *
- * Inputs:
- *   root  — where to look
- *   class — the class
- *   title — the button's title; nil for any
- *
- * Output:
- *   the view, or nil.
- */
-static id
-find(NSView *root, Class class, NSString *title)
-{
-    if ([root isKindOfClass:class] && (title == nil || [((NSButton *)root).title isEqualToString:title])) {
-        return root;
-    }
-    for (NSView *view in root.subviews) {
-        id found = view.hidden ? nil : find(view, class, title);
-
-        if (found != nil) {
-            return found;
-        }
-    }
-    return nil;
-}
-
-/*
- * window_with — a visible window that has a button of some title.
- *
- * Inputs:
- *   title — the button's title
- *
- * Output:
- *   the window, or nil.
- */
-static NSWindow *
-window_with(NSString *title)
-{
-    for (NSWindow *window in NSApp.windows) {
-        if (window.visible && find(window.contentView, NSButton.class, title) != nil) {
-            return window;
-        }
-    }
-    return nil;
-}
-
-/*
- * snapshot — render a window, title bar included, to two PNGs, light and dark.
- *
- * Inputs:
- *   window — the window
- *   dir    — the folder
- *   name   — the files' name, without -light or -dark
- */
-static void
-snapshot(NSWindow *window, NSString *dir, NSString *name)
-{
-    static NSString *const looks[] = { @"light", @"dark" };
-
-    for (int i = 0; i < 2; i++) {
-        NSView *frame = window.contentView.superview;
-        NSString *file = [NSString stringWithFormat:@"%@/%@-%@.png", dir, name, looks[i]];
-        NSBitmapImageRep *rep;
-
-        window.appearance = [NSAppearance appearanceNamed:i == 0 ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
-        [frame layoutSubtreeIfNeeded];
-        check_spin(0.3);
-        [window displayIfNeeded];
-        rep = [frame bitmapImageRepForCachingDisplayInRect:frame.bounds];
-        [frame cacheDisplayInRect:frame.bounds toBitmapImageRep:rep];
-        check([[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:file atomically:YES],
-              [@"snapshot: " stringByAppendingString:file.lastPathComponent]);
-    }
-    window.appearance = nil;
-}
 
 /*
  * run — run one of the rules window's commands.

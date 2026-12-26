@@ -102,3 +102,27 @@ read_file:(NSString *)path
 }
 
 @end
+
+/*
+ * token_text — see day_tokens.h.
+ */
+NSString *
+token_text(int64_t tokens)
+{
+    static const struct {
+        double size;
+        const char *letter;
+    } units[] = { { 1e9, "B" }, { 1e6, "M" }, { 1e3, "k" } };
+
+    for (size_t i = 0; i < sizeof(units) / sizeof(units[0]); i++) {
+        /* A little less than a unit would round up to "1000k". */
+        if (tokens >= units[i].size * 0.99995 && tokens >= 1000) {
+            int64_t tenths = llround((double)tokens / units[i].size * 10);
+
+            return tenths % 10 == 0 ? [NSString stringWithFormat:@"%lld%s", tenths / 10, units[i].letter]
+                                    : [NSString stringWithFormat:@"%lld.%lld%s", tenths / 10, tenths % 10,
+                                                                 units[i].letter];
+        }
+    }
+    return [NSString stringWithFormat:@"%lld", tokens];
+}
