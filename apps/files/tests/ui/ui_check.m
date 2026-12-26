@@ -177,7 +177,7 @@ getattrlistbulk(int fd, void *attrs, void *buf, size_t size, uint64_t options)
 }
 
 /*
- * check_slow_folder — a folder that takes its time says so in the pane, the
+ * check_slow_folder — a folder that takes its time says so in the status, the
  * rows of the one before it go, and Back still works meanwhile.
  *
  * Inputs:
@@ -195,22 +195,22 @@ check_slow_folder(NSURL *folder, NSString *dir)
         check_spin(0.6);
         [browser reveal_items:@[@"notes.txt"] in_folder:folder];
         check(check_wait(^bool { return browser.selected_urls.count == 1; }, 5.0) && !browser.loading &&
-              !shows_text(browser, text), "slow folder: nothing is said about a fast one");
+              ![browser.status_text isEqualToString:text], "slow folder: nothing is said about a fast one");
 
         atomic_store(&listings_held, true);
         [browser navigate_to:slow];
-        check(check_wait(^bool { return shows_text(browser, text); }, 5.0) && browser.loading &&
-              [browser.status_text isEqualToString:text], "slow folder: the pane and the status say it is loading");
+        check(check_wait(^bool { return [browser.status_text isEqualToString:text]; }, 5.0) && browser.loading,
+              "slow folder: the status says it is loading");
         check(browser.selected_urls.count == 0 && !shows_text(browser, @"notes.txt"),
               "slow folder: the rows of the folder left are gone");
         check_snapshots(controller.window, dir, @"browser-loading");
 
         [browser navigate_to:slow];
         check_spin(0.4);
-        check(shows_text(browser, text), "slow folder: asking for it again leaves it loading");
+        check([browser.status_text isEqualToString:text], "slow folder: asking for it again leaves it loading");
         atomic_store(&listings_held, false);
-        check(check_wait(^bool { return !browser.loading; }, 5.0) && !shows_text(browser, text) &&
-              [browser.status_text isEqualToString:@"0 items"], "slow folder: its contents replace the card");
+        check(check_wait(^bool { return !browser.loading; }, 5.0) && [browser.status_text isEqualToString:@"0 items"],
+              "slow folder: the item count is back once it has loaded");
 
         [browser go_back];
         check(check_wait(^bool { return shows_text(browser, @"notes.txt"); }, 5.0), "slow folder: Back lists");
@@ -219,10 +219,12 @@ check_slow_folder(NSURL *folder, NSString *dir)
         check(check_wait(^bool { return browser.loading; }, 5.0) && shows_text(browser, @"notes.txt") &&
               ![browser.status_text hasPrefix:@"Loading"], "slow folder: a slow Reload keeps the rows");
         [browser navigate_to:slow];
-        check(check_wait(^bool { return shows_text(browser, text); }, 5.0), "slow folder: loading once more");
+        check(check_wait(^bool { return [browser.status_text isEqualToString:text]; }, 5.0),
+              "slow folder: loading once more");
         [browser go_back];
         atomic_store(&listings_held, false);
-        check(check_wait(^bool { return shows_text(browser, @"notes.txt"); }, 5.0) && !shows_text(browser, text) &&
+        check(check_wait(^bool { return shows_text(browser, @"notes.txt"); }, 5.0) &&
+              ![browser.status_text isEqualToString:text] &&
               [browser.current_url.lastPathComponent isEqualToString:folder.lastPathComponent],
               "slow folder: Back leaves it before it has loaded");
         [controller.window close];

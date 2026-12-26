@@ -7,7 +7,6 @@
 #import "file_ops.h"
 #import "git_info.h"
 #import "grid_view.h"
-#import "loading_card.h"
 #import "info_panel.h"
 #import "util.h"
 #import "volume_manager.h"
@@ -684,11 +683,10 @@ typedef struct {
 @property (nonatomic, assign) NSUInteger               search_reading;
 @property (nonatomic, assign) BOOL                     search_again;
 /* Ids begin_loading: has handed out, the name of the item WAIT_CHECK is
- * for, the text on the loading card (nil: hidden) and the card. */
+ * for, and the status text naming the folder waited for (nil: none). */
 @property (nonatomic, assign) NSUInteger               loading_counter;
 @property (nonatomic, copy)   NSString                *check_name;
 @property (nonatomic, copy)   NSString                *loading_text;
-@property (nonatomic, strong) loading_card            *card;
 /* The rows are not current_dir's: it was entered, or a search begun, since
  * the last listing landed. */
 @property (nonatomic, assign) BOOL                     rows_stale;
@@ -841,7 +839,6 @@ init_with_frame:(NSRect)frame
     [self build_table];
     [self build_grid];
     [self place_views];
-    self.card = [[loading_card alloc] init_over:self];
     [self update_sort_indicators];
     [self apply_view_prefs];
     /* Every browser in every window follows the view preferences, wherever
@@ -2726,7 +2723,7 @@ report_status:(NSString *)text
  * of any earlier one of its kind. Unless it is over within
  * LOADING_DELAY_SEC it is shown (update_loading), so fast ones never flash
  * the spinner. One that follows a wait already on show is shown at once, or
- * the card would blink off and on: a listing after a slow look at its
+ * the spinner would blink off and on: a listing after a slow look at its
  * folder, or after another slow listing.
  *
  * Inputs:
@@ -2770,10 +2767,10 @@ end_loading:(NSUInteger)ident
 }
 
 /*
- * update_loading — shows what the pane is waiting for: the loading card
- * and the status name the folder being opened, and loading_handler hears
- * of any wait. Re-listing the folder already shown gets no card, as its
- * rows are still good. The rows of a folder that has been left are cleared
+ * update_loading — shows what the pane is waiting for: the status names
+ * the folder being opened, and loading_handler hears of any wait.
+ * Re-listing the folder already shown keeps its item count, as its rows
+ * are still good. The rows of a folder that has been left are cleared
  * once the wait for the next is shown: they must not be opened, moved or
  * deleted under the new folder's name.
  */
@@ -2787,7 +2784,6 @@ update_loading
 
     if (text != self.loading_text && ![text isEqualToString:self.loading_text]) {
         self.loading_text = text;
-        [self.card show_text:text];
         [self update_status_bar];
     }
     if (entering && self.all_items.count > 0 && !self.rename_url) [self clear_rows];

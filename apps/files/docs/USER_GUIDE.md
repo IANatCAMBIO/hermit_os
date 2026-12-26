@@ -66,11 +66,11 @@ The full reference for Files. See [README.md](../README.md) to install it and
   ("234.8 GB (of 245 GB) used"). A spinner at its left shows while a slow
   folder (e.g. a File Provider mount) is still loading.
 - Opening a slow folder, such as a Google Drive folder for the first time,
-  shows a card in the pane, "Loading "Reports"…", and the status bar says
-  the same. The previous folder's items are cleared meanwhile, and Go ▸
-  Back (⌘[) or any other navigation leaves without waiting. A folder that
-  opens within a fifth of a second shows no card, nor does re-listing the
-  folder already on display.
+  makes the status bar read "Loading "Reports"…" beside the spinner. The
+  previous folder's items are cleared meanwhile, and Go ▸ Back (⌘[) or any
+  other navigation leaves without waiting. A folder that opens within a
+  fifth of a second skips all this, and re-listing the folder already on
+  display keeps its items.
 - View ▸ Show Full Path in Title (on by default; also in Settings)
   titles the window with the active pane's full path instead of just the
   folder name.
