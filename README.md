@@ -22,6 +22,7 @@ changes the look of macOS itself.
 | go_fish | the Cmd-Tab app switcher (it switches windows) | [apps/go_fish](apps/go_fish) |
 | AppCleaner | dragging apps to the Trash (it also removes the files they leave behind) | [apps/appcleaner](apps/appcleaner) |
 | Shepherd | — (the running instances, sessions, context files and backups of Claude Code) | [apps/shepherd](apps/shepherd) |
+| Pomodoro | the timers in Clock, for the Pomodoro technique (it can keep Do Not Disturb on while you work) | [apps/pomodoro](apps/pomodoro) |
 | Sparrow | the macOS firewall, which only checks incoming connections (it decides which programs may connect out; a fork of LuLu, installed on its own) | [apps/sparrow](apps/sparrow) |
 | Vault | Passwords (a KeePass-compatible fork of MacPass) | [apps/vault](apps/vault) |
 | Solitaire | — | [apps/solitaire](apps/solitaire) |
@@ -251,6 +252,8 @@ MacPass: the code that comes from MacPass stays under MacPass's own
 license, GPL 3.0
 ([apps/vault/LICENSE.macpass](apps/vault/LICENSE.macpass)), and vendored
 libraries keep theirs. Sparrow is a fork of LuLu, whose code stays under
-GPL 3.0 too ([apps/sparrow/LICENSE.lulu](apps/sparrow/LICENSE.lulu)). Ammonia, in
+GPL 3.0 too ([apps/sparrow/LICENSE.lulu](apps/sparrow/LICENSE.lulu)).
+Pomodoro's ticking sound keeps the terms it was published with
+([apps/pomodoro/README.md](apps/pomodoro/README.md#license)). Ammonia, in
 [mods/ammonia](mods/ammonia), is a modified copy of a project that publishes
 no license; see its [NOTICE](mods/ammonia/NOTICE.md).

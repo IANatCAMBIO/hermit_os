@@ -7,7 +7,7 @@ Vault's key files.
 
 | Picture | Size |
 |---|---|
-| `appcleaner`, `browser`, `files`, `hermit_db`, `shepherd`, `solitaire`, `sparrow`, `tasks`, `vault` | 2048 px |
+| `appcleaner`, `browser`, `files`, `hermit_db`, `pomodoro`, `shepherd`, `solitaire`, `sparrow`, `tasks`, `vault` | 2048 px |
 | `markdown_preview`, `santa_cam` | 1024 px |
 | `notes`, `vault_key` | 800 px |
 | `go_fish` | 512 px |
@@ -23,6 +23,8 @@ here. To change an icon:
 3. Vault and Sparrow only: remake `apps/<app>/resources/menu_bar_icon.png`,
    the same picture cropped to its edges at 128 px. Vault's menu bar item and Browser's
    Vault button use it.
+
+Pomodoro's is drawn by a program: `make -C apps/pomodoro icon` does all of this.
 
 The Markdown Preview icon is a rendering of Apple's Preview icon, for
 personal use only.
