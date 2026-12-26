@@ -7,6 +7,7 @@
 #import "file_ops.h"
 #import "git_info.h"
 #import "grid_view.h"
+#import "loading_card.h"
 #import "info_panel.h"
 #import "util.h"
 #import "volume_manager.h"
@@ -93,7 +94,7 @@ static const CGFloat header_line_h = 1.0;
 #define SEARCH_COALESCE_SEC 0.5
 
 /* How long a navigation check or listing may run before the browser
- * reports it as loading (begin_loading), so fast ones do not flash the
+ * reports it as loading (begin_loading:), so fast ones do not flash the
  * status bar spinner. */
 #define LOADING_DELAY_SEC 0.2
 
@@ -589,6 +590,18 @@ mouseDown:(NSEvent *)event
 
 /* ── FilesBrowserView ────────────────────────────────────────────────── */
 
+/* What a pane can be waiting for: the look at an item navigate_to: was
+ * given, and the listing of the folder it is on. Each is a wait of its own,
+ * so the end of one never hides that the other is still running. */
+typedef enum { WAIT_CHECK, WAIT_LISTING, WAIT_KINDS } wait_kind_t;
+
+/* One such wait: its id (0: none running), and whether it has lasted long
+ * enough (LOADING_DELAY_SEC) to be shown. */
+typedef struct {
+    NSUInteger ident;
+    BOOL       slow;
+} loading_wait_t;
+
 @interface FilesBrowserView () <NSTableViewDataSource,
                                 NSTableViewDelegate,
                                 NSTextFieldDelegate,
@@ -670,10 +683,15 @@ mouseDown:(NSEvent *)event
 @property (nonatomic, assign) BOOL                     list_again;
 @property (nonatomic, assign) NSUInteger               search_reading;
 @property (nonatomic, assign) BOOL                     search_again;
-/* Ids begin_loading has handed out, and the newest one not yet ended
- * (0 if none). */
+/* Ids begin_loading: has handed out, the name of the item WAIT_CHECK is
+ * for, the text on the loading card (nil: hidden) and the card. */
 @property (nonatomic, assign) NSUInteger               loading_counter;
-@property (nonatomic, assign) NSUInteger               loading_id;
+@property (nonatomic, copy)   NSString                *check_name;
+@property (nonatomic, copy)   NSString                *loading_text;
+@property (nonatomic, strong) loading_card            *card;
+/* The rows are not current_dir's: it was entered, or a search begun, since
+ * the last listing landed. */
+@property (nonatomic, assign) BOOL                     rows_stale;
 /* Counter that drops navigate_to: checks a newer navigation superseded. */
 @property (nonatomic, assign) NSUInteger               navigate_generation;
 @property (nonatomic, assign) NSUInteger               search_generation;
@@ -786,7 +804,9 @@ fs_event_callback(ConstFSEventStreamRef stream, void *client_info,
 
 /* ── FilesBrowserView ────────────────────────────────────────────────── */
 
-@implementation FilesBrowserView
+@implementation FilesBrowserView {
+    loading_wait_t _waits[WAIT_KINDS];
+}
 
 /*
  * init_with_frame: — builds all subviews.
@@ -821,6 +841,7 @@ init_with_frame:(NSRect)frame
     [self build_table];
     [self build_grid];
     [self place_views];
+    self.card = [[loading_card alloc] init_over:self];
     [self update_sort_indicators];
     [self apply_view_prefs];
     /* Every browser in every window follows the view preferences, wherever
@@ -1465,9 +1486,9 @@ shut_down
     [self stop_watching];
     [self stop_search_query];
     ++self.list_generation;  /* drop any listing still in flight */
-    self.listing    = 0;
-    self.loading_id = 0;
-    [self report_loading:NO];
+    self.listing = 0;
+    for (int kind = 0; kind < WAIT_KINDS; kind++) _waits[kind] = (loading_wait_t){ 0, NO };
+    [self update_loading];
 }
 
 /*
@@ -1632,7 +1653,8 @@ push_history:(NSURL *)url onto:(NSMutableArray<NSURL *> *)stack
  * load_location: — makes url the displayed folder: ends any Spotlight search,
  * starts a listing (which re-targets the watcher and auto-fits when it
  * lands) and notifies the navigation handler. Shared by navigate_to:,
- * go_back and go_forward; does not touch the history stacks.
+ * go_back and go_forward; does not touch the history stacks. A navigate_to:
+ * still looking at its item is dropped: going Back from a slow one stays.
  *
  * A reveal (reveal_items:in_folder:) of items in url is the one thing that
  * survives the arrival: its names were set before this navigation finished,
@@ -1649,11 +1671,15 @@ load_location:(NSURL *)url
     BOOL revealing        = self.reveal_dir && files_same_path(url, self.reveal_dir);
     self.reveal_dir       = nil;
     self.current_dir      = url;
+    self.rows_stale       = YES;
+    self.listing_error    = nil;
     self.auto_fit_pending = YES;
+    ++self.navigate_generation;
     if (!revealing) self.pending_names = nil;
     self.pending_rename   = NO;
     [self reset_folder_sizes];
     [self reload_directory];
+    [self end_loading:_waits[WAIT_CHECK].ident];   /* after the listing's began: see begin_loading: */
 
     if (self.navigation_handler) self.navigation_handler(url);
 }
@@ -1677,7 +1703,8 @@ navigate_to:(NSURL *)url
 {
     if (!url) return;
     NSUInteger generation = ++self.navigate_generation;
-    NSUInteger loading    = [self begin_loading];
+    self.check_name       = url.lastPathComponent;
+    NSUInteger loading    = [self begin_loading:WAIT_CHECK];
     __weak FilesBrowserView *ws = self;
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -1707,6 +1734,12 @@ navigate_to:(NSURL *)url
         dispatch_async(dispatch_get_main_queue(), ^{
             FilesBrowserView *s = ws;
             if (!s || s.is_shut_down) return;
+            if (is_dir.boolValue && generation == s.navigate_generation &&
+                !files_same_path(target, s.current_dir)) {
+                [s push_history:s.current_dir onto:s.back_stack];
+                [s.forward_stack removeAllObjects];
+                [s load_location:target];
+            }
             [s end_loading:loading];
             if (link_errno) {
                 files_show_error([NSString stringWithFormat:
@@ -1719,11 +1752,6 @@ navigate_to:(NSURL *)url
                 } else {
                     [NSWorkspace.sharedWorkspace openURL:target];
                 }
-            } else if (generation == s.navigate_generation &&
-                       !files_same_path(target, s.current_dir)) {
-                [s push_history:s.current_dir onto:s.back_stack];
-                [s.forward_stack removeAllObjects];
-                [s load_location:target];
             }
         });
     });
@@ -1998,7 +2026,7 @@ reload_directory
     NSArray<NSString *> *fit_cols = [self columns_to_fit];
     __weak FilesBrowserView *ws = self;
 
-    NSUInteger loading = [self begin_loading];
+    NSUInteger loading = [self begin_loading:WAIT_LISTING];
     self.listing    = generation;
     self.list_again = NO;
 
@@ -2262,7 +2290,8 @@ show_listing:(NSArray<files_item *> *)items rows:(NSArray<files_item *> *)rows
     }
     self.pending_names = nil;
 
-    self.all_items = items;
+    self.rows_stale = NO;
+    self.all_items  = items;
     if (!rows) {
         rows = listing_rows(items, self.sort_key, self.sort_ascending, self.folders_first,
                             self.git_tracked, self.folder_sizes, [self shows_hidden_items]);
@@ -2341,11 +2370,11 @@ begin_spotlight_search:(NSString *)query
     if (!self.current_dir) return;
 
     self.search_active    = YES;
+    self.rows_stale       = YES;
     self.auto_fit_pending = YES;
     [self set_git_tracked:nil];
-    self.all_items      = @[];
-    self.filtered_items = @[];
-    [self reload_rows];
+    [self clear_rows];
+    [self update_loading];
     [self update_status_bar];
 
     self.search_query = [[NSMetadataQuery alloc] init];
@@ -2693,64 +2722,106 @@ report_status:(NSString *)text
 }
 
 /*
- * begin_loading — starts a file-system wait the user may notice (a
- * navigation check or a listing). Unless end_loading: ends it, or a newer
- * begin_loading supersedes it, within LOADING_DELAY_SEC, loading turns
- * YES — so fast ones never flash the spinner.
+ * begin_loading: — starts a file-system wait the user may notice, in place
+ * of any earlier one of its kind. Unless it is over within
+ * LOADING_DELAY_SEC it is shown (update_loading), so fast ones never flash
+ * the spinner. One that follows a wait already on show is shown at once, or
+ * the card would blink off and on: a listing after a slow look at its
+ * folder, or after another slow listing.
+ *
+ * Inputs:
+ *   kind — what is waited for
  *
  * Output: id to pass to end_loading:.
  */
 - (NSUInteger)
-begin_loading
+begin_loading:(wait_kind_t)kind
 {
-    NSUInteger loading = ++self.loading_counter;
-    self.loading_id    = loading;
+    NSUInteger ident   = ++self.loading_counter;
+    _waits[kind].ident = ident;
+    if (kind == WAIT_LISTING && self.rows_stale && _waits[WAIT_CHECK].slow) _waits[kind].slow = YES;
+    [self update_loading];
+
     __weak FilesBrowserView *ws = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(LOADING_DELAY_SEC * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         FilesBrowserView *s = ws;
-        if (s && s.loading_id == loading) [s report_loading:YES];
+        if (!s || s->_waits[kind].ident != ident) return;
+        s->_waits[kind].slow = YES;
+        [s update_loading];
     });
-    return loading;
+    return ident;
 }
 
 /*
- * end_loading: — ends the wait begin_loading returned loading for; loading
- * turns NO unless a newer one is still running.
+ * end_loading: — ends the wait begin_loading: returned an id for; nothing
+ * happens if a newer one has taken its place.
  *
  * Inputs:
- *   loading — id from begin_loading
+ *   ident — id from begin_loading:
  */
 - (void)
-end_loading:(NSUInteger)loading
+end_loading:(NSUInteger)ident
 {
-    if (loading == 0 || loading != self.loading_id) return;
-    self.loading_id = 0;
-    [self report_loading:NO];
+    for (int kind = 0; kind < WAIT_KINDS; kind++) {
+        if (ident != 0 && _waits[kind].ident == ident) _waits[kind] = (loading_wait_t){ 0, NO };
+    }
+    [self update_loading];
 }
 
 /*
- * report_loading: — records loading and, if it changed, calls
- * loading_handler.
- *
- * Inputs:
- *   loading — YES while a slow navigation check or listing is running
+ * update_loading — shows what the pane is waiting for: the loading card
+ * and the status name the folder being opened, and loading_handler hears
+ * of any wait. Re-listing the folder already shown gets no card, as its
+ * rows are still good. The rows of a folder that has been left are cleared
+ * once the wait for the next is shown: they must not be opened, moved or
+ * deleted under the new folder's name.
  */
 - (void)
-report_loading:(BOOL)loading
+update_loading
 {
+    BOOL entering  = _waits[WAIT_LISTING].slow && self.rows_stale && !self.search_active;
+    NSString *name = _waits[WAIT_CHECK].slow ? self.check_name
+                   : entering ? self.current_dir.lastPathComponent : nil;
+    NSString *text = name ? [NSString stringWithFormat:@"Loading \"%@\"…", name] : nil;
+
+    if (text != self.loading_text && ![text isEqualToString:self.loading_text]) {
+        self.loading_text = text;
+        [self.card show_text:text];
+        [self update_status_bar];
+    }
+    if (entering && self.all_items.count > 0 && !self.rename_url) [self clear_rows];
+
+    BOOL loading = _waits[WAIT_CHECK].slow || _waits[WAIT_LISTING].slow;
     if (_loading == loading) return;
     _loading = loading;
     if (self.loading_handler) self.loading_handler();
 }
 
 /*
- * update_status_bar — reports the item/selection count, why the folder
- * could not be listed, or how many Spotlight matches were not shown.
+ * clear_rows — empties the list and its selection.
+ */
+- (void)
+clear_rows
+{
+    [self.table deselectAll:nil];
+    self.all_items      = @[];
+    self.filtered_items = @[];
+    [self reload_rows];
+}
+
+/*
+ * update_status_bar — reports the folder being waited for, else the
+ * item/selection count, why the folder could not be listed, or how many
+ * Spotlight matches were not shown.
  */
 - (void)
 update_status_bar
 {
+    if (self.loading_text) {
+        [self report_status:self.loading_text];
+        return;
+    }
     if (self.listing_error && !self.search_active) {
         [self report_status:[NSString stringWithFormat:@"\"%@\" could not be read: %@",
                              self.current_dir.lastPathComponent, self.listing_error]];

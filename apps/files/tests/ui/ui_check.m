@@ -35,6 +35,10 @@
  */
 
 #import <Cocoa/Cocoa.h>
+#include <dlfcn.h>
+#include <stdatomic.h>
+#include <sys/attr.h>
+#include <unistd.h>
 
 #import "main_window.h"
 #import "browser_view.h"
@@ -135,6 +139,96 @@ check_snapshots(NSWindow *window, NSString *dir, NSString *name)
 - (void)toggle_view_action:(id)sender;
 - (void)address_bar_action:(NSTextField *)sender;
 @end
+
+/*
+ * shows_text — whether a view or one inside it is a label with a text.
+ *
+ * Inputs:
+ *   root — the view
+ *   text — the text
+ *
+ * Output: YES if a visible label reads so.
+ */
+static BOOL
+shows_text(NSView *root, NSString *text)
+{
+    if (root.hidden) return NO;
+    if ([root isKindOfClass:NSTextField.class] &&
+        [((NSTextField *)root).stringValue isEqualToString:text]) return YES;
+    for (NSView *sub in root.subviews) {
+        if (shows_text(sub, text)) return YES;
+    }
+    return NO;
+}
+
+/* While set, every folder listing waits: a cloud folder not yet fetched. */
+static atomic_bool listings_held;
+
+/*
+ * getattrlistbulk — stands in for the system's, which it calls once
+ * listings are no longer held. Inputs and output are the system call's.
+ */
+int
+getattrlistbulk(int fd, void *attrs, void *buf, size_t size, uint64_t options)
+{
+    while (atomic_load(&listings_held)) usleep(10000);
+    int (*real)(int, void *, void *, size_t, uint64_t) = dlsym(RTLD_NEXT, "getattrlistbulk");
+    return real(fd, attrs, buf, size, options);
+}
+
+/*
+ * check_slow_folder — a folder that takes its time says so in the pane, the
+ * rows of the one before it go, and Back still works meanwhile.
+ *
+ * Inputs:
+ *   folder — the scratch folder, holding "a folder"
+ *   dir    — folder to write the PNGs into
+ */
+static void
+check_slow_folder(NSURL *folder, NSString *dir)
+{
+    @autoreleasepool {
+        FilesMainWindow *controller = [[FilesMainWindow alloc] init_with_url:folder];
+        FilesBrowserView *browser   = controller.active_browser;
+        NSURL *slow                 = [folder URLByAppendingPathComponent:@"a folder"];
+        NSString *text              = @"Loading \"a folder\"…";
+        check_spin(0.6);
+        [browser reveal_items:@[@"notes.txt"] in_folder:folder];
+        check(check_wait(^bool { return browser.selected_urls.count == 1; }, 5.0) && !browser.loading &&
+              !shows_text(browser, text), "slow folder: nothing is said about a fast one");
+
+        atomic_store(&listings_held, true);
+        [browser navigate_to:slow];
+        check(check_wait(^bool { return shows_text(browser, text); }, 5.0) && browser.loading &&
+              [browser.status_text isEqualToString:text], "slow folder: the pane and the status say it is loading");
+        check(browser.selected_urls.count == 0 && !shows_text(browser, @"notes.txt"),
+              "slow folder: the rows of the folder left are gone");
+        check_snapshots(controller.window, dir, @"browser-loading");
+
+        [browser navigate_to:slow];
+        check_spin(0.4);
+        check(shows_text(browser, text), "slow folder: asking for it again leaves it loading");
+        atomic_store(&listings_held, false);
+        check(check_wait(^bool { return !browser.loading; }, 5.0) && !shows_text(browser, text) &&
+              [browser.status_text isEqualToString:@"0 items"], "slow folder: its contents replace the card");
+
+        [browser go_back];
+        check(check_wait(^bool { return shows_text(browser, @"notes.txt"); }, 5.0), "slow folder: Back lists");
+        atomic_store(&listings_held, true);
+        [browser refresh];
+        check(check_wait(^bool { return browser.loading; }, 5.0) && shows_text(browser, @"notes.txt") &&
+              ![browser.status_text hasPrefix:@"Loading"], "slow folder: a slow Reload keeps the rows");
+        [browser navigate_to:slow];
+        check(check_wait(^bool { return shows_text(browser, text); }, 5.0), "slow folder: loading once more");
+        [browser go_back];
+        atomic_store(&listings_held, false);
+        check(check_wait(^bool { return shows_text(browser, @"notes.txt"); }, 5.0) && !shows_text(browser, text) &&
+              [browser.current_url.lastPathComponent isEqualToString:folder.lastPathComponent],
+              "slow folder: Back leaves it before it has loaded");
+        [controller.window close];
+    }
+    check_spin(0.3);
+}
 
 /*
  * check_address_bar — a folder typed into the address bar is shown, a file
@@ -401,27 +495,6 @@ check_panel(NSWindow *window, NSString *label, NSString *dir)
 }
 
 /*
- * shows_text — whether a view or one inside it is a label with a text.
- *
- * Inputs:
- *   root — the view
- *   text — the text
- *
- * Output: YES if a visible label reads so.
- */
-static BOOL
-shows_text(NSView *root, NSString *text)
-{
-    if (root.hidden) return NO;
-    if ([root isKindOfClass:NSTextField.class] &&
-        [((NSTextField *)root).stringValue isEqualToString:text]) return YES;
-    for (NSView *sub in root.subviews) {
-        if (shows_text(sub, text)) return YES;
-    }
-    return NO;
-}
-
-/*
  * check_info_sidebar — an item's facts arrive from the background, a later
  * selection's win over an earlier one's, and several items show their total.
  *
@@ -503,6 +576,7 @@ main(int argc, const char *argv[])
         [NSApp finishLaunching];
 
         check_browser_window(scratch, dir);
+        check_slow_folder(scratch, dir);
         check_grid(scratch, dir);
         check_info_sidebar(scratch);
 

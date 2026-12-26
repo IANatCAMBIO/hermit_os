@@ -133,8 +133,9 @@ NSSet<NSString *> *files_paths_named(NSArray<NSURL *> *items, NSSet<NSString *> 
 
 /*
  * loading — YES while a navigation check or folder listing has been
- * running for longer than a moment (slow or unresponsive volumes, e.g. File Provider mounts); NO
- * once it lands, is superseded or the browser shuts down.
+ * running for longer than a moment (slow or unresponsive volumes, e.g. File
+ * Provider mounts); NO once it lands, is superseded or the browser shuts
+ * down. The view itself shows a card naming the folder being opened.
  */
 @property (nonatomic, assign, readonly) BOOL loading;
 

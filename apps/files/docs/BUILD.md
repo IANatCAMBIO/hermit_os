@@ -228,6 +228,8 @@ src/
 │                             Git column, Spotlight search, history
 ├── grid_view.h/.m          — the same rows as a grid of cards: image
 │                             thumbnails (Quick Look), icons, selection look
+├── loading_card.h/.m       — the "Loading …" card over a pane while a slow
+│                             folder is read
 ├── dir_listing.h/.m        — a folder's contents and every attribute the
 │                             list shows, read in batched getattrlistbulk
 │                             calls (files_item records)
