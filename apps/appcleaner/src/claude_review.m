@@ -28,41 +28,6 @@ parse_json(NSString *text)
 }
 
 /*
- * claude_path — find the Claude Code command.
- *
- * A launched .app inherits only /usr/bin:/bin:/usr/sbin:/sbin, and Claude Code
- * installs itself outside all four, so the usual places are tried first and
- * the user's login shell asked only if none of them has it.
- *
- * Output:
- *   path to the executable, or nil if it is not installed.
- */
-static NSString *
-claude_path(void)
-{
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSArray<NSString *> *candidates = @[
-        @"~/.claude/local/claude", @"~/.local/bin/claude", @"/opt/homebrew/bin/claude",
-        @"/usr/local/bin/claude", @"~/.bun/bin/claude", @"/opt/local/bin/claude",
-    ];
-    NSString *shell = NSProcessInfo.processInfo.environment[@"SHELL"] ?: @"/bin/sh";
-    NSString *found;
-
-    for (NSString *candidate in candidates) {
-        NSString *path = candidate.stringByExpandingTildeInPath;
-
-        if ([fm isExecutableFileAtPath:path]) {
-            return path;
-        }
-    }
-    /* A login shell knows about version managers, which put it anywhere. */
-    found = [shared_subprocess_run(shell, @[ @"-lc", @"command -v claude" ], nil, 20.0, nil, NULL, NULL, NULL)
-                stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    found = [found componentsSeparatedByString:@"\n"].firstObject;
-    return found.length > 0 && [fm isExecutableFileAtPath:found] ? found : nil;
-}
-
-/*
  * review_prompt — the question put to Claude about a scan's findings.
  *
  * Inputs:
@@ -370,7 +335,7 @@ pause_unless_cancelled(NSTimeInterval seconds, shared_progress *progress)
 NSDictionary<NSNumber *, NSDictionary *> *
 claude_review_batch(NSArray<delete_plan *> *plans, NSRange range, shared_progress *progress, NSString **error)
 {
-    NSString *claude = claude_path();
+    NSString *claude = shared_claude_path();
     NSString *answer, *problems = nil;
     BOOL timed_out = NO;
     NSArray *parsed = nil;

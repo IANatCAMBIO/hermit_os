@@ -14,8 +14,9 @@
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 IDENT         = SPARROW
 FRAMEWORKS    = Cocoa NetworkExtension SystemExtensions ServiceManagement Security \
-                SystemConfiguration Carbon UniformTypeIdentifiers
-SHARED_UI     = shared_ui shared_menus shared_tool_panel shared_commands shared_settings shared_sidebar
+                SystemConfiguration Carbon UniformTypeIdentifiers MapKit CoreLocation
+SHARED_UI     = shared_ui shared_menus shared_tool_panel shared_commands shared_settings shared_sidebar \
+                shared_menu_bar shared_subprocess
 # The extension answers only a program signed with its own certificate, and
 # macOS kills one with these entitlements that an Apple Development
 # certificate signed without a provisioning profile.
@@ -37,7 +38,7 @@ LULU_EXT_OBJS    = $(patsubst %.m,build/%.o,$(wildcard vendor/lulu/Extension/*.m
 EXT_SRCS = src/peer_requirement.m
 
 EXT_OBJS = $(LULU_EXT_OBJS) $(LULU_SHARED_OBJS) $(call objects,$(EXT_SRCS))
-OBJS     = $(call objects,$(filter-out $(EXT_SRCS),$(wildcard src/*.m))) $(LULU_SHARED_OBJS) $(SHARED_UI_OBJS)
+OBJS     = $(call objects,$(filter-out $(EXT_SRCS),$(wildcard src/*.[cm]))) $(LULU_SHARED_OBJS) $(SHARED_UI_OBJS)
 # What the tests link: all but main().
 APP_OBJS = $(filter-out build/main.o,$(OBJS))
 

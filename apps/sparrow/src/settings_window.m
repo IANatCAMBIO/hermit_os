@@ -51,6 +51,7 @@ note(NSString *text)
 
 @implementation settings_window {
     firewall *_firewall;
+    threat_list *_threats;
     dispatch_block_t _uninstall;
     NSMutableArray<NSButton *> *_switches;   /* a check box per yes-or-no setting, its key the identifier */
     NSButton *_passive_allow;
@@ -64,19 +65,22 @@ note(NSString *text)
     NSButton *_use_profile;
     NSButton *_delete_profile;
     NSButton *_login;
+    NSButton *_warn;                         /* about known threats */
+    NSTextField *_threat_status;
 }
 
 /*
- * init_with_firewall:uninstall: — see settings_window.h.
+ * init_with_firewall:threats:uninstall: — see settings_window.h.
  */
 - (instancetype)
-init_with_firewall:(firewall *)firewall uninstall:(dispatch_block_t)uninstall
+init_with_firewall:(firewall *)firewall threats:(threat_list *)threats uninstall:(dispatch_block_t)uninstall
 {
     self = [super init];
     if (self == nil) {
         return nil;
     }
     _firewall = firewall;
+    _threats = threats;
     _uninstall = [uninstall copy];
     _switches = [NSMutableArray array];
     [self install_sections:@[
@@ -93,6 +97,8 @@ init_with_firewall:(firewall *)firewall uninstall:(dispatch_block_t)uninstall
     ]];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(firewall_changed:)
                                                name:firewall_changed object:firewall];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(threats_changed:)
+                                               name:threat_list_changed object:threats];
     [self refresh];
     return self;
 }
@@ -196,7 +202,7 @@ buttons:(NSMutableArray<NSButton *> *)buttons
 }
 
 /*
- * list_rows — the block list and the allow list.
+ * list_rows — the block list, the allow list and the known threats.
  *
  * Output:
  *   the rows.
@@ -217,10 +223,20 @@ list_rows
                                                      text:@"Every program may connect to an address in it."
                                                   buttons:buttons]];
     _list_buttons = buttons;
-    return [rows arrayByAddingObject:
+    _warn = [NSButton checkboxWithTitle:@"Warn about known malicious addresses" target:self
+                                 action:@selector(warn_clicked:)];
+    _threat_status = shared_ui_note(@"", shared_settings_text_w() - shared_look_settings_indent);
+    return [rows arrayByAddingObjectsFromArray:@[
         shared_ui_note(@"A list is a text file with a host name or an address on each line; lines that start with # "
                         "are skipped. One at an https:// address is read again every day.",
-                       shared_settings_text_w())];
+                       shared_settings_text_w()),
+        _warn,
+        note(@"A question about an address on a public list of them says so. The list is downloaded from AlienVault "
+              "once a day and searched on this Mac: nothing about your connections is sent."),
+        shared_ui_indented(_threat_status, shared_look_settings_indent),
+        shared_ui_indented([NSButton buttonWithTitle:@"Update Now" target:self action:@selector(update_threats:)],
+                           shared_look_settings_indent),
+    ]];
 }
 
 /*
@@ -283,7 +299,7 @@ general_rows
         note(@"While it is not running nobody can be asked: a new connection is allowed, and gets a rule to look "
               "over later."),
         [self switch_for:PREF_NO_ICON_MODE title:@"Hide the menu bar icon"],
-        note(@"Open " @SPARROW_APP_NAME " again to see its rules."),
+        note(@"Open " @SPARROW_APP_NAME " again to see its window."),
         [self switch_for:PREF_NO_VT_MODE title:@"No VirusTotal link in questions"],
         uninstall,
         note(@"Deletes the rules and settings and removes the network extension from macOS."),
@@ -321,6 +337,30 @@ refresh
     _new_profile.enabled = _add_profile.enabled = on;
     [self refresh_profile_buttons];
     _login.state = shared_login_item_state();
+    [self show_threats];
+}
+
+/*
+ * show_threats — the list of known threats as it is.
+ */
+- (void)
+show_threats
+{
+    _warn.state = _threats.enabled ? NSControlStateValueOn : NSControlStateValueOff;
+    _threat_status.stringValue = _threats.enabled ? [_threats status_text] : @"Not used.";
+    [self fit];
+}
+
+/*
+ * threats_changed: — a list was downloaded, or not.
+ *
+ * Inputs:
+ *   notification — the list's
+ */
+- (void)
+threats_changed:(NSNotification *)notification
+{
+    [self show_threats];
 }
 
 /*
@@ -516,6 +556,32 @@ choose_list:(NSButton *)sender
             [firewall change:@{ key : path }];
         }
     });
+}
+
+/*
+ * warn_clicked: — use the list of known threats, or not.
+ *
+ * Inputs:
+ *   sender — the box
+ */
+- (void)
+warn_clicked:(NSButton *)sender
+{
+    _threats.enabled = sender.state == NSControlStateValueOn;
+}
+
+/*
+ * update_threats: — Update Now.
+ *
+ * Inputs:
+ *   sender — the button
+ */
+- (void)
+update_threats:(id)sender
+{
+    if (_threats.enabled) {
+        [_threats download];
+    }
 }
 
 /*

@@ -233,3 +233,38 @@ shared_subprocess_arguments(NSArray<NSString *> *words)
     }
     return [quoted componentsJoinedByString:@" "];
 }
+
+/*
+ * shared_claude_path — find the Claude Code command.
+ *
+ * A launched .app inherits only /usr/bin:/bin:/usr/sbin:/sbin, and Claude Code
+ * installs itself outside all four, so the usual places are tried first and
+ * the user's login shell asked only if none of them has it.
+ *
+ * Output:
+ *   path to the executable, or nil if it is not installed.
+ */
+NSString *
+shared_claude_path(void)
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray<NSString *> *candidates = @[
+        @"~/.claude/local/claude", @"~/.local/bin/claude", @"/opt/homebrew/bin/claude",
+        @"/usr/local/bin/claude", @"~/.bun/bin/claude", @"/opt/local/bin/claude",
+    ];
+    NSString *shell = NSProcessInfo.processInfo.environment[@"SHELL"] ?: @"/bin/sh";
+    NSString *found;
+
+    for (NSString *candidate in candidates) {
+        NSString *path = candidate.stringByExpandingTildeInPath;
+
+        if ([fm isExecutableFileAtPath:path]) {
+            return path;
+        }
+    }
+    /* A login shell knows about version managers, which put it anywhere. */
+    found = [shared_subprocess_run(shell, @[ @"-lc", @"command -v claude" ], nil, 20.0, nil, NULL, NULL, NULL)
+                stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    found = [found componentsSeparatedByString:@"\n"].firstObject;
+    return found.length > 0 && [fm isExecutableFileAtPath:found] ? found : nil;
+}

@@ -17,9 +17,22 @@
     <string>Copyright © 2026 Ian Campbell. A fork of LuLu, © Objective-See. GPL 3.0.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
-    <!-- A menu bar item: no Dock icon and no place in the ⌘-Tab switcher. -->
+    <!-- A menu bar item: no Dock icon and no place in the ⌘-Tab switcher until
+         a window is open. -->
     <key>LSUIElement</key>
     <true/>
+    <!-- Show on Map asks ip-api.com, whose free service has no https. -->
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSExceptionDomains</key>
+        <dict>
+            <key>ip-api.com</key>
+            <dict>
+                <key>NSExceptionAllowsInsecureHTTPLoads</key>
+                <true/>
+            </dict>
+        </dict>
+    </dict>
     <!-- While Sparrow is not running nobody is asked about a connection, so
          macOS must not end it behind the user's back. -->
     <key>NSSupportsAutomaticTermination</key>

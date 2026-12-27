@@ -6,20 +6,24 @@
 #import <ServiceManagement/ServiceManagement.h>
 
 #import "alert_window.h"
+#import "connections_window.h"
 #import "consts.h"
 #import "firewall.h"
 #import "rules_window.h"
 #import "settings_window.h"
 #import "shared_commands.h"
+#import "shared_menu_bar.h"
 #import "shared_menus.h"
 #import "shared_tool_panel.h"
 #import "shared_ui.h"
+#import "threat_list.h"
 
 #include "look.h"
 
-/* Every command: the menus and the rules window's toolbar are made of it. */
+/* Every command: the menus and the windows' toolbars are made of it. */
 static const shared_command_t commands[] = {
     { @"toggle-firewall", @"Turn Firewall On", @"", 0, SharedCommandScopeApp, @"shield.slash", nil },
+    { @"show-connections", @"Show Connections", @"1", NSEventModifierFlagCommand, SharedCommandScopeApp, nil, nil },
     { @"show-rules", @"Show Rules", @"0", NSEventModifierFlagCommand, SharedCommandScopeApp, nil, nil },
     { @"add-rule", @"Add Rule…", @"n", NSEventModifierFlagCommand, SharedCommandScopeApp, @"plus",
       @"Add a rule" },
@@ -41,24 +45,36 @@ static const shared_command_t commands[] = {
     { @"show-in-finder", @"Show Program in Finder", @"", 0, SharedCommandScopeWindow, nil, nil },
     { @"toggle-sidebar", @"Hide Sidebar", @"s", NSEventModifierFlagCommand | NSEventModifierFlagControl,
       SharedCommandScopeWindow, @"sidebar.left", nil },
+    { @"pause-connections", @"Pause", @"", 0, SharedCommandScopeWindow, @"pause.fill",
+      @"Stop or go on reading the connections" },
+    { @"clear-closed", @"Remove Closed Connections", @"k", NSEventModifierFlagCommand, SharedCommandScopeWindow,
+      @"trash", nil },
+    { @"expand-all", @"Expand All", @"", 0, SharedCommandScopeWindow, @"rectangle.expand.vertical", nil },
+    { @"collapse-all", @"Collapse All", @"", 0, SharedCommandScopeWindow, @"rectangle.compress.vertical", nil },
+    { @"toggle-inspector", @"Hide Inspector", @"i", NSEventModifierFlagCommand | NSEventModifierFlagOption,
+      SharedCommandScopeWindow, @"sidebar.right", nil },
     { @"find", @"Find…", @"f", NSEventModifierFlagCommand, SharedCommandScopeWindow, nil, nil },
 };
 
 static NSString *const about_motto = @"Decides which programs may use the network.\nA fork of LuLu by Objective-See.";
 
 @interface app_delegate () <NSUserInterfaceValidations, NSMenuDelegate>
+@property (nonatomic, readonly) connections_window *connections;
+@property (nonatomic, readonly) rules_window *rules;
 @end
 
 @implementation app_delegate {
     firewall *_firewall;
     alert_window *_alerts;
+    threat_list *_threats;
+    connections_window *_connections;   /* these three nil until first shown */
     rules_window *_rules;
-    settings_window *_settings;     /* nil until first shown */
-    NSStatusItem *_status_item;
-    NSMenuItem *_state_line;        /* the item's menu, from the top */
+    settings_window *_settings;
+    shared_menu_bar_item *_status_item;
+    NSMenuItem *_state_line;            /* the item's menu, from the top */
     NSMenuItem *_problem_line;
     NSMenu *_profile_menu;
-    firewall_state _state;          /* the one last told of */
+    firewall_state _state;              /* the one last told of */
 }
 
 /* ── Launch ────────────────────────────────────────────────────────────── */
@@ -79,15 +95,16 @@ applicationDidFinishLaunching:(NSNotification *)notification
     shared_commands_install(commands, sizeof(commands) / sizeof(commands[0]));
     shared_ui_quit_on_signals(nil);
     _firewall = [[firewall alloc] init_with_engine:engine filter:[[filter_control alloc] init]];
-    _alerts = [[alert_window alloc] init_with_firewall:_firewall];
+    _threats = [[threat_list alloc] init_with_file:threat_list_file()];
+    _alerts = [[alert_window alloc] init_with_firewall:_firewall threats:_threats];
     weak_alerts = _alerts;
-    _rules = [[rules_window alloc] init_with_firewall:_firewall];
     engine.alert_handler = ^(NSDictionary *alert, void (^reply)(NSDictionary *)) {
         [weak_alerts ask:alert reply:reply];
     };
     engine.lost_handler = ^{ [weak_alerts drop_all]; };
     [self build_menu_bar];
     [self build_status_item];
+    [_threats start];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(firewall_changed:)
                                                name:firewall_changed object:_firewall];
     [self show_state];
@@ -138,7 +155,8 @@ ask_for_setup
 
 /*
  * applicationShouldHandleReopen:hasVisibleWindows: — the app was opened
- * again: show the rules, the only way in while the menu bar icon is hidden.
+ * again: show the main window, the only way in while the menu bar icon is
+ * hidden.
  *
  * Inputs:
  *   app     — the application
@@ -150,32 +168,67 @@ ask_for_setup
 - (BOOL)
 applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible
 {
-    [_rules show];
+    [_status_item show_window];
     return NO;
+}
+
+/* ── The windows ───────────────────────────────────────────────────────── */
+
+/*
+ * connections — the main window, made when it is first wanted.
+ *
+ * Output:
+ *   its controller.
+ */
+- (connections_window *)
+connections
+{
+    if (_connections == nil) {
+        _connections = [[connections_window alloc] init];
+    }
+    return _connections;
+}
+
+/*
+ * rules — the rules window, the same.
+ *
+ * Output:
+ *   its controller.
+ */
+- (rules_window *)
+rules
+{
+    if (_rules == nil) {
+        _rules = [[rules_window alloc] init_with_firewall:_firewall];
+    }
+    return _rules;
 }
 
 /* ── The menus ─────────────────────────────────────────────────────────── */
 
 /*
- * build_status_item — the sparrow in the menu bar and its menu.
+ * build_status_item — the sparrow in the menu bar: a click shows or hides the
+ * connections, a right click opens this menu.
  */
 - (void)
 build_status_item
 {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@SPARROW_APP_NAME];
     NSMenuItem *profiles;
+    __weak app_delegate *weak_self = self;
 
     _state_line = [menu addItemWithTitle:@"" action:NULL keyEquivalent:@""];
     _problem_line = [menu addItemWithTitle:@"What Went Wrong…" action:@selector(show_problem:) keyEquivalent:@""];
     _problem_line.target = self;
-    shared_command_add_items(menu, @[ @"toggle-firewall", shared_command_rule, @"show-rules", @"add-rule" ]);
+    shared_command_add_items(menu, @[ @"toggle-firewall", shared_command_rule, @"show-connections", @"show-rules",
+                                      @"add-rule" ]);
     profiles = [menu addItemWithTitle:@"Profile" action:NULL keyEquivalent:@""];
     _profile_menu = profiles.submenu = [[NSMenu alloc] initWithTitle:@"Profile"];
     _profile_menu.delegate = self;
     shared_command_add_items(menu, @[ shared_command_rule, @"settings", @"about", shared_command_rule, @"quit" ]);
-    _status_item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+    _status_item = [[shared_menu_bar_item alloc] init_with_menu:menu
+                                                         window:^{ return [weak_self connections].window; }];
     _status_item.button.image = shared_ui_app_icon(@"menu_bar_icon.png", look_menu_bar_icon);
-    _status_item.menu = menu;
 }
 
 /*
@@ -198,9 +251,12 @@ build_menu_bar
     edit_menu = shared_menu_add(bar, @"Edit");
     shared_menu_add_edit_items(edit_menu);
     shared_command_add_items(edit_menu, @[ shared_command_rule, @"find" ]);
-    shared_command_add_items(shared_menu_add(bar, @"View"), @[ @"toggle-sidebar" ]);
+    shared_command_add_items(shared_menu_add(bar, @"View"),
+                             @[ @"toggle-sidebar", @"toggle-inspector", shared_command_rule, @"expand-all",
+                                @"collapse-all", shared_command_rule, @"pause-connections", @"clear-closed" ]);
     shared_menu_add_window_menu(bar, @[
         shared_menu_item(@"Close", @selector(performClose:), @"w", NSEventModifierFlagCommand),
+        shared_command_menu_item(@"show-connections", nil),
         shared_command_menu_item(@"show-rules", nil),
     ]);
     NSApp.mainMenu = bar;
@@ -342,7 +398,7 @@ tell_of_away_rules
                            symbol:@"shield" buttons:@[ @"Show Rules", @"Close" ] destructive:-1 over:nil
                           handler:^(NSInteger index) {
         if (index == 0) {
-            [self->_rules show_kind:RULE_TYPE_PASSIVE];
+            [self.rules show_kind:RULE_TYPE_PASSIVE];
         }
     }];
 }
@@ -371,12 +427,21 @@ run_toggle_firewall(id target, id sender)
 }
 
 /*
+ * run_show_connections — Show Connections.
+ */
+static void
+run_show_connections(id target, id sender)
+{
+    [((app_delegate *)target)->_status_item show_window];
+}
+
+/*
  * run_show_rules — Show Rules.
  */
 static void
 run_show_rules(id target, id sender)
 {
-    [((app_delegate *)target)->_rules show];
+    [((app_delegate *)target).rules show];
 }
 
 /*
@@ -385,7 +450,7 @@ run_show_rules(id target, id sender)
 static void
 run_add_rule(id target, id sender)
 {
-    [((app_delegate *)target)->_rules add_rule];
+    [((app_delegate *)target).rules add_rule];
 }
 
 /*
@@ -394,7 +459,7 @@ run_add_rule(id target, id sender)
 static void
 run_import(id target, id sender)
 {
-    [((app_delegate *)target)->_rules import_rules];
+    [((app_delegate *)target).rules import_rules];
 }
 
 /*
@@ -403,7 +468,7 @@ run_import(id target, id sender)
 static void
 run_export(id target, id sender)
 {
-    [((app_delegate *)target)->_rules export_rules];
+    [((app_delegate *)target).rules export_rules];
 }
 
 /*
@@ -412,7 +477,7 @@ run_export(id target, id sender)
 static void
 run_clean_up(id target, id sender)
 {
-    [((app_delegate *)target)->_rules clean_up_rules];
+    [((app_delegate *)target).rules clean_up_rules];
 }
 
 /*
@@ -439,7 +504,7 @@ run_settings(id target, id sender)
     app_delegate *app = target;
 
     if (app->_settings == nil) {
-        app->_settings = [[settings_window alloc] init_with_firewall:app->_firewall
+        app->_settings = [[settings_window alloc] init_with_firewall:app->_firewall threats:app->_threats
                                                            uninstall:^{ [app ask_to_uninstall]; }];
     }
     [NSApp activate];
@@ -526,16 +591,17 @@ profile_look(id target, id item, SharedCommandState *state)
 }
 
 static const shared_command_handler_t handlers[] = {
-    { @"toggle-firewall", run_toggle_firewall, firewall_look },
-    { @"show-rules",      run_show_rules,      NULL },
-    { @"add-rule",        run_add_rule,        is_on },
-    { @"import-rules",    run_import,          is_on },
-    { @"export-rules",    run_export,          is_on },
-    { @"clean-up-rules",  run_clean_up,        is_on },
-    { @"use-profile",     run_use_profile,     profile_look },
-    { @"settings",        run_settings,        NULL },
-    { @"about",           run_about,           NULL },
-    { @"quit",            run_quit,            NULL },
+    { @"toggle-firewall",  run_toggle_firewall,  firewall_look },
+    { @"show-connections", run_show_connections, NULL },
+    { @"show-rules",       run_show_rules,       NULL },
+    { @"add-rule",         run_add_rule,         is_on },
+    { @"import-rules",     run_import,           is_on },
+    { @"export-rules",     run_export,           is_on },
+    { @"clean-up-rules",   run_clean_up,         is_on },
+    { @"use-profile",      run_use_profile,      profile_look },
+    { @"settings",         run_settings,         NULL },
+    { @"about",            run_about,            NULL },
+    { @"quit",             run_quit,             NULL },
 };
 static const size_t handler_count = sizeof(handlers) / sizeof(handlers[0]);
 

@@ -44,3 +44,13 @@ NSString *shared_subprocess_quote(NSString *text);
  *   the words quoted and separated by spaces; "" for none.
  */
 NSString *shared_subprocess_arguments(NSArray<NSString *> *words);
+
+/*
+ * shared_claude_path — find the Claude Code command, in the places it is
+ * installed to or, failing those, by asking the user's login shell.
+ *
+ * Output:
+ *   path to the executable, or nil if it is not installed. Can run a program:
+ *   call it off the main thread.
+ */
+NSString *shared_claude_path(void);

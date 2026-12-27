@@ -3,6 +3,7 @@
  */
 #import "rules_window.h"
 
+#import "program_files.h"
 #import "rule_files.h"
 #import "rule_list.h"
 #import "rule_panels.h"
@@ -11,6 +12,7 @@
 #import "shared_commands.h"
 #import "shared_tool_panel.h"
 #import "shared_ui.h"
+#import "window_parts.h"
 
 #include "look.h"
 
@@ -64,17 +66,11 @@ load_icons(NSArray<Rule *> *rules)
         /* A program inside an app has the app's icon; programs in a folder,
          * the folder's. */
         NSString *file = rule.isDirectory.boolValue ? rule.path.stringByDeletingLastPathComponent : rule.path;
-        NSRange app = file == nil ? NSMakeRange(NSNotFound, 0) : [file rangeOfString:@".app/"];
-        NSImage *icon;
 
         if (file == nil || icons[rule.path] != nil) {
             continue;
         }
-        icon = [[NSWorkspace.sharedWorkspace iconForFile:app.location == NSNotFound
-                                                             ? file
-                                                             : [file substringToIndex:NSMaxRange(app) - 1]] copy];
-        icon.size = NSMakeSize(look_row_icon, look_row_icon);
-        icons[rule.path] = icon;
+        icons[rule.path] = program_icon(program_app(file));
     }
     return icons;
 }
@@ -110,7 +106,6 @@ init_with_firewall:(firewall *)firewall
                                                              NSWindowStyleMaskMiniaturizable |
                                                              NSWindowStyleMaskResizable
                                                      backing:NSBackingStoreBuffered defer:YES];
-    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"sparrow.rules"];
 
     self = [super initWithWindow:window];
     if (self == nil) {
@@ -118,21 +113,9 @@ init_with_firewall:(firewall *)firewall
     }
     _firewall = firewall;
     _all = _rows = @[];
-    window.title = @"Rules";
-    window.releasedWhenClosed = NO;
-    window.delegate = self;
-    window.tabbingMode = NSWindowTabbingModeDisallowed;
     window.contentMinSize = NSMakeSize(look_window_min_w, look_window_min_h);
-    window.toolbarStyle = NSWindowToolbarStyleExpanded;
-    toolbar.delegate = self;
-    toolbar.displayMode = NSToolbarDisplayModeIconOnly;
-    toolbar.allowsUserCustomization = NO;
-    window.toolbar = toolbar;
+    list_window_set_up(window, @"Rules", @"rules", self);
     [self build_content];
-    if (![window setFrameUsingName:@"rules"]) {
-        [window center];
-    }
-    window.frameAutosaveName = @"rules";
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(firewall_changed:)
                                                name:firewall_changed object:firewall];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rules_changed:)
@@ -148,10 +131,7 @@ init_with_firewall:(firewall *)firewall
 build_content
 {
     __weak rules_window *weak_self = self;
-    NSView *content = self.window.contentView;
     NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
-    NSBox *line = [[NSBox alloc] initWithFrame:NSZeroRect];
-    NSLayoutGuide *bar = [[NSLayoutGuide alloc] init];
     CGFloat sidebar_w = [NSUserDefaults.standardUserDefaults doubleForKey:sidebar_w_key];
 
     _sidebar = [[rule_sidebar alloc] init];
@@ -171,33 +151,7 @@ build_content
     _sidebar_item.holdingPriority = NSLayoutPriorityDefaultLow + 1;
     [_split addSplitViewItem:_sidebar_item];
     [_split addSplitViewItem:shared_ui_pane_item(scroll, look_pane_min_w)];
-    _split.view.translatesAutoresizingMaskIntoConstraints = NO;
-    line.boxType = NSBoxSeparator;
-    line.translatesAutoresizingMaskIntoConstraints = NO;
-    [content addSubview:_split.view];
-    [content addSubview:line];
-    [content addLayoutGuide:bar];
-    _status = shared_ui_status_label(content, bar.centerYAnchor, NSTextAlignmentLeft);
-    _message = shared_ui_status_label(content, bar.centerYAnchor, NSTextAlignmentRight);
-    [NSLayoutConstraint activateConstraints:@[
-        [_split.view.topAnchor constraintEqualToAnchor:content.topAnchor],
-        [_split.view.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
-        [_split.view.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
-        [_split.view.bottomAnchor constraintEqualToAnchor:line.topAnchor],
-        [line.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
-        [line.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
-        [line.heightAnchor constraintEqualToConstant:1],
-        [line.bottomAnchor constraintEqualToAnchor:bar.topAnchor],
-        [bar.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
-        [bar.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
-        [bar.heightAnchor constraintEqualToConstant:shared_look_status_h],
-        [bar.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
-        [_status.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:shared_look_status_inset],
-        [_message.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor constant:-shared_look_status_inset],
-        [_message.leadingAnchor constraintGreaterThanOrEqualToAnchor:_status.trailingAnchor
-                                                            constant:shared_look_status_inset],
-    ]];
-    [content layoutSubtreeIfNeeded];
+    list_window_fill(self.window, _split.view, &_status, &_message);
     [_split.splitView setPosition:sidebar_w > 0 ? sidebar_w : shared_look_sidebar_w ofDividerAtIndex:0];
 }
 
@@ -395,36 +349,11 @@ numberOfRowsInTableView:(NSTableView *)table
 - (NSView *)
 tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(NSInteger)row
 {
-    NSTableCellView *cell = [table makeViewWithIdentifier:column.identifier owner:nil];
     BOOL has_icon = [column.identifier isEqualToString:rule_column_program];
+    NSTableCellView *cell = list_cell(table, column.identifier, has_icon);
     Rule *rule = _rows[(NSUInteger)row];
     BOOL blocks = rule.action.integerValue != RULE_STATE_ALLOW;
 
-    if (cell == nil) {
-        NSTextField *text = [NSTextField labelWithString:@""];
-
-        cell = [[NSTableCellView alloc] initWithFrame:NSZeroRect];
-        cell.identifier = column.identifier;
-        text.font = [NSFont systemFontOfSize:shared_look_ui_font];
-        text.lineBreakMode = NSLineBreakByTruncatingMiddle;
-        text.translatesAutoresizingMaskIntoConstraints = NO;
-        [cell addSubview:text];
-        cell.textField = text;
-        if (has_icon) {
-            NSImageView *icon = shared_ui_image_view(nil, look_row_icon, look_row_icon);
-
-            icon.translatesAutoresizingMaskIntoConstraints = NO;
-            [cell addSubview:icon];
-            cell.imageView = icon;
-            [icon.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:shared_look_cell_pad_h].active = YES;
-            [icon.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor].active = YES;
-            [text.leadingAnchor constraintEqualToAnchor:icon.trailingAnchor constant:look_cell_gap].active = YES;
-        } else {
-            [text.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:shared_look_cell_pad_h].active = YES;
-        }
-        [text.trailingAnchor constraintEqualToAnchor:cell.trailingAnchor constant:-shared_look_cell_pad_h].active = YES;
-        [text.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor].active = YES;
-    }
     cell.textField.stringValue = rule_list_cell(rule, column.identifier);
     cell.textField.textColor = rule.isDisabled.boolValue ? NSColor.tertiaryLabelColor
                              : blocks && [column.identifier isEqualToString:rule_column_action] ? NSColor.systemRedColor
@@ -968,13 +897,8 @@ willBeInsertedIntoToolbar:(BOOL)inserted
     if (![ident isEqualToString:search_ident]) {
         return shared_command_toolbar_item(ident);
     }
-    item = [[NSSearchToolbarItem alloc] initWithItemIdentifier:ident];
-    item.preferredWidthForSearchField = shared_look_toolbar_search_w;
+    item = list_window_search_item(ident, self);
     _search = item.searchField;
-    _search.placeholderString = @"Search";
-    _search.focusRingType = NSFocusRingTypeNone;
-    _search.delegate = self;
-    [_search.widthAnchor constraintLessThanOrEqualToConstant:shared_look_toolbar_search_w].active = YES;
     return item;
 }
 

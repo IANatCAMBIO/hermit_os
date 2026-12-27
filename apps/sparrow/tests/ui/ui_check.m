@@ -1,12 +1,13 @@
 /*
  * ui_check.m — Sparrow's windows built in-process on the stand-in engine:
- * the rules window's chrome and commands, the question about a connection,
+ * the connections (this Mac's own, for want of others), the rules window's chrome and commands, the question about a connection,
  * the dialogs and Settings, with light and dark PNG snapshots.  Needs no
  * Screen Recording or Accessibility permission.
  *
  *   ui_check <snapshot dir>
  */
 #import "alert_window.h"
+#import "connections_window.h"
 #import "firewall.h"
 #import "rule_list.h"
 #import "rule_panels.h"
@@ -18,7 +19,7 @@
 
 static const double wait_limit = 8.0;
 
-/* The commands the rules window's toolbar and table need; the app's own
+/* The commands the windows' toolbars and tables need; the app's own
  * table is private to its delegate, which would start a real firewall. */
 static const shared_command_t commands[] = {
     { @"toggle-firewall", @"Turn Firewall Off", @"", 0, SharedCommandScopeApp, @"shield.fill", nil },
@@ -29,21 +30,26 @@ static const shared_command_t commands[] = {
     { @"program-details", @"Program Details", @"", 0, SharedCommandScopeWindow, @"info.circle", nil },
     { @"show-in-finder", @"Show Program in Finder", @"", 0, SharedCommandScopeWindow, nil, nil },
     { @"toggle-sidebar", @"Hide Sidebar", @"", 0, SharedCommandScopeWindow, @"sidebar.left", nil },
+    { @"pause-connections", @"Pause", @"", 0, SharedCommandScopeWindow, @"pause.fill", nil },
+    { @"clear-closed", @"Remove Closed Connections", @"", 0, SharedCommandScopeWindow, @"trash", nil },
+    { @"expand-all", @"Expand All", @"", 0, SharedCommandScopeWindow, @"rectangle.expand.vertical", nil },
+    { @"collapse-all", @"Collapse All", @"", 0, SharedCommandScopeWindow, @"rectangle.compress.vertical", nil },
+    { @"toggle-inspector", @"Hide Inspector", @"", 0, SharedCommandScopeWindow, @"sidebar.right", nil },
 };
 
 /*
- * run — run one of the rules window's commands.
+ * run — run one of a window's commands.
  *
  * Inputs:
- *   rules — its controller
- *   ident — the command
+ *   window — its controller
+ *   ident  — the command
  */
 static void
-run(rules_window *rules, NSString *ident)
+run(NSWindowController *window, NSString *ident)
 {
     NSMenuItem *item = shared_command_menu_item(ident, nil);
 
-    [rules tryToPerform:item.action with:item];
+    [window tryToPerform:item.action with:item];
 }
 
 /*
@@ -66,6 +72,45 @@ seed(fake_engine *engine)
     fake_rule(engine, @"/usr/bin/ssh", @"*.example.net", @"22", RULE_TYPE_USER, RULE_STATE_ALLOW);
     fake_rule(engine, @"/opt/tools/*", @"*", @"*", RULE_TYPE_USER, RULE_STATE_BLOCK);
     fake_rule(engine, @"/usr/bin/python3", @"*", @"*", RULE_TYPE_PASSIVE, RULE_STATE_ALLOW);
+}
+
+/*
+ * check_connections — the main window: chrome, reading while it is open, and
+ * letting go of the list when it closes.
+ *
+ * Inputs:
+ *   dir — the snapshots' folder
+ */
+static void
+check_connections(NSString *dir)
+{
+    connections_window *connections = [[connections_window alloc] init];
+    NSWindow *window = connections.window;
+    NSOutlineView *outline = find(window.contentView, NSOutlineView.class, nil);
+
+    check((window.styleMask & NSWindowStyleMaskTitled) != 0 && !window.titlebarAppearsTransparent,
+          "connections: a real title bar");
+    check(window.toolbarStyle == NSWindowToolbarStyleExpanded && !window.toolbar.allowsUserCustomization,
+          "connections: an expanded, fixed toolbar");
+    check(outline.numberOfRows == 0, "connections: nothing is read before it opens");
+    [NSApp activate];
+    [window makeKeyAndOrderFront:nil];
+    if ((window.occlusionState & NSWindowOcclusionStateVisible) != 0 || check_wait(^bool {
+            return (window.occlusionState & NSWindowOcclusionStateVisible) != 0;
+        }, wait_limit)) {
+        check(check_wait(^bool { return outline.numberOfRows > 0; }, wait_limit), "connections: a row per program");
+        run(connections, @"expand-all");
+        [outline selectRowIndexes:[NSIndexSet indexSetWithIndex:1] byExtendingSelection:NO];
+        check(find(window.contentView, NSButton.class, @"Show on Map") != nil &&
+              find(window.contentView, NSButton.class, @"Summarize with Claude") != nil,
+              "connections: looking up waits for a click");
+        run(connections, @"pause-connections");
+        snapshot(window, dir, @"connections");
+    } else {
+        printf("skip connections: the screen is locked or off\n");
+    }
+    [window close];
+    check(outline.numberOfRows == 0, "connections: let go of when it closes");
 }
 
 /*
@@ -138,17 +183,18 @@ check_rules(firewall *wall, fake_engine *engine, NSString *dir)
 }
 
 /*
- * check_alert — two questions, one after the other.
+ * check_alert — two questions, one after the other, and one about a known
+ * threat.
  *
  * Inputs:
- *   wall   — the firewall, on
- *   engine — its engine
- *   dir    — the snapshots' folder
+ *   wall    — the firewall, on
+ *   threats — the known threats, with 198.51.100.7 among them
+ *   dir     — the snapshots' folder
  */
 static void
-check_alert(firewall *wall, fake_engine *engine, NSString *dir)
+check_alert(firewall *wall, threat_list *threats, NSString *dir)
 {
-    alert_window *alerts = [[alert_window alloc] init_with_firewall:wall];
+    alert_window *alerts = [[alert_window alloc] init_with_firewall:wall threats:threats];
     __block NSDictionary *first = nil;
     __block NSDictionary *second = nil;
     NSMutableDictionary *alert = [@{
@@ -168,6 +214,7 @@ check_alert(firewall *wall, fake_engine *engine, NSString *dir)
     check((alerts.window.styleMask & NSWindowStyleMaskClosable) == 0, "alert: no close box");
     check(!((NSButton *)find(alerts.window.contentView, NSButton.class, @"Allow")).keyEquivalent.length,
           "alert: Return does not allow");
+    check(find(alerts.window.contentView, NSBox.class, nil) == nil, "alert: no warning");
     snapshot(alerts.window, dir, @"alert");
     [find(alerts.window.contentView, NSButton.class, @"Block") performClick:nil];
     check([first[KEY_ACTION] integerValue] == RULE_STATE_BLOCK && first != nil, "alert: Block");
@@ -179,20 +226,26 @@ check_alert(firewall *wall, fake_engine *engine, NSString *dir)
     [alerts ask:alert reply:^(NSDictionary *answer) {}];
     [alerts drop_all];
     check(!alerts.window.visible, "alert: dropped");
+    alert[KEY_HOST] = @"198.51.100.7";
+    [alerts ask:alert reply:^(NSDictionary *answer) {}];
+    check(find(alerts.window.contentView, NSBox.class, nil) != nil, "alert: a known threat has a warning");
+    snapshot(alerts.window, dir, @"alert-threat");
+    [alerts drop_all];
 }
 
 /*
  * check_settings — each section of Settings.
  *
  * Inputs:
- *   wall   — the firewall, on
- *   engine — its engine
- *   dir    — the snapshots' folder
+ *   wall    — the firewall, on
+ *   threats — the known threats
+ *   dir     — the snapshots' folder
  */
 static void
-check_settings(firewall *wall, fake_engine *engine, NSString *dir)
+check_settings(firewall *wall, threat_list *threats, NSString *dir)
 {
-    settings_window *settings = [[settings_window alloc] init_with_firewall:wall uninstall:^{}];
+    settings_window *settings = [[settings_window alloc] init_with_firewall:wall threats:threats
+                                                                  uninstall:^{}];
 
     [settings showWindow:nil];
     for (NSString *ident in @[ @"allowed", @"modes", @"lists", @"profiles", @"general" ]) {
@@ -224,6 +277,8 @@ main(int argc, const char *argv[])
         fake_engine *engine = [[fake_engine alloc] init];
         fake_filter *filter = [[fake_filter alloc] init];
         firewall *wall = [[firewall alloc] init_with_engine:engine filter:filter];
+        NSString *list = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+        threat_list *threats = [[threat_list alloc] init_with_file:list];
         NSString *dir;
 
         if (argc != 2) {
@@ -237,9 +292,15 @@ main(int argc, const char *argv[])
         seed(engine);
         [engine.names addObjectsFromArray:@[ @"Café", @"Home" ]];
         [wall turn_on:@{ PREF_ALLOW_APPLE : @YES, PREF_ALLOW_DNS : @YES, PREF_ALLOW_LOCALHOST : @YES }];
+        [@{ @"name" : @"Test List", @"fetched" : [NSDate date], @"addresses" : @[ @"198.51.100.7" ] }
+            writeToFile:list atomically:YES];
+        [threats start];
+        check(check_wait(^bool { return [threats contains:@"198.51.100.7"]; }, wait_limit), "threats: loaded");
+        check_connections(dir);
         check_rules(wall, engine, dir);
-        check_alert(wall, engine, dir);
-        check_settings(wall, engine, dir);
+        check_alert(wall, threats, dir);
+        check_settings(wall, threats, dir);
+        [NSFileManager.defaultManager removeItemAtPath:list error:NULL];
     }
     return check_result();
 }

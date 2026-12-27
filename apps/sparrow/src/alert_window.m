@@ -65,8 +65,57 @@ row(NSArray<NSView *> *views)
     return stack;
 }
 
+/*
+ * warning — that an address is a known threat: a red box.
+ *
+ * Inputs:
+ *   address — the address
+ *   list    — the name of the list that has it
+ *   width   — how wide to make it
+ *
+ * Output:
+ *   the box.
+ */
+static NSView *
+warning(NSString *address, NSString *list, CGFloat width)
+{
+    NSImageView *sign = shared_ui_image_view(shared_ui_symbol(@"exclamationmark.octagon.fill", look_warning_icon),
+                                             look_warning_icon, look_warning_icon);
+    CGFloat text_w = width - 2 * look_warning_pad - look_warning_icon - look_alert_gap;
+    NSTextField *title = shared_ui_heading(@"Known malicious address");
+    NSTextField *text = shared_ui_note([NSString stringWithFormat:@"%@ is on “%@”, a public list of addresses used "
+                                                                   "for attacks and abuse. Block it unless you are "
+                                                                   "sure of it.", address, list], text_w);
+    NSStackView *parts = [NSStackView stackViewWithViews:@[
+        sign, shared_ui_vstack(@[ title, text ], look_form_gap / 2)
+    ]];
+    NSBox *box = [[NSBox alloc] initWithFrame:NSZeroRect];
+
+    sign.contentTintColor = title.textColor = NSColor.systemRedColor;
+    text.textColor = NSColor.labelColor;
+    parts.spacing = look_alert_gap;
+    parts.translatesAutoresizingMaskIntoConstraints = NO;
+    box.boxType = NSBoxCustom;
+    box.titlePosition = NSNoTitle;
+    box.borderColor = NSColor.systemRedColor;
+    box.fillColor = [NSColor.systemRedColor colorWithAlphaComponent:look_warning_tint];
+    box.cornerRadius = look_warning_r;
+    box.contentViewMargins = NSZeroSize;
+    box.translatesAutoresizingMaskIntoConstraints = NO;
+    [box.contentView addSubview:parts];
+    [NSLayoutConstraint activateConstraints:@[
+        [parts.topAnchor constraintEqualToAnchor:box.topAnchor constant:look_warning_pad],
+        [parts.leadingAnchor constraintEqualToAnchor:box.leadingAnchor constant:look_warning_pad],
+        [parts.bottomAnchor constraintEqualToAnchor:box.bottomAnchor constant:-look_warning_pad],
+        [box.widthAnchor constraintEqualToConstant:width],
+    ]];
+    return box;
+}
+
 @implementation alert_window {
     firewall *_firewall;
+    threat_list *_threats;
+    BOOL _warned;                                   /* the question on screen has the warning */
     NSMutableArray<alert_question *> *_questions;   /* the first is the one on screen */
     NSPopUpButton *_scope;
     NSPopUpButton *_duration;
@@ -76,10 +125,10 @@ row(NSArray<NSView *> *views)
 }
 
 /*
- * init_with_firewall: — see alert_window.h.
+ * init_with_firewall:threats: — see alert_window.h.
  */
 - (instancetype)
-init_with_firewall:(firewall *)firewall
+init_with_firewall:(firewall *)firewall threats:(threat_list *)threats
 {
     /* A panel that takes no key presses until it is clicked: a question that
      * comes up while the user types must not be answered by what they type,
@@ -95,6 +144,7 @@ init_with_firewall:(firewall *)firewall
         return nil;
     }
     _firewall = firewall;
+    _threats = threats;
     _questions = [NSMutableArray array];
     window.releasedWhenClosed = NO;
     window.level = NSStatusWindowLevel;
@@ -102,7 +152,24 @@ init_with_firewall:(firewall *)firewall
     window.becomesKeyOnlyIfNeeded = YES;
     window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
                                 NSWindowCollectionBehaviorFullScreenAuxiliary;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(threats_changed:)
+                                               name:threat_list_changed object:threats];
     return self;
+}
+
+/*
+ * threats_changed: — a new list: it may have the address of the question that
+ * is on screen, as when the first one arrives just after login.
+ *
+ * Inputs:
+ *   notification — the list's
+ */
+- (void)
+threats_changed:(NSNotification *)notification
+{
+    if (!_warned && [_threats contains:_questions.firstObject.alert[KEY_HOST]]) {
+        [self show_question];
+    }
 }
 
 /*
@@ -169,8 +236,8 @@ show_question
 }
 
 /*
- * build_content: — a question: the program and where it connects, what is
- * known of it, what the rule is to cover, and Allow and Block.
+ * build_content: — a question: the program and where it connects, a warning
+ * if that is a known threat, what is known of it, what the rule is to cover, and Allow and Block.
  *
  * Inputs:
  *   alert — the engine's alert
@@ -194,6 +261,7 @@ build_content:(NSDictionary *)alert
     NSStackView *head;
     NSStackView *buttons;
     NSStackView *column;
+    NSMutableArray<NSView *> *parts;
     NSButton *allow = [NSButton buttonWithTitle:@"Allow" target:self action:@selector(allow:)];
     NSButton *block = [NSButton buttonWithTitle:@"Block" target:self action:@selector(block:)];
     NSButton *look_up = shared_ui_link(@"Look up on VirusTotal", self, @selector(look_up:));
@@ -229,13 +297,18 @@ build_content:(NSDictionary *)alert
     for (NSButton *button in @[ allow, block ]) {
         [button.widthAnchor constraintGreaterThanOrEqualToConstant:shared_look_tool_btn_w].active = YES;
     }
-    column = shared_ui_vstack(@[
+    parts = [@[
         head,
         form_grid(@[ @"Address", @"Port", @"Program", @"Arguments", @"Process", @"Signed by" ], values,
                   look_alert_label_w),
         [self build_choices:alert],
         buttons,
-    ], look_alert_gap);
+    ] mutableCopy];
+    _warned = [_threats contains:alert[KEY_HOST]];
+    if (_warned) {
+        [parts insertObject:warning(alert[KEY_HOST], _threats.name, inner_w) atIndex:1];
+    }
+    column = shared_ui_vstack(parts, look_alert_gap);
     [content addSubview:column];
     [NSLayoutConstraint activateConstraints:@[
         [content.widthAnchor constraintEqualToConstant:look_alert_w],

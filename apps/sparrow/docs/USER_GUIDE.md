@@ -4,6 +4,7 @@ Installing is in the [README](../README.md), building in [BUILD.md](BUILD.md).
 
 - [How it decides](#how-it-decides)
 - [The menu bar item](#the-menu-bar-item)
+- [The connections window](#the-connections-window)
 - [Questions](#questions)
 - [The rules window](#the-rules-window)
 - [Making a rule](#making-a-rule)
@@ -38,19 +39,61 @@ Sparrow sees connections, not their contents.
 ## The menu bar item
 
 The sparrow is in full color while the firewall is on, and pale while it is
-not. Its menu has:
+not. A click shows or hides the connections window. A right click, or a click
+with ⌃ held, opens a menu:
 
 | Item | What it does |
 |---|---|
 | the first line | what state the firewall is in |
 | What Went Wrong… | why it did not start, if it did not |
 | Turn Firewall On / Off | the filter; the extension stays installed |
+| Show Connections (⌘1) | the connections window |
 | Show Rules (⌘0), Add Rule… (⌘N) | the rules window |
 | Profile | switches to another profile |
 | Settings… (⌘,), About Sparrow | |
 | Quit Sparrow (⌘Q) | turns the firewall off, after asking |
 
-The shortcuts work while a Sparrow window is in front.
+The shortcuts work while a Sparrow window is in front. While one is open
+Sparrow is in the Dock too.
+
+## The connections window
+
+It lists the programs that are connected to other machines and, under each,
+where to. An app's helpers count as the app. Connections of one program to
+the same port of the same address are one row.
+
+| Column | What it is |
+|---|---|
+| State | 🟢 something was received or sent in the last 15 seconds; 🔴 open but quiet; 🪦 closed |
+| Open | how many connections are open |
+| Received, Sent | bytes since each connection was made, even if that was before the window opened |
+| Last Active | when bytes last moved; – if not since the window opened |
+
+- **It reads only while it is open**, every two seconds, and starts anew each
+  time. Closed connections stay in the list until you close the window or
+  choose **View ▸ Remove Closed Connections** (⌘K). One that begins and ends
+  between two readings is missed.
+- **Only outgoing connections** are shown: not those that come in to a program
+  that listens, and none within this Mac.
+- **Proxied** under *Sent* means that a proxy on this Mac, such as a security client,
+  carries the connection. macOS does not count what the program sent then, and
+  "174 KB +" is a sum with such a part missing. The proxy's own connections are
+  listed under its name.
+- **Pause** stops reading and keeps the list. A right click on a column's
+  title chooses the columns. A search looks in programs, addresses, ports and
+  the names looked up.
+- "This version of macOS lists its connections in a way Sparrow cannot read"
+  can follow an update of macOS: the layout of the kernel's list is not
+  documented, so Sparrow checks it and shows nothing rather than wrong numbers.
+
+The inspector at the right (⌥⌘I) has more on the selected row. Selecting a
+connection asks your DNS server for the address's name. Two more things are
+looked up only when you click, as they tell others about it:
+
+| Button | Who is told what |
+|---|---|
+| Show on Map | [ip-api.com](https://ip-api.com) gets the address, over plain HTTP, and Apple the map's area. The place is a rough one. |
+| Summarize with Claude | Anthropic gets the program, the address and its name, the port, the amounts and, if you have looked it up, the place, through your own [Claude Code](https://claude.com/claude-code), which has to be installed. This Mac's name and address are left out. It is Claude's guess, not a finding. |
 
 ## Questions
 
@@ -73,6 +116,13 @@ minutes. Both start as you last left them.
 **Look up on VirusTotal** opens your browser at VirusTotal's page for the
 program's SHA-256. The program itself is not sent. Settings can remove the
 link.
+
+**A red box, "Known malicious address"**, means that the address is on a public
+list of those used for attacks and abuse: "IPQS Abusive IP List", from
+AlienVault's Open Threat Exchange. An address can be on it by mistake or have a
+new owner, and one that is not on it can still be harmful. Only questions warn:
+a connection that a rule allows is not checked. **Settings ▸ Lists** turns it
+off.
 
 - One question shows at a time; the title says how many wait.
 - The window does not take the keyboard, and Return does not answer it, so
@@ -136,7 +186,8 @@ In the **Rule** menu:
 
 ## Settings
 
-Everything but **Start at login** belongs to the profile in use, and can be
+Everything but **Start at login** and the warning about malicious addresses
+belongs to the profile in use, and can be
 changed only while the firewall is on.
 
 **Allowed** — what connects without a question: Apple's programs, programs
@@ -157,12 +208,19 @@ names under it.
 A list at an `https://` address is read again daily, and a file when it
 changes. The extension reads the list as root, so it can read any file you
 choose.
+*Warn about known malicious addresses* is on at first. Sparrow downloads that
+list once a day and searches its copy, so no address is sent. Without a
+connection it goes on with the last one. **Sparrow asks about itself too**: the
+first download brings the question "Sparrow wants to connect to
+otx.alienvault.com". Until you allow it there is no list and no warning. It
+waits ten minutes for the answer; after that, **Update Now** tries again. *Show
+on Map* can bring such a question as well.
 
 **Profiles** — each has its own rules and settings. A new one starts with the
 settings in use and only the rules macOS needs, and is used at once.
 
 **General** — start at login, hide the menu bar icon (open Sparrow again to
-see its rules), remove the VirusTotal link, and uninstall.
+see its window), remove the VirusTotal link, and uninstall.
 
 ## When Sparrow is not running
 
@@ -177,15 +235,18 @@ see its rules), remove the VirusTotal link, and uninstall.
 | What | Where |
 |---|---|
 | Rules, settings, profiles | `/Library/Application Support/Hermit OS/Sparrow/`, owned by root |
-| Window sizes | the preferences domain `io.camb.hermit.sparrow` |
+| Window sizes, the warning's switch | the preferences domain `io.camb.hermit.sparrow` |
+| The list of malicious addresses | `~/Library/Caches/io.camb.hermit.sparrow/threat_list.plist` |
+| Connections | nowhere: they are forgotten when the window closes |
 | Log | `log stream --predicate 'subsystem == "io.camb.hermit.sparrow"'` |
 
 ## What differs from LuLu
 
-Left out: the update check, translations, the separate network monitor, and
+Left out: the update check, translations, and
 the option that stops other programs from ending LuLu, which needs an
-entitlement tied to its makers. New: the interface, the queue of questions,
-and a time limit in minutes.
+entitlement tied to its makers. New: the interface, the connections window in
+place of a separate network monitor, the warning about malicious addresses,
+the queue of questions, and a time limit in minutes.
 
 ## Trouble
 

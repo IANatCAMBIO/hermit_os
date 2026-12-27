@@ -4,7 +4,8 @@
 
 Sparrow is a firewall for outgoing connections. The one built into macOS
 checks only what comes in; Sparrow asks before a program connects out for
-the first time, and remembers the answer as a rule. It is a fork of
+the first time, and remembers the answer as a rule. A click on the sparrow in
+the menu bar shows what every program is connected to. It is a fork of
 [LuLu](https://github.com/objective-see/LuLu): LuLu's engine, with an
 interface of its own.
 
@@ -64,6 +65,11 @@ LuLu's rules, turn LuLu off, and import them here (**Rule ▸ Import Rules…**)
 
 ## Features
 
+- **Shows every connection**: which program, where to, and how much it has
+  received and sent, live. It reads the kernel's own counts, and only while
+  the window is open.
+- **Warns of known threats.** A question about an address on a public list of
+  malicious ones says so, before you answer.
 - **Asks once.** Each question shows where a program connects, who signed it
   and what started it. The answer can cover all its connections or one
   address, for good, for an hour or until it quits.
@@ -72,8 +78,10 @@ LuLu's rules, turn LuLu off, and import them here (**Rule ▸ Import Rules…**)
 - **Profiles**: separate rules and settings for home and for a café.
 - **Block and allow lists**, from a file or an address on the web.
 - **Passive mode** that never asks, and **block mode** that stops everything.
-- **Quiet**: it checks for no updates and sends nothing anywhere. A link to
-  VirusTotal opens only when you click it.
+- **Quiet**: it checks for no updates, and sends nothing about your
+  connections unless you click for it: a link to VirusTotal, a connection's
+  place on a map, or a summary of it by Claude. The list of threats is
+  downloaded once a day and searched on your Mac.
 
 [docs/USER_GUIDE.md](docs/USER_GUIDE.md) is the full reference.
 

@@ -6,19 +6,21 @@
 #import <Cocoa/Cocoa.h>
 
 #import "firewall.h"
+#import "threat_list.h"
 
 @interface alert_window : NSWindowController
 
 /*
- * init_with_firewall: — the window, hidden.
+ * init_with_firewall:threats: — the window, hidden.
  *
  * Inputs:
  *   firewall — whose settings hold the last answer's scope and duration
+ *   threats  — the addresses to warn about
  *
  * Output:
  *   the controller.
  */
-- (instancetype)init_with_firewall:(firewall *)firewall;
+- (instancetype)init_with_firewall:(firewall *)firewall threats:(threat_list *)threats;
 
 /*
  * ask:reply: — ask about a connection, once those before it are answered.

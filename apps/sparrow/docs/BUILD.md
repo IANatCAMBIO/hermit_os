@@ -41,6 +41,19 @@ The Makefile fills in what the two have to agree on, all from
   to an older extension that is still running. **Change `VERSION` with every
   release**, or macOS may keep the extension it has.
 
+## The connections
+
+`src/socket_table.c` reads `net.inet.tcp.pcblist_n` and
+`net.inet.udp.pcblist_n` with `sysctl`, as `netstat` does: every socket with
+its process and byte counts, in about 0.15 ms, without privileges or another
+process. The extension has no part in it.
+
+The records' layout is not in the SDK. `src/socket_records.h` has it from
+Apple's published sources (xnu: `bsd/sys/socketvar.h`, `bsd/netinet/in_pcb.h`,
+`bsd/netinet/tcp_var.h`), and a macOS update can change it. Records that do not
+fit are refused as a whole. **After such an update compare the window with
+`netstat -anvb -p tcp`.**
+
 ## Signing
 
 Content filters and system extensions need restricted entitlements. Apple
@@ -69,7 +82,8 @@ They use a stand-in for the extension and for macOS's filter
 the Mac. Preferences go to a scratch home folder in `dev/test`.
 
 - `test-unit`: a rule's form, the list's kinds, search and order, the file
-  format, the texts of rules and questions
+  format, the texts of rules and questions; the kernel's records, the list of
+  connections, the list of threats
 - `test-features`: the firewall's states, settings, profiles, uninstalling
 - `test-ui`: the windows, built in-process, with light and dark snapshots in
   `dev/snapshots`
@@ -87,6 +101,15 @@ src/
   engine_client          the calls to the extension, over XPC
   filter_control         macOS's side: the system extension and the filter
   alert_window           the question about a connection
+  threat_list            the known malicious addresses it warns of
+  connections_window     the connections, with connection_inspector
+  connection_list        the programs and their connections, from readings
+  socket_table           one reading of the kernel's sockets; socket_records.h
+                         has its layout
+  ip_location            where an address is; connection_summary: asking Claude
+  ip_text, port_names, program_files
+                         addresses, ports and programs in words
+  window_parts           what the two list windows share
   rules_window           the rules, with rule_sidebar and rule_panels
   rule_list, rule_text   which rules are shown, in what order and words
   rule_form              what is typed for a rule, checked

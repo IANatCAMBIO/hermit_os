@@ -1,6 +1,6 @@
 /*
  * shared_menu_bar.h — an app that lives in the menu bar and keeps its main
- * window there (Shepherd, Drives).
+ * window there (Shepherd, Drives, Sparrow).
  *
  * The item is there as long as the app runs.  The main window's Minimize and
  * Close hide the window into it, and with no window open the app leaves the
@@ -23,6 +23,9 @@
 /* The item's button, to give an image, a title and a tooltip. */
 @property (nonatomic, readonly) NSStatusBarButton *button;
 
+/* Whether the item is in the menu bar; YES at first. */
+@property (nonatomic, assign) BOOL visible;
+
 /*
  * init_with_window:commands: — put the item in the menu bar.  Needs the
  * commands installed, for its menu, which ends with Quit.
@@ -34,6 +37,19 @@
  * Output: the item.
  */
 - (instancetype)init_with_window:(NSWindow *)window commands:(NSArray<NSString *> *)commands;
+
+/*
+ * init_with_menu:window: — the same with a menu of the app's own, for one
+ * that shows more in it than commands or quits in its own way, and a main
+ * window that need not be there before it is first shown.
+ *
+ * Inputs:
+ *   menu   — the whole menu, Quit included
+ *   window — gives the main window, made on the first call
+ *
+ * Output: the item.
+ */
+- (instancetype)init_with_menu:(NSMenu *)menu window:(NSWindow *(^)(void))window;
 
 /*
  * show_window — bring the main window to the front of every app, back from

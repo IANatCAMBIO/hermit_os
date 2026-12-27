@@ -43,7 +43,7 @@ exists once and the apps cannot drift apart:
   cells show.
 - `src/shared_menu_bar.[hm]` — `shared_menu_bar_item`, for an app that lives in
   the menu bar: Minimize and Close hide its window there, and with none open it
-  leaves the Dock (Shepherd, Drives).
+  leaves the Dock (Shepherd, Drives, Sparrow).
 - `src/shared_login_item.h` — the state and action of a Settings check box that
   starts the app at login (the Database Manager, Drives, Sparrow).  A header
   alone; an app that includes it links ServiceManagement.
@@ -62,7 +62,8 @@ exists once and the apps cannot drift apart:
   Files' archives).
 - `src/shared_subprocess.[hm]` — `shared_subprocess_run`, another program run
   to its end with its input, output, a time limit and a way to stop it, and
-  the quoting of words for a shell (AppCleaner, Shepherd).
+  the quoting of words for a shell; `shared_claude_path` finds Claude Code
+  (AppCleaner, Shepherd, Drives, Sparrow).
 - `src/shared_day_planner.[hm]` — `SharedDayPlanner`, the day planner
   panel both library windows show at their right: a day's hours with its
   scheduled tasks and calendar events, the date header, the

@@ -23,7 +23,7 @@ miniaturize:(id)sender
 @end
 
 @implementation shared_menu_bar_item {
-    NSWindow *_window;
+    NSWindow *(^_window)(void);
     NSStatusItem *_item;
     NSMenu *_menu;                  /* on a right or ⌃ click */
 }
@@ -34,20 +34,30 @@ miniaturize:(id)sender
 - (instancetype)
 init_with_window:(NSWindow *)window commands:(NSArray<NSString *> *)commands
 {
-    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     NSString *app_name = shared_ui_app_name();
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:app_name];
+
+    shared_command_add_items(menu, commands);
+    [menu addItem:NSMenuItem.separatorItem];
+    [menu addItemWithTitle:[@"Quit " stringByAppendingString:app_name] action:@selector(terminate:)
+             keyEquivalent:@"q"];
+    return [self init_with_menu:menu window:^{ return window; }];
+}
+
+/*
+ * init_with_menu:window: — see shared_menu_bar.h.
+ */
+- (instancetype)
+init_with_menu:(NSMenu *)menu window:(NSWindow *(^)(void))window
+{
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
 
     self = [super init];
     if (self == nil) {
         return nil;
     }
-    _window = window;
-    _menu = [[NSMenu alloc] initWithTitle:app_name];
-    shared_command_add_items(_menu, commands);
-    [_menu addItem:NSMenuItem.separatorItem];
-    [_menu addItemWithTitle:[@"Quit " stringByAppendingString:app_name] action:@selector(terminate:)
-              keyEquivalent:@"q"];
-
+    _window = [window copy];
+    _menu = menu;
     _item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     _item.button.target = self;
     _item.button.action = @selector(clicked:);
@@ -78,17 +88,34 @@ button
 }
 
 /*
+ * visible, setVisible: — see shared_menu_bar.h.
+ */
+- (BOOL)
+visible
+{
+    return _item.visible;
+}
+
+- (void)
+setVisible:(BOOL)visible
+{
+    _item.visible = visible;
+}
+
+/*
  * show_window — see shared_menu_bar.h.  An app without a Dock icon has no menu
  * bar, so it gets that first.
  */
 - (void)
 show_window
 {
+    NSWindow *window = _window();
+
     NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
-    [_window makeKeyAndOrderFront:nil];
+    [window makeKeyAndOrderFront:nil];
     [NSApp activate];
     /* macOS may turn the activation down, leaving the window behind. */
-    [_window orderFrontRegardless];
+    [window orderFrontRegardless];
 }
 
 /*
@@ -102,14 +129,18 @@ show_window
 clicked:(id)sender
 {
     NSEvent *event = NSApp.currentEvent;
+    NSWindow *window;
 
     if (event.type == NSEventTypeRightMouseUp || (event.modifierFlags & NSEventModifierFlagControl) != 0) {
         /* An item with a menu opens it on every click: lend it for this one. */
         _item.menu = _menu;
         [_item.button performClick:nil];
         _item.menu = nil;
-    } else if (_window.visible && _window.onActiveSpace && !NSApp.hidden) {
-        [_window close];
+        return;
+    }
+    window = _window();
+    if (window.visible && window.onActiveSpace && !NSApp.hidden) {
+        [window close];
     } else {
         [self show_window];
     }
