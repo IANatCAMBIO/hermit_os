@@ -1,6 +1,6 @@
 ---
 name: hermit_data
-description: Read and change the user's Hermit OS data — the one SQLite database the Notes app, the Tasks app and Hermit OS Database Manager share — directly and safely. Use whenever the user asks about their notes, tags, '!' action items, tasks, due dates, follow-ups, to-dos, what is due this week, or what they are tracking for a customer / deployment / project tag ("what are my open items for Summit?", "mark the Acme follow-up done", "tag that task Work", "make a note of this meeting", "import my Apple Notes"), and when either app's data looks wrong (locked database, missing items, a note that will not open, restoring a backup). Lives in the hermit_db repository beside the app that keeps the database.
+description: Read and change the user's Hermit OS data — the one SQLite database the Notes app, the Tasks app and Hermit OS Database Manager share — directly and safely. Use whenever the user asks about their notes, tags, '!' action items, tasks, due dates, follow-ups, to-dos, what is due this week, or what they are tracking for a customer / deployment / project tag ("what are my open items for Summit?", "mark the Acme follow-up done", "tag that task Work", "make a note of this meeting", "import my Apple Notes"), and when either app's data looks wrong (locked database, missing items, a note that will not open, restoring a backup). Lives in apps/hermit_db/skill of the Hermit OS repository, beside the app that keeps the database.
 ---
 
 # Hermit OS data: Notes + Tasks in one SQLite file
@@ -161,7 +161,6 @@ the start (any indentation) or inside the line before a letter or digit:
 Both apps poll `PRAGMA data_version` about once a second (and when they
 become active); the `change_rev` table then says WHICH data changed —
 24 triggers bump its `'tasks'` / `'notes'` rows on every row change (a
-
 tag's own row bumps both), so
 your writes (SQL or scripts) bump them automatically.  Nothing to signal,
 and never write `change_rev` yourself.

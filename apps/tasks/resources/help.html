@@ -23,12 +23,12 @@
 <h1>Tasks Help</h1>
 
 <h2>The window</h2>
-<p>The sidebar on the left lists three views — <b>Favorites</b> (every task
-with a favorite tag), <b>All Tasks</b> and the <b>3-Day Forecast</b> — then
-every tag, each with how many open tasks carry it (Settings &gt; Appearance
+<p>The sidebar on the left lists three views — <b>All Tasks</b>, <b>All
+Favorites</b> (every task with a favorite tag) and the <b>3-Day Forecast</b> —
+then every tag, each with how many open tasks carry it (Settings &gt; Appearance
 can hide the counts).  The button at the far left of the toolbar (⌃⌘S)
 hides and shows it.  Above the tasks, the <b>Favorites bar</b> has a button for each favorite
-tag (View &gt; Hide Favorites Bar).  The pane shows the tasks of whatever is
+tag and view (View &gt; Hide Favorites Bar).  The pane shows the tasks of whatever is
 selected, as a list or as a Kanban board; each task says what it is
 tagged.  The bar along the bottom says how many tasks are showing and, for a
 few seconds, what the last action did.</p>
@@ -36,9 +36,7 @@ few seconds, what the last action did.</p>
 <h2>Searching</h2>
 <p>The search field narrows the selected view; it does not search the whole
 database.  It looks in each task's title, its notes and the titles of its
-subtasks, ignoring case.  It searches titles as they are shown, so with the
-note's context shown before action items' titles (below), searching for a
-Notes folder's name finds the items written in it.</p>
+subtasks, ignoring case.</p>
 <table>
 <tr><td><code>bank letter</code></td><td>tasks containing both words</td></tr>
 <tr><td><code>"bank letter"</code></td><td>tasks containing that phrase</td></tr>
@@ -54,31 +52,23 @@ editor says which note it came from, and its title, completion and due date
 stay in step with the line in the note.</p>
 <p>Every task that came from a note carries the tag <b>❗ Action
 Items</b>, beside any others you give it.</p>
-<p>Settings &gt; Appearance &gt; <b>Show the note’s context before Notes
-action items’ titles</b> shows the name of the folder the note is in before
-the item's title, wherever the task is listed: the list, the Kanban board,
-the 3-Day Forecast, any tag, the day planner and reminders.  An item written in a
-note in the folder “Captain’s Log” then reads “Captain’s Log - lock down my
-diet RE keto”.  This only changes what is shown: the title you edit, the
-line in the note and what goes to the calendar stay as they are.  A
-title that already starts with the folder's name and a “-” or “:” is shown
-as it is, and an item from a note at the top level (not in a folder) has no
-context to show.  The option is on until you turn it off.</p>
+<p>Deleting such a task here takes the item mark off its line in the note and
+keeps the text, with ✅ in its place if the task was completed and 🪦 if it
+was not.</p>
 
 <h2>Tags</h2>
-<p>Tasks are organised by tags alone.  Every task has at least one, and can
-have any number.  The <b>Tags</b> field in a task's editor gives it its
+<p>Tasks are organised by tags alone.  A task can have any number, or none: a
+task without a tag is listed under All Tasks only.  The <b>Tags</b> field in a task's editor gives it its
 tags.  As you type, the tags that already exist are offered: choose one with
 the arrow keys or a click.  Press Return to make what you typed a tag; if no
 tag has that name, a new one is created.  Names ignore case, so “work” is
-the same tag as “Work”.  To take a tag off, delete its token — a task keeps
-its last one.  A subtask starts with its parent's tags.</p>
+the same tag as “Work”.  To take a tag off, delete its token.  A subtask starts with its parent's tags.</p>
 <p>To tag several tasks at once, select them, right-click and choose a tag
 under <b>Add Tag</b>.</p>
 <p>Right-click a tag in the sidebar and choose <b>Edit Tag…</b> to give it
 an emoji, or to put it in the Favorites bar (or take it out).  A tag's name
-does not change.  A tag lasts only while a task carries it: when the last
-one loses it, or is deleted, the tag goes.</p>
+does not change.  A tag lasts only while a task or a note carries it: when
+the last one loses it, or is deleted, the tag goes.</p>
 
 <h2>New tasks and Quick Task</h2>
 <p>New Task (⌘N) gives its task the <b>default tags</b>, which you choose in
@@ -95,9 +85,9 @@ tags.</p>
 
 <h2>Compact Controls</h2>
 <p>View &gt; Compact Controls shrinks the window to a small size it
-remembers, hides the sidebar, the Favorites bar and the toolbar, and floats
-the New Task and
-Delete Task buttons at the bottom-right of the tasks.  It also clears any
+remembers, hides the Favorites bar and the toolbar, and floats New Task,
+Delete Task and sidebar buttons at the bottom-right of the tasks.  The sidebar
+starts hidden there; its button (or ⌃⌘S) shows it.  It also clears any
 search, since the search field is hidden.  View &gt; Full Controls puts
 the window back as it was, with the sidebar and the Favorites bar showing.</p>
 
@@ -105,8 +95,8 @@ the window back as it was, with the sidebar and the Favorites bar showing.</p>
 <p>Notes and Tasks keep their data in one shared database file, so a task
 changed in one app appears in the other within a second.  <b>Hermit OS
 Database Manager</b>, in the menu bar, creates that file, checks it and
-backs it up; its window is where you choose how often to back up, where to,
-and make a backup at once.  Tasks opens the file and makes no backups of
+backs it up; its Settings choose how often to back up and where to, and
+its window makes a backup at once.  Tasks opens the file and makes no backups of
 its own: if the file is missing, Tasks says so and quits.</p>
 <p>If another app holds the database for too long and a change cannot be
 saved, Tasks says so in the status bar.  A task editor keeps your changes
@@ -121,7 +111,7 @@ or <code>45 min</code>).  Clearing the date takes the task off the planner.
 Either way, the editor, the planner and the list agree: moving or stretching
 the block in the planner changes the fields at once.</p>
 <p>The task list has a <b>Scheduled</b> column, such as <b>1.5 hr @ 10/23/26
-9:30AM</b>, which can be sorted and hidden like the others (Columns menu).  On
+9:30AM</b>, which can be sorted and hidden like the others (View &gt; Columns).  On
 the Kanban board a scheduled task's card carries a ⏰.</p>
 
 <h2>Calendar</h2>
@@ -156,6 +146,7 @@ invitations are left out.  Choose the calendars whose events show under
 <tr><td>⇧⌘D</td><td>Hide or show the day planner</td></tr>
 <tr><td>⌃⌘F</td><td>Enter or leave full screen</td></tr>
 <tr><td>⌘,</td><td>Settings…</td></tr>
+<tr><td>⌘?</td><td>Tasks Help</td></tr>
 <tr><td>⌘W</td><td>Close the window; closing the main window quits</td></tr>
 </table>
 

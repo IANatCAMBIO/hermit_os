@@ -21,6 +21,8 @@ No external libraries. All runtime dependencies are macOS built-ins:
 | `codesign` | Read team identifier (sensitivity=3 only); sign `AppCleaner.app` (Apple Development identity if present, else ad hoc) |
 | `sips`, `iconutil` | Build `build/app_icon.icns` from `resources/app_icon.png` (`make`); turn `resources/stub_icon.png` into a stub's icon (CLI) |
 | `plutil` | Stamp the version and build date into `Info.plist`; lint it in `make test-build` |
+| `launchctl` | Unload an app's launch agents and daemons before they are moved to the Trash |
+| `security` | Look for Claude Code's keychain entry, for the log of a failed review |
 | `claude` | Claude Code, run with `-p` to review an orphan scan before its results are shown (unless turned off), and `auth status` to tell a missing sign-in from a refused one when that fails. Optional: without it a scan still completes, unfiltered and without notes, and says why |
 
 The GUI additionally links the Cocoa framework (macOS 14+, Xcode Command Line

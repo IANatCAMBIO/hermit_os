@@ -38,7 +38,7 @@ None of the test targets is a dependency of `all`, `run` or `install`.
 ```sh
 make test           # all of the below
 make test-build     # clean rebuild with no warnings, plutil -lint, codesign --verify
-make test-unit      # transcripts, each day's tokens and their file, instances, sessions, context files, the Terminal script
+make test-unit      # transcripts, each day's tokens and time and their file, instances, sessions, context files, the Terminal script
 make test-features  # backing up, both restores, archives to refuse, rollback, clean-up
 make test-ui        # the windows, built in-process; snapshots in dev/snapshots
 ```

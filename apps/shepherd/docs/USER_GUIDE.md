@@ -28,8 +28,9 @@ While Shepherd runs, the menu bar shows what your sessions are up to:
 | 🟢 | at least one is working, and none is waiting |
 | 🔴 | none is working, or none is running |
 
-Beside it is how many tokens Claude Code has used today, such as `950`, `1k`, `1.5k` or `1.2M`. Hover for the exact number. The
-sign is at most a few seconds behind, the number five.
+Beside it is how many tokens Claude Code has used today, such as `950`, `1k`,
+`1.5k` or `1.2M`. Hover for the exact number. The sign is at most a few seconds
+behind, the number five.
 
 It counts every session on this Mac since midnight, running or not, with
 their subagents: input, output and what was written to the cache. Reading

@@ -11,7 +11,7 @@ the Python code with the C code the apps run.
 | Xcode command line tools (clang, git) | compiles the helpers; extracts Notes sources | `xcode-select --install` |
 | Python 3.9+ (`zoneinfo`) | the scripts and tests | macOS / MacPorts `python3` |
 | MacPorts `glib2`, `pkgconf` | the Notes model code the harness compiles | `sudo port install glib2 pkgconf` |
-| MacPorts `sqlite3` | the shared module (`shared_data/build/libshared_db.a`); the harness includes its `shared_db.h` for the default note title | `sudo port install sqlite3` |
+| MacPorts `sqlite3` | the shared module (`lib/shared_data/build/libshared_db.a`); the harness includes its `shared_db.h` for the default note title | `sudo port install sqlite3` |
 | `lib/shared_data` | the module the tests check the scripts against | `../../../lib/shared_data` (or set `SHARED_DATA_DIR=`) |
 | `apps/notes` | `bnbf.c` / `document.c` | taken from the `NOTES_REF` commit of the Hermit OS repository (or set `NOTES_WORKTREE=/path/to/notes`) |
 
@@ -25,17 +25,17 @@ pkg-config is found on `PATH`, else `/opt/local/bin/pkg-config`
 | `make` | builds `dev/bin/bnbf_harness` (the Notes model code driven from the command line) and `dev/bin/dbtool` (the shared module: `create` / `check`) |
 | `make test` | builds, then runs every test in `tests/` on staged databases under `dev/test/` (`HERMIT_SHARED_DB` points there, so nothing can reach live data) |
 | `make clean` | removes `dev/` |
-| `make install` | symlinks this directory to `~/.claude/skills/hermit_data`, where Claude Code finds it (the repository root's `make install` does this too) |
+| `make install` | symlinks this directory to `~/.claude/skills/hermit_data`, where Claude Code finds it (`make install` in `apps/hermit_db` does this too) |
 | `make run` | prints what to do instead (the scripts are run by an agent) |
 
-From the repository root, `make test-skill` runs `make -C skill test`
+From `apps/hermit_db`, `make test-skill` runs `make -C skill test`
 and `make install` installs the app and the skill.
 
 ## How the Notes sources are taken
 
 `bnbf.c`, `bnbf.h`, `document.c`, `document.h` are extracted READ-ONLY
-with `git show $(NOTES_REF):src/…` into `dev/notes_src/` — not from the
-notes working tree, which another work package may be editing.
+with `git show $(NOTES_REF):apps/notes/src/…` into `dev/notes_src/` — not
+from the notes working tree, which another work package may be editing.
 `NOTES_REF` defaults to `main`.  `dev/notes_src/.notes_ref` records the
 ref and the commit it named; when either changes (another `NOTES_REF=`,
 or new commits on the branch), the next `make` extracts the sources again

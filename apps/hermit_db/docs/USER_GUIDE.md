@@ -28,7 +28,7 @@ it when it is on screen, even behind another app's window. A
 | Check Databases Now (⌘R) | the integrity check of both databases, now, and their sizes and SHA-256 read again |
 | Back Up Now (⌘B) | one backup pass of each database, whatever the schedule |
 | Restore from Backup… | the window, then the choice of a backup (see [Restoring a backup](#restoring-a-backup)) |
-| Settings… (⌘,) | the backups' schedule and folder, and starting at login (see [Settings](#settings)) |
+| Settings… (⌘,) | the backups' schedule and folder, the Vault database, and starting at login (see [Settings](#settings)) |
 | About Hermit OS Database Manager | the About panel: version and build date |
 | Quit Hermit OS Database Manager | stops the daemon: no backups or checks until it runs again |
 
@@ -74,8 +74,9 @@ a crash left behind (see [Connections](#connections)).
 **Backups.** *Back up both databases automatically* is the master switch for
 the one schedule, which covers both databases. *Every _n_ minutes, keeping _m_
 of each* sets the interval (0 backs up only on Back Up Now) and the retention
-(at least 1). *Change Folder…* picks where the copies go. While the shared
-database is closed (during its restore) these controls are off.
+(at least 1). *Change Folder…* picks where the copies go. These three are off
+while automatic backups are, and all of them while the shared database is
+closed (during its restore).
 
 **Vault.** Names the file that is the Vault database. *Choose Database…*
 picks it and *Stop Managing* forgets it (see
@@ -257,14 +258,14 @@ the shared database; the app looks after it beside it, from the outside:
 it never decrypts it and never asks for the password.
 
 **Choosing it.** In **Settings ▸ Vault**, **Choose Database…**
-opens in the folder of the file Vault opened last. Pick the file you
-already use, wherever it is; it is not moved or changed. A file that is not
-a KeePass file is refused. Vault can choose it for you: when you save a
-database to a new file there, it asks whether this app should monitor it,
-and a yes does the same as choosing it here. **Stop Managing** forgets it; the file and its
-backups stay. If it is in iCloud Drive, macOS may ask whether the app may
-read files there, and a file iCloud has evicted is downloaded when it is
-checked.
+opens in the folder of the file chosen now, or with none in that of the file
+Vault opened last. Pick the file you already use, wherever it is; it is not
+moved or changed. A file that is not a KeePass file is refused. Vault can choose
+it for you: when you save a database to a new file there, it asks whether this
+app should monitor it, and a yes does the same as choosing it here. **Stop
+Managing** forgets it; the file and its backups stay. If it is in iCloud Drive,
+macOS may ask whether the app may read files there, and a file iCloud has
+evicted is downloaded when it is checked.
 
 **The check** runs at launch, daily, on Check Databases Now, and when a backup fails.
 Without the password it can tell whether the file is complete:
@@ -278,8 +279,8 @@ A changed byte *inside* the encrypted data is out of its reach: those
 checksums are keyed with the password. Vault has the key, so it does that
 part. Each time it unlocks a KDBX 4 file, and after each save, for which it
 reads the file back from disk and opens it again, it records the file's
-SHA-256 and what it found. The app compares fingerprints, within a second or
-two of Vault recording something:
+SHA-256 and what it found. The app compares fingerprints, within a few
+seconds of Vault recording something:
 
 | Health says | It means |
 |---|---|

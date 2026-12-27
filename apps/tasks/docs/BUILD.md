@@ -30,13 +30,15 @@ xcode-select --install
 | SQLite 3 (3.35 or later; developed with 3.53) | storage | MacPorts `sqlite3` |
 | `shared_db` (the shared database module: schema, stamps, path, backups, check) | the database Notes and Tasks share | `lib/shared_data` in this repository, compiled in from source (below) |
 | `shared_ui` (the shared interface module: the command table and its dispatch, the tool panel, the sidebar's split view, the table, status labels, the emoji slot, `shared_look.h`) | what Notes and Tasks show the same way | `lib/shared_ui` in this repository, compiled in from source (below) |
+| UserNotifications | reminders through Notification Center, when Settings chooses it (`src/task_notify.m`) | macOS SDK |
 | EventKit | the day planner's calendar: the macOS Calendar's events, and the sessions written to it (`src/cal_eventkit.m`, `shared_ui/src/shared_calendar.m`); asks for calendar access once, the reason in `Info.plist` (`NSCalendarsFullAccessUsageDescription`) | macOS SDK |
 
 ```sh
 sudo port install glib2 sqlite3 pkgconf
 ```
 
-GLib is used by the core only, and is to be removed.  GTK, GDK, Pango and
+GLib is used by the core, and by the interface only where it calls the
+core, and is to be removed.  GTK, GDK, Pango and
 GIO are not used or linked.  After
 installing or upgrading a port, run `make clean && make`.
 
@@ -73,9 +75,9 @@ SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui
 and stops with a message when the directory has no sources.  The module
 is Objective-C against Cocoa only (`shared_ui/README.md`).
 
-Notes, Tasks, Browser and the Database Manager must be built from the same
-`shared_data`: the module brings an older database file up to its own
-schema version (`SHARED_DB_SCHEMA_VERSION` in `shared_db.h`) the first time
+Notes, Tasks, Browser, Files, Vault and the Database Manager must be built
+from the same `shared_data`: the module brings an older database file up to its
+own schema version (`SHARED_DB_SCHEMA_VERSION` in `shared_db.h`) the first time
 an app opens it, after a verified backup, and an app built against an older
 module then refuses the file.  `make install` at the repository's root
 installs them together.  A sandbox file too old to be brought up is
@@ -165,10 +167,14 @@ The programs, all linked against the core only (no AppKit), include:
 | `config_test` | the data-folder policy and override, config defaults and write-through |
 | `shared_test` | the shared database: the column-diff update (two connections change different fields and both survive) and its stamping rules; Notes action items (the Action Items tag the schema gives them, the note lookup, the tombstone, the purge Tasks refuses); the tags Notes shares (a note's tag offered but not shown until a task carries it, its spelling kept, the favorite flags apart, the tag outliving a task while a note carries it); refreshing only on a change to Tasks' data (`change_rev`), never on its own writes; writes failing, and then succeeding, while a second process (this test re-run with `--hold`) holds the write lock past the busy timeout — this test takes about 20 s |
 | `cleanup_test` | the completed-task cleanup: the retention policy and its clamp, the calendar cutoff (a month is a month, a clock change allowed for), what a pass takes and what it must not (open work, a completed subtask of an open task, a task between occurrences of a repeat), a tag going with the last task that carried it, and the Notes action item — tombstoned with its link so Notes keeps the note's text, removed outright only once Notes has let go |
-| `rows_test` | the row description (lines, emphasis, the tags line, a Notes item's plain title) and the pane collection (filters, search, status line, the Favorites view); which tag New Task gives (the selected tag, else the default tag) |
+| `rows_test` | the row description (lines, emphasis, the tags line, a Notes item's plain title) and the pane collection (filters, search, status line, the Favorites view); which tag New Task gives beside the default tags (the selected tag; none for a view) |
 | `tags_test` | tags: adding by name (any case, trimmed), the refusals, a subtask's inherited tags, removal (the last tag too), a tag going with its last task, emoji and favorite, a tag's view and its saved order, the default tags, Save +1's tags |
-| `sidebar_test` | a tag's label, the selection fallback after a rebuild |
+| `sidebar_test` | a tag's label, the selection fallback after a rebuild, the Favorites bar's button ids |
 | `order_test` | saved orders: key spelling, the permutation, dropping keys |
+| `sort_test` | the list's sort: the column comparators, the stable multi-key sort, its saved spelling, the block move of a manual drag |
+| `board_test` | the Kanban board: dealing rows into lanes, the saved order, the Done lane's order and cap, the insertion slot, the drop itself |
+| `edit_test` | the editor's fields: typed dates, times and counts, and the schedule controls as a recurrence |
+| `registry_test` | every settings key: its default, a round trip through the file, values edited by hand |
 | `app_test` | the event bus, the outside-change watch (`data_version`), due-date urgency, completing a repeating task's iteration (never Done, logged, the due date moved on, the Recurring tag), and the reconcile of a Done another writer left |
 | `cal_test` | the calendar sync against a fake calendar (the macOS Calendar is never touched): every planning rule, the binding table (dirty check, compare-and-set reschedule), whole passes — a session pushed, moved, adopted from the calendar, unscheduled by a deletion there, moved to another calendar, removed — and a Google-sync binding found again by its Google id |
 
@@ -215,7 +221,8 @@ src/
   commands.[hm]        the command table; items, dispatch and validation are
                        shared_commands.h, the handlers sit with their owners
   look.[hm]            sizes, timings, colours
-  ui_util.[hm]         icons, image views, the shared table view, dialogs
+  ui_util.[hm]         core text to NSString, task and tag titles, pop-up buttons,
+                       the app's icon
   cal_eventkit.[hm]    the calendar sync's EventKit backend, the shared calendar
                        settings, the watch on the calendar's changes
   task_notify.[hm]     the reminders: which tasks are due, and when to say so

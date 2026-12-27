@@ -338,7 +338,7 @@ Keep Vault in the menu bar; on by default):
   Vault.
 
 Hiding a window does not lock its database; Lock All Databases, ⌘L or the
-Security preferences do. Quitting with unsaved changes (Autosave off)
+Security settings do. Quitting with unsaved changes (Autosave off)
 brings hidden windows back first so Vault can ask about them.
 
 Turn the setting off and Vault is an ordinary Dock app: the chest goes,

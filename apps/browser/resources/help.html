@@ -20,7 +20,7 @@ repository.</p>
 <h2>Getting around</h2>
 <table>
 <tr><td><kbd>⌘L</kbd></td><td>Type an address or search words in the address field. The field completes addresses from your history; press <kbd>Return</kbd> to go.</td></tr>
-<tr><td><kbd>⌘T</kbd> / <kbd>⌘W</kbd></td><td>New tab / close tab. A new tab or window opens on a blank start page with the address field ready to type in; <kbd>⇧⌘H</kbd> goes to your home page. Tabs are macOS window tabs: drag them to reorder, <kbd>⌃Tab</kbd> cycles.</td></tr>
+<tr><td><kbd>⌘T</kbd> / <kbd>⌘W</kbd></td><td>New tab / close tab. A new tab or window opens on a blank start page with the address field ready to type in; <kbd>⇧⌘H</kbd> goes to your home page. Tabs are macOS window tabs: drag them to reorder, <kbd>⌃⌘Tab</kbd> and <kbd>⌃⇧⌘Tab</kbd> show the next and the previous one.</td></tr>
 <tr><td><kbd>⌘N</kbd> / <kbd>⇧⌘N</kbd></td><td>New window / new private window (no history, cookies forgotten when its last tab closes).</td></tr>
 <tr><td><kbd>⌘[</kbd> / <kbd>⌘]</kbd></td><td>Back / forward. <kbd>⌘R</kbd> reloads, <kbd>⌘.</kbd> stops.</td></tr>
 <tr><td>Certificate button</td><td>Inside the address field, at its left end: a closed lock on a secure HTTPS page, an open lock otherwise. Click it for Connection Info: the TLS version, whether the certificate is publicly signed, self-signed or untrusted, the chain as a tree, each certificate's details as key: value sections, and Export… to a PEM file. Enabled on HTTPS pages; its tooltip describes the connection.</td></tr>
@@ -52,8 +52,9 @@ stops. It is hidden by its id, else its class names, else its name. <em>Restore 
 elements again.</p>
 <p>When a page with ads tries to send you to another site without a click, Browser asks first: go there, or
 stay. Settings ▸ Content Blocking turns the question off and forgets the sites you had it remember.</p>
-<p>Settings (<kbd>⌘,</kbd>) switches the blocker as a whole, chooses the filter lists and adds your own. Lists
-refresh every few days; Tools ▸ Update Filter Lists refreshes them now.</p>
+<p>Settings (<kbd>⌘,</kbd>) switches the blocker as a whole, chooses the filter lists and adds your own. Browser
+checks for newer lists when it opens and asks before installing them (both can be changed there); Tools ▸ Update
+Filter Lists downloads them now.</p>
 
 <h2>Appearing as another browser</h2>
 <p>Settings ▸ General ▸ Appear as shows sites Chrome’s, Firefox’s or Edge’s User-Agent string, or a custom one, for

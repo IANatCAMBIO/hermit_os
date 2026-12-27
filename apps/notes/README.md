@@ -61,7 +61,7 @@ the bundle, so reinstalling never touches them.
 To try it without touching real data, `make seed && make run`.
 
 The sources compile against macOS 14, but the binary is linked for the
-macOS version your GLib was built for, so that is the oldest
+macOS version it was built on, as MacPorts' GLib is, so that is the oldest
 system it really runs on. See [BUILD.md](docs/BUILD.md) for the toolchain,
 dependencies, test targets and the platform notes.
 
@@ -104,12 +104,12 @@ Settings section says so until it is granted.
    it. To remove it too:
 
    ```sh
-   rm -rf ~/Library/Application\ Support/Notes        # Notes' settings and lock
-   rm -rf ~/Library/Application\ Support/Hermit\ OS      # the shared database and backups
+   rm -rf ~/Library/Application\ Support/Hermit\ OS/notes   # Notes' settings and lock
+   rm -rf ~/Library/Application\ Support/Hermit\ OS         # the shared database and backups
    ```
 
-   Delete `Hermit OS` only if you are removing Tasks and Hermit OS Database Manager as
-   well — the tasks are in that same file, and that app manages it.
+   Delete `Hermit OS` only if you are removing the other Hermit OS apps as
+   well — their data is in it too, the tasks in that same file.
 
 ## Features
 

@@ -37,7 +37,8 @@ it works offline.
 - A link to another `.md` file opens in the same window.
 - `#anchor` links scroll to the heading, named as on GitHub.
 - A web link opens in the browser.
-- A link to any other file shows it in its folder.
+- A link to any other file shows it in its folder, in the Files app (the
+  Finder when Files is not installed).
 
 ## Following changes
 

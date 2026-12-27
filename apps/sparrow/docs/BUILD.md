@@ -42,6 +42,10 @@ The Makefile fills in what the two have to agree on, all from
   to an older extension that is still running. **Change `VERSION` with every
   release**, or macOS may keep the extension it has.
 
+After an install macOS lets the old extension answer first, then stops it and
+does not start the new one. The app notices and starts it (`engine_gone` in
+`src/firewall.m`).
+
 ## The connections
 
 `src/socket_table.c` reads `net.inet.tcp.pcblist_n` and

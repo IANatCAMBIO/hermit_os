@@ -55,7 +55,8 @@ lib/vault_proof/   what Vault proved about its database, for the Database Manage
 lib/icon_draw/     draws an app's icon from a description of its shape
 lib/make/          Makefile fragments: app.mk (building, signing, installing and checking an app),
                    tweak.mk (the same for a mod), app_icon.mk (the icon),
-                   draw_icon.mk (an icon drawn by a program)
+                   draw_icon.mk (an icon drawn by a program), cert.mk (a signing certificate
+                   of an app's own)
 lib/test/          test_check.h, the harness every test program uses; test_ui.h, for the interface tests
 apps/<app>/        one app each, every one laid out the same way (below)
 mods/<mod>/        one optional change to macOS each, laid out as the apps are; ammonia/ is the
@@ -119,12 +120,14 @@ test targets (`test-unit`, `test-features`, `test-ui`).
 
 ## Platform notes
 
-- **macOS 26.** Notes, Tasks, Browser and the Database Manager set
-  `UIDesignRequiresCompatibility` in their `Info.plist`, so they keep the
-  pre-26 appearance without a tweak.
-- **GLib and the deployment target.** Notes and Tasks compile against
-  macOS 14, but the package manager's GLib is built for the macOS it was
-  installed on, so the linked binary runs on that version or later.
+- **macOS 26.** Notes, Tasks, Browser, Files, Vault, Shepherd, Drives, Sparrow
+  and the Database Manager set `UIDesignRequiresCompatibility` in their
+  `Info.plist`, so they keep the pre-26 appearance without a tweak.
+- **The package manager's libraries and the deployment target.** Every app is
+  compiled for macOS 14. The package manager's SQLite and GLib are built for
+  the macOS they were installed on, so the apps that link them (Notes, Tasks,
+  Browser, Files, Vault and the Database Manager) run on the macOS they were
+  built on or later.
 - **Interface tests** (`test-ui`) open real windows; run them in a logged-in
   session, not over SSH.
 - **The tweaks** in `mods/` (all but `classic_cursor`) are injected into

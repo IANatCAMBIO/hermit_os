@@ -20,6 +20,7 @@ app's Makefile can set; this app's own Makefile holds the rest.
 | `src/watcher.[hm]` | The camera, the decision to take a picture, and saving it |
 | `src/watch_window.[hm]` | The window, its toolbar and the command table |
 | `src/main.m` | App delegate and menu bar |
+| `src/identity.h` | The app's names, read by the Makefile too |
 | `resources/Info.plist` | Bundle metadata, with the camera permission's wording |
 | `resources/app_icon.png` | The icon, 1024 px |
 

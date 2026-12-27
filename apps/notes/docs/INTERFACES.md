@@ -81,7 +81,7 @@ src/                 flat; one module = one .h + one .c or .m
   editor_window.[hm]  image_viewer.[hm]
   main.m  app_delegate.[hm]  commands.[hm]  library_state.[hm]
   library_window.[hm]  library_commands.[hm]  ui_util.[hm]
-  library_sidebar.[hm]
+  library_sidebar.[hm]  library_favorites.[hm]
   library_notes.[hm]
   library_planner.[hm]   the day planner's Notes side (the panel is
                          ../../lib/shared_ui's shared_day_planner.[hm])
@@ -118,6 +118,7 @@ module that owns it and never cleared:
 |---|---|---|---|
 | `notify_notes_changed(app)` | library_window.m | UI after structural changes | full refresh: sidebar + notes pane |
 | `notify_note_saved(app, id)` | library_window.m | the editor after a plain save | update that one row |
+| `notify_outside_commit(app)` | library_window.m | action_sync.c | another writer committed: the day planner re-reads its day |
 | `notify_status(app, msg)` | library_window.m | `on_app_status()` (printf-style) | status-bar event message |
 | `open_note(app, id)` | editor_window.m | library_notes.m | open/raise the editor |
 | `live_document(app, id)` / `live_edited(app, id)` | editor_window.m | action_sync.c | edit an OPEN note's document |
@@ -170,8 +171,8 @@ must be flushed by this path too.  Never call `exit()` with windows open.
 - **Rows.**  `NSOutlineView`/`NSTableView` items must be objects, so each
   data-source owner defines its own small record classes privately.  Identity is the note id
   / uid / (kind, id) — reselect by identity after every reload.
-- **Drags** between the notes pane (a source) and the sidebar (a source and
-  the only drop target): `on_library_drag_item` / `on_library_drag_read`
+- **Drags** from the notes pane (the source) to the sidebar (the only drop
+  target): `on_library_drag_item` / `on_library_drag_read`
   with pasteboard type `on_pasteboard_type_rows`.  Drop actions call
   `on_library_trash_notes` / `on_library_tag_notes` (library_commands.h),
   then `on_library_refresh_all`.
@@ -304,7 +305,11 @@ proposal for the owner; changing one is editing one row of the table.
   `dispatch_after` per event is not a debounce — re-arm one timer.
 - **No synchronous long work on the main thread**: search already runs
   on a worker; thumbnails and the media scan
-  must too (decode with `on_ui_thumbnail` on a worker).
+  must too (decode with `on_ui_thumbnail` on a worker).  In a note, a
+  picture of more than a megapixel is decoded on a worker (`doc_layout.c`)
+  and is a plain box until it is ready; a picture or file put into a note is
+  read and converted on one, and inserted when it is done
+  (`on_note_view_finish_inserts` waits for it).
 - The development seeder (`tools/dev_seed.c`) runs no run loop: nothing it
   calls may rely on `shared_main_async` or a timer.
 
@@ -353,7 +358,7 @@ representation and keep a second copy in the view's layer (measured here:
 Therefore:
 
 - never `[[NSImageView alloc] init]` or `+imageViewWithImage:`; make image
-  views with **`on_ui_image_view(image, w, h)`** (created at the final
+  views with **`shared_ui_image_view(image, w, h)`** (created at the final
   frame, image set last);
 - command glyphs (toolbar items, a window's own bar buttons) are SF
   Symbols from **`shared_ui_symbol(name, points)`** — template images the
@@ -369,6 +374,8 @@ Therefore:
 - table and collection cells: build the image view once per cell at its
   size (reuse identifier includes the size if sizes vary), set only `.image`
   on reuse;
+- a note's decoded pictures far from the screen are dropped once they pass
+  64 MB (`doc_layout.c`);
 - bound every cache (`NSCache.countLimit`; the thumbnail cache keys on
   note id + `updated_at` and holds one entry per note); release decoded
   images when their window closes.
@@ -399,11 +406,11 @@ nils them at teardown.
 teardown, and do not capture the token inside its own block.  Files'
 singletons never remove theirs — do not copy that into per-window objects.
 
-**Timers and dispatch sources.**  An `on_timer` callback gets an unretained
-pointer (`(__bridge void *)self`); that is safe only because the owner calls
-`shared_timer_cancel` in `windowWillClose:` — do so.  A repeating `NSTimer`
-retains its target: invalidate it at teardown.  A dispatch source owns its
-context and releases it in its cancel handler; cancel, then release.
+**Timers and dispatch sources.**  A `shared_timer_*` callback gets an
+unretained pointer (`(__bridge void *)self`); that is safe only because the
+owner calls `shared_timer_cancel` in `windowWillClose:` — do so.  A repeating
+`NSTimer` retains its target: invalidate it at teardown.  A dispatch source
+owns its context and releases it in its cancel handler; cancel, then release.
 
 **Core Foundation across the C/ObjC boundary** — the Create rule, no
 exceptions:
@@ -437,12 +444,12 @@ its inputs as locals, and never reads `self.…` off the main thread.
 ## 10. Data and test data
 
 - **One data directory** (`config.h`): `$NOTES_DATA_DIR`, else
-  `~/Library/Application Support/Hermit OS/notes/`.  It holds `notes.ini` and the app
-  lock `notes.lock` (held by the running app from launch to quit, so a
-  second copy on the same data directory quits before it opens the
-  database; `make seed` takes it too).  Nothing is resolved from
-  `argv[0]`, the bundle or the XDG directories; the home directory comes
-  from the password database, not `$HOME`.
+  `~/Library/Application Support/Hermit OS/notes/`.  It holds `notes.ini`, the
+  Apple Notes copy's `apple_notes.db` and the app lock `notes.lock` (held by
+  the running app from launch to quit, so a second copy on the same data
+  directory quits before it opens the database; `make seed` takes it too).
+  Nothing is resolved from `argv[0]`, the bundle or the XDG directories; the
+  home directory comes from the password database, not `$HOME`.
 - **One shared database** (`../../lib/shared_data`, `shared_db.h`): Notes and
   Tasks share one SQLite file, located by `shared_db_path`
   (`$HERMIT_SHARED_DB`, else the pointer file
@@ -467,14 +474,16 @@ its inputs as locals, and never reads `self.…` off the main thread.
   `OnApp` fields by `on_app_prefs_load` (call it again after a write).  The
   GTK build persisted little — window sizes of search/media, the column
   layouts — and this port persists the same, in the same keys (`list_columns`
-  as `key:vis,…`, not `autosaveName`).  The keys `native_menubar` and
+  as `key:vis,…`, not `autosaveName`), except that Search always opens at one
+  size.  The keys `native_menubar` and
   `touch_assist` are GTK-only and gone.
 - **`make seed`** rebuilds `dev/data/shared_data.db`: notes with #tags on
-  their bottom lines (the folder tags the move gave them, then their own), emoji on three tags and two favorites, pinned notes, three trashed
-  notes, a note with every block kind (note 1), images, a 200-line note, 40
-  dated filler notes, and 13 action items — open, done, overdue, due today,
-  undated — with due dates relative to today — all through the core API
-  (`tools/dev_seed.c`).  It refuses to run while an app holds `dev/data`.
+  their tag lines (the folder tags the move gave them, then their own), emoji
+  on three tags and two favorites, pinned notes, three trashed notes, a note
+  with every block kind (note 1), images, a 200-line note, 40 dated filler
+  notes, and 13 action items — open, done, overdue, due today, undated — with
+  due dates relative to today — all through the core API (`tools/dev_seed.c`).
+  It refuses to run while an app holds `dev/data`.
 - **`make run`** runs the app on `dev/data` in the foreground (its log, with
   `[status]` lines, on your terminal).
 - **Tests** get their own directory under `dev/test/<name>`, with
@@ -547,7 +556,7 @@ its inputs as locals, and never reads `self.…` off the main thread.
   size over an 11 pt tag line (`on_look_tag_line_font`); a note's own
   text in the editor keeps its size.  The status bar's
   location text is centred and an event message fades after
-  `on_look_status_hold`, as in Tasks.
+  `shared_look_status_hold`, as in Tasks.
 - **Activation**: a row or card that stands for a note opens it on
   double-click and on Return/Enter, everywhere a list of notes or action
   items is shown.
@@ -579,7 +588,7 @@ make ui-check                         # the UI test alone; snapshots in dev/snap
   `dev/snapshots/library-light.png`, `library-dark.png`, `editor-light.png`
   and `editor-dark.png` (each window with its title bar and, for the
   library, its toolbar) — look at them.
-  **Add your window to this test** (or a `tests/<module>_test.m` of your
+  **Add your window to this test** (or a `tests/ui/<module>_test.m` of your
   own in the same style): open it, close it, assert the weak reference is
   nil; cycle it for the heap check.
 - **Do not run `leaks`, `vmmap`, `footprint`, `sample` or `lldb`.**  On
@@ -597,7 +606,7 @@ make ui-check                         # the UI test alone; snapshots in dev/snap
 - **The editor**: the acceptance test is `tests/ui/scripts/*.txt`, replayed
   through `on_note_view_feed_key/text/click` by `tests/ui/ui_probe_test.m`.
 - Evidence that no live path is opened: `lsof -p <pid>` on the running app
-  shows only `dev/…`, the bundle and system files; `tests/config_test.c`
+  shows only `dev/…`, the bundle and system files; `tests/unit/config_test.c`
   pins the path policy.
 
 ---------------------------------------------------------------------------
@@ -608,8 +617,8 @@ make ui-check                         # the UI test alone; snapshots in dev/snap
   `on_editor_close_notes`, `on_editor_close_all` and
   `on_editor_settings_changed` in `editor_window.h` directly.
 - No Core Foundation ownership crosses a block: the image viewer's
-  `image_handler` returns an `NSImage`; `on_note_view_image` (a C function)
-  returns a borrowed `CGImageRef`.
+  `image_handler` returns an `NSImage`; `on_note_view_image_png` (a C
+  function) returns the stored bytes, borrowed.
 - Layout geometry is `double` (Core Text is fractional), and
   `text_layout.c` is plain C because Core Text is a C API.
 - Rows of tables are small private record classes of the module that shows
@@ -637,6 +646,6 @@ make ui-check                         # the UI test alone; snapshots in dev/snap
    middle of it.
 3. **Search semantics** still come from GLib (`GRegex`, `g_utf8_casefold`);
    they change when GLib is removed, not before.
-4. **LSMinimumSystemVersion** is the macOS version MacPorts built GLib for
-   (26.0 here), not 14.0, until GLib is gone; sources still compile against
-   a 14.0 deployment target, so newer-API use is caught now.
+4. **LSMinimumSystemVersion** is the macOS version the app was built on, as
+   MacPorts' GLib was (26.0 here), not 14.0, until GLib is gone; sources still
+   compile against a 14.0 deployment target, so newer-API use is caught now.

@@ -61,6 +61,9 @@ since the app was opened.
 | Show Photos | ⌘O |
 | Close (and quit) | ⌘W |
 
+**Show Photos** opens the pictures' folder in the Files app, or in Finder if
+Files is not installed.
+
 ## When something goes wrong
 
 - **"Santa Cam may not use the camera"**: allow it in System Settings ▸

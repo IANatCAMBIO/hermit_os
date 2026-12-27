@@ -24,8 +24,8 @@ xcode-select --install
 
 ## Dependencies
 
-Nothing to download or install. Everything Vault links is either part of
-macOS or compiled from source in this repository.
+Only SQLite has to be installed (below). Everything else Vault links is
+either part of macOS or compiled from source in this repository.
 
 **Vendored libraries** (`vendor/`), kept as plain files in their upstream
 layout; where each came from, at which commit, and the few patches Vault
@@ -44,7 +44,8 @@ KeePassKit is GPL 3, like the MacPass code; the others are MIT, CC0/Apache 2.0 o
 similarly permissive. Each library's licence stays in its folder.
 
 **Hermit OS shared interface:** `lib/shared_ui` in this repository (the
-table that selects on mouse-down, the About panel, layout helpers),
+table that selects on mouse-down, the About panel, layout helpers, the
+menus, the tool panel and the Settings window),
 compiled in from source. It is found at `../../lib/shared_ui`, or set
 `SHARED_UI_DIR`. The day planner, calendar and Quick Task hotkey modules
 are left out, along with the frameworks they would pull in.
@@ -53,7 +54,8 @@ are left out, along with the frameworks they would pull in.
 `vault_protocol.h`, what Vault and Browser say when Browser fills a
 sign-in (`src/browser_fill.m` is Vault's end). It is header only and
 includes `lib/shared_data/src/shared_db.h` for the Hermit OS data
-folder. Set `VAULT_FILL_DIR` or
+folder; the socket is `lib/shared_data/src/shared_socket.c`, compiled in.
+Set `VAULT_FILL_DIR` or
 `SHARED_DATA_DIR` to find them elsewhere. Vault answers only Browser,
 whose bundle identifier the Makefile reads from
 `apps/browser/src/identity.h` (`BROWSER_IDENTITY`) and checks against
@@ -147,6 +149,7 @@ The sample databases are `tests/data/test_password_1234.kdb` and
 | `tests/unit/index_path_test.m` | `-[NSIndexPath containsIndexPath:]` |
 | `tests/unit/key_mapper_test.m` | characters map to keys and back on the current keyboard layout |
 | `tests/unit/pickchars_parser_test.m` | `{PICKCHARS}` options, valid and invalid, and down-arrow conversion |
+| `tests/unit/search_context_test.m` | which fields are searched is remembered; the text searched for is not stored |
 | `tests/features/database_upgrade_test.m` | unlocking the KDBX 3.1 sample offers the upgrade (its window is ordered in, fully transparent, as AppKit attaches sheets only to windows on screen); Upgrade and Save writes KDBX 4.0 with Argon2id and the entry intact; Not Now with Don't ask again leaves the file alone and stops the offer; a `.kdb` database saved as a new `.kdbx` file is KDBX 4 and the `.kdb` file is unchanged |
 | `tests/features/database_settings_test.m` | Database Settings ▸ Security: choosing Argon2id shows its defaults; Generate Parameters is disabled while it measures and fills in the iterations; OK puts them on the database, and unlocking with them takes about a second |
 | `tests/features/menu_bar_test.m` | with Keep Vault in the menu bar on (the default) the chest is in the menu bar at 20 points; Vault leaves the Dock with no window open; ⌘M and a window's Minimize button go to the menu bar object; Minimize hides the window and Vault leaves the Dock, Show Vault brings it back; clicking the chest hides the window, even with Vault not in front, and shows it again; closing the last window never quits; turning the setting off takes the chest away, brings hidden windows back and gives Minimize back to the window. Vault's Dock icon comes and goes while it runs |
@@ -156,6 +159,7 @@ The sample databases are `tests/data/test_password_1234.kdb` and
 | `tests/features/master_key_test.m` | the unlock form and Change Password with a password only, a key file only and both: each saved database opens with its new key and not with the old one; a key file that cannot be read is refused and leaves the old key in use |
 | `tests/features/import_merge_test.m` | importing XML opens a new, unsaved database and leaves the open one alone; merging a file that has been given a new password keeps that password, unless it was changed here since |
 | `tests/features/data_loss_test.m` | a file that cannot be read neither replaces the open database nor becomes an empty attachment; an edit made while a save runs is saved before the database locks |
+| `tests/features/file_change_lock_test.m` | the database locks while the question about a changed file is open, and neither the file's changes nor unsaved ones are lost |
 | `tests/features/autotype_test.m` | an entry's default sequence becomes keystrokes; global Auto-Type picks entries by window title and by window association; the Auto-Type builder's Set Autotype Sequence writes to the entry |
 | `tests/features/password_generator_test.m` | the generator honours length, character classes, "ensure occurrence" and custom characters; entropy grows with length |
 | `tests/features/totp_test.m` | an `otpauth://` URL saved to an entry gives the RFC 6238 test codes |

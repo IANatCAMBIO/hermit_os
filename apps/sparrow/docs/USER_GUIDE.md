@@ -80,7 +80,8 @@ the same port of the same address are one row.
   "174 KB +" is a sum with such a part missing. The proxy's own connections are
   listed under its name.
 - **Pause** stops reading and keeps the list. A right click on a column's
-  title chooses the columns. A search looks in programs, addresses, ports and
+  title chooses the columns; one on a row has **Copy Address** and **Show
+  Program in Files**. A search looks in programs, addresses, ports and
   the names looked up.
 - "This version of macOS lists its connections in a way Sparrow cannot read"
   can follow an update of macOS: the layout of the kernel's list is not
@@ -258,6 +259,9 @@ the queue of questions, and a time limit in minutes.
   `systemextensionsctl developer on`.
 - **It waits for approval**: allow the extension in System Settings (see the
   README).
+- **"The network extension has stopped"**: Sparrow starts it again by itself
+  once, and says this if it stops again within a minute. Turn the firewall on
+  again.
 - **It does not answer**: turn the firewall on again, then restart the Mac.
   `systemextensionsctl list` shows whether macOS runs the extension.
 - **A Mac managed by an organization** can refuse extensions that it has not

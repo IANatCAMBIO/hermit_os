@@ -72,6 +72,9 @@ tags Tasks uses (one set in the shared file).
   once no note and no task does, it is deleted.
 - A tag lives while a note (trashed too) or a task carries it. A trashed
   note keeps its tags; Restore brings it back with them.
+- Closing a note that has no tag, when its title matches tags you already
+  have, offers them: **Add Tags** puts the ticked ones on the tag line,
+  **Close Without Tags** leaves it as it is.
 - Export writes one file per note into one folder, each starting with its
   tags (a `tags:` line in Markdown, a paragraph in HTML).
 
@@ -118,8 +121,8 @@ hours of a day, with the tasks you have scheduled and your meetings from
 the macOS Calendar. **Today**, the calendar button and the arrows step
 through the days; a red line marks the time. The planner is there only
 while Settings → Apple Calendar → "Show Calendar events in the day
-planner" is on: turning it off closes the planner and takes its toolbar
-button and menu command away until it is on again.
+planner" is on: turning it off closes the planner, takes its toolbar
+button away and disables the menu command until it is on again.
 
 Double-click a meeting to take notes on it: Notes makes a note titled
 after the meeting, with an "Attendees:" line and the attendees as a
@@ -196,13 +199,14 @@ until you turn it on.
 
 Notes keeps its notes in **one database file it shares with the Tasks
 app**: a Notes action item (a `!` line) *is* a task in that file, tagged
-"Action Items" ❗ in Tasks, and with the note's tags as they are when the
-item is created, and with the item's line and the four lines above it
+"Action Items" ❗ in Tasks, and with the note's tags, which it goes on
+following (a tag given to the task in Tasks alone stays), and with the
+item's line and the four lines above it
 as the task's notes, so the task keeps its context. The task is made
 once you have finished writing the line — when the caret leaves it, you
 stop typing for 5 seconds, or you close the note — not on the first
-keystroke. Changing the note's
-tags or lines later does not change the task's. Pictures and attached
+keystroke. Changing the
+lines above it later does not change the task's notes. Pictures and attached
 files are rows of the same file, each owned by the note that shows it
 and deleted with the line that showed it.
 

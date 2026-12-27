@@ -290,10 +290,10 @@ INSERT INTO task_tags (task_id, tag_id)
 SELECT (SELECT MAX(id) FROM tasks), id FROM tags WHERE name = trim(:tag);
 ```
 
-Every task needs a tag, given in the same transaction (`MAX(id)` is the
-new task: the write transaction holds the lock).  It goes last in Tasks'
-one order of top-level tasks.  Every other column takes its schema
-DEFAULT (status New, due_time 17:00, …).  A SUBTASK adds
+The tag is optional (schema 201), but goes in the same transaction
+(`MAX(id)` is the new task: the write transaction holds the lock).  It
+goes last in Tasks' one order of top-level tasks.  Every other column
+takes its schema DEFAULT (status New, due_time 17:00, …).  A SUBTASK adds
 `parent_id = :parent` — the parent must be top level and live — and gets
 the parent's tags.  To create a NOTES action item, add a `!` line to a
 note instead: `notes_lib.py action-add NOTE TEXT [--due DATE]`.

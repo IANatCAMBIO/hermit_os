@@ -66,23 +66,26 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
 
 | Module | What it is |
 |---|---|
-| `task_paths` | the data directory for the ini and attachments (`$TASKS_DATA_DIR`, else `~/Library/Application Support/Hermit OS/tasks`) |
+| `task_paths` | the data directory for the ini (`$TASKS_DATA_DIR`, else `~/Library/Application Support/Hermit OS/tasks`) |
 | `task_config` | the settings: `<data dir>/tasks.ini`, one registry of keys and defaults |
 | `task_app` | `TaskApp` (the open database + the event bus) and the outside-change watch |
 | `shared_loop` (lib/shared_data) | timers, main-queue hand-back, background work, on libdispatch |
 | `task_dates` | local-day arithmetic, due-date formats and parsers, `task_due_urgency` |
 | `db` | Tasks' queries over the shared database; the schema, stamps, WAL, path and backups are the shared module's (`shared_db.h`, from `../../lib/shared_data`) |
 | `search` | the search box's query language (unchanged) |
-| `recur` | recurrence arithmetic and the deadline-armed pass |
-| `task_worker` | the scheduler the recurrence pass, the cleanup pass and the notifications are registered with |
-| `task_view`, `core_views` | the registry of sidebar views (Favorites, All Tasks, 3-Day Forecast, Action Items) |
+| `recur` | recurrence arithmetic, completing an iteration, the reconcile of a Done another writer left |
+| `cleanup` | deleting completed tasks once they are older than the retention |
+| `task_worker` | the scheduler the recurrence reconcile, the cleanup pass and the notifications are registered with |
+| `task_view`, `core_views` | the registry of sidebar views (All Tasks, All Favorites, 3-Day Forecast) |
 | `task_ops` | creating a task, the default tags |
 | `task_rows` | what a task row SAYS, as toolkit-neutral data |
 | `task_pane` | the sidebar selection type; collects a selection's rows + status line |
+| `task_sidebar` | the sidebar's selection fallback after a rebuild |
 | `task_order` | saved manual and Kanban orders |
 | `task_sort` | the list's sort orders |
 | `task_board` | the Kanban board's rules |
 | `task_edit` | what the editor's fields mean |
+| `cal_plan`, `cal_store`, `cal_backend`, `cal_sync` | the calendar sync: the per-task decision, its binding table, the calendar as it sees it, the pass |
 
 ---
 
@@ -108,8 +111,7 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
   `@autoreleasepool`.
 - Timers in the core: `shared_timer_once` / `_every` / `_cancel`
   (ids: 0 = none, never reused, cancelling a dead id is a no-op).  UI timing in
-  Objective-C uses `dispatch_after` with a superseding id, as
-  `show_status_message:` does in `library_window.m`.
+  Objective-C uses `dispatch_after` with a superseding id.
 
 ---
 
@@ -119,15 +121,16 @@ The Makefile compiles every `src/*.c` as core and every `src/*.m` as UI.  A
 
 | Fire | Meaning | Who fires it |
 |---|---|---|
-| `task_app_notify_changed` | structure changed: refresh sidebar + task pane + open editors | the recurrence pass |
-| `task_app_notify_tasks` | tasks changed, sidebar cannot have: task pane only | editor saves, subtask/attachment edits, Settings changes that alter what rows show |
-| the notes event (`task_app_listen_notes`) | Notes' data changed elsewhere: re-read open editors' "From note" lines; while `TASK_CFG_NOTE_CONTEXT` is on, also everything the tasks event refreshes (a renamed folder renames the prefix) | `task_app_check_outside` only |
+| `task_app_notify_changed` | structure changed: refresh sidebar + task pane + open editors | an outside change, a failed write (`task_app_write_failed`), the cleanup pass, Save +1, a discarded new task, the Reminders panel |
+| `task_app_notify_tasks` | tasks changed: task pane, day planner; the sidebar only if the tags changed | editor saves, subtask/attachment edits, Settings changes that alter what rows show, the recurrence reconcile, the calendar sync, a session that began |
+| the notes event (`task_app_listen_notes`) | Notes' data changed elsewhere: re-read open editors' "From note" lines | `task_app_check_outside` only |
 | `task_app_status(app, fmt, …)` | a one-line message for the status bar | anyone |
 
 **Outside changes.**  The database is shared with Notes (and with scripts).
 `task_app_check_outside` calls `shared_db_poll` on the main connection; when
 another connection has committed, it fires `task_app_notify_changed` if the
-tasks revision moved, else the notes event if the notes revision moved.  It
+tasks revision moved, else the notes event if the notes revision moved, and
+the tasks event if only the shared settings did (the calendar's).  It
 runs every second (`task_app_watch_start`) and when the app becomes active.
 The main connection's own writes never count: after each of its commits it
 polls again and adopts the revisions, unless another connection committed
@@ -166,17 +169,16 @@ asking for it is running inside a handler of a view the refresh will destroy
 |---|---|---|
 | `selection` (`task_sel_t`: view / tag + id) | everyone | `select:` (called by the sidebar and the Favorites bar) |
 | `search` (`const TaskSearch *`, NULL = no filter) | everyone | the search field's action |
-| `manual_sort` | task list | `TasksCommandToggleSort` |
-| `kanban_on` | shell | `TasksCommandTogglePane` |
+| `kanban_on` | shell | `toggle_pane` (the `toggle-pane` command) |
 
 Panes read these through the window and never keep copies.
 
 **The window owns the refresh.**  `refresh_tasks` calls
 `task_pane_collect(app, selection, search)` — the tasks of the selection,
 filtered by the search, completed ones left out when the setting hides them,
-described as rows — sets the status bar's count, and hands the rows to the
-visible pane with `show_rows:`.  A pane never queries the database for the rows
-it shows.
+described as rows — sets the status bar's location line, and hands the rows to
+the visible pane with `show_rows:`.  A pane never queries the database for the
+rows it shows.
 
 **The pane protocol** (`TasksTaskPane`, implemented by `TasksTaskList` and
 `TasksKanban`):
@@ -200,22 +202,23 @@ then use `[library task_context_menu]`.
 **Saved orders** (`src/task_order.h`).  The list uses family
 `TASK_CFG_FAMILY_MANUAL`, the board `TASK_CFG_FAMILY_KANBAN`.  **Never save an
 order while a search is active** — `[library manual_sort_live]` is the test;
-the list hides its drag handle, the board skips the order half of a drop (its
+the list refuses the drop, the board skips the order half of a drop (its
 status half still runs).  Reading an order is always allowed.
 
-**There are no lists.**  Tags are the only organisation (db.h): every live
-task carries at least one, the schema keeps that and deletes a tag no task
-carries; the shared `lists` / `list_groups` tables are storage only.
+**There are no lists.**  Tags are the only organisation (db.h): a task
+carries any number of them, none included, and the schema deletes a tag no
+task and no note carries.
 
 **The sidebar** (`src/sidebar.h`) shows the views, the Tags header and every
 tag; it reports selection changes with `[library select:]`; `reload`
 rebuilds from the database and must leave exactly one row selected (never
 the Tags header), moving the selection to the first view if its row has
 gone (`task_sidebar_pick`).  It owns Edit Tag (emoji, favorite; never the
-name).  **The Favorites bar** (`src/favorites_bar.h`) shows one button per
-favorite tag and selects through `[library select:]` too.  The window
-rebuilds both when the tags change (`tag_rows`: ids, emojis, favorites),
-and drops a gone tag's saved orders (`task_order_drop`).
+name), Clear Tag and the two favorite commands.  **The Favorites bar**
+(`src/favorites_bar.h`) shows one button per favorite view or tag and selects
+through `[library select:]` too.  The window rebuilds both when the tags change
+(`tag_rows`: ids, emojis, favorites), and drops a gone tag's saved orders
+(`task_order_drop`).
 
 ---
 
@@ -224,26 +227,18 @@ and drops a gone tag's saved orders (`task_order_drop`).
 - `task_rows.h` decides the CONTENT and EMPHASIS of a row: lines, each with a
   glyph `prefix`, `text`, and flags `bold` / `italic` / `strike` / `small` and
   `alpha_pct`.  It decides nothing about fonts or colours.
-- `row_text.h` is the ONE renderer: `tasks_row_text(row, emphasized, layout)`
-  returns the attributed string; `tasks_row_text_height(text, width)` measures
-  it.  The list uses `TasksRowLayoutWrap`, the cards `TasksRowLayoutTruncate`.
+- `row_text.h` is the ONE renderer: `tasks_row_text(row, emphasized)`
+  returns the attributed string; `tasks_row_text_height(text)` measures it.
+  A line never wraps: it is cut short with an ellipsis.
 - **Neither pane formats row text itself.**  If the look of a row must change,
   change `row_text.m` so both panes change together.
-- **Titles go through `task_display_title(task, with_context)` (db.h)** —
-  the ONE place the note-context prefix ("<context> - <title>",
-  `TASK_CONTEXT_SEPARATOR`) is made.  `Task.context` is the
-  `action_items_ctx.context` of the task's note (its folder's name), read
-  with every task row by `TASK_COLS`; "" for anything else.  The rows
-  (`task_row_describe`: list, Kanban, 3-Day Forecast, any tag) and the search
-  (`task_search_matches`) take the setting from `TaskRowCtx.note_context`;
-  the AppKit labels (day planner blocks, reminders, the subtask editor's
-  parent line) use `tasks_title_string` (ui_util.h).  Display only: never
-  for an editable field, never written to `tasks.title`, never pushed to
-  Google Calendar (the sync pushes `t->title`).
+- A title outside the rows (day planner blocks, reminders, the subtask
+  editor's parent line) goes through `tasks_title_string(task, untitled)`
+  (`ui_util.h`).
 - Dimming is alpha on the base colour, never a fixed grey.  Pass
   `emphasized:YES` for a selected row in a key window.
 - To update one row in place (the checkbox): re-fetch the task, build a
-  `TaskRowCtx` with `task_row_ctx_init(app, &ctx, task_sel_is_virtual(sel))`,
+  `TaskRowCtx` with `task_row_ctx_init(app, &ctx)`,
   `task_row_describe`, replace the row, reload that table row and its height.
 - Core text → `NSString`: always `tasks_string()` (`ui_util.h`), never `@()` or
   `stringWithUTF8String:` (they return nil for invalid UTF-8, which a
@@ -253,19 +248,21 @@ and drops a gone tag's saved orders (`task_order_drop`).
 
 ## 7. Commands
 
-One table (`src/commands.m`) drives menu items, toolbar items and validation.
+One table (`src/commands.m`) of string identifiers drives menu items,
+toolbar items and validation.  `tasks_commands_install` gives it to the
+shared command module (`shared_commands.h`, the same one Notes uses).
 
-- Every control made from it sends `run_command:` with the command in `tag`
-  and an optional parameter (an `NSNumber`) in a menu item's
-  `representedObject`.
-- Main-menu items target the app delegate (so they work from any window); it
-  forwards to the library window.  Toolbar and context-menu items target the
-  library window.
-- `perform_command:param:` dispatches by the table's `owner`; the sidebar and
-  the task list receive theirs through their own `perform_command:param:`.
-- `state_of_command:` is the single answer to "enabled? title? icon? tooltip?
-  checked?".  Both `validateMenuItem:` and `validateToolbarItem:` apply it.
-  The owner adjusts the default state in `update_state:for_command:`.
+- Items are made with `shared_command_menu_item` (with an optional parameter,
+  an `NSNumber`) and `shared_command_toolbar_item`.
+- Every command is app scope: its items send `run_app_command:` to the app
+  delegate (so they work from any window), which carries out its own and
+  hands the rest to the library window's `run_command:`.
+- Each owner — app delegate, window, sidebar, task list — has a table of
+  `shared_command_handler_t` rows (identifier, run, validate);
+  `shared_command_run` finds the row and calls it.
+- `validateUserInterfaceItem:` answers through `shared_command_validate`: the
+  row's validate function says whether the command can run, and adjusts the
+  title, icon and check mark in the `SharedCommandState` it is given.
 - **A toggling command names what a click will DO** ("Hide Completed" while
   they are shown; the toolbar icon likewise).  No check marks, except the
   column-visibility items.
@@ -275,41 +272,45 @@ One table (`src/commands.m`) drives menu items, toolbar items and validation.
 
 | Command | Owner | Shortcut | Param |
 |---|---|---|---|
-| About, Settings… | app | –, ⌘, | |
+| About, Settings…, Tasks Help | app | –, ⌘, , ⌘? | |
 | New Task | shell | ⌘N | |
-| Quick Task | shell | ⌃⌥⌘T (also system-wide, `hotkey.h`) | |
+| Quick Task | shell | ⌃⌥⌘T (also system-wide, `shared_hotkey.h`) | |
 | Delete Task | shell | ⌘⌫ | |
 | Info… (open editor) | shell | ⌘I | |
 | Clear Completed Tasks | shell | | |
 | Find… | shell | ⌘F | |
 | Hide/Show Completed | shell | | |
-| Manual/Automatic Sorting | shell | | |
+| Hide/Show Subtasks | shell | | |
 | Hide/Show Sidebar | shell | ⌃⌘S | |
 | Hide/Show Favorites Bar | shell | | |
-| Compact/Full Controls | shell | | *(not implemented yet)* |
+| Hide/Show Day Planner | shell | ⇧⌘D | |
+| Compact/Full Controls | shell | | |
 | Kanban/List View | shell | ⇧⌘K | |
 | Mark Complete/Incomplete | shell | | BOOL |
 | Set/Clear High Priority | shell | | BOOL |
 | Add Tag ▸ (every tag) | shell | | tag id |
 | Edit Tag… | sidebar | | tag id (none: the selected tag) |
-| Done / Status / Due Date / Completion Date columns | task list | | |
+| Add to / Remove from Favorites | sidebar | | |
+| Clear Tag from All Tasks | sidebar | | |
+| Done / Tags / Status / Due Date / Scheduled / Completion Date / Creation Date columns | task list | | |
 
-**Which tag a new task gets.**  New Task gives its task
-`task_sel_new_task_tag(app, selection)` (`task_pane.h`): the selected tag,
-or for a view the default tag (`TASK_CFG_DEFAULT_TAG`, a NAME, chosen in
-Settings: a tag exists only while a task carries it, so the default may
-name one that has gone, and `task_db_task_create` makes it again).  With
-neither there is no New Task (the status bar says why).  Quick Task always
-gives the default tag,
+**Which tags a new task gets.**  `task_ops_task_create` gives every new task
+the default tags (`TASK_CFG_DEFAULT_TAGS`, NAMES, one per line, chosen in
+Settings: a tag exists only while a task or a note carries it, so a default
+may name one that has gone, and creating the task makes it again).  New Task
+adds `task_sel_new_task_tag(app, selection)` (`task_pane.h`): the selected
+tag, none for a view.  Save +1 gives the saved task's tags instead
+(`task_ops_task_create_like`).  Quick Task gives the default tags alone,
 and opens the editor in the lower-right corner of `NSScreen.mainScreen`
-(`tasks_editor_open_new(…, true)`); `src/hotkey.m` registers its shortcut
+(`tasks_editor_open_new(…, true)`); `shared_hotkey.m` registers its shortcut
 system-wide through Carbon while `TASK_CFG_QUICK_TASK_HOTKEY` is on.
 
 A bare key is never destructive: Delete is ⌘⌫ through the menu, not a
 `keyDown:` case.  Delete Task is disabled while any text is being edited (the
 key window's first responder is an `NSText`), because ⌘⌫ is also "delete to
-the start of the line" there; a disabled item lets the key through.  To add a command: one enum member, one table row, one case
-in its owner's `perform…` and (if its state varies) `update_state…`.
+the start of the line" there; a disabled item lets the key through.  To add a
+command: one table row and one row in its owner's handler table, with a
+validate function if its state varies.
 
 ---
 
@@ -328,8 +329,8 @@ port (GTK had light values only) and are open to the owner's taste.  Add a
 constant there rather than a literal in your file.
 
 **Utilities** (`src/ui_util.h`): `tasks_string`, `tasks_title_string`,
-`tasks_tag_title`, `tasks_app_icon` — this app's own.  Everything both
-apps share is in `../../lib/shared_ui/src` (`shared_ui.h`,
+`tasks_tag_title`, `tasks_popup_button`, `tasks_app_icon` — this app's own.
+Everything both apps share is in `../../lib/shared_ui/src` (`shared_ui.h`,
 `shared_tool_panel.h`, `shared_look.h`), compiled in from
 `SHARED_UI_DIR`: `shared_ui_symbol`, `shared_ui_image_view`,
 `shared_ui_notice`, `shared_ui_confirm`, `shared_ui_pick_path`,
@@ -369,7 +370,7 @@ read it for the problems below first.
 | panes (sidebar, list, board) | the library window (strong properties) | with it |
 | editor controllers | the editor module's registry, keyed by task id | `windowWillClose:` removes the entry |
 | Settings controller | one module-level `static` | `windowWillClose:` sets it to nil |
-| tool panels | `tool_panel.m`'s set of live panels | `windowWillClose:` |
+| tool panels | `shared_tool_panel.m`'s set of live panels | `windowWillClose:` |
 
 `NSWindow.windowController` and `NSWindow.delegate` do not retain.  A window
 controller nobody owns is freed under its window: put it in a registry or a
@@ -390,12 +391,12 @@ kept in a property, observers) captures `self` weakly and re-checks:
 __weak TasksLibraryWindow *ws = self;
 dispatch_after(…, dispatch_get_main_queue(), ^{
     TasksLibraryWindow *s = ws;
-    if (!s || s.status_message_id != message_id) return;   /* gone, or superseded */
+    if (!s || s.is_shut_down) return;   /* gone, or closed */
     …
 });
 ```
 
-A `tasks_ui_*` completion block is released when the dialog ends, so it cannot
+A `shared_ui_*` completion block is released when the dialog ends, so it cannot
 form a cycle — but the window may have shut down meanwhile: check
 `is_shut_down` (or equivalent) before acting.
 
@@ -431,11 +432,11 @@ target size: AppKit renders the image's LARGEST representation (1024 × 1024 px
 table of such cells cost Files 86–127 MB instead of 11.
 
 - **Every image view is made with `shared_ui_image_view(image, width, height)`**
-  (`ui_util.h`): framed first, image set last, size constraints included.
+  (`shared_ui.h`): framed first, image set last, size constraints included.
   Never `[[NSImageView alloc] init]` or `imageViewWithImage:`.
-- **Bundled icons come from `shared_ui_symbol(name, size)`**, which returns a small
-  bitmap scaled once to the drawing size (the PNGs are 512 × 512).  Use it for
-  buttons, toolbar items and menu items too; never `imageNamed:` for them.
+- **Command icons are SF Symbols from `shared_ui_symbol(name, size)`**.  Use it
+  for buttons, toolbar items and menu items too; never `imageNamed:` for them.
+  The one bundled picture, the app's icon, comes from `tasks_app_icon(size)`.
 - A file's icon (attachments): `[NSWorkspace iconForFile:]` handed to
   `shared_ui_image_view` at the row's icon size — never to a zero-frame view.
 - No unbounded caches: bound with `NSCache.countLimit` or by construction.
@@ -446,7 +447,7 @@ table of such cells cost Files 86–127 MB instead of 11.
 make ui-check          # in-process: ownership is exact, heap budget, 4 MB regions
 ```
 
-`tools/ui_check.m` opens and closes the real windows repeatedly and checks
+`tests/ui/ui_check.m` opens and closes the real windows repeatedly and checks
 that closed windows are RELEASED (weak references go nil), no listener stays
 subscribed, the heap stays within a budget, and no 4 MB region exists outside
 the allocator's arenas.  **Extend it when you add a window or a view that owns
@@ -462,7 +463,7 @@ make seed && make run &                       # then use the UI: open/close wind
 leaks <pid>                                   # expect "0 leaks"
 footprint <pid>                               # before and after exercising the UI
 vmmap <pid> | grep -E '\[ *(4112|4096)K'      # ignore MALLOC_TINY / MALLOC_SMALL lines
-TASKS_DATA_DIR="$PWD/dev/data" leaks --atExit -- \
+TASKS_DATA_DIR="$PWD/dev/data" HERMIT_SHARED_DB="$PWD/dev/data/shared_data.db" leaks --atExit -- \
     build/ui_check.app/Contents/MacOS/ui_check "$PWD/dev/snapshots"
 ```
 
@@ -486,9 +487,10 @@ stays alive that long so these tools can be pointed at it.
 
 Entering Compact (`TASK_CFG_COMPACT` → 1):
 1. Save the current window size as `compact_pre_w` / `compact_pre_h`.
-2. Hide the toolbar; show the sidebar only if `compact_sidebar` (default 0)
-   says so — Compact remembers its own sidebar choice, as it remembers its
-   own window size, and Hide / Show Sidebar writes that key while Compact.
+2. Hide the toolbar and the Favorites bar; show the sidebar only if
+   `compact_sidebar` (default 0) says so — Compact remembers its own sidebar
+   choice, as it remembers its own window size, and Hide / Show Sidebar writes
+   that key while Compact.
 3. Show the floating controls: Show / Hide Sidebar, New Task and Delete
    Task as a three-button plate, `tasks_look_float_margin` from the
    bottom-right of the task pane.
@@ -502,7 +504,8 @@ Entering Compact (`TASK_CFG_COMPACT` → 1):
 Leaving Compact:
 1. Save the current window size as `compact_w` / `compact_h`.
 2. Show the toolbar; hide the floating controls.
-3. SHOW the sidebar and record `sidebar_visible = 1`.
+3. SHOW the sidebar and the Favorites bar, and record `sidebar_visible = 1`
+   and `favorites_bar_visible = 1`.
 4. Resize to `compact_pre_w` × `compact_pre_h` (default 980 × 640).
 
 Launch in Compact uses `compact_w` / `compact_h`; closing in Compact also
@@ -521,8 +524,9 @@ In full mode the sidebar's saved visibility is restored at launch
   the App menu, not File.
 - Shortcuts as in §7.  ⌘W closes the key window; closing the library window
   quits (editors are flushed first).
-- Window titles: the library window is "Tasks AppKit"; an editor's is its
-  task's title; Settings is "Settings".  No "Tasks - " prefix.
+- Window titles: the library window is "Tasks — <view or tag>"; an editor's
+  is its task's title ("Untitled Task" without one); Settings' is the section
+  shown.
 - Dialog buttons are named for their action ("Delete", "Create"), with
   Cancel; destructive ones use `shared_ui_confirm(…, destructive:YES)`.
   In a confirm Cancel is the default button (Return), as in Notes: a key
@@ -560,7 +564,7 @@ In full mode the sidebar's saved visibility is restored at launch
 
 ```sh
 make clean && make      # zero warnings
-make test               # core tests
+make test               # release checks: build, core, UI
 make seed               # fresh sandbox database (45 tasks, a dozen tags; 3 Notes items)
 make ui-check           # snapshots in dev/snapshots, ownership + memory checks
 make run                # the app, against dev/data

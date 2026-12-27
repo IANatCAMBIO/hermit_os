@@ -26,7 +26,8 @@ b http://browser/                                      # {"app":"Browser","tabs"
   the user can export.
   Never try to start the app or flip the setting yourself.
 - A development copy started with `make run` listens at
-  `<repo>/dev/data/browser/browser.sock` instead; the switch is per database.
+  `<repo>/apps/browser/dev/data/browser/browser.sock` instead (in `$TMPDIR`
+  when that path is over 103 bytes); the switch is per database.
 - The host in the URL (`browser`) is ignored; only the path matters.
 - Every request goes through `b`, so it carries the `X-Agent` header: each
   tab you act on (any `/tabs/ID/…` route, or a tab you open) shows the user
@@ -63,7 +64,7 @@ b http://browser/                                      # {"app":"Browser","tabs"
 
 | Method, path | Body / query | Answer |
 |---|---|---|
-| `GET /` | | app, version, pid, tab count, socket path |
+| `GET /` | | app, version, pid, tab count, socket path, `agent` (who you are taken to be) |
 | `GET /tabs` | | every tab: id, url, title, loading, private, group (its window), key, can_go_back, can_go_forward, dialog |
 | `POST /tabs` | `url` or `input` (as typed in the address field), `private`, `beside`, `front`, `wait` | the new tab, after its load |
 | `GET /tabs/ID` · `DELETE /tabs/ID` | | one tab · closes it |

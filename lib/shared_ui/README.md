@@ -1,11 +1,12 @@
-# shared_ui — the interface Notes and Tasks share
+# shared_ui — the interface the Hermit OS apps share
 
-The two sister apps show the same elements built the same way: the tool
+The apps show the same elements built the same way: the tool
 panel with its blue hero strip, the sidebar's split view that remembers
 its width, the table that selects on mouse-down and opens on Return, the
 emoji slot of Edit Tag, status labels, the file picker, glyphs and icons.
-This directory holds the module both apps compile in, so each of those
-exists once and the apps cannot drift apart:
+This directory holds the modules they compile in, each app the ones it
+uses, so each of those exists once and the apps cannot drift apart.  "Both"
+below means Notes and Tasks:
 
 - `src/shared_look.h` — the sizes and colours of the shared elements
   (plain C, so an app's C code can use it); each app keeps a `look.h`
@@ -33,7 +34,9 @@ exists once and the apps cannot drift apart:
   (`shared_command_run`, `shared_command_validate`, `SharedCommandState`).
 - `src/shared_sidebar.[hm]` — the library windows' sidebars: the list on its
   material, a row's cell (label, count, star), and the questions about a tag
-  (Edit Tag, Clear Tag).
+  (Edit Tag, Clear Tag).  Notes, Tasks, Shepherd and Sparrow.
+- `src/shared_tag_popup.[hm]` — `SharedTagPopup`, the list of known tags
+  offered while one is being typed (Notes, Tasks).
 - `src/shared_menus.[hm]` — the standard parts of every app's menu bar: the
   end of the app menu (Services, Hide, Quit), the Edit items, Enter Full
   Screen and the Window menu.
@@ -44,26 +47,29 @@ exists once and the apps cannot drift apart:
 - `src/shared_menu_bar.[hm]` — `shared_menu_bar_item`, for an app that lives in
   the menu bar: Minimize and Close hide its window there, and with none open it
   leaves the Dock (Shepherd, Drives, Sparrow).
+- `src/shared_hotkey.[hm]` — an app's one system-wide shortcut (Tasks' Quick
+  Task ⌃⌥⌘T, Notes' New Note ⌃⌥⌘N).
 - `src/shared_login_item.h` — the state and action of a Settings check box that
   starts the app at login (the Database Manager, Drives, Sparrow).  A header
   alone; an app that includes it links ServiceManagement.
 - `src/shared_settings.[hm]` — `shared_settings_window`, THE Settings
-  window of every Hermit OS app (Browser, Files, Notes, Tasks, go_fish,
-  Vault): a row of sections under the title, each a full-colour tile icon
-  over its label as in Mail's settings, that puts the section's pane in the
-  window and sizes the window to it; sections with tables stretch.  An app
-  subclasses it, builds `shared_settings_section`s (most from a list of
-  rows) and calls `install_sections:`.  Its sizes are the
+  window of every Hermit OS app that has one (AppCleaner, Browser, the
+  Database Manager, Drives, Files, go_fish, Notes, Pomodoro, Shepherd,
+  Sparrow, Tasks, Vault): a row of sections under the title, each a
+  full-colour tile icon over its label as in Mail's settings, that puts the
+  section's pane in the window and sizes the window to it; sections with
+  tables stretch.  An app subclasses it, builds `shared_settings_section`s
+  (most from a list of rows) and calls `install_sections:`.  Its sizes are the
   `shared_look_settings_*` values in `shared_look.h`.
 - `src/shared_tool_panel.[hm]` — `SharedToolPanel`, the apps' only dialog,
   and `SharedHero`, the blue strip of Tasks' reminders window.
 - `src/shared_progress.[hm]` — `shared_progress`, a tool panel with a bar, a
   line and Cancel for long work on another thread (AppCleaner's scans,
-  Files' archives).
+  Files' archives, Shepherd's backups).
 - `src/shared_subprocess.[hm]` — `shared_subprocess_run`, another program run
   to its end with its input, output, a time limit and a way to stop it, and
   the quoting of words for a shell; `shared_claude_path` finds Claude Code
-  (AppCleaner, Shepherd, Drives, Sparrow).
+  (AppCleaner, Files, Shepherd, Drives, Sparrow).
 - `src/shared_day_planner.[hm]` — `SharedDayPlanner`, the day planner
   panel both library windows show at their right: a day's hours with its
   scheduled tasks and calendar events, the date header, the
@@ -84,9 +90,9 @@ destructive action.
 
 ## Installation
 
-Nothing is installed.  Notes and Tasks compile `src/*.m` into themselves
-from `SHARED_UI_DIR` (default `../../lib/shared_ui` from an app's folder in
-the Hermit OS repository), as they compile the shared database module from
-`../../lib/shared_data`.  `make test` runs this module's own tests; the apps'
-UI probes (`make ui-check` in each) exercise the panels and tables on
-screen.  See `docs/BUILD.md`.
+Nothing is installed.  Each app compiles the modules its Makefile
+names in `SHARED_UI` (all of `src/*.m` when it names none, as Notes and Tasks)
+into itself from `SHARED_UI_DIR` (default `../../lib/shared_ui` from an app's
+folder in the Hermit OS repository).  `make test` runs this module's own
+tests; the UI probes of Notes and Tasks (`make ui-check` in each) exercise the
+panels and tables on screen.  See `docs/BUILD.md`.

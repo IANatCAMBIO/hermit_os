@@ -12,13 +12,13 @@ app's Makefile can set; this app's own Makefile holds the rest.
 | make | GNU make 3.81 | macOS | |
 | GLib | 2.88 | MacPorts: `sudo port install glib2 pkgconf` | the core still uses it (containers, strings, GRegex); to be removed in a later phase |
 | SQLite | 3.53 | MacPorts: `sudo port install sqlite3` | the SAME build Tasks links — see below |
-| shared_data | its `main` | `lib/shared_data` in this repository (`../../lib/shared_data`) | `src/shared_db.c` is compiled into the core — see below |
+| shared_data | its `main` | `lib/shared_data` in this repository (`../../lib/shared_data`) | `src/*.c` are compiled into the core — see below |
 | shared_ui | its `main` | `lib/shared_ui` in this repository (`../../lib/shared_ui`) | `src/*.m` are compiled into the app — see below |
-| Cocoa, CoreText, CoreGraphics, ImageIO, UniformTypeIdentifiers | system | macOS SDK | |
-| Carbon (`RegisterEventHotKey` only) | New Note's system-wide shortcut, ⌃⌥⌘N (`../../lib/shared_ui/src/shared_hotkey.m`); needs no Accessibility permission | macOS SDK | |
-| CoreData | the Apple Notes copy (`src/apple_notes.m`) reads and saves Apple Notes' store through Notes' own context; the store framework itself, NotesShared, is PRIVATE and is loaded with `dlopen` at run time, never linked — see below | macOS SDK | |
-| EventKit | the day planner's calendar: the macOS Calendar's events (`../../lib/shared_ui/src/shared_calendar.m`); asks for calendar access once, when the calendar is switched on, the reason in `Info.plist` (`NSCalendarsFullAccessUsageDescription`) | macOS SDK | |
-| QuartzCore | the library status bar's "Refreshing Library…" is drawn and flushed to the screen before a refresh holds the main thread (`CATransaction flush`, `src/library_window.m`) | macOS SDK | |
+| Cocoa, CoreFoundation, CoreText, CoreGraphics, ImageIO, UniformTypeIdentifiers | system | macOS SDK | |
+| Carbon (`RegisterEventHotKey` only) | system | macOS SDK | New Note's system-wide shortcut, ⌃⌥⌘N (`../../lib/shared_ui/src/shared_hotkey.m`); needs no Accessibility permission |
+| CoreData | system | macOS SDK | the Apple Notes copy (`src/apple_notes.m`) reads and saves Apple Notes' store through Notes' own context; the store framework itself, NotesShared, is PRIVATE and is loaded with `dlopen` at run time, never linked — see below |
+| EventKit | system | macOS SDK | the day planner's calendar: the macOS Calendar's events (`../../lib/shared_ui/src/shared_calendar.m`); asks for calendar access once, when the calendar is switched on, the reason in `Info.plist` (`NSCalendarsFullAccessUsageDescription`) |
+| QuartzCore | system | macOS SDK | the library status bar's "Refreshing Library…" is drawn and flushed to the screen before a refresh holds the main thread (`CATransaction flush`, `src/library_window.m`) |
 
 ```sh
 export PATH=/opt/local/bin:$PATH    # MacPorts pkg-config
@@ -55,8 +55,9 @@ are not there; point `SHARED_UI_DIR` elsewhere to use another checkout.
 **Deployment target.**  Sources are compiled with
 `-mmacosx-version-min=14.0`, so using an API newer than macOS 14 without an
 `@available` check is a build error (`-Werror=unguarded-availability`).  The
-executables are *linked* for the macOS version MacPorts built GLib for (read
-from the dylib; 26.0 on the machine this was written on), and
+executables are *linked* for the macOS they are built on (`LINK_MACOS` in
+`lib/make/app.mk`; 26.0 on the machine this was written on), because
+MacPorts builds GLib for the system it runs on, and
 `LSMinimumSystemVersion` says the same — while GLib is a dependency that is
 the oldest system the app can really run on.  The bundle is not
 self-contained: it needs MacPorts' GLib at `/opt/local/lib`.
@@ -78,8 +79,6 @@ so.
 `-MMD -MP` writes `build/*.d`, so editing a header rebuilds what includes
 it; objects also depend on the Makefile and on `VERSION`.
 
-## Targets
-
 ## The Apple Notes copy and NotesShared
 
 `src/apple_notes.m` writes into Apple Notes through NotesShared, the private
@@ -92,6 +91,8 @@ message in Settings instead of crashing. The attributed-text classes it
 needs are the ones `tests/features/apple_notes_test.m` loads too; that test opens no
 store. Writing to the store needs Full Disk Access for the app (for `make
 run`, the terminal's grant applies).
+
+## Targets
 
 | Target | Does |
 |---|---|

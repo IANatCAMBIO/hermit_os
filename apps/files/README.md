@@ -1,8 +1,8 @@
 # Files
 
 Files is a file manager that replaces Finder on macOS — a plain
-Objective-C and AppKit app with no third-party dependencies. It browses
-in one or two panes, shows the columns Finder won't (permissions, git
+Objective-C and AppKit app whose only third-party library is SQLite. It
+browses in one or two panes, shows the columns Finder won't (permissions, git
 status, real folder sizes), and copies with APFS clones and optional
 SHA-256 verification. "Show in Finder" from any other app opens Files
 instead, and every setting it changes is recorded and reversible.

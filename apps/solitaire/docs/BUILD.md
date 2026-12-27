@@ -22,6 +22,7 @@ app's Makefile can set; this app's own Makefile holds the rest.
 | `src/cascade_view.[hm]` | The win animation: a transparent overlay stamping each bouncing card into a never-cleared bitmap to leave the trail. |
 | `src/high_scores.[hm]` | Top-three winning scores in the user defaults, and the leaderboard text for the About panel. |
 | `src/main.m`         | App delegate, menu bar, window with the score/time status bar. |
+| `src/identity.h`     | The app's names, read by the Makefile too.        |
 | `tests/unit/game_test.c` | Unit tests for `game.c`.                          |
 | `resources/app_icon.png` | The app icon, 1024 px, transparent; `lib/make/app_icon.mk` packs it into `build/app_icon.icns`. |
 | `resources/Info.plist` | Bundle metadata; `make` stamps the version.     |
@@ -34,7 +35,7 @@ app's Makefile can set; this app's own Makefile holds the rest.
 | `make`         | Build `Solitaire.app` (objects and `app_icon.icns` go in `build/`), signed with the first "Apple Development" identity in the keychain, else ad hoc. |
 | `make run`     | Build and open the app.                                   |
 | `make install` | Build and copy the app to `$(INSTALL_DIR)` (default `~/Applications`); a running copy is stopped first and reopened. |
-| `make test`    | Build and run the rules unit tests.                       |
+| `make test`    | A from-scratch build without warnings, then the rules unit tests (`make test-unit` runs these alone). |
 | `make clean`   | Remove `build/` and `Solitaire.app`.                      |
 
 ## Notes
@@ -49,8 +50,8 @@ app's Makefile can set; this app's own Makefile holds the rest.
 - The board sets `clipsToBounds = YES`: since macOS 14 views don't clip
   by default, and the felt, dragged cards and the cascade would otherwise
   paint over the status bar.
-- Built for size: `-Os` with link-time optimisation, `-dead_strip`, and
-  `strip -x` on the executable. The objects build with `-Werror`; fix
+- Built for size: `-Os` with link-time optimisation, and the linker's
+  `-dead_strip` and `-x`. `make test-build` fails on any warning; fix
   warnings rather than silencing them.
 - Cards are cached as 8-bit masks rather than full-colour pictures: with
   all 52 faces shown that is 24 MB footprint instead of 36 MB, since Core

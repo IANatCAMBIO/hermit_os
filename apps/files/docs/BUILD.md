@@ -27,10 +27,10 @@ the macOS it runs on, so that is also the oldest macOS the built app runs on.
 The interface comes from `lib/shared_ui`, the
 interface module Files shares with Notes and Tasks (the tool panel and the
 notices and confirmations built on it, colours, symbols). It is found at
-`../../lib/shared_ui` in this repository, or set `SHARED_UI_DIR`; the Makefile compiles its
-`src/*.m` into `build/` and puts `shared_ui/src` on the include path. The
+`../../lib/shared_ui` in this repository, or set `SHARED_UI_DIR`; the Makefile compiles the
+modules its `SHARED_UI` names into `build/` and puts `shared_ui/src` on the include path. The
 modules for parts of the interface Files does not have are left out, along
-with the frameworks they would pull in: `shared_hotkey.m` (needs Carbon) and
+with the frameworks they would pull in, such as `shared_hotkey.m` (needs Carbon) and
 `shared_day_planner.m` with `shared_calendar.m` (need EventKit). The system dependencies are Apple
 frameworks:
 
@@ -38,7 +38,7 @@ frameworks:
 |-----------------|----------------------------------------------|
 | Cocoa           | AppKit (UI), Foundation (collections, URLs)  |
 | CoreServices    | FSEventStream for folder watching            |
-| QuickLookThumbnailing | Thumbnails in the info sidebar         |
+| QuickLookThumbnailing | Thumbnails in the grid and the info sidebar |
 | Quartz          | Quick Look panel (Space in the file list)    |
 | UniformTypeIdentifiers | Per-file-type icon lookup (icon cache) |
 | ServiceManagement | Login item for Keep Files running (`SMAppService`) |
@@ -83,8 +83,7 @@ folder as the Trash is emptied. Not covered, because they would change the
 Mac they run on: the real Trash, taking over from Finder (`default_viewer`)
 and uploads to a synced folder. It
 cleans up after itself, prints one line per check and exits non-zero on a
-failure. `make clean` and `make test` skip the keychain lookup for the
-signing identity.
+failure. `make clean` skips the keychain lookup for the signing identity.
 
 `archive_test` creates zip, tar.gz and tar archives in a scratch folder in
 `$TMPDIR` and reads them back with the system's own tools: symbolic links,
@@ -134,6 +133,10 @@ an SSH mount as a same-volume rename: which paths belong to which File
 Provider domain, that `~/Library/CloudStorage` itself is no domain, that two
 accounts are two domains, and that path components are matched whole. Pure
 path logic, so no provider has to be mounted and nothing is written.
+
+`git_info_test` checks that listing a repository's tracked files does not run
+the program its config names (`core.fsmonitor`), in a scratch repository in
+`$TMPDIR`.
 
 `custom_icon_test` exercises the icon well in Get Info
 (`files_set_custom_icon` / `files_has_custom_icon`) against real files: an
@@ -224,6 +227,8 @@ a no-op `make`.
 ```
 src/
 ├── main.m                  — entry point
+├── identity.h              — the app's names and bundle identifier, read by
+│                             the Makefile too
 ├── app_delegate.h/.m       — app lifecycle (incl. Keep Files running and
 │                             its login item), menu bar, Mounts menu
 ├── main_window.h/.m        — window controller: toolbar, split views, one or
@@ -249,6 +254,10 @@ src/
 │                             the "change" link to Set Default Apps)
 ├── file_ops.h/.m           — pasteboard, copy/move engine (copyfile +
 │                             rename, staged commits), trash, rename, mkdir
+├── file_jobs.h/.m          — the copies, moves, deletions and archives under
+│                             way, which quitting waits for or stops
+├── task_links.h/.m         — tasks' attachments follow a moved or renamed
+│                             file, in the shared database
 ├── copy_progress.h/.m      — copy progress panel (step status line, text
 │                             progress bars, transfer log) and conflict prompts
 ├── file_hash.h/.m          — single-pass, cancellable SHA-256 / MD5
@@ -277,6 +286,8 @@ tests/
 │   ├── sync_domain_test.m      — which File Provider sync domain a path is
 │   │                             in, for cross-domain moves
 │   ├── archive_test.m          — archive tests
+│   ├── git_info_test.m         — listing tracked files runs no program the
+│   │                             repository names
 │   ├── listing_test.m          — batched listing against Foundation's own
 │   │                             answers, fixture and startup-volume root
 │   ├── row_order_test.m        — row order and membership through the
@@ -301,6 +312,6 @@ re-signs the bundle on the next `make`. See README ▸ Full Disk Access.
 
 ## Platform notes
 
-- Requires macOS 14 (Sonoma) or later; the deployment target (`-mmacosx-version-min`) and `LSMinimumSystemVersion` are both 14.0. macOS 13 is not supported.
+- Requires macOS 14 (Sonoma) or later; the sources are compiled for 14.0 (`-mmacosx-version-min`). The app is linked for the macOS it is built on, because of MacPorts' SQLite, and `LSMinimumSystemVersion` is that version. macOS 13 is not supported.
 - The app is not sandboxed; it accesses arbitrary paths with full user permissions.
 - `NSWorkspace.recycleURLs:completionHandler:` is used for trash (not `NSFileManager.trashItemAtURL:`), so Finder's trash animation plays.

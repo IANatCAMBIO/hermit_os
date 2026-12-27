@@ -21,9 +21,9 @@ The full reference for Files. See [README.md](../README.md) to install it and
 
 ## Browsing and views
 
-- List-view browser with Name, Size, Kind, Permissions, Date Modified and
-  Date Created (hidden by default) columns; click a header to sort
-  (Finder-style name order), right-click the headers to show or hide
+- List-view browser with Name, Size, Kind and Date Modified columns, and
+  Permissions, Date Created and Comment, hidden by default; click a header
+  to sort (Finder-style name order), right-click the headers to show or hide
   columns (every list follows). The Permissions and Comment headers do not
   sort, as neither holds a value a list can be put in order by.
 - Grid view: the toolbar's grid button, or View ▸ as Grid (⌘2), shows the
@@ -100,6 +100,9 @@ The full reference for Files. See [README.md](../README.md) to install it and
   folder never freezes the window.
 - Symbolic links are followed (a link to a folder opens that folder).
 - App bundles open like folders; right-click ▸ Run Application launches one.
+- Right-click ▸ Open With… opens the selection with an application or
+  program you choose, Copy Path (Copy Path to File for a file) copies the
+  item's full path, and New Terminal Here opens Terminal in the folder.
 
 ### How a folder is read
 
@@ -173,7 +176,9 @@ Bookmarks section listing every bookmark in bar order.
 - Collapsible info sidebar with a Quick Look thumbnail and file details.
 - Get Info panel (⌘I): kind, the app that opens the file, size, dates,
   owner/group, editable permissions, Locked flag, rename, and SHA-256 /
-  MD5 checksums (Settings ▸ Show Hashes in Get Info, off by default).
+  MD5 checksums (Settings ▸ View ▸ Show Hashes in Get Info, off by default).
+  The Comments field edits the item's Finder comment, and Extended Attributes
+  lists its attributes, to add, edit or remove.
 - **change** — the link after the Opens with: value opens
   [Set Default Apps](#default-apps) with this file's type found and
   selected, ready to point it at another application. It is not shown for
@@ -368,6 +373,13 @@ New Folder / New File; the name without its extension is selected, ready
 to type). Return opens the selection, like a double-click: folders in the
 list, files in their default app.
 
+Hold ⌘ in the right-click menu and Move to Trash becomes Delete, which asks
+and then deletes the selection for good, without the Trash.
+
+macOS lets only Finder delete some items, such as other developers' apps. If
+Empty Trash leaves any, it lists them and offers **Empty with Finder**, which
+may ask for your password.
+
 **Files attached to tasks.** When you move or rename a file that is attached
 to a task in Tasks, or a folder it is in, the task's link follows it. A file
 moved to the Trash keeps its link to where it was, so it works again if you
@@ -398,8 +410,8 @@ and works the same without one.
   handoff above feeling in place rather than bouncing you to Finder:
   Archive Utility's
   archive-reveal-after / dearchive-reveal-after are off (checked at every
-  launch, including the first) and come back on with Set default file
-  browser to Finder.
+  launch, including the first) and come back on with Set Finder as
+  default.
 
 ## Search
 
@@ -430,6 +442,10 @@ disk image, network share) a floating ⏏ button unmounts it (the status bar
 confirms), and any window showing it moves to /Volumes. If files on it are
 open, a sheet lists them (and the apps using them) and the volume unmounts
 automatically once they are closed.
+
+The window lists each mount's device, mount point, type, options, and total
+and free space. **Hide System Volumes** (on by default) leaves out the ones
+macOS mounts for itself; turn it off to see them, each with a description.
 
 ## Default apps
 
@@ -585,8 +601,8 @@ current choice re-checks and repairs every setting.
 
 By default Files quits when its last window closes, so the next "Show in
 Finder" or opened folder has to launch it again. Turn on **Settings ▸
-Keep Files running for faster startup** (off by default) to have Files
-behave like Finder:
+Integration ▸ Keep Files running for faster startup** (off by default) to
+have Files behave like Finder:
 
 - it stays open, without windows, after the last window closes, so the
   next window appears instantly
@@ -618,6 +634,7 @@ folder.
 | Cut            | ⌘X                 |
 | Paste          | ⌘V                 |
 | New Window     | ⌘N                 |
+| Close Window   | ⌘W                 |
 | Settings    | ⌘,                 |
 | Open the chooser for the selected file type | Return (Set Default Apps window) |
 | Find (search)  | ⌘F                 |
@@ -633,6 +650,8 @@ folder.
 | Get Info       | ⌘I                 |
 | Select All     | ⌘A                 |
 | Open           | Return             |
+| Quick Look     | Space              |
+| Switch panes   | Tab (Dual Pane)    |
 | Back           | ⌘[ or ← (list)     |
 | Forward        | ⌘] or → (list)     |
 | Home           | ⌘⇧H                |

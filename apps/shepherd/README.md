@@ -5,7 +5,7 @@
 Shepherd looks after [Claude Code](https://claude.com/claude-code) on your
 Mac. It shows every instance running now, whether it is busy, idle or waiting
 for you, and what it is doing; lists every past session, ready to reopen in
-Terminal; and lets you edit the files that instruct Claude and back up its
+Terminal; counts the tokens and time each day takes; and lets you edit the files that instruct Claude and back up its
 whole configuration.
 
 ## Quickstart
@@ -66,8 +66,8 @@ one it uses an ad-hoc signature, and macOS may ask again after each install.
    ```
 
 2. Your backups stay in `~/Library/Application Support/Hermit OS/shepherd/backups`,
-   or the folder you chose in Settings, and the tokens used each day in
-   `usage.json` beside it. Delete them if you no longer want them.
+   or the folder you chose in Settings, and the tokens used and
+   time worked each day in `usage.json` beside it. Delete them if you no longer want them.
 
 Claude Code and its sessions are not affected.
 

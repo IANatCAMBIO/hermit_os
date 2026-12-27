@@ -17,7 +17,7 @@ GLib, no AppKit.  It uses only POSIX / Darwin system calls besides
 
 | Target | Does |
 |---|---|
-| `make` | builds `build/libshared_db.a` and `build/test_shared_db` |
+| `make` | builds `build/libshared_db.a`, `build/test_shared_db` and the three small tests (`build/loop_test`, `socket_test`, `terms_test`) |
 | `make test` | wipes and recreates `dev/test/`, then runs the tests with `HERMIT_SHARED_DB` and `SHARED_DB_TEST_DIR` pointing into it |
 | `make clean` | removes `build/` and `dev/test/` |
 | `make run` | not applicable (a library); prints a note |
@@ -33,11 +33,11 @@ Zero warnings is enforced by `-Werror`.
 `lib/make/app.mk`, which every app's Makefile includes, finds the library
 (`SHARED_DATA_DIR`), adds its `src` to the include path and compiles its
 files with the app's own flags.  Notes and Tasks link all of them
-(`$(SHARED_DATA_OBJS)`); Browser, Vault and the Database Manager need only
-`build/shared_db.o`, and Files that with `shared_query.o` and
-`shared_attachments.o`.  The apps include `shared_db.h`, `shared_query.h`,
-`shared_tags.h` and `shared_config.h`;
-`shared_db_internal.h` is for this repository's tests.
+(`$(SHARED_DATA_OBJS)`); the others link `build/shared_db.o` with what else
+they need: Browser and Vault `shared_socket.o`, the Database Manager
+`shared_lock.o`, Files `shared_query.o` and `shared_attachments.o`.  The apps
+include the headers of the files they link; `shared_db_internal.h` is for
+this module's tests.
 
 The module uses CoreFoundation (`CFStringFold`, for the migration's
 Unicode case-insensitive title check, which SQLite cannot do): a program

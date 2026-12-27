@@ -16,22 +16,23 @@ no SQLite, nothing from MacPorts.
 | Target | Does |
 |---|---|
 | `make` | compiles every `src/*.m` to `build/` with the apps' flags (zero warnings, made fatal) and builds `build/shared_ui_test` |
-| `make test` | runs the tests: colours, glyphs, image views, tag labels, formatting, saved orders, the favorite buttons' row and drag, the table's activation rule, the split controller's width report, the command table |
+| `make test` | runs the tests: the Settings window, colours, glyphs, image views, tag labels, formatting, saved orders, the favorite buttons' row and drag, the table's activation rule, the split controller's width report, the command table, the day planner at midnight |
 | `make clean` | removes `build/` |
 | `make run`, `make install` | not applicable (a library); print a note |
 
 ## How the apps use it
 
-Each app's Makefile has `SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui`, adds
-`-I $(SHARED_UI_DIR)/src` to its compile flags, and compiles
-`$(SHARED_UI_DIR)/src/*.m` into its own `build/` beside its sources.  A
+`lib/make/app.mk`, which every app's Makefile includes, sets
+`SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui`, adds its `src` to the include
+path and compiles the modules the app names in `SHARED_UI` (default: all) into
+the app's own `build/`.  A
 header here is included by its bare name (`#import "shared_ui.h"`).
 
 ## Platform notes
 
 The day planner is exercised by the apps' `make ui-check` (it needs a
-delegate), not by this module's tests; nor is the calendar, which is the
-user's real one: no test turns it on.
+delegate); this module's tests check only what it does at midnight.  The
+calendar is the user's real one: no test turns it on.
 
 The hero strip's symbol, the glyphs and the emoji slot's picker are the
 system's (SF Symbols, the Character Viewer); the tool panel is a utility

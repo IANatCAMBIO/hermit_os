@@ -5,6 +5,7 @@ The full reference for Browser once it is installed. For installation see
 
 - [Windows and tabs](#windows-and-tabs)
 - [The address field](#the-address-field)
+- [Reader mode](#reader-mode)
 - [Bookmarks and history](#bookmarks-and-history)
 - [Importing from Firefox](#importing-from-firefox)
 - [Autofill](#autofill)
@@ -51,8 +52,8 @@ The toolbar holds Back, Forward, Reload (Stop while loading), the
 address field with the certificate button inside its left end (a closed
 lock on a secure page, an open one otherwise) and its bookmark button at
 the right end, and, at the toolbar's right, the content blocker's
-**shield** (see [Content blocking](#content-blocking)), the Downloads
-and Library buttons, and
+**shield** (see [Content blocking](#content-blocking)), the Downloads,
+Library and [Automation](#the-automation-popover) buttons, and
 the **⋯ menu** with the rest: Show Reader, Show Downloads, Show Library
 and Sort Tabs by Domain, which is greyed out while the window has a
 single tab. New tabs come from ⌘T or the tab bar's own + button.
@@ -438,7 +439,7 @@ Hidden** (with the count, such as Restore Hidden (3)) shows every
 element hidden on the site again and reloads the page. Hidden elements stay hidden while the
 site's ads are allowed; only the blocker's global switch shows them.
 
-**Per site.** The shield's top checkbox, or Tools ▸ Allow Ads on This
+**Per site.** The shield's top switch, or Tools ▸ Allow Ads on This
 Site, allows ads on the current site; the menu item reads Block Ads on
 This Site while they are allowed, and Content Blocker Is Off while the
 blocker is off. The choice is remembered for the host. The page is
@@ -840,7 +841,7 @@ they are in the File, History, Tools and Window menus.
 | Bookmarks, history, per-site choices (ads allowed, zoom, camera, microphone, screen sharing, pop-ups) | `browser_bookmark`, `browser_history`, `browser_site` tables in `~/Library/Application Support/Hermit OS/shared_data.db` |
 | Autofill addresses; cards without their numbers (name, last four digits, expiry) | `browser_address`, `browser_card` in the same database |
 | Card numbers | the login Keychain, service `io.camb.hermit.browser.card`, one item per card (Keychain Access shows them) |
-| Settings (home page, engine and custom search URL, blocker switch, enabled lists, custom lists, disabled plugins, autofill switch, Vault switch, bookmarks bar, address in title, user agent, toolbar buttons, automation switch, the permissions' defaults for every site, window size, plugin settings) | `shared_settings` in the same database, keys `browser_*` |
+| Settings (home page, engine and custom search URL, blocker switch, enabled lists, custom lists, disabled plugins, autofill switch, Vault switch, bookmarks bar, address in title, user agent, toolbar buttons, the Loading switches, filter-list checks, the question about pages that leave and its remembered sites, items allowed and elements hidden per site, automation switch, the permissions' defaults for every site, window size, plugin settings) | `shared_settings` in the same database, keys `browser_*` |
 | The control socket (while automation is on) | `~/Library/Application Support/Hermit OS/run/browser.sock`, mode 0600 |
 | Vault's socket, while Vault runs | `~/Library/Application Support/Hermit OS/run/vault.sock`, mode 0600 |
 | The Claude Code skill | `~/.claude/skills/hermit-browser/SKILL.md` (from `make install`) |
@@ -855,9 +856,9 @@ they are in the File, History, Tools and Window menus.
 
 Two environment variables move the data for development and tests:
 `HERMIT_SHARED_DB` names the database file and `BROWSER_DATA_DIR` the
-folder for filters, rules and plugins. `make run` sets both to `dev/`
-inside the repository, so a development build never touches the real
-database.
+folder for everything else under `Hermit OS/browser` and for the control
+socket. `make run` points both into `apps/browser/dev/data`, so a
+development build never touches the real database.
 
 The database is shared and polled: a change made by another Hermit OS app
 (or another Browser window) shows in menus and the Library within a

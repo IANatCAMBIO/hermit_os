@@ -19,16 +19,16 @@ which is the only place that:
   camera, microphone, screen-sharing and pop-up permissions), `browser_address` and `browser_card`);
 - stamps a new file (`PRAGMA application_id = 0x43414D42` "CAMB",
   `PRAGMA user_version = 211`) and refuses, untouched, every other file —
-
   an old `tasks.db` or `notes.db` is never opened by mistake;
-- migrates a shared file at version 100 in place when an app opens it
-  read-write: a verified backup first, then ONE transaction that turns
-  every list, list group, folder and `#word` tag into a shared tag,
-  rebuilds `tasks` and `notes` without their old columns, and commits
-  only when the foreign-key and integrity checks pass (the rules:
-  `../../apps/hermit_db/skill/reference/SCHEMA.md`, "The migration from 100"; the plan:
-  `docs/PLAN_TAGS.md`); a read-only open (the scripts, checkers) refuses it
-  until then;
+- migrates a shared file at an older version (100, 200 to 210) in place when
+  an app opens it read-write: a verified backup first, then ONE transaction,
+  step by step to the present version.  The step from 100 turns every list,
+  list group, folder and `#word` tag into a shared tag, rebuilds `tasks` and
+  `notes` without their old columns, and commits only when the foreign-key
+  and integrity checks pass (the rules:
+  `../../apps/hermit_db/skill/reference/SCHEMA.md`, "The migration from
+  100"; the plan: `docs/PLAN_TAGS.md`); a read-only open (the scripts,
+  checkers) refuses it until then;
 - opens connections: WAL, 5 s busy timeout, `synchronous = NORMAL`,
   foreign keys on, local disk only, never inside iCloud Drive /
   CloudStorage / Dropbox / Google Drive;
@@ -57,15 +57,15 @@ design contract.
 
 1. `$HERMIT_SHARED_DB` (an absolute path), if set and non-empty;
 2. else the path in `~/Library/Application Support/Hermit OS/location` (one
-   line), which "Open Database File… / Set as Default" in either app writes;
+   line), if there is a `location` file;
 3. else `~/Library/Application Support/Hermit OS/shared_data.db`.
 
-A missing file is created there, complete, on first open — but only by an
-app's **main** connection at launch or by "Create New" (`shared_db_open`).
-Every other connection (backup, sync, search, health, media and other
-worker threads) opens with `shared_db_open_existing`, which refuses a
-missing file instead of creating one: a file moved aside during a restore
-or rollback is never silently replaced by an empty database.
+A missing file is created there, complete, on first open — but only by
+Hermit OS Database Manager's connection at launch (`shared_db_open`).  Every
+other connection (the other apps', and every worker thread's) opens with
+`shared_db_open_existing`, which refuses a missing file instead of creating
+one: a file moved aside during a restore or rollback is never silently
+replaced by an empty database.
 
 **Backups** go to the `backup_dir` setting when it is set; otherwise to a
 `backups` folder **in the directory of the open database file** — one rule
@@ -73,12 +73,12 @@ everywhere: the default `Hermit OS/shared_data.db` backs up to
 `Hermit OS/backups`, a sandbox (`$HERMIT_SHARED_DB`) or a file opened from
 another folder to a `backups` folder beside itself.  The backup policy
 (`backup_enabled`, `backup_dir`, `backup_interval_min`, `backup_keep`)
-lives in the file's `shared_settings` table, so both apps follow one policy
-and a due backup runs once, in whichever app is running (a ten-minute
-lease, `backup_claim_at`).  Backups are ON by default: daily, keeping the
-newest 2.  A database whose rows are those of its newest backup is not
-copied again (`backup_same_at` records the look), so the two kept are two
-different states.
+lives in the file's `shared_settings` table, so there is one policy.
+Hermit OS Database Manager runs the due backups; a ten-minute lease
+(`backup_claim_at`) keeps two processes from running the same one.  Backups
+are ON by default: daily, keeping the newest 2.  A database whose rows are
+those of its newest backup is not copied again (`backup_same_at` records the
+look), so the two kept are two different states.
 
 Backup files are named `shared_data-YYYYMMDD-HHMMSSZ.db` — the time in
 **UTC**, so names sort chronologically across daylight-saving changes —
@@ -122,10 +122,10 @@ libproc), so the usual refusal comes before anything is done.  Then:
    spares the backup being restored;
 4. the backup settings (`backup_enabled`, `backup_dir`,
    `backup_interval_min`, `backup_keep`, `backup_last_at`) are carried from
-   the live file into the copy, with `vault_path` and the Vault
-   database's own backup settings, and `backup_claim_at` and
-   `backup_last_error` dropped: they say where and when backups are made
-   now, not then;
+   the live file into the copy, with `vault_path`, when the Vault database
+   was last backed up, `vault_proofs` and `vault_copy_sha256`, and
+   `backup_claim_at` and `backup_last_error` dropped: they say where and
+   when backups are made now, not then;
 5. the copy is verified, then `guard` is asked again, in case an app was
    started meanwhile;
 6. the live file and its `-wal`, `-shm` and `-journal` are renamed into a
@@ -191,7 +191,7 @@ files build on it:
 that join one already open), `src/shared_tags.h` (the tags Notes and
 Tasks share) and `src/shared_attachments.h` (tasks' attachments follow the
 files that Files moves). `src/shared_config.h` is the settings file each of the two
-keeps; `src/shared_loop.h` gives plain C timers and background work, 
+keeps; `src/shared_loop.h` gives plain C timers and background work,
 `src/shared_lock.h` is the lock that allows one running copy, and
 `src/shared_socket.h` the Unix sockets Browser and Vault talk over;
 `src/shared_terms.h` splits a search into its terms. These five do not touch the database.
@@ -199,7 +199,7 @@ keeps; `src/shared_loop.h` gives plain C timers and background work,
 ## The agent skill
 
 The `hermit_data` skill an AI agent uses to read and change the file
-directly and safely lives in the `hermit_db` repository (`hermit_db/skill`),
+directly and safely lives in this repository (`apps/hermit_db/skill`),
 beside the app that keeps the database.  Its reference pages describe
 this module's schema (`reference/SCHEMA.md`) and the note-blob format, and
 its tests compile this module (`make -C ../../apps/hermit_db/skill test`).

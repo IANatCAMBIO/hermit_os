@@ -30,8 +30,8 @@ scripts need no build and no packages).  Building and running the tests
 needs more; see BUILD.md.
 
 The skill is installed by making this directory visible to Claude Code as
-`~/.claude/skills/hermit_data` (a symlink).  `make install` in the
-`hermit_db` repository root does that together with installing the app;
+`~/.claude/skills/hermit_data` (a symlink).  `make install` in
+`apps/hermit_db` does that together with installing the app;
 `make install` here does the symlink alone.
 
 ## Configuration

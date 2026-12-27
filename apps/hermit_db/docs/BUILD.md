@@ -12,7 +12,8 @@ app's Makefile can set; this app's own Makefile holds the rest.
 | SQLite | 3.53 (MacPorts; ≥ 3.27 for `VACUUM INTO`) | `sudo port install sqlite3` |
 | pkg-config | MacPorts `pkgconf` | `sudo port install pkgconf` |
 | `shared_data` (the shared database module: schema, stamps, location, connections, backups, check) | `lib/shared_data` in this repository | part of the `hermit_os` checkout |
-| `shared_ui` (the tool panel, the copy link, the About panel, formatting) | `lib/shared_ui` in this repository | part of the `hermit_os` checkout |
+| `shared_ui` (the tool panel, the copy link, the About panel, formatting, the menus, the command table, the Settings window) | `lib/shared_ui` in this repository | part of the `hermit_os` checkout |
+| `vault_proof` (one header: what Vault proved about its files) | `lib/vault_proof` in this repository | part of the `hermit_os` checkout |
 | MacPorts `glib2`, Python 3.9+, `apps/notes` (the skill's tests only) | see `skill/BUILD.md` | `sudo port install glib2` |
 
 The Makefile finds `pkg-config` on `PATH` or at `/opt/local/bin/pkg-config`
@@ -25,12 +26,13 @@ UniformTypeIdentifiers (shared_ui's file picker), CoreFoundation, and, in
 libSystem, CommonCrypto for SHA-256 and libproc for the scan of which
 processes hold the database open.
 
-**The shared modules.** `SHARED_DATA_DIR ?= $(HERMIT_ROOT)/lib/shared_data`:
-`src/shared_db.c` is compiled into the core with the core's flags.
-`SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui`: `shared_ui.m` and
-`shared_tool_panel.m` are compiled in with the app's Objective-C flags
-(the day planner, calendar, hotkey and the rest of shared_ui are not
-needed and not built). Change either in in lib/ of this repository, for every
+**The shared modules.** `lib/make/app.mk` finds them (`SHARED_DATA_DIR`,
+`SHARED_UI_DIR`). `shared_db.c` and `shared_lock.c` of shared_data are
+compiled into the core with the core's flags; `shared_ui.m`,
+`shared_menus.m`, `shared_tool_panel.m`, `shared_commands.m` and
+`shared_settings.m` with the app's Objective-C flags (`SHARED_UI` in the
+Makefile; the day planner, calendar, hotkey and the rest of shared_ui are not
+needed and not built). Change either in lib/ of this repository, for every
 app.
 
 ## Targets
@@ -64,7 +66,8 @@ records the identity so a change forces a re-sign.
 
 `src/identity.h` is the one place the app's names are spelled: the
 display name, the bundle name (`hermit_db`), the bundle identifier, the
-icon file, the lock file, the Info.plist build-date key. The Makefile
+prefixes of the apps' settings, the menu bar's image, the lock file, Vault's
+bundle identifier. The Makefile
 reads them out of it (`ident`); `resources/Info.plist` holds only what is
 constant, the rest is written by `plutil` at bundle time. `VERSION` is
 `CFBundleShortVersionString`.
@@ -102,7 +105,8 @@ src/
   service.[ch]     the daemon: the main connection, the verdict, the passes on
                    workers (libdispatch), the backup poll and the daily check
   db_window.[hm]   the window under the lantern
-  settings_window.[hm] Settings: the backups' schedule and folder, starting at login
+  settings_window.[hm] Settings: the backups' schedule and folder, the Vault
+                   database, starting at login
   app_delegate.[hm] the commands, the menu bar item and its menu, the signals, the lifetime
   main.m
 resources/Info.plist

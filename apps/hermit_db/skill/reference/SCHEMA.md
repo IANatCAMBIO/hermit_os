@@ -13,14 +13,15 @@ revisions · Views · Triggers · Indexes · Ownership · Invariants
 | what | value |
 |---|---|
 | `PRAGMA application_id` | `0x43414D42` (1128353090, "CAMB") |
-| `PRAGMA user_version` | `208` (one set of tags for both apps; no folders, no lists; since 201 a task may carry no tag; since 206 a recurring task is never Done — its iterations are logged in `task_completion`; since 207 a schedule is a count of days, weeks, months or years from the due date, every occurrence due at 08:00; since 208 the Browser app's bookmarks, history and per-site choices are here too; since 209 its autofill addresses and cards; since 210 its bookmarks are a tree of folder rows; since 211 each site's camera, microphone, screen-sharing and pop-up permissions.  An app opening a file at an older version read-write migrates it in place: a verified backup first, then one transaction — see "The migration from 100" and the steps after it) |
+| `PRAGMA user_version` | `211` (one set of tags for both apps; no folders, no lists; since 201 a task may carry no tag; since 206 a recurring task is never Done — its iterations are logged in `task_completion`; since 207 a schedule is a count of days, weeks, months or years from the due date, every occurrence due at 08:00; since 208 the Browser app's bookmarks, history and per-site choices are here too; since 209 its autofill addresses and cards; since 210 its bookmarks are a tree of folder rows; since 211 each site's camera, microphone, screen-sharing and pop-up permissions.  An app opening a file at an older version read-write migrates it in place: a verified backup first, then one transaction — see "The migration from 100" and the steps after it) |
 | journal mode | WAL (persistent; `-wal` and `-shm` sidecars live beside the file) |
 | default path | `~/Library/Application Support/Hermit OS/shared_data.db` |
 | path resolution | `$HERMIT_SHARED_DB` → the one-line pointer file `~/Library/Application Support/Hermit OS/location` → the default |
 | backups | `backups/` in the directory of the OPEN database file (the default file → `Hermit OS/backups`; a file elsewhere → beside itself), or `shared_settings.backup_dir`; named `shared_data-YYYYMMDD-HHMMSSZ[_NN].db` in UTC |
 
 A file without BOTH stamps is refused by the apps and by every script.
-The apps create a missing file ATOMICALLY: it is built complete (schema,
+Hermit OS Database Manager creates a missing file, ATOMICALLY (the other
+apps only open one that exists): it is built complete (schema,
 stamps, WAL) under a hidden temporary name beside it and then `link()`ed
 into place.  So a file at the path is always complete, and these are
 never legitimate and are refused, untouched: an empty (0-byte) file; a
@@ -77,8 +78,8 @@ tags.
 ### task_tags — a task's tags
 
 `task_id` → tasks(id) ON DELETE CASCADE · `tag_id` → tags(id) ON DELETE
-CASCADE · PK (task_id, tag_id), WITHOUT ROWID.  Any number per task, and
-EVERY live task has at least one.
+CASCADE · PK (task_id, tag_id), WITHOUT ROWID.  Any number per task, or
+none (since 201).
 
 ### The rules (triggers, for every writer)
 
@@ -97,8 +98,7 @@ EVERY live task has at least one.
   it back (since 206);
 - a change to a `tags` row moves BOTH change revisions.
 
-A task you create by hand needs a tag in the same transaction.  Each
-app's sidebar lists the tags ITS items carry; completion offers all.
+Each app's sidebar lists the tags ITS items carry; completion offers all.
 
 ## Notes tables
 
@@ -107,7 +107,7 @@ app's sidebar lists the tags ITS items carry; completion offers all.
 | column | type, default | meaning |
 |---|---|---|
 | id | INTEGER PK AUTOINCREMENT | |
-| title | TEXT 'New Note' | DERIVED from content (first line, ≤ 80 chars; BNBF.md §6) |
+| title | TEXT 'New Note' | DERIVED from content (the line after the tag line, ≤ 80 chars; BNBF.md §6) |
 | content | BLOB | the BNBF blob (BNBF.md); NULL = empty note |
 | created_at | INTEGER NOT NULL | unix seconds |
 | updated_at | INTEGER NOT NULL | unix seconds; every save stamps it |
@@ -167,6 +167,7 @@ is never reused.
 | due_time | INTEGER 1020 | the time of day the due date means, minutes (17:00) |
 | scheduled_start | INTEGER 0 | day-planner start, unix seconds; 0 = unscheduled; local only |
 | scheduled_duration | INTEGER 60 | planner session length, minutes |
+| created_at | INTEGER 0 | unix seconds (since 202); 0 = not known |
 
 Status rules: marking done sets status 2 and stamps `completed_at` when it
 was not already 2; un-done sets 1 only if it was 2 (a New task stays New)
@@ -263,8 +264,6 @@ by the first.
 
 ### browser_bookmark
 
-| column | type | meaning |
-|---|---|---|
 One row per bookmark AND per folder (since 210): a folder is a row whose
 `url` is `''`.
 
@@ -321,7 +320,8 @@ on) are `shared_settings` keys with the prefix `browser_`.
 
 ## Settings: shared_settings
 
-`key` TEXT PK · `value` TEXT NOT NULL — the backup policy both apps obey:
+`key` TEXT PK · `value` TEXT NOT NULL — the backup policy, which
+Hermit OS Database Manager follows and `backup.py` with it:
 
 | key | meaning | default |
 |---|---|---|
@@ -333,6 +333,17 @@ on) are `shared_settings` keys with the prefix `browser_`.
 | backup_same_at | unix seconds a periodic pass last found the database unchanged since its newest backup and made no copy | |
 | backup_claim_at | unix seconds an app claimed the due periodic backup — a 10-minute LEASE: the other app skips while it is younger; removed on success, kept on failure (the retry waits out the lease) | |
 | backup_last_error | the last failure, removed by a success | |
+
+The Vault database Hermit OS Database Manager looks after has its own:
+`vault_path` (the file; unset = none), `vault_backup_last_at`,
+`vault_backup_same_at`, `vault_backup_claim_at` and
+`vault_backup_last_error` (as above, for its backups), `vault_proofs` (what
+Vault found in the files it opened, `lib/vault_proof`) and
+`vault_copy_sha256` (the copy last put in the backup folder).  Notes and
+Tasks share `calendar_enabled` ("1" = the planners show the macOS
+Calendar), `calendar_shown` (the shown calendars' identifiers, one per
+line; unset = all) and `calendar_tasks` (the calendar Tasks' sessions go
+to).
 
 A value that is unset or not an integer means the default; values are
 held to their ranges (`shared_db.py constants` prints the table).
@@ -411,7 +422,7 @@ tasks` when it goes from nonzero to 0: the `Recurring` link row is deleted
 **tasks_recur_tag_revive** — `AFTER UPDATE OF deleted ON tasks`, a
 recurring task revived: tagged `Recurring` again.
 
-**change_rev_*** — the 33 revision triggers above.
+**change_rev_*** — the 39 revision triggers above.
 
 ## Indexes
 
@@ -420,8 +431,9 @@ recurring task revived: tagged `Recurring` again.
 `idx_notes_live(updated_at) WHERE trashed
 = 0`, `idx_note_tags_tag(tag_id, note_id)`,
 `idx_task_tags_tag(tag_id, task_id)`, `idx_note_task_note(note_id)`,
+`idx_note_file_note(note_id)`, `idx_cal_note_note(note_id)`,
 `idx_task_completion_task(task_id)`,
-`idx_browser_bookmark_folder(folder, position)`,
+`idx_browser_bookmark_parent(parent_id, position)`,
 `idx_browser_history_last(last_visit)`, plus
 the automatic ones for UNIQUE/PK constraints.
 
@@ -437,7 +449,7 @@ the automatic ones for UNIQUE/PK constraints.
 | tasks: everything else (notes, priority, due_time, recurrence, tags after creation, parent_id, subtasks, attachments, scheduling) | Tasks only — Notes never writes them |
 | note_task (incl. seen_*) | Notes (and `notes_lib.py`); Tasks never |
 | browser_bookmark, browser_history, browser_site, browser_address, browser_card | Browser |
-| shared_settings | every app (the backup policy; Browser's own `browser_*` keys) |
+| shared_settings | Hermit OS Database Manager (the backup policy, `vault_*`); Vault (`vault_proofs`); Notes and Tasks (`calendar_*`); Browser (its own `browser_*` keys) |
 
 New items get the tag `Action Items` (by the schema); tags given in Tasks
 stick (Notes never writes a task's tags after creation).  Tasks' In
@@ -493,8 +505,8 @@ or the Trash should handle.
 
 Version 100 kept notes in a tree of folders and tasks in lists (in list
 groups), with Notes' `#word` tags in a table of their own.  The first
-read-write open by an app (or `shared_db_open`) takes it to 201 (the
-steps below, then "The migration from 200"):
+read-write open by an app (or `shared_db_open`) takes it to 200 (the
+steps below), then on through every later migration to 211:
 
 1. A verified backup into the backup folder — no backup, no migration.
 2. Foreign keys off, then ONE `BEGIN IMMEDIATE` transaction.
@@ -525,6 +537,11 @@ trigger.  201 drops that trigger (a task may carry no tag; Tasks lists
 such a task under All Tasks alone) and changes nothing else: the same
 verified backup first, then one transaction that drops the trigger and
 stamps `user_version` 201.
+
+## The migration from 201
+
+202 adds `tasks.created_at`.  A task already stored gets the earlier of its
+`completed_at` and `updated_at` that is set, 0 when neither is.
 
 ## The migration from 202
 

@@ -61,11 +61,14 @@ row says what it is tagged.
   From a subtask, the new task is another subtask of the same parent.
 - New Task also gives the selected tag, if one is selected. A subtask is
   born with its parent's tags instead.
-- **Tags are shared with Notes**: a note can carry the same tags (its Tags
-  field and its `#tags`), and an emoji set in either app shows in both.
+- **Tags are shared with Notes**: a note can carry the same tags (the
+  `#tags` in its text), and an emoji set in either app shows in both.
   The sidebar and the Favorites bar show the tags your tasks carry;
   wherever you choose a tag (the Tags field, Add Tag) every tag is
   offered, Notes' too. Favorites are each app's own.
+- Closing the editor of a task that has no tag, when its title matches
+  tags you already have, offers them: **Add Tags** gives it the ticked
+  ones, **Close Without Tags** leaves it as it is.
 - A tag exists while a task or a note carries it: when the last one lets
   go — untagged or deleted — the tag goes.
 - A task Notes writes carries the tag **❗ Action Items**.
@@ -83,13 +86,16 @@ yours. The old per-task favourite star is dropped: favorites are tags.
 
 ## Task commands
 
-The menus, the toolbar and the context menu carry the same set: **New
-Task**, **Delete**, **Mark Complete**, **High Priority**, **Add Tag ▸**
-and **Clear Completed**. **Show / Hide Completed** filters them out of the
-pane, **Hide / Show Sidebar** (⌃⌘S) and **Hide / Show Favorites Bar** give
-the task pane the window, and **Kanban View / List View** (⇧⌘K) switches
-between the two. On a task that repeats, **Mark Complete** reads
-**Complete Iteration** (see [Recurring tasks](#recurring-tasks)).
+The menus carry every command. The toolbar has **New Task**, **Delete**,
+**Show / Hide Completed** and **Kanban / List View**; a task's context menu
+has **Info…**, **Mark Complete**, **Set High Priority**, **Add Tag ▸** and
+**Delete Task**. File → **Clear Completed Tasks** deletes, after asking,
+every completed task that carries the selected tag. **Show / Hide
+Completed** filters completed tasks out of the pane, **Hide / Show Sidebar**
+(⌃⌘S) and **Hide / Show Favorites Bar** give the task pane the window, and
+**Kanban View / List View** (⇧⌘K) switches between the two. On a task that
+repeats, **Mark Complete** reads **Complete Iteration** (see [Recurring
+tasks](#recurring-tasks)).
 
 View → **Compact Controls** shrinks the window to its own remembered size
 and hides the toolbar and the Favorites bar; New Task, Delete and a
@@ -97,9 +103,9 @@ sidebar button float at the bottom-right of the task pane instead. The
 sidebar starts hidden in Compact Controls and its button (or ⌃⌘S) brings
 it back; each mode remembers its own choice. The list's columns are
 remembered per mode as well: Compact Controls starts with ✓, Task, Tags
-and Due Date only, and the header's right-click menu changes the set for
-the mode you are in. **Full Controls** returns to the full window with
-the sidebar and the Favorites bar shown.
+and Due Date only, and the header's right-click menu (or View → Columns)
+changes the set for the mode you are in. **Full Controls** returns to the full
+window with the sidebar and the Favorites bar shown.
 
 View → **Hide Subtasks** takes the rows a subtask gets of its own — the
 `↳` rows in a tag, in All Favorites and in the 3-Day Forecast, which All
@@ -190,7 +196,8 @@ off there, or sandbox tasks become events in your calendar.
 
 Tasks reminds you about a task that is **due today** at 8:00 AM (or, if the
 Mac sleeps through that, as soon as it wakes), and about
-a **scheduled** one ten minutes before it starts. Reminders arrive either
+a **scheduled** one ten minutes before it starts. When a session begins,
+a task that was New becomes In Progress. Reminders arrive either
 in the app's own **Reminders** panel in the lower-right corner of the
 screen, like an Outlook meeting reminder, or through the macOS
 Notification Center — Settings → Notifications chooses which.
@@ -231,8 +238,7 @@ only opens what is there, and with no database says so and quits. The
 file must be on a local disk and not inside iCloud Drive, Dropbox or
 another synced folder: the app refuses to open it there. Only a shared
 database can be opened; an old Tasks `tasks.db` or a Notes `notes.db` is
-refused untouched, and is brought across with the shared module's
-migration tool instead.
+refused untouched.
 
 **Tasks' own settings** stay in Tasks' folder (attachments are links to
 files wherever they are, and are not copied; a link follows a file that is
@@ -353,6 +359,7 @@ Every key and its default is listed in
 | ⇧⌘D | Hide / Show Day Planner |
 | ⌘, | Settings… |
 | ⌘W | Close the window (closing the main window quits) |
+| ⌘? | Tasks Help |
 
 ## Other documents
 

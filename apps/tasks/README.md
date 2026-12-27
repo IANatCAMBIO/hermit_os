@@ -53,7 +53,7 @@ afterwards.
 | `make seed` | create a test database in `dev/data` |
 | `make run` | build, then run against `dev/data` — never your real tasks |
 | `make install` | build, then install to `~/Applications` |
-| `make test` | release checks (build, unit, feature, UI) |
+| `make test` | release checks (build, unit, UI) |
 | `make clean` | remove `build/` and the bundle |
 
 To try it without touching real data, `make seed && make run`; it points
@@ -82,9 +82,9 @@ you do. If you refuse, **Open Privacy Settings…** takes you to System
 Settings ▸ Privacy & Security ▸ Calendars. The calendar is your real one
 even in a `make run` sandbox, so leave the sync off there.
 
-**Notifications** are asked for the first time a reminder is due, and only
-if Settings ▸ Notifications is set to use Notification Center. Tasks'
-own Reminders panel needs no permission and is the default.
+**Notifications** are asked for when you choose the macOS Notification
+Center in Settings ▸ Notifications. Tasks' own Reminders panel needs no
+permission and is the default.
 
 **Code signing.** The build signs with your first "Apple Development"
 certificate if you have one (`security find-identity -v -p codesigning`),
@@ -111,8 +111,8 @@ make install CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)"
    ```
 
    The tasks themselves are in the shared database, in the `Hermit OS`
-   folder above it.  Delete that folder only if you are removing Notes
-   and Browser as well: their data is in it too.
+   folder above it.  Delete that folder only if you are removing the
+   other Hermit OS apps as well: their data is in it too.
 
 ## Features
 

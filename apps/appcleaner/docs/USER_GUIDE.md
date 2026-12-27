@@ -83,10 +83,11 @@ stubs. The command line does the same with `remove --execute --stub`, or
 
 **File > Scan for Orphan Files (⇧⌘S)** works from the other end: instead
 of the files one app owns, it looks for the files *no* installed app owns —
-what dragging an app to the Trash leaves behind. It reads the same places the
-uninstaller scans (Application Support, Caches, Preferences, Containers, Group
-Containers, Saved Application State, Application Scripts, LaunchAgents,
-LaunchDaemons, PrivilegedHelperTools, Logs, package receipts), the top level of
+what dragging an app to the Trash leaves behind. It reads the places apps keep
+files in (Application Support, Caches, Preferences, Containers, Group
+Containers, Saved Application State, Application Scripts, HTTPStorages, WebKit,
+Cookies, Internet Plug-Ins, LaunchAgents, LaunchDaemons,
+PrivilegedHelperTools, Logs, package receipts), the top level of
 `~/Library` and `/Library` themselves — plenty of apps keep their data in
 `~/Library/<Name>` rather than under Application Support, `foobar2000-v2` and
 `VirtualBox` among them — and the hidden directories under your home folder
@@ -106,7 +107,8 @@ heading in. **Move to Trash** moves only what is ticked.
 
 The scan matches on filenames, which is enough to find candidates and not
 enough to judge them: it cannot tell a dead app's preferences from a live
-tool's credentials. So before anything is shown, the whole list goes to
+tool's credentials. So before anything is shown, the list (its 250 largest
+groups, if there are more) goes to
 [Claude Code](https://claude.com/claude-code) — the `claude` command, run with
 `-p` — which is asked, for each group, which application it came from and
 whether the files really are abandoned.
@@ -131,8 +133,8 @@ and **Cancel** stops it. Worth knowing:
   places (`~/.claude/local`, `~/.local/bin`, Homebrew, MacPorts) and then asks
   your login shell, because a launched app inherits almost no `PATH`.
 - **The file paths are sent to Claude**, which means off your Mac. The paths
-  only; nothing in the files is read. With the review turned off nothing
-  leaves the Mac.
+  only, at most five of a group; nothing in the files is read. With the review
+  turned off nothing leaves the Mac.
 - AppCleaner clears Claude Code's own session variables (`CLAUDECODE`,
   `CLAUDE_CODE_*`) before running it. Without that, an AppCleaner started from
   a terminal that is itself inside a Claude Code session passes them on, the
@@ -176,7 +178,7 @@ and **Cancel** stops it. Worth knowing:
 ## What counts as an orphan
 
 **Nothing is ticked when the window opens.** Uninstalling an app is something
-you asked for, so everything found for it starts ticked; here the program is
+you asked for, so what is certainly the app's starts ticked; here the program is
 guessing which absent app each file belongs to, and a wrong guess ticked by
 default is how a tool like this would lose your data. Everything goes to the
 Trash, so a mistake can be put back. Each heading says `likely orphan` or
@@ -242,7 +244,7 @@ it is explained when a move fails rather than checked at launch.
 | ⌘L | Show the dropzone, or the list |
 | ⌘, | Settings |
 | ⌘M | Minimize |
-| ⌘W | Close |
+| ⌘W | Close the window, which quits AppCleaner |
 | ⌘H, ⌥⌘H | Hide AppCleaner, Hide Others |
 | ⌘Q | Quit |
 
@@ -327,9 +329,13 @@ For each app, the tool builds a fingerprint from its bundle ID and name:
 
 Sensitivity 1 requires exact match; 2 allows substring; 3 also matches on
 the company component and code-signing team ID. That is for entries directly in
-the locations scanned. One folder further down, only a name with the app's whole
-bundle ID in it counts, at every level: "Notes" inside another app's folder is
-that app's. Links are listed as links and never followed.
+the locations scanned: Application Support, Caches, Preferences and
+LaunchAgents in both Library folders; Containers, Group Containers, Logs, Saved
+Application State, WebKit and HTTPStorages in yours; LaunchDaemons and
+PrivilegedHelperTools in `/Library`; the package receipts; and `bin`, `etc`,
+`opt` and `share` in `/usr/local`. One folder further down, only a name with
+the app's whole bundle ID in it counts, at every level: "Notes" inside another
+app's folder is that app's. Links are listed as links and never followed.
 
 ## Settings and files
 

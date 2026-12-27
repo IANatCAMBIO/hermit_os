@@ -34,22 +34,20 @@ file.
 
 ## The file is refused
 
-| message | meaning | fix |
-|---|---|---|
 The scripts use the apps' own wording (the shared module's), so the same
 file gets the same message everywhere.
 
 | message | meaning | fix |
 |---|---|---|
 | `is not a shared database (no application_id, user_version N, M schema objects) — an old tasks.db or notes.db is never opened as a shared database` | an old `tasks.db` / `notes.db`, or the wrong path | `scripts/shared_db.py path` shows which file and why; never stamp a file by hand |
-| `is a shared database at schema version N; this build opens only version 211` | N = 100 or 200: a file no app has opened since the update to tags (100) or to untagged tasks (200) — opening either app backs it up and migrates it; N = 207 to 210: no app built for 211 (Browser, or a rebuilt Notes or Tasks) has opened it yet — any of them migrates it; N > 211: written by a newer app build; N = 101 or 102: an unreleased development file | 100: open Tasks or Notes once; newer: use the matching scripts/app; 101/102: reseed that sandbox.  Never edit `user_version` |
+| `is a shared database at schema version N; this build opens only version 211` | N = 100, or 200 to 210: no app built for 211 has opened it yet — any of them (Hermit OS Database Manager, Notes, Tasks, Browser) backs it up and migrates it; N > 211: written by a newer app build; N = 101 or 102: an unreleased development file | 100, 200 to 210: open one of the apps once; newer: use the matching scripts/app; 101/102: reseed that sandbox.  Never edit `user_version` |
 | `belongs to another application (application_id 0x…)` | a different program's SQLite file | wrong path |
-| `has no schema and no stamps; a shared database is always created complete` | an empty SQLite file another program made, or one that was emptied | the apps create the file atomically, so this is never theirs: find out where it came from; never stamp it.  To start fresh, point the apps at a path where no file exists |
+| `has no schema and no stamps; a shared database is always created complete` | an empty SQLite file another program made, or one that was emptied | Hermit OS Database Manager creates the file atomically, so this is never theirs: find out where it came from; never stamp it.  To start fresh, point the apps at a path where no file exists |
 | `is an empty (0-byte) file` | truncated or pre-created by something | as above — leave it, report it; restore a backup if the data was there |
 | `does not exist but …-wal does and is not empty` | the database was moved or deleted without its log | put the file back beside its `-wal`, or (apps quit) move the `-wal` and `-shm` aside TOGETHER; never delete them |
-| `does not exist; only the apps create the shared database` | nothing there yet | start one of the apps (scripts never create the file) |
+| `does not exist; only the apps create the shared database` | nothing there yet | start Hermit OS Database Manager, the one app that creates it (scripts never do) |
 | `cannot be read as a database` | not an SQLite file (or encrypted / badly damaged) | wrong path, or see integrity failures below |
-| `is on a network volume (…)` / `is inside ~/…, a cloud-synced folder` / `cannot examine the volume holding …` | WAL locking is unsafe there, or the volume could not be checked | with BOTH apps quit, copy the file to a local folder, then point the apps at it (app: Open Database File… / Set as Default; or write its absolute path, one line, to `location` in the Hermit OS folder) |
+| `is on a network volume (…)` / `is inside ~/…, a cloud-synced folder` / `cannot examine the volume holding …` | WAL locking is unsafe there, or the volume could not be checked | with ALL the apps quit, copy the file to a local folder, then point the apps at it (write its absolute path, one line, to `location` in the Hermit OS folder) |
 | `is in journal_mode "delete", not WAL` | e.g. a backup copy opened directly | let an app open it once (it switches to WAL) |
 
 ## integrity_check / quick_check failures, "database disk image is malformed"
@@ -163,14 +161,14 @@ overwritten or deleted.
    UTC.  Ignore `.in-progress-XXXXXX` directories — unfinished copies, not
    backups.  Verify it: `python3 scripts/dbcheck.py --db BACKUP --full`
    (an info-level `journal_mode` note is normal for backup copies).
-3. Preferred: the user presses **Restore…** in Hermit OS Database
-   Manager's window (or Restore from Backup… in its menu) and chooses that
-   file.  The app backs the current file up, carries the backup settings
-   over, refuses while any process has the file open, moves the current
-   file with its `-wal` / `-shm` into a `pre-restore-YYYYMMDD-HHMMSSZ`
-   folder beside it, and puts the copy in its place.  Health shows
-   Restoring… and then the check of the restored file; a refusal or a
-   failure comes up in a panel.
+3. Preferred: the user presses **Restore from Backup…** in Hermit OS
+   Database Manager's window (or its menu) and chooses that file.  The
+   app backs the current file up, carries the backup settings over,
+   refuses while any process has the file open, moves the current file
+   with its `-wal` / `-shm` into a `pre-restore-YYYYMMDD-HHMMSSZ` folder
+   beside it, and puts the copy in its place.  Health shows Restoring…
+   and then the check of the restored file; a refusal or a failure comes
+   up in a panel.
 4. Only when the app cannot run, by hand — Hermit OS Database Manager
    quit too (it holds the file open), `scripts/backup.py` run first:
    ```sh
@@ -184,7 +182,7 @@ overwritten or deleted.
    ```
    Move the `-wal` and `-shm` WITH the file, never leave them beside the
    new one.  A hand restore keeps the backup's own backup settings
-   (folder, interval): check them in the app's window afterwards.
+   (folder, interval): check them in the app's Settings afterwards.
 5. Start one app (it switches the copy to WAL and migrates an older
    one), then run `dbcheck.py`.  Changes made after the backup are not in
    it — say so, and say where the `pre-restore-…` folder is: restoring

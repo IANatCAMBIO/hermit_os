@@ -27,11 +27,11 @@ The build uses `-Wall -Wextra -Werror=unguarded-availability
 | MacPorts `pkgconf` | finds sqlite3 | `sudo port install pkgconf` |
 | WebKit, Cocoa, UniformTypeIdentifiers, Security, Network frameworks | in macOS (Security holds the Keychain, for card numbers, and the certificate parsing; Network makes the TLS handshake Connection Info reports the version of) | — |
 | `openssl` (system LibreSSL or MacPorts) | only `make test-features`, to mint a self-signed certificate for the certificate test | in macOS |
-| `python3` | only `make test-features`, as a local HTTP server for the favicon test | in macOS (Command Line Tools) |
+| `python3` | only `make test-features`, as a local HTTP server for the favicon, loading, prefetch and redirect tests | in macOS (Command Line Tools) |
 | `curl` | only `make test-features`, as the client of the control socket test (the same client the skill uses) | in macOS |
 
 The Makefile looks for `pkg-config` on `PATH` and falls back to
-`/opt/local/bin/pkg-config`. Change shared code in in lib/ of this repository,
+`/opt/local/bin/pkg-config`. Change shared code in lib/ of this repository,
 never in a local copy: both modules are compiled from source every build.
 
 ## Layout
@@ -40,14 +40,15 @@ never in a local copy: both modules are compiled from source every build.
 src/            the app: C core (store, url_input, filter_list, firefox_import,
                 browser_paths, downloads, user_agent, http)
                 and Objective-C UI (browser_window, library_window,
-                settings_window, bookmarks_bar, favicons, reader_mode,
-                downloads_popover, adblock, plugins, autofill, vault, control,
-                cookie_import, certificate_panel, commands, session,
-                app_delegate)
+                settings_window, websites_pane, cookies_pane, bookmarks_bar,
+                favicons, reader_mode, downloads_popover, blocker_popover,
+                automation_popover, adblock, plugins, autofill, vault, control,
+                cookie_import, certificate_panel, commands, session, ui_util,
+                app_delegate, main)
 src/plugin_api.h  the native plugin ABI (ships with the app's sources)
 resources/      Info.plist, help.html, new_tab.html, app_icon.png (the app
                 icon, a transparent 1024 px PNG; lib/make/app_icon.mk
-                packs it into build/app_icon.icns)
+                packs it into build/app_icon.icns), browser.entitlements
 tools/          seed.c (sandbox data)
 plugins/example a script plugin to copy
 skill/          SKILL.md, the Claude Code skill for the control socket
@@ -74,7 +75,7 @@ app and its bundle id; every metric lives in `src/look.h`.
 | `make test` | `test-build`, `test-unit`, `test-features`, `test-ui` |
 | `make test-build` | a from-scratch build with zero warnings; `plutil -lint` on Info.plist; the executable present; `codesign --verify` |
 | `make test-unit` | `tests/unit/*_test.c` linked against the C core alone: the URL parser, the store on a scratch database, the filter-list converter, the Firefox importer on a made-up profile, the download record, the user-agent table, the core's shared helpers (trimming, list growth, paths), the control socket's HTTP subset |
-| `make test-features` | `tests/features/*_test.m` against every app object but `main.o`: the content blocker merging lists offline (a rule two lists share written once, an exception in one cancelling another's block, the rules of earlier versions cleared away, a change taken back dropping the recompile, two changes in a row compiled once more), per-site allowance and custom lists, and the user's choices on a site (a domain allowed, one blocked, a hidden element) proved in a web view holding the blocker's rule lists and kept across a restart; the plugin loader with script plugins and a native plugin built from `tests/features/test_plugin.c`; autofill, filling from Vault by real clicks on its fill buttons against a stand-in for its plugin, the certificate panel on a minted certificate, the favicon store against a local `python3 -m http.server`, and the control socket driven with `curl --unix-socket`: tabs, the outline and its refs, actions, text, eval, screenshots, the console, a dialog answered while a click waits on it, cookies, history, bookmarks, refused routes and the switch |
+| `make test-features` | `tests/features/*_test.m` against every app object but `main.o`: the content blocker merging lists offline (a rule two lists share written once, an exception in one cancelling another's block, the rules of earlier versions cleared away, a change taken back dropping the recompile, two changes in a row compiled once more), per-site allowance and custom lists, and the user's choices on a site (a domain allowed, one blocked, a hidden element) proved in a web view holding the blocker's rule lists and kept across a restart; the plugin loader with script plugins and a native plugin built from `tests/features/test_plugin.c`; autofill, filling from Vault by real clicks on its fill buttons against a stand-in for its plugin, the certificate panel on a minted certificate, the favicon store against a local `python3 -m http.server`, the fall back from a guessed `https://` to `http://`, link prefetching, the question before a page with ads leaves for another site, the open tabs coming back at the next launch, and the control socket driven with `curl --unix-socket`: tabs, the outline and its refs, actions, text, eval, screenshots, the console, a dialog answered while a click waits on it, cookies, history, bookmarks, refused routes and the switch |
 | `make test-ui` | `tests/ui/ui_check.m`: builds the real windows in-process on a scratch database, checks the chrome (titled window, expanded icon-only toolbar, every toolbar item visible, the lock in the address item, the shield, the ⋯ menu's contents, the Settings ▸ Toolbar choice reaching the toolbar with the address field kept), the bookmarks bar (its buttons, the overflow arrow and wheel scrolling, where a folder's menu drops), tab sorting against the tab bar on screen, the downloads popover, the shield's popover over a page whose image a test rule list blocks (WebKit's report of the block, the badge on macOS 26, the site switch at the top, a ticked checkbox per blocked item and an allow from one, the Eraser hiding by id, classes and an ancestor's place, Esc, and Restore Hidden), the Settings sections and their controls, the window resizing (General only wider, the Autofill tables sharing a taller window and keeping its height), the title-bar and user-agent settings reaching a window, the Library's rows, that closed windows are released, that every command is in the menu bar with no shortcut used twice, and writes light and dark PNG snapshots to `dev/snapshots` |
 | `make test-acid3` | loads http://acid3.acidtests.org/ in a WKWebView configured as the app's and prints the score and the page's own report (needs the network; not part of `make test`) |
 
