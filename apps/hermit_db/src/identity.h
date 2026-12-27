@@ -22,6 +22,12 @@
 /* CFBundleIdentifier; also the login item's identity (SMAppService).       */
 #define CDB_BUNDLE_ID "io.camb.hermit.db"
 
+/* What the names of the apps' settings (user defaults) start with, one word
+ * after it naming the app; and the same for a run on a sandbox database, so
+ * that no test or `make run` reads or changes the user's (app_settings.h).  */
+#define CDB_SETTINGS_PREFIX "io.camb.hermit."
+#define CDB_SANDBOX_SETTINGS_PREFIX "io.camb.hermit_sandbox."
+
 /* The menu bar item's artwork, resources/menu_bar_icon.png: the lantern
  * without its glow, filling the image, so it is legible at that size.       */
 #define CDB_MENU_BAR_ICON "menu_bar_icon.png"

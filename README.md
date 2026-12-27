@@ -57,7 +57,8 @@ is what moving the suite to another toolkit would take.
 They are kept apart on purpose: Vault never writes a password to the shared
 database, and any KeePass app can open the Vault one. Hermit OS Database Manager looks
 after both. It checks them at launch and daily, makes daily backups (the
-Vault file only when it has changed) and restores them.
+Vault file only when it has changed) and restores them. The apps' settings are
+backed up with the shared database.
 
 It never asks for your master password. It checks from the outside that the
 Vault file is complete, and its backups are copies that stay encrypted.

@@ -11,6 +11,7 @@
 #import "shared_look.h"
 #import "shared_ui.h"
 
+#include "app_settings.h"
 #include "identity.h"
 #include "look.h"
 #include "vault_file.h"
@@ -931,7 +932,27 @@ inspect_backup:(NSString *)path
 }
 
 /*
- * confirm_restore_files: — ask before putting the apps' files back.
+ * running_apps — the apps whose settings a restore replaces and that are
+ * running: each would write its own back.
+ *
+ * Output: their names, sorted; empty when none is.
+ */
+static NSArray<NSString *> *
+running_apps(void)
+{
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+
+    for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications) {
+        if (app.bundleIdentifier != nil && app_settings_is_app(app.bundleIdentifier.UTF8String)) {
+            [names addObject:app.localizedName ?: app.bundleIdentifier];
+        }
+    }
+    return [names sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+}
+
+/*
+ * confirm_restore_files: — ask before putting the apps' files and settings
+ * back; refused while any of the apps is running.
  *
  * Inputs:
  *   path — the chosen archive
@@ -941,11 +962,17 @@ confirm_restore_files:(NSString *)path
 {
     __weak cdb_window *ws = self;
     shared_ui_confirm(self.window, [NSString stringWithFormat:@"Restore %@?", path.lastPathComponent],
-                      @"It puts back the settings of Notes and Tasks and Browser\u2019s open tabs, downloads list and "
-                       "plugins.  The ones there now are moved into a pre-restore folder beside the database."
-                       "\n\nQuit Notes, Tasks and Browser before you go on.", @"Restore", YES, ^(BOOL confirmed) {
+                      @"It puts back every app\u2019s settings, and Browser\u2019s open tabs, downloads list and "
+                       "plugins.  The ones there now are kept in a pre-restore folder beside the database."
+                       "\n\nQuit all the Hermit OS apps but this one before you go on.", @"Restore", YES,
+                      ^(BOOL confirmed) {
         cdb_window *s = ws;
-        if (confirmed && s != nil) {
+        NSArray<NSString *> *running = confirmed ? running_apps() : @[];
+        if (running.count > 0 && s != nil) {
+            shared_ui_notice(s.window, @"The apps\u2019 files were not restored",
+                             [NSString stringWithFormat:@"Nothing was changed.  Quit these and restore again: %@.",
+                                                        [running componentsJoinedByString:@", "]], nil);
+        } else if (confirmed && s != nil) {
             cdb_service_restore_files(s.service, path.fileSystemRepresentation);
         }
     });

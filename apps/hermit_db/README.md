@@ -119,6 +119,8 @@ and the Vault backups. The Vault database itself is not in it.
 - **Daily verified backups** — `VACUUM INTO` copies, verified before they
   count, named in UTC, the oldest removed only after a new one is good;
   the policy lives in the database itself.
+- **Every app's settings** — Files' bookmarks, go_fish's rules, Solitaire's
+  scores and the rest are archived with each backup, and can be put back.
 - **Restore in place, with a way back** — choose a backup and it becomes
   the database at the same path; the file it replaces is backed up and
   moved, untouched, into a `pre-restore-…` folder, and the restore stops

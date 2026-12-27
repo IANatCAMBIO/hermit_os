@@ -2,8 +2,9 @@
  * app_files.h — the apps' own small files, archived and put back
  *
  * Beside the shared database, in the Hermit OS folder, are Notes' and
- * Tasks' settings and Browser's open tabs, downloads list and plugins.  An
- * archive of them goes with each backup of the shared database.  What an
+ * Tasks' settings and Browser's open tabs, downloads list and plugins.  The
+ * other apps' settings are in macOS's user defaults (app_settings.h).  An
+ * archive of all these goes with each backup of the shared database.  What an
  * app can fetch or make again (Browser's filter lists, compiled rules and
  * site icons) is not in it, nor is anything in the run folder.
  * =========================================================================== */
@@ -33,9 +34,11 @@ int app_files_backup(shared_db *db, const char *path, char **err);
 /*
  * app_files_restore — put an archive's files back.  Refused while another
  * process has the shared database open: Notes, Tasks or Browser would write
- * its own over them.  The archive is unpacked in a folder of its own first;
+ * its own over them; the caller sees to it that no other app is running
+ * (app_settings_import).  The archive is unpacked in a folder of its own first;
  * each file it replaces is moved into a pre-restore-files-… folder beside
- * the database, which nothing ever deletes.  A file the archive does not
+ * the database, which nothing ever deletes, and so are the settings the
+ * archive's replace.  A file the archive does not
  * have is left as it is.
  *
  * Inputs:

@@ -171,10 +171,22 @@ database does not live on.
 
 **The apps' files.** With each backup of the shared database goes an
 archive, `hermit_files-….tgz`, in the same folder and as many kept: the
-settings of Notes and Tasks, Notes' record of what it imported from Apple
+settings of every Hermit OS app, Notes' record of what it imported from Apple
 Notes, and Browser's open tabs, downloads list and plugins. Browser's filter
 lists, compiled rules and site icons are left out: it fetches or makes them
 again.
+
+Notes and Tasks keep their settings in files. The other apps' are in macOS's
+user defaults: Files' bookmarks, go_fish's rules, Solitaire's high scores and
+where windows were, among them. They are in the archive's `preferences`
+folder, one `.plist` for each app. Three are left out, and a restore does not
+touch them: whether Files has taken Finder's place, what macOS was set to
+before it did, and which key file Vault remembers for a database. Sparrow's
+firewall rules (its own export has them) and what is in the Keychain are not
+settings, and not in it.
+
+An archive is made only with a backup of the shared database, so a change of
+settings alone waits for the next one. **Back Up Now** always makes both.
 
 **What the database records.** `backup_last_at` (the last verified copy),
 `backup_same_at` (when a pass last found nothing new to copy),
@@ -191,9 +203,11 @@ choose whether that is the shared data, the Vault database
 ([its own rules](#the-vault-database)) or the apps' files, and asks before
 it does anything.
 
-**The apps' files** (`hermit_files-….tgz`): quit Notes, Tasks and Browser
-first. What is there now moves into a `pre-restore-files-…` folder beside the
-database, which nothing deletes.
+**The apps' files** (`hermit_files-….tgz`): quit every Hermit OS app but this
+one first. A running app would write its own settings back, so the restore is
+refused while one runs, and names it. What is there now is kept in a
+`pre-restore-files-…` folder beside the database, which nothing deletes. An
+app that has no settings in the archive keeps those it has.
 
 **The shared data:** **Restore from Backup…**, in the toolbar or the lantern's
 menu, replaces the database with a copy you choose, in place: the file

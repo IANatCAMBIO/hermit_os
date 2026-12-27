@@ -4,6 +4,7 @@
  * =========================================================================== */
 
 #include "app_files.h"
+#include "app_settings.h"
 #include "cdb.h"
 
 #include <errno.h>
@@ -21,6 +22,9 @@ static const char * const app_files[] = {
     "notes", "tasks", "browser/session.json", "browser/downloads.txt", "browser/plugins"
 };
 #define APP_FILE_COUNT (sizeof app_files / sizeof *app_files)
+
+/* The archive's folder for the settings that are not files there.          */
+#define SETTINGS_DIR "preferences"
 
 /*
  * app_files_there — which of them exist.
@@ -87,7 +91,10 @@ copy_app_files(const char *dest, const char *newest, void *ctx, char **err)
     const char *there[APP_FILE_COUNT];
     size_t      count   = app_files_there(db_path, there);
     char       *dir     = cdb_words("%.*s", (int)(strrchr(db_path, '/') - db_path), db_path);
-    const char *argv[9 + APP_FILE_COUNT + 1] = {
+    char       *made    = cdb_words("%s.d", dest);
+    char       *folder  = cdb_words("%s/" SETTINGS_DIR, made);
+    int         rc      = mkdir(made, 0700);
+    const char *argv[12 + APP_FILE_COUNT + 1] = {
         "tar", "-czf", dest, "--exclude", "*.lock", "--exclude", "*.sock", "-C",
     };
     size_t      n       = 8;
@@ -95,10 +102,20 @@ copy_app_files(const char *dest, const char *newest, void *ctx, char **err)
     for (size_t i = 0; i < count; i++) {
         argv[n++] = there[i];
     }
-    int rc = run_tar(argv);
+    argv[n++] = "-C";
+    argv[n++] = made;
+    argv[n++] = SETTINGS_DIR;
+    if (rc != 0) {
+        *err = cdb_words("the apps' settings could not be copied: %s", strerror(errno));
+    } else if ((rc = app_settings_export(folder, err)) == 0 && (rc = run_tar(argv)) != 0) {
+        *err = strdup("the apps' own files could not be archived");
+    }
+    app_settings_discard(folder);
+    rmdir(made);
+    free(folder);
+    free(made);
     free(dir);
     if (rc != 0) {
-        *err = strdup("the apps' own files could not be archived");
         return -1;
     }
     chmod(dest, 0600);
@@ -120,7 +137,8 @@ app_files_backup(shared_db *db, const char *path, char **err)
         .copy        = copy_app_files,
         .ctx         = (void *)path,
     };
-    return app_files_there(path, there) == 0 ? 0 : shared_series_backup(db, &series, NULL, err);
+    return app_files_there(path, there) == 0 && !app_settings_there() ? 0
+         : shared_series_backup(db, &series, NULL, err);
 }
 
 /*
@@ -192,13 +210,16 @@ app_files_restore(const char *path, const char *archive, char **message)
     char       *aside  = cdb_words("%s/pre-restore-files-%s", dir, stamp);
     char       *staged = cdb_words("%s/unpacked", aside);
     const char *argv[] = { "tar", "-xzf", archive, "-C", staged, NULL };
+    char       *settings = cdb_words("%s/" SETTINGS_DIR, staged);
+    char       *replaced = cdb_words("%s/" SETTINGS_DIR, aside);
     int         rc     = -1;
     if (mkdir(aside, 0700) != 0 || mkdir(staged, 0700) != 0) {
         cdb_take_message(message, cdb_words("Cannot make %s: %s", aside, strerror(errno)));
     } else if (run_tar(argv) != 0) {
         cdb_take_message(message, cdb_words("The archive could not be unpacked; nothing was changed."));
     } else {
-        rc = 0;
+        /* An archive made before settings were in it has no folder of them. */
+        rc = access(settings, F_OK) == 0 ? app_settings_import(settings, replaced, message) : 0;
         for (size_t i = 0; i < APP_FILE_COUNT && rc == 0; i++) {
             rc = put_back(dir, staged, aside, app_files[i]);
             if (rc != 0) {
@@ -208,10 +229,13 @@ app_files_restore(const char *path, const char *archive, char **message)
         }
     }
     char *browser = cdb_words("%s/browser", staged);
+    app_settings_discard(settings);
     rmdir(browser);                  /* empty now, or kept with what is left */
     rmdir(staged);
     rmdir(aside);
     free(browser);
+    free(replaced);
+    free(settings);
     free(staged);
     free(aside);
     free(dir);

@@ -574,8 +574,8 @@ test_copy(shared_db *db, const char *path, const char *vault)
           strstr(message, "shared_data-") != NULL && find(dest, "hermit_files-", last) == 1,
           "files: archived with the shared database");
     free(message);
-    snprintf(command, sizeof command, "test \"$(tar -tzf '%s' | tr '\\n' ' ')\" = 'notes/ notes/notes.ini '", last);
-    check(system(command) == 0, "files: the settings are in it, a lock is not");
+    snprintf(command, sizeof command, "test \"$(tar -tzf '%s' | tr '\\n' ' ')\" = 'notes/ notes/notes.ini preferences/ '", last);
+    check(system(command) == 0, "files: Notes' settings are in it, a lock is not");
     check(cdb_kind_of_backup(last) == cdb_kind_files && cdb_kind_of_backup(copy) == cdb_kind_vault &&
           cdb_kind_of_backup(path) == cdb_kind_shared && cdb_kind_of_backup("/bin/ls") == cdb_kind_none &&
           cdb_kind_of_backup("/nonexistent") == cdb_kind_none, "files: a backup is told by what is in it");
