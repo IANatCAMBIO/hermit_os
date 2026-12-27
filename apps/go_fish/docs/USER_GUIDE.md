@@ -8,7 +8,7 @@ minimized ones, each addressable individually.
 
 Open **go_fish** from `~/Applications`, where `make install` put it. It runs
 as a menu-bar app that you start yourself; starting at login is the **Start
-at boot** menu item.
+at boot** setting.
 
 On the first launch, go_fish needs two permissions and will exit with a
 message after each. Grant them in **System Settings → Privacy & Security**:
@@ -16,17 +16,15 @@ message after each. Grant them in **System Settings → Privacy & Security**:
 1. **Accessibility** — required to read each app's window list, raise
    windows, and un-minimize them.
 2. **Screen Recording** — required to capture live thumbnails of windows.
-   Without it, every tile falls back to the app icon (the program still
-   works, just less informative).
 
 If you launch before granting permissions, the binary will exit and
 write the failure to its attempt counter at
 `~/Library/Application Support/Hermit OS/go_fish/attempts.txt`. The next two
 launches add a 1 s and 2 s sleep before retrying; after a 3rd failed
-preflight, the binary exits *cleanly* (`exit 0`) and resets the counter —
-so when launched as a Login Item, a missing permission re-prompts at most
-three times across logins instead of on every single one. A successful
-start also resets the counter.
+preflight, the next launch exits *cleanly* (`exit 0`) without asking and
+resets the counter — so when launched as a Login Item, a missing permission
+re-prompts at most three times across logins instead of on every single one.
+A successful start also resets the counter.
 
 After granting both, re-launch. You should see:
 
@@ -81,6 +79,7 @@ go_fish runs and quits again (or you log out).
 | **Click the X on a tile**       | Close that window (AX-press its close button); the tile drops out of the grid without dismissing the panel |
 | **Click ⧉ on a tile**           | Minimize every other app's windows and cascade this app's windows |
 | **Click ⊞ on a tile**           | Minimize every other app's windows and tile this app's windows to fill the screen under the cursor |
+| **Click Recent or By App** (bottom right of the grid) | Order the tiles by last use, or by app name and then title; the choice is remembered |
 | **Release Cmd**                 | Commit: focus the selected window                  |
 | **Escape**                      | Cancel: close the grid, do nothing                 |
 
@@ -106,9 +105,6 @@ When you commit:
 
 - If the chosen window is **minimized**, go_fish un-minimizes it (restoring
   it to its last size and position) and brings it to the front.
-- If the chosen window is on **another Space or another display**, macOS
-  automatically switches to that Space as a side-effect of activating the
-  owning app.
 - If the chosen window is **already frontmost**, nothing visible happens —
   same as native Cmd+Tab.
 
@@ -117,9 +113,9 @@ When you commit:
 Every "standard" window of every running app whose activation policy is
 *regular* (i.e. apps that show up in the Dock). This includes:
 
-- Visible windows on the current Space
-- Windows on other Spaces / other displays
-- Minimized windows (shown with their app icon and a small "minimized"
+- Visible windows on the current Space, of every display
+- Windows of hidden apps (Cmd+H)
+- Minimized windows, from any Space (shown with their app icon and a small "minimized"
   badge, since no live image is available)
 - One placeholder per **unresponsive app** — apps that don't reply to
   the AX windows query within 100 ms. The placeholder uses the app icon,
@@ -127,8 +123,11 @@ Every "standard" window of every running app whose activation policy is
   the X button (we can't reliably close a specific window through an
   app that isn't talking back). Clicking the tile still activates the
   app via `NSRunningApplication`, which usually unsticks it.
+- With **Show apps without windows** ticked in Settings, one tile per
+  running app that has no windows. Choosing it reopens the app, as a click
+  on its Dock icon would; its X quits the app.
 
-It excludes palettes, system dialogs, menu-bar–only apps, the Dock, etc.
+It excludes windows on other Spaces, palettes, system dialogs, menu-bar–only apps, the Dock, etc.
 
 ### Tile anatomy
 
@@ -157,14 +156,15 @@ Each tile shows, top to bottom:
   the next grid on.
 - The **thumbnail** (live capture for visible windows; app icon for
   minimized or just-snapshotted ones). A "minimized" or "not responding"
-  badge overlays the top-left when applicable.
+  badge overlays the bottom-left when applicable.
 - The **app icon** (16×16) and, to its right, the **app name** in bold, centered
   together. An override's icon and name replace them.
 
 The selected tile is wrapped in a translucent accent-colored highlight
 that follows the keyboard or mouse selection.
 
-Windows are ordered **most-recently-used first**, so:
+Unless **By App** is chosen, windows are ordered **most-recently-used
+first**, so:
 
 - Position 1 (the one pre-selected when the grid opens) is always the window
   you were on just before the current one. A quick Cmd+Tab — press and
@@ -172,8 +172,14 @@ Windows are ordered **most-recently-used first**, so:
 - Repeated quick Cmd+Tabs ping-pong between those two, the same way native
   Cmd+Tab does for apps.
 - Windows you've focused at any point during this go_fish session are
-  ordered by recency; windows that haven't been touched fall back to
-  z-order, then off-Space, then minimized at the very end.
+  ordered by recency; the others on screen follow in z-order.
+- After those come minimized windows, then windows of hidden apps that
+  haven't been focused, apps without windows, and apps that are not
+  responding. With **Show minimized windows last in the grid** off, a
+  minimized window keeps its place by recency.
+
+**By App** also puts minimized windows (with that setting on), apps without
+windows and apps that are not responding at the end, in that order.
 
 MRU is rebuilt in memory each time go_fish starts (seeded from the current
 z-order) and updated by listening to `NSWorkspaceDidActivateApplication`
@@ -185,10 +191,24 @@ in-app Cmd+\`, etc.) also register.
 
 **Settings…** shows a row of three sections at the top of its window, as
 every Hermit OS app's Settings does: **General** (Start at boot),
-**Behavior** (what the grid shows, the hotkey modifier — Cmd or Ctrl — and
-the quick-switch delay) and **Overrides** (window title overrides; drag the
-window taller for more of the table). Other configuration points live in
-the source:
+**Behavior** and **Overrides**. Behavior has:
+
+| Setting                                  | Default |
+| ---------------------------------------- | ------- |
+| Show apps without windows                | off     |
+| Show minimized windows last in the grid  | on      |
+| Show cascade button in grid              | on      |
+| Show tile button in grid                 | on      |
+| Hotkey: Cmd+Tab or Ctrl+Tab              | Cmd+Tab |
+| Quick switch delay: 75, 100 or 150 ms    | 100 ms  |
+
+**Enable window title overrides**, off by default, gives windows another
+name and icon in the grid. Each row of the table matches a window's title,
+as a **Substring** or **Exact**. Double-click a text to edit it, or the icon
+to choose an `icns`, `ico` or `png` file. Drag the window taller for more of
+the table.
+
+Other configuration points live in the source:
 
 | Setting               | Where to change in source                          | Default                  |
 | --------------------- | -------------------------------------------------- | ------------------------ |
@@ -234,9 +254,9 @@ populates), via the `LSSharedFileList` session list. Contract:
   not auto-restarted if it crashes. A permission-prompt guard still
   applies: the binary tracks attempts in
   `~/Library/Application Support/Hermit OS/go_fish/attempts.txt`, sleeping 0 s, 1 s,
-  then 2 s before consecutive permission preflights, and after the 3rd
-  failure exits with `0` and resets the counter — so a missing permission
-  can't re-prompt on every login.
+  then 2 s before consecutive permission preflights. The launch after the
+  3rd failure exits with `0` without asking and resets the counter — so a
+  missing permission can't re-prompt on every login.
 
 You can inspect or edit the same list from the command line:
 
@@ -267,7 +287,9 @@ osascript -e 'tell application "System Events" to delete (every login item whose
   whenever a window gets focused, an app gets activated, or you activate
   a window via go_fish itself. Cached entries older than 30 s get
   re-captured in the background when the grid opens — the stale version
-  is still displayed instantly while the refresh runs.
+  is still displayed instantly while the refresh runs. The cache is emptied
+  once the grid has been closed for 45 s; tiles then show the app icon until
+  their capture is in.
 - Window list is **not** maintained in memory between activations; it's
   snapshotted on demand.
 
@@ -275,8 +297,10 @@ osascript -e 'tell application "System Events" to delete (every login item whose
 
 ### Cmd+Tab still opens the system switcher
 
-WindowServer's built-in shortcut is taking the key before go_fish sees it.
-Disable it (see "Disable the system Cmd+Tab" above).
+go_fish is not running, the hotkey is set to Ctrl+Tab in Settings, or one of
+the Cmd hotkeys failed to register: go_fish then leaves the system's
+shortcuts on. For the last, look for `could not register hotkey` as described
+[below](#cmdtab-silently-does-nothing-system-switcher-also-doesnt-appear).
 
 ### Panel doesn't appear, but the system one is disabled
 
@@ -332,9 +356,9 @@ and choose Force Quit, or `kill <pid>` from a shell.
 `Cascade All` writes `kAXPositionAttribute` on each window, but some apps
 refuse position writes (fixed-UI tools, full-screen apps that don't
 expose `AXFullScreen`, certain Electron apps). Skipped windows are
-written to go_fish's error output with their app name and the
-AX error code; a summary line at the end reports `moved N, resized M,
-skipped K of T`. Full-screen apps are best-effort un-fullscreened first
+written to go_fish's error output with their app name, title and the
+AX error code; a summary line at the end reports `placed N of T`.
+Full-screen apps are best-effort un-fullscreened first
 (via the undocumented `AXFullScreen` attribute) — works for Safari,
 Mail, most Apple apps; not for every third-party.
 
@@ -358,6 +382,6 @@ and it'll stick until the next rebuild.
 
 **To stop the cycle:** stop using ad-hoc signing. Either
 (a) build once and don't rebuild, or
-(b) sign with a stable identity (Developer ID, or a self-signed code-
-signing cert you create in Keychain Access). See [BUILD.md](BUILD.md) →
+(b) sign with a stable identity (Developer ID, or the self-signed code-
+signing cert that `make cert` creates). See [BUILD.md](BUILD.md) →
 *Code signing* for both options.

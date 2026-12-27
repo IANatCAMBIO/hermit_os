@@ -42,8 +42,7 @@ fishing hook. On the first launch it asks for two permissions in **System
 Settings ▸ Privacy & Security**, and quits until it has them:
 
 1. **Accessibility** — to list, raise and restore the windows of other apps.
-2. **Screen Recording** — for the thumbnails. Without it the grid shows app
-   icons.
+2. **Screen Recording** — for the thumbnails.
 
 Allow both, then open go_fish again and press Cmd+Tab.
 
@@ -89,7 +88,7 @@ Compared with the system's Cmd+Tab:
   under Secure Event Input, where other switchers go deaf
 - **Light** — about 0% CPU when idle and 60–80 MB of memory
 
-It shows the windows of the current Space. Everything in detail is in
+It shows the windows of the current Space, and minimized ones. Everything in detail is in
 [USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## License

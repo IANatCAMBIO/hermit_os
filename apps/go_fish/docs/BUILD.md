@@ -27,7 +27,8 @@ everything:
 | `make`        | Compile `./src` → `./go_fish.app` and sign it (the default target) |
 | `make run`    | `make`, then `open go_fish.app`                                  |
 | `make cert`   | One-time: create the local signing cert so permissions survive rebuilds |
-| `make test`   | Build and run the switcher state-machine tests                   |
+| `make install` | Build and copy to `~/Applications`; a running copy is stopped first and reopened |
+| `make test`   | A from-scratch build without warnings, then the switcher state-machine tests (`make test-unit` runs these alone) |
 | `make clean`  | Remove `go_fish.app` and `build/`                                |
 
 ```sh
@@ -35,11 +36,12 @@ make                     # compiles ./src → ./go_fish.app
 open go_fish.app         # or: make run
 ```
 
-The build does four things:
+The build does three things:
 
 1. Compiles everything in `src/` and the shared interface modules into `build/`, and links `go_fish.app/Contents/MacOS/go_fish`.
-2. Assembles the rest of the bundle: `Contents/Info.plist` (copied from
-   `resources/Info.plist`) and, in `Contents/Resources`, `app_icon.icns`,
+2. Assembles the rest of the bundle: `Contents/Info.plist` (from
+   `resources/Info.plist`, with the names in `src/identity.h`, the version and
+   the build date stamped in) and, in `Contents/Resources`, `app_icon.icns`,
    `app_icon.png` and `maui.png`. The icon is built from the *same*
    `resources/app_icon.png` the menu bar uses, by the repository's shared
    `lib/make/app_icon.mk`: `sips` renders the ten required sizes into
@@ -57,11 +59,11 @@ The bundle (rather than a bare binary) is what makes go_fish launch as a Login
 Item with no Terminal window; see
 [USER_GUIDE.md](USER_GUIDE.md#auto-launch-on-login-start-at-boot).
 
-The build is incremental against real prerequisites: touching any source
-recompiles the executable and re-signs, but skips the icon and plist steps.
-Since go_fish's three translation units and the three shared ones go through
-one clang call, editing any one of them (or a shared header) recompiles all
-six. Use `make clean` for a from-scratch rebuild.
+The build is incremental against real prerequisites: each source has its own
+object in `build/`, so editing one recompiles that one, and editing a header
+recompiles the files that include it; the bundle is then assembled and signed
+again. A change to the `Makefile`, `VERSION` or `lib/make/app.mk` recompiles
+everything. Use `make clean` for a from-scratch rebuild.
 
 For console logs, run the executable inside the bundle directly instead of
 using `open`:
@@ -72,9 +74,10 @@ using `open`:
 
 ### What it links against
 
-The `FWORKS` variable in the `Makefile` lists these system frameworks:
+The `FRAMEWORKS` variable in the `Makefile` lists these system frameworks:
 
 - `Cocoa` — NSApplication, NSPanel, NSImage
+- `UniformTypeIdentifiers` — used by the shared interface code
 - `Carbon` — `RegisterEventHotKey` (the switch shortcuts)
 - `ApplicationServices` — Accessibility (AX) API
 - `CoreGraphics` — modifier state, window listing, screen capture
@@ -92,7 +95,7 @@ Cmd+Tab and Cmd+\` off while go_fish runs, is resolved the same way. If it
 ever goes missing, the system shortcuts stay on and win over go_fish's
 hotkeys, and they would have to be turned off in System Settings.
 
-`CFLAGS` passes `-Wno-deprecated-declarations` because both the `dlsym`'d
+`MFLAGS` has `-Wno-deprecated-declarations` because both the `dlsym`'d
 capture path and the `LSSharedFileList` login-item calls are formally
 deprecated but still functional. (`SMAppService` is the modern login-item
 API and would work now that go_fish ships as a bundle, but `LSSharedFileList`
@@ -101,7 +104,7 @@ remains in place as the lighter-touch change.)
 ## Tests
 
 ```sh
-make test
+make test-unit
 ```
 
 `tests/unit/switcher_test.m` exercises the switcher state machine in
@@ -137,17 +140,17 @@ sudo xcode-select --install
 
 ### Cross-architecture build
 
-clang produces a universal binary directly — add both arches to the compile
-flags. No need to edit the `Makefile`; a command-line variable overrides the
-assignment inside it:
+clang produces a universal binary directly — add both arches to the compiler
+command, which compiles and links. No need to edit the `Makefile`; a
+command-line variable overrides the assignment inside it:
 
 ```sh
 make clean
-make CFLAGS="-fobjc-arc -Wall -Wno-deprecated-declarations -O2 -arch arm64 -arch x86_64"
+make CC="clang -arch arm64 -arch x86_64"
 ```
 
-To make it the permanent default, append `-arch arm64 -arch x86_64` to the
-`CFLAGS :=` line in the `Makefile` instead.
+To make it the permanent default, add `CC = clang -arch arm64 -arch x86_64`
+to the `Makefile`, below the line that includes `app.mk`.
 
 ## Code signing
 
@@ -187,8 +190,9 @@ them.
 
 ### Without a certificate
 
-If `go_fish Dev` is absent, `make` falls back to an ad-hoc signature and prints
-a reminder. This needs no setup, but **every rebuild re-prompts** for
+If `go_fish Dev` is absent, `make` signs with the first "Apple Development"
+identity in the keychain, which is stable too. If there is none, it falls back
+to an ad-hoc signature. This needs no setup, but **every rebuild re-prompts** for
 Accessibility and Screen Recording, because the CDHash changes with the
 content. The symptom is documented in [USER_GUIDE.md](USER_GUIDE.md) → *After granting
 permissions, it still complains*.
@@ -233,43 +237,44 @@ Written in Objective-C against AppKit, Accessibility, and CoreGraphics:
   `AXObserver` callbacks on focused-window changes
 - **Thumbnails** — `CGWindowListCreateImage` resolved via `dlsym` (the
   symbol was obsoleted in the macOS 15 SDK headers but still ships in
-  CoreGraphics at runtime), downscaled to 600 px and LRU-cached by
-  `CGWindowID`
+  CoreGraphics at runtime), downscaled to the largest tile the
+  attached displays can show, and LRU-cached by `CGWindowID`
 - **Activation** — `kAXMinimizedAttribute = false` + `kAXRaiseAction` +
   `NSRunningApplication.activateWithOptions:`; macOS handles the Space
   switch as a side-effect
-- **Optional auto-launch** — the **Start at boot** menu item adds the
+- **Optional auto-launch** — the **Start at boot** setting adds the
   enclosing `go_fish.app` bundle to the per-user Login Items list via the
   `LSSharedFileList` session list. Registering the *bundle* (not the bare
   binary) is what lets it launch with no Terminal window: LaunchServices
   runs a `.app` directly, whereas a loose Unix binary in Login Items is
   hosted by Terminal.app. The binary tracks permission-failure attempts
-  in `~/Library/Application Support/Hermit OS/go_fish/attempts.txt`, giving up
-  cleanly (`exit 0`) after the 3rd failed preflight so a missing grant
-  can't re-prompt on every login.
+  in `~/Library/Application Support/Hermit OS/go_fish/attempts.txt`. The
+  launch after the 3rd failed preflight gives up cleanly (`exit 0`), so a
+  missing grant can't re-prompt on every login.
 
 ## Project layout
 
 ```
 go_fish/
 ├── README.md
-├── Makefile               # build / sign / cert / run / test / clean
+├── Makefile               # build / sign / cert / run / install / test / clean
 │                          #   No auto-launch by default — that's opt-in via the
 │                          #   "Start at boot" toggle in Settings once go_fish runs
 ├── go_fish.app            # the built bundle (produced by make)
-├── build/                 # the icon and test binaries (make clean removes)
+├── build/                 # objects, the icon and test binaries (make clean removes)
 ├── docs/
 │   ├── USER_GUIDE.md
 │   └── BUILD.md
 ├── VERSION                # the bundle version, stamped into Info.plist by make
 ├── resources/
-│   ├── Info.plist         # bundle metadata (CFBundleExecutable, LSUIElement, icon)
+│   ├── Info.plist         # bundle metadata (LSUIElement); make adds names, version, icon
 │   ├── app_icon.png       # app icon and menu-bar hook, loaded from the bundle
 │   └── maui.png           # About panel's picture, loaded from the bundle
 ├── tests/
 │   └── unit/
 │       └── switcher_test.m  # switcher state machine vs. stub gf_* backend
 └── src/
+    ├── identity.h         # the app's names, read by the Makefile too
     ├── main.m             # entry point, permission preflight with 3-attempt
     │                      #   backoff (attempts.txt), runs NSApp
     ├── switcher.h         # declares the switcher event entry points
@@ -329,9 +334,9 @@ The seam between the switcher state machine (`switcher.m`) and the rest
   `USER_INTERACTIVE` queue; each worker writes into its own pre-allocated slot
   and a single-threaded merge phase assembles the output buffer in stable app
   order, so window ordering and `fallback_z` are identical to the pre-parallel
-  implementation. Each window's three attributes (minimized, subrole, title)
-  come back in one round trip via `AXUIElementCopyMultipleAttributeValues`
-  rather than three. The 100 ms messaging timeout is set on the application
+  implementation. Each window's four attributes (minimized, subrole, title,
+  identifier) come back in one round trip via
+  `AXUIElementCopyMultipleAttributeValues` rather than four. The 100 ms messaging timeout is set on the application
   element *and* on each window element — it binds to the object it is called
   on, not to the app's whole element tree, so setting it once on the app would
   leave per-window reads running at the global default. Unresponsive apps

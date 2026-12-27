@@ -1071,8 +1071,8 @@ gf_cascade_all(void)
                 if (!w[i].ax_ref) continue;
                 int isHidden = [hidden containsObject:@(w[i].pid)] ? 1 : 0;
                 /* Neither on the current screen, nor minimized, nor hidden:
-                 * background tabs (same-frame NSWindow behind the frontmost
-                 * tab) and windows on other Spaces both land here. A hidden
+                 * a window without an ID, which gf_enumerate_windows cannot
+                 * place on a Space. A hidden
                  * app's windows look identical from the snapshot, which is why
                  * NSWorkspace is consulted rather than the snapshot alone —
                  * they are cascaded, and the placement worker unhides the app. */

@@ -31,7 +31,7 @@ gf_frontmost_pid(void)
  */
 static const int z_minimized          = 200000; /* minimized, MRU rank known */
 static const int z_minimized_unranked = 300000; /* minimized, never focused */
-static const int z_offscreen          = 400000; /* live, not on this Space */
+static const int z_offscreen          = 400000; /* its app is hidden, never focused */
 static const int z_windowless         = 800000; /* running app with no windows */
 static const int z_unresponsive       = 900000; /* app that stopped answering AX */
 
@@ -715,6 +715,10 @@ gf_enumerate_ax(int *out_count, int filter_pid,
                  * background. */
                 NSString *main_name = (!is_mail && wc >= 2) ? gf_main_window_name(pid) : nil;
 
+                /* A hidden app's windows are off screen too, but wanted. */
+                BOOL app_hidden = app.hidden;
+                BOOL elsewhere  = NO;   /* it has windows on other Spaces */
+
                 for (CFIndex j = 0; j < wc; j++) {
                     AXUIElementRef w = (AXUIElementRef)CFArrayGetValueAtIndex(ax_wins, j);
 
@@ -728,8 +732,8 @@ gf_enumerate_ax(int *out_count, int filter_pid,
                      * to prevent. Local bookkeeping — no round trip. */
                     AXUIElementSetMessagingTimeout(w, ax_app_timeout);
 
-                    /* One round trip for all three attributes. Asking
-                     * separately costs three synchronous IPCs per window, and
+                    /* One round trip for all four attributes. Asking
+                     * separately costs four synchronous IPCs per window, and
                      * per-window IPC is what dominates enumeration once an app
                      * holds more than a handful of windows. */
                     CFArrayRef vals = NULL;
@@ -761,6 +765,13 @@ gf_enumerate_ax(int *out_count, int filter_pid,
                     NSNumber *mru_idx = win_id ? mru_index[@(win_id)] : nil;
                     BOOL on_screen = (order != nil) && !minimized;
 
+                    /* Only the current Space (of each display) is listed. A
+                     * window without an ID cannot be told apart: keep it. */
+                    if (win_id && !on_screen && !minimized && !app_hidden) {
+                        elsewhere = YES;
+                        continue;
+                    }
+
                     if (title.length == 0 && app.localizedName.length == 0) continue;
 
                     NSString *display_title = title.length > 0 ? title : app.localizedName;
@@ -784,8 +795,9 @@ gf_enumerate_ax(int *out_count, int filter_pid,
                 CFRelease(ax_wins);
                 gf_mark_parent_window(s, is_mail);
                 /* Had a windows attribute, but every window was filtered out
-                 * (non-standard subrole, no title). Treat as windowless. */
-                if (s->count == 0 && want_windowless)
+                 * (non-standard subrole, no title). Treat as windowless,
+                 * unless its windows are on other Spaces. */
+                if (s->count == 0 && want_windowless && !elsewhere)
                     gf_add_windowless_slot(s, app, pid);
                 CFRelease(ax_app);
             }

@@ -42,6 +42,8 @@ void gf_run(void);
 /*
  * Enumeration / release.
  * filter_pid == 0 means all regular apps; otherwise only that pid's windows.
+ * Windows on other Spaces are left out; minimized ones and those of hidden
+ * apps are listed whichever Space they came from.
  * Both forms must be called on the main thread: the snapshot begins by seeding
  * and reading the MRU list, which is main-thread state.
  *
