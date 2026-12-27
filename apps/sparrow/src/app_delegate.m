@@ -42,7 +42,7 @@ static const shared_command_t commands[] = {
       @"Delete the selected rules" },
     { @"program-details", @"Program Details", @"i", NSEventModifierFlagCommand, SharedCommandScopeWindow,
       @"info.circle", @"The program’s paths and who signed it" },
-    { @"show-in-finder", @"Show Program in Finder", @"", 0, SharedCommandScopeWindow, nil, nil },
+    { @"show-in-files", @"Show Program in Files", @"", 0, SharedCommandScopeWindow, nil, nil },
     { @"toggle-sidebar", @"Hide Sidebar", @"s", NSEventModifierFlagCommand | NSEventModifierFlagControl,
       SharedCommandScopeWindow, @"sidebar.left", nil },
     { @"pause-connections", @"Pause", @"", 0, SharedCommandScopeWindow, @"pause.fill",
@@ -246,7 +246,7 @@ build_menu_bar
                                           shared_command_rule, @"quit" ]);
     shared_command_add_items(shared_menu_add(bar, @"Rule"),
                              @[ @"add-rule", @"edit-rule", @"toggle-rule", @"delete-rule", shared_command_rule,
-                                @"program-details", @"show-in-finder", shared_command_rule, @"import-rules",
+                                @"program-details", @"show-in-files", shared_command_rule, @"import-rules",
                                 @"export-rules", @"clean-up-rules" ]);
     edit_menu = shared_menu_add(bar, @"Edit");
     shared_menu_add_edit_items(edit_menu);

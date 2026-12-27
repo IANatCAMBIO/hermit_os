@@ -1136,26 +1136,36 @@ cursorUpdate:(NSEvent *)event
 static NSString *const files_bundle_id = @"io.camb.hermit.files";
 
 /*
- * shared_ui_open_in_files — show a path in the Files app.
+ * shared_ui_open_in_files — show items in the Files app.
  * Inputs/output are documented in shared_ui.h.
  */
 void
-shared_ui_open_in_files(NSURL *url)
+shared_ui_open_in_files(NSArray<NSURL *> *urls)
 {
     NSURL *files = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:files_bundle_id];
+    NSMutableArray<NSURL *> *reveal = [NSMutableArray array];
+
+    if (urls.count == 0) {
+        return;
+    }
     if (files != nil) {
         /* Files reveals files and opens folders itself (its application:openURLs:). */
-        [NSWorkspace.sharedWorkspace openURLs:@[url] withApplicationAtURL:files
+        [NSWorkspace.sharedWorkspace openURLs:urls withApplicationAtURL:files
                                 configuration:[NSWorkspaceOpenConfiguration configuration] completionHandler:nil];
         return;
     }
-    NSNumber *is_dir = nil, *is_pkg = nil;
-    [url getResourceValue:&is_dir forKey:NSURLIsDirectoryKey error:NULL];
-    [url getResourceValue:&is_pkg forKey:NSURLIsPackageKey error:NULL];
-    if (is_dir.boolValue && !is_pkg.boolValue) {
-        [NSWorkspace.sharedWorkspace openURL:url];
-    } else {
-        [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[url]];
+    for (NSURL *url in urls) {
+        NSNumber *is_dir = nil, *is_pkg = nil;
+        [url getResourceValue:&is_dir forKey:NSURLIsDirectoryKey error:NULL];
+        [url getResourceValue:&is_pkg forKey:NSURLIsPackageKey error:NULL];
+        if (is_dir.boolValue && !is_pkg.boolValue) {
+            [NSWorkspace.sharedWorkspace openURL:url];
+        } else {
+            [reveal addObject:url];
+        }
+    }
+    if (reveal.count > 0) {
+        [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:reveal];
     }
 }
 

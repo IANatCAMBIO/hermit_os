@@ -872,7 +872,7 @@ plugin_toggled:(NSButton *)sender
 }
 
 /*
- * open_plugins_folder: — show the plugins folder in the Finder.
+ * open_plugins_folder: — show the plugins folder in the Files app.
  *
  * Inputs:
  *   sender — the button
@@ -880,7 +880,7 @@ plugin_toggled:(NSButton *)sender
 - (void)
 open_plugins_folder:(id)sender
 {
-    [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:self.context.plugins.directory isDirectory:YES]];
+    shared_ui_open_in_files(@[ [NSURL fileURLWithPath:self.context.plugins.directory isDirectory:YES] ]);
 }
 
 /*

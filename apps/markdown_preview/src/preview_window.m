@@ -3,6 +3,7 @@
 #import <WebKit/WebKit.h>
 
 #import "font_pref.h"
+#import "shared_ui.h"
 
 static NSString *const toolbar_open_id = @"open";
 static NSString *const toolbar_reload_id = @"reload";
@@ -275,7 +276,7 @@ webView:(WKWebView *)web_view didFinishNavigation:(WKNavigation *)navigation
  * webView:decidePolicyForNavigationAction:decisionHandler: — keep the window
  * on the viewer page: nothing else is ever loaded in it. A clicked link to a
  * markdown file replaces the shown file, a web or mail address opens in its
- * app, any other file is shown in Finder rather than opened (it could be a
+ * app, any other file is shown in Files rather than opened (it could be a
  * program), and other schemes are ignored.
  */
 - (void)
@@ -296,7 +297,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))handler
         parts.fragment = nil;
         [self show_file:parts.URL];
     } else if (url.isFileURL) {
-        [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[url]];
+        shared_ui_open_in_files(@[ url ]);
     } else if ([@[@"http", @"https", @"mailto"] containsObject:url.scheme.lowercaseString]) {
         [[NSWorkspace sharedWorkspace] openURL:url];
     }

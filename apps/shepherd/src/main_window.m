@@ -843,7 +843,7 @@ selected_paths
 }
 
 /*
- * reveal — show the selected rows' files in the file browser.
+ * reveal — show the selected rows' files in the Files app.
  */
 - (void)
 reveal
@@ -853,7 +853,7 @@ reveal
     for (NSString *path in [self selected_paths]) {
         [urls addObject:[NSURL fileURLWithPath:path]];
     }
-    [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:urls];
+    shared_ui_open_in_files(urls);
 }
 
 /*

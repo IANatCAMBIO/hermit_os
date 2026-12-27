@@ -413,7 +413,7 @@ finished:(NSString *)did drive:(drive_record *)drive kept:(NSString *)kept error
     if (kept != nil) {
         shared_ui_notice(self.window, @"Some changes had not reached Google Drive",
                          [@"macOS has kept them in this folder: " stringByAppendingString:kept], ^{
-            shared_ui_open_in_files([NSURL fileURLWithPath:kept]);
+            shared_ui_open_in_files(@[ [NSURL fileURLWithPath:kept] ]);
         });
     }
 }
@@ -490,7 +490,7 @@ reveal_selected
             return;
         }
         if (drive.mount.folder != nil) {
-            shared_ui_open_in_files([NSURL fileURLWithPath:drive.mount.folder]);
+            shared_ui_open_in_files(@[ [NSURL fileURLWithPath:drive.mount.folder] ]);
         }
     }
 }

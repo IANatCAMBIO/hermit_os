@@ -8,7 +8,7 @@ FRAMEWORKS     = Cocoa CoreServices QuickLookThumbnailing UniformTypeIdentifiers
 # (src/task_links.m).  A file manager must open without MacPorts there.
 PKGS           = sqlite3
 STATIC_SQLITE  = 1
-SHARED_UI      = shared_ui shared_menus shared_tool_panel shared_settings shared_progress
+SHARED_UI      = shared_ui shared_menus shared_tool_panel shared_settings shared_progress shared_subprocess
 include $(HERMIT_ROOT)/lib/make/app.mk
 
 OBJS     = $(call objects,$(wildcard src/*.m)) $(SHARED_UI_OBJS) \

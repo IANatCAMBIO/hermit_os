@@ -318,7 +318,7 @@ show_photos
         shared_ui_notice(self.window, @"Could not open the photo folder", error.localizedDescription, nil);
         return;
     }
-    [NSWorkspace.sharedWorkspace openURL:_watcher.folder];
+    shared_ui_open_in_files(@[ _watcher.folder ]);
 }
 
 /*

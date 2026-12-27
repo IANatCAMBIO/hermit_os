@@ -28,7 +28,7 @@ static const shared_command_t commands[] = {
     { @"toggle-rule", @"Disable Rule", @"", 0, SharedCommandScopeWindow, @"nosign", nil },
     { @"delete-rule", @"Delete Rule", @"", 0, SharedCommandScopeWindow, @"trash", nil },
     { @"program-details", @"Program Details", @"", 0, SharedCommandScopeWindow, @"info.circle", nil },
-    { @"show-in-finder", @"Show Program in Finder", @"", 0, SharedCommandScopeWindow, nil, nil },
+    { @"show-in-files", @"Show Program in Files", @"", 0, SharedCommandScopeWindow, nil, nil },
     { @"toggle-sidebar", @"Hide Sidebar", @"", 0, SharedCommandScopeWindow, @"sidebar.left", nil },
     { @"pause-connections", @"Pause", @"", 0, SharedCommandScopeWindow, @"pause.fill", nil },
     { @"clear-closed", @"Remove Closed Connections", @"", 0, SharedCommandScopeWindow, @"trash", nil },

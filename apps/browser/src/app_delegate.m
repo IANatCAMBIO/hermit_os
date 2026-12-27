@@ -627,7 +627,7 @@ static void
 run_open_plugins_folder(id target, id sender)
 {
     NSString *dir = ((browser_app_delegate *)target).context.plugins.directory;
-    [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:dir isDirectory:YES]];
+    shared_ui_open_in_files(@[ [NSURL fileURLWithPath:dir isDirectory:YES] ]);
 }
 
 /*

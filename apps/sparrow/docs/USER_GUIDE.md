@@ -152,7 +152,7 @@ matched and when the rule ends. Rules that are switched off are grey.
 | Disable / Enable Rule | |
 | Delete Rule | ⌘⌫ |
 | Program Details | ⌘I |
-| Show Program in Finder | |
+| Show Program in Files | |
 | Find… | ⌘F |
 | Hide / Show Sidebar | ⌃⌘S |
 

@@ -180,7 +180,7 @@ build_table
     }
     _table.sortDescriptors = @[ _table.tableColumns[0].sortDescriptorPrototype ];
     _table.menu = [[NSMenu alloc] initWithTitle:@""];
-    shared_command_add_items(_table.menu, @[ @"edit-rule", @"toggle-rule", @"program-details", @"show-in-finder",
+    shared_command_add_items(_table.menu, @[ @"edit-rule", @"toggle-rule", @"program-details", @"show-in-files",
                                              shared_command_rule, @"delete-rule" ]);
     _table.dataSource = self;
     _table.delegate = self;
@@ -712,14 +712,14 @@ run_details(id target, id sender)
 }
 
 /*
- * run_show_in_finder — Show Program in Finder.
+ * run_show_in_files — Show Program in Files.
  */
 static void
-run_show_in_finder(id target, id sender)
+run_show_in_files(id target, id sender)
 {
     Rule *rule = [target targets].firstObject;
 
-    [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:rule.path] ]];
+    shared_ui_open_in_files(@[ [NSURL fileURLWithPath:rule.path] ]);
 }
 
 /*
@@ -819,7 +819,7 @@ static const shared_command_handler_t handlers[] = {
     { @"delete-rule",     run_delete,         some_rules },
     { @"toggle-rule",     run_toggle,         may_toggle },
     { @"program-details", run_details,        one_program },
-    { @"show-in-finder",  run_show_in_finder, one_program },
+    { @"show-in-files",  run_show_in_files, one_program },
     { @"toggle-sidebar",  run_sidebar,        sidebar_look },
     { @"find",            run_find,           NULL },
 };

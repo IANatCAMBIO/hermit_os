@@ -206,7 +206,7 @@ build_outline
     _outline.autosaveTableColumns = YES;
     _outline.menu = [[NSMenu alloc] initWithTitle:@""];
     [_outline.menu addItem:shared_menu_item(@"Copy Address", @selector(copy:), @"", 0)];
-    shared_command_add_items(_outline.menu, @[ @"show-in-finder" ]);
+    shared_command_add_items(_outline.menu, @[ @"show-in-files" ]);
     _column_menu = [[NSMenu alloc] initWithTitle:@""];
     _column_menu.delegate = self;
     _outline.headerView.menu = _column_menu;
@@ -679,15 +679,15 @@ run_inspector(id target, id sender)
 }
 
 /*
- * run_show_in_finder — Show Program in Finder.
+ * run_show_in_files — Show Program in Files.
  */
 static void
-run_show_in_finder(id target, id sender)
+run_show_in_files(id target, id sender)
 {
     id row = [target target_row];
     connection_program *program = [row isKindOfClass:connection.class] ? ((connection *)row).program : row;
 
-    [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:program.path] ]];
+    shared_ui_open_in_files(@[ [NSURL fileURLWithPath:program.path] ]);
 }
 
 /*
@@ -734,7 +734,7 @@ inspector_look(id target, id item, SharedCommandState *state)
 }
 
 /*
- * has_program — for Show Program in Finder.
+ * has_program — for Show Program in Files.
  */
 static BOOL
 has_program(id target, id item, SharedCommandState *state)
@@ -751,7 +751,7 @@ static const shared_command_handler_t handlers[] = {
     { @"expand-all",        run_expand,         NULL },
     { @"collapse-all",      run_collapse,       NULL },
     { @"toggle-inspector",  run_inspector,      inspector_look },
-    { @"show-in-finder",    run_show_in_finder, has_program },
+    { @"show-in-files",    run_show_in_files, has_program },
     { @"find",              run_find,           NULL },
 };
 static const size_t handler_count = sizeof(handlers) / sizeof(handlers[0]);

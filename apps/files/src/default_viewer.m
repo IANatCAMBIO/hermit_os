@@ -1,4 +1,5 @@
 #import "default_viewer.h"
+#import "shared_subprocess.h"
 #import "shared_ui.h"
 #import "shared_tool_panel.h"
 #import "util.h"
@@ -153,28 +154,6 @@ skip:(NSString *)what why:(NSString *)why
 @end
 
 /*
- * shell_quote — a word as it would be typed in a shell: unchanged if it is
- * made only of characters the shell treats literally, else single-quoted.
- *
- * Inputs:
- *   word — the word
- *
- * Output: shell-safe text.
- */
-static NSString *
-shell_quote(NSString *word)
-{
-    NSCharacterSet *safe = [NSCharacterSet characterSetWithCharactersInString:
-        @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/:=@%+,"];
-    if (word.length > 0 &&
-        [word rangeOfCharacterFromSet:safe.invertedSet].location == NSNotFound) {
-        return word;
-    }
-    return [NSString stringWithFormat:@"'%@'",
-            [word stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"]];
-}
-
-/*
  * plist_text — a value as one line of XML property list (no header), the
  * form `defaults write` accepts for any type.
  *
@@ -251,7 +230,7 @@ value_text(NSArray *wrapped)
 static NSString *
 domain_arg(NSString *domain)
 {
-    return [domain isEqualToString:@"NSGlobalDomain"] ? @"-g" : shell_quote(domain);
+    return [domain isEqualToString:@"NSGlobalDomain"] ? @"-g" : shared_subprocess_quote(domain);
 }
 
 /*
@@ -268,7 +247,7 @@ domain_arg(NSString *domain)
 static NSString *
 defaults_command(NSString *domain, NSString *key, NSArray *wrapped)
 {
-    NSString *target = [NSString stringWithFormat:@"%@ %@", domain_arg(domain), shell_quote(key)];
+    NSString *target = [NSString stringWithFormat:@"%@ %@", domain_arg(domain), shared_subprocess_quote(key)];
     id v = wrapped.firstObject;
     if (!v) return [NSString stringWithFormat:@"defaults delete %@", target];
 
@@ -276,13 +255,13 @@ defaults_command(NSString *domain, NSString *key, NSArray *wrapped)
     if (is_bool(v)) {
         arg = [v boolValue] ? @"-bool true" : @"-bool false";
     } else if ([v isKindOfClass:NSString.class]) {
-        arg = [@"-string " stringByAppendingString:shell_quote(v)];
+        arg = [@"-string " stringByAppendingString:shared_subprocess_quote(v)];
     } else if ([v isKindOfClass:NSNumber.class]) {
         const char *t = [v objCType];
         arg = [NSString stringWithFormat:@"%@ %@",
                (t[0] == 'd' || t[0] == 'f') ? @"-float" : @"-int", [v stringValue]];
     } else {
-        arg = shell_quote(plist_text(v));
+        arg = shared_subprocess_quote(plist_text(v));
     }
     return [NSString stringWithFormat:@"defaults write %@ %@", target, arg];
 }
@@ -299,7 +278,7 @@ defaults_command(NSString *domain, NSString *key, NSArray *wrapped)
 static NSString *
 read_command(NSString *domain, NSString *key)
 {
-    return [NSString stringWithFormat:@"defaults read %@ %@", domain_arg(domain), shell_quote(key)];
+    return [NSString stringWithFormat:@"defaults read %@ %@", domain_arg(domain), shared_subprocess_quote(key)];
 }
 
 /*

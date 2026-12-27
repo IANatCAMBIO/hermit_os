@@ -234,7 +234,7 @@ clear:(id)sender
 show_file:(NSButton *)sender
 {
     if (sender.tag >= 0 && (NSUInteger)sender.tag < self.files.count) {
-        shared_ui_open_in_files(self.files[(NSUInteger)sender.tag]);
+        shared_ui_open_in_files(@[ self.files[(NSUInteger)sender.tag] ]);
     }
     [self close];
 }
@@ -266,7 +266,7 @@ open_folder:(id)sender
 {
     NSURL *folder = browser_downloads_folder();
     if (folder != nil) {
-        shared_ui_open_in_files(folder);
+        shared_ui_open_in_files(@[ folder ]);
     }
     [self close];
 }
