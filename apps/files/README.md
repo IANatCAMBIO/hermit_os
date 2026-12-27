@@ -18,8 +18,10 @@ intention — see [Speed](#speed).
 
 - macOS 14.0 (Sonoma) or later
 - Xcode Command Line Tools: `xcode-select --install`
+- SQLite and pkgconf, from [MacPorts](https://www.macports.org):
+  `sudo port install sqlite3 pkgconf`
 
-**Clone and build.** Files compiles in the `shared_ui` module from
+**Clone and build.** Files compiles in shared modules from
 `lib/` in the Hermit OS repository:
 
 ```sh

@@ -4,10 +4,15 @@
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 IDENT          = FILES
 FRAMEWORKS     = Cocoa CoreServices QuickLookThumbnailing UniformTypeIdentifiers ServiceManagement Quartz
+# Files corrects the paths of tasks' attachments in the shared database
+# (src/task_links.m).  A file manager must open without MacPorts there.
+PKGS           = sqlite3
+STATIC_SQLITE  = 1
 SHARED_UI      = shared_ui shared_menus shared_tool_panel shared_settings shared_progress
 include $(HERMIT_ROOT)/lib/make/app.mk
 
-OBJS     = $(call objects,$(wildcard src/*.m)) $(SHARED_UI_OBJS)
+OBJS     = $(call objects,$(wildcard src/*.m)) $(SHARED_UI_OBJS) \
+           build/shared_db.o build/shared_query.o build/shared_attachments.o
 APP_OBJS = $(filter-out build/main.o,$(OBJS))
 
 $(APP_BIN): $(OBJS)
@@ -26,14 +31,15 @@ run: all
 	@open $(BUNDLE)
 
 # Engine tests: tests/unit/*_test.m linked against the app's objects (all but
-# main.o), run against a scratch folder and small disk images.
+# main.o), run against a scratch folder, small disk images and a shared
+# database of their own under dev/test.
 TEST_BINS = $(patsubst tests/unit/%.m,build/%,$(wildcard tests/unit/*_test.m))
 
 build/%_test: tests/unit/%_test.m $(CHECK_H) $(APP_OBJS) $(MAKEFILES_USED) | build
 	$(CC) $(MFLAGS) $(TEST_FLAGS) $(LDFLAGS) -o $@ $< $(APP_OBJS) $(LDLIBS)
 
 test-unit: $(TEST_BINS)
-	@for t in $(TEST_BINS); do echo "== $$t"; ./$$t || exit 1; done
+	$(call run_tests,$(TEST_BINS))
 	@echo "test-unit: ok"
 
 # test-ui: tests/ui/ui_check.m linked against every app object but main.o.
@@ -54,5 +60,5 @@ $(UI_CHECK_BIN): tests/ui/ui_check.m $(CHECK_H) $(APP_OBJS) $(ICON) $(MAKEFILES_
 
 test-ui: $(UI_CHECK_BIN)
 	@rm -rf $(SNAPSHOT_DIR)
-	./$(UI_CHECK_BIN) "$(CURDIR)/$(SNAPSHOT_DIR)"
+	$(call run_tests,build/ui_check.app,"$(CURDIR)/$(SNAPSHOT_DIR)")
 	@echo "test-ui: ok"

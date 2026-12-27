@@ -22,17 +22,13 @@ SIGN_FLAGS     = --options runtime --entitlements resources/vault.entitlements
 # one header, and lib/shared_data.  SQLite is MacPorts', the build every
 # process on that file must run.
 PKGS           = sqlite3
+# Opening the passwords must never depend on MacPorts being there.
+STATIC_SQLITE  = 1
 OWN_TEST_BUILD = 1
 AFTER_INSTALL  = $(register_installed)
 include $(HERMIT_ROOT)/lib/make/app.mk
 
-# SQLite is linked in whole, so that opening the passwords never depends on
-# MacPorts being there.
-SQLITE_LIB := $(wildcard $(shell $(PKGCONF) --variable=libdir sqlite3)/libsqlite3.a)
-ifeq ($(SQLITE_LIB),)
-$(error libsqlite3.a not found: sudo port install sqlite3; with Homebrew, see the Hermit OS README.md, Prerequisites)
-endif
-PKG_LIBS := $(SQLITE_LIB) -lz -lxml2
+PKG_LIBS += -lxml2
 
 # ── Sources ───────────────────────────────────────────────────────────────
 # Each vendored library keeps its upstream layout. Its headers are imported

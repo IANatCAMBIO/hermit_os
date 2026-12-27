@@ -161,6 +161,7 @@ typedef FilesConflictResolution (^FilesConflictBlock)(NSURL *src, NSURL *dst);
  * Validation hashes each file's source before copying it and its staged
  * copy straight after, stopping at the first mismatch; APFS clones are
  * hashed like any other copy.
+ * The attachments of tasks that link to a moved item follow it (task_links.h).
  * Copying a folder into itself is rejected; pasting into the source's own
  * folder duplicates on copy and is a no-op on cut.
  *
@@ -216,7 +217,8 @@ typedef FilesConflictResolution (^FilesConflictBlock)(NSURL *src, NSURL *dst);
             completion:(void (^)(NSURL *, NSError *))completion;
 
 /*
- * rename_url:to:completion: — renames a file or folder.
+ * rename_url:to:completion: — renames a file or folder. The attachments of
+ * tasks that link to it follow (task_links.h). Call on the main thread.
  *
  * Inputs:
  *   url        — current file URL

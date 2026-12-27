@@ -430,7 +430,8 @@ the automatic ones for UNIQUE/PK constraints.
 | data | written by |
 |---|---|
 | notes, note_tags, note_file, action_uid_seq | Notes (and `notes_lib.py`) |
-| attachments, sync_state, cal_task, task_tags, task_completion | Tasks |
+| attachments | Tasks; Files corrects `path` when it moves or renames an attached file or a folder it is in |
+| sync_state, cal_task, task_tags, task_completion | Tasks |
 | tags | both (a tag's emoji from either; each app its own favorite flag) |
 | tasks: `title` ↔ line text, `status = 2` ↔ struck, `due` ↔ `due <date>` | SHARED, two-way |
 | tasks: everything else (notes, priority, due_time, recurrence, tags after creation, parent_id, subtasks, attachments, scheduling) | Tasks only — Notes never writes them |

@@ -185,11 +185,12 @@ shared_db_close(worker);
 shared_db_close(db);
 ```
 
-Every function's contract is documented in `src/shared_db.h`. Two smaller
-files build on it, for the apps whose own database code writes a lot:
+Every function's contract is documented in `src/shared_db.h`. Three smaller
+files build on it:
 `src/shared_query.h` (statements that log their failures, and transactions
-that join one already open) and `src/shared_tags.h` (the tags Notes and
-Tasks share). `src/shared_config.h` is the settings file each of the two
+that join one already open), `src/shared_tags.h` (the tags Notes and
+Tasks share) and `src/shared_attachments.h` (tasks' attachments follow the
+files that Files moves). `src/shared_config.h` is the settings file each of the two
 keeps; `src/shared_loop.h` gives plain C timers and background work, 
 `src/shared_lock.h` is the lock that allows one running copy, and
 `src/shared_socket.h` the Unix sockets Browser and Vault talk over;

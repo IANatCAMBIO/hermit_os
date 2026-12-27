@@ -368,6 +368,12 @@ New Folder / New File; the name without its extension is selected, ready
 to type). Return opens the selection, like a double-click: folders in the
 list, files in their default app.
 
+**Files attached to tasks.** When you move or rename a file that is attached
+to a task in Tasks, or a folder it is in, the task's link follows it. A file
+moved to the Trash keeps its link to where it was, so it works again if you
+move the file back there. Files changes nothing else in the shared database,
+and works the same without one.
+
 ## Disk images and archives
 
 - Opening a disk image (.dmg, .iso, …) mounts it and opens its volume in a

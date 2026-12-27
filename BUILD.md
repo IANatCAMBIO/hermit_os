@@ -13,7 +13,7 @@ target, test layout, platform notes).
 |---|---|---|---|
 | macOS | 14 (Sonoma) or later | everything | — |
 | Xcode Command Line Tools | `clang`, the macOS SDK, `sips`, `iconutil`, `plutil` | everything | `xcode-select --install` |
-| MacPorts `sqlite3` | 3.53 (≥ 3.27 for `VACUUM INTO`) | lib/shared_data, and every app that compiles it in (Notes, Tasks, Browser, Vault, Database Manager) | `sudo port install sqlite3` |
+| MacPorts `sqlite3` | 3.53 (≥ 3.27 for `VACUUM INTO`) | lib/shared_data, and every app that compiles it in (Notes, Tasks, Browser, Files, Vault, Database Manager) | `sudo port install sqlite3` |
 | MacPorts `pkgconf` | — | finding sqlite3 and glib2 | `sudo port install pkgconf` |
 | MacPorts `glib2` | 2.88 | Notes and Tasks (their cores), the Database Manager's skill tests | `sudo port install glib2` |
 | Python | 3.9 or later | the Database Manager's agent skill and its tests | MacPorts or the system's |

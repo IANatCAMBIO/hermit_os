@@ -1024,8 +1024,8 @@ build_attachments
         @"Files kept with this task.  Add… records where a file is, and Open (or a "
         @"double-click) opens it in its own app.  An attachment is a link, not a copy: the "
         @"file stays where it is, so there is no size limit, and removing the attachment "
-        @"or the task never touches the file \u2014 but a file that is moved or deleted no "
-        @"longer opens from here.",
+        @"or the task never touches the file.  The link follows a file moved or renamed in "
+        @"Files; one moved by another app, or deleted, no longer opens from here.",
         scroll, @[
         side_button(@"Add…", self, @selector(add_attachment:)),
         self.attachment_remove, self.attachment_open,

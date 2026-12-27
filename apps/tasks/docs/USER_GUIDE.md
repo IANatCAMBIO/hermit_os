@@ -235,7 +235,8 @@ refused untouched, and is brought across with the shared module's
 migration tool instead.
 
 **Tasks' own settings** stay in Tasks' folder (attachments are links to
-files wherever they are, and are not copied):
+files wherever they are, and are not copied; a link follows a file that is
+moved or renamed in Files):
 
 ```
 ~/Library/Application Support/Hermit OS/tasks/

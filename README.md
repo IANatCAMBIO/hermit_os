@@ -31,7 +31,7 @@ changes the look of macOS itself.
 | Hermit OS Database Manager | — (the menu bar app that owns the database Notes, Tasks and Browser share) | [apps/hermit_db](apps/hermit_db) |
 
 Shared code lives in [lib/](lib): `shared_data`, the one SQLite database
-module Notes, Tasks, Browser and the Database Manager compile in, and
+module Notes, Tasks, Browser, Files and the Database Manager compile in, and
 `shared_ui`, the interface pieces the apps share, `vault_fill`, what
 Browser and Vault say when Browser fills a sign-in from Vault,
 `vault_proof`, how Vault tells the Database Manager which files it found

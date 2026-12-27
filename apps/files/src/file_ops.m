@@ -3,6 +3,7 @@
 #import "file_jobs.h"
 #import "copy_progress.h"
 #import "file_hash.h"
+#import "task_links.h"
 #import "util.h"
 #include <copyfile.h>
 #include <fcntl.h>
@@ -65,24 +66,6 @@ unique_dest_url(NSString *name, NSURL *dir)
         if (!item_exists(dest)) return dest;
         suffix = [NSString stringWithFormat:@" copy %ld", (long)n++];
     }
-}
-
-/*
- * real_path — the canonical path of an existing item: symbolic links
- * resolved and each name in its on-disk case (realpath(3)), so two
- * spellings of one folder compare equal.
- *
- * Inputs:
- *   url — file URL; should exist
- *
- * Output: canonical path, or the standardized path if realpath fails.
- */
-static NSString *
-real_path(NSURL *url)
-{
-    char buf[PATH_MAX];
-    return realpath(url.fileSystemRepresentation, buf) ? @(buf)
-                                                       : url.URLByStandardizingPath.path;
 }
 
 /*
@@ -1532,9 +1515,11 @@ hash_validate:(BOOL)hash_validate
         copy_ctx_t ctx = { .progress = progress, .log = log, .cancel = cancel,
                            .is_cut = is_cut, .hash_validate = hash_validate,
                            .started = started };
-        NSString *dest_path = real_path(dest);
+        NSString *dest_path = files_real_path(dest);
         NSError *first_err  = nil;
         int64_t  errors     = 0;
+        NSMutableArray<NSURL *> *moved_from = [NSMutableArray array];
+        NSMutableArray<NSURL *> *moved_to   = [NSMutableArray array];
         NSString *noun      = is_cut ? @"move" : @"copy";
 
         log_line(&ctx, @"Starting %@ job: %@ to \"%@\"%@", noun,
@@ -1564,7 +1549,7 @@ hash_validate:(BOOL)hash_validate
 
             /* The source's folder is canonicalised, not the source itself,
              * so a symbolic link is compared as the link, not its target. */
-            NSString *src_dir  = real_path(src.URLByDeletingLastPathComponent);
+            NSString *src_dir  = files_real_path(src.URLByDeletingLastPathComponent);
             NSString *src_path = [src_dir stringByAppendingPathComponent:src.lastPathComponent];
             if ([dest_path isEqualToString:src_path] ||
                 [dest_path hasPrefix:[src_path stringByAppendingString:@"/"]]) {
@@ -1595,7 +1580,7 @@ hash_validate:(BOOL)hash_validate
                     log_line(&ctx, @"\"%@\" already exists: keeping both, saving as \"%@\"",
                              src.lastPathComponent, dst.lastPathComponent);
                 } else {
-                    if ([src_path hasPrefix:[real_path(dst) stringByAppendingString:@"/"]]) {
+                    if ([src_path hasPrefix:[files_real_path(dst) stringByAppendingString:@"/"]]) {
                         NSError *inside = described_error([NSString stringWithFormat:
                             @"\"%@\" can't replace the folder it is in.", src.lastPathComponent]);
                         if (!first_err) first_err = inside;
@@ -1612,6 +1597,10 @@ hash_validate:(BOOL)hash_validate
             NSError *err = transfer_item(src, dst, replace, is_cut, &ctx);
             BOOL cancelled = err.code == NSUserCancelledError &&
                              [err.domain isEqualToString:NSCocoaErrorDomain];
+            if (is_cut && !err) {
+                [moved_from addObject:src];
+                [moved_to addObject:dst];
+            }
             if (err && !first_err) first_err = err;
             if (cancelled) break;
             if (err) {
@@ -1641,6 +1630,9 @@ hash_validate:(BOOL)hash_validate
 
         dispatch_async(dispatch_get_main_queue(), ^{
             if (completion) completion(first_err);
+        });
+        task_links_moved(moved_from, moved_to);
+        dispatch_async(dispatch_get_main_queue(), ^{
             files_job_end(job);
         });
     });
@@ -1776,6 +1768,7 @@ completion:(void (^)(NSURL *, NSError *))completion
         if (completion) completion(nil, err);
         return;
     }
+    files_job_t *job = files_job_begin(NULL);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSURL *dest  = [url.URLByDeletingLastPathComponent
                             URLByAppendingPathComponent:new_name];
@@ -1783,6 +1776,10 @@ completion:(void (^)(NSURL *, NSError *))completion
         BOOL ok = [NSFileManager.defaultManager moveItemAtURL:url toURL:dest error:&err];
         dispatch_async(dispatch_get_main_queue(), ^{
             if (completion) completion(ok ? dest : nil, ok ? nil : err);
+        });
+        if (ok) task_links_moved(@[url], @[dest]);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            files_job_end(job);
         });
     });
 }

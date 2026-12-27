@@ -25,6 +25,8 @@
 #                   src/identity.h (<IDENT>_APP_NAME, _BUNDLE_NAME, _BUNDLE_ID)
 #   FRAMEWORKS      the frameworks the app links
 #   PKGS            MacPorts (or Homebrew) libraries, by pkg-config name
+#   STATIC_SQLITE   1 to link SQLite in whole, so that the app opens without
+#                   MacPorts there (PKGS = sqlite3 alone)
 #   SHARED_UI       the lib/shared_ui modules it uses   (default all)
 #   DEFS            more preprocessor flags
 #   SIGN_AS         a certificate to prefer (go_fish's own); cert.mk makes one
@@ -100,6 +102,13 @@ PKG_LIBS   := $(shell $(PKGCONF) --libs $(PKGS))
 LINK_MACOS := $(shell sw_vers -productVersion | cut -d. -f1).0
 ifeq ($(PKG_LIBS),)
 $(error $(PKGS) not found by $(PKGCONF): sudo port install pkgconf and the libraries (docs/BUILD.md); with Homebrew, see the Hermit OS README.md, Prerequisites)
+endif
+ifdef STATIC_SQLITE
+SQLITE_LIB := $(wildcard $(shell $(PKGCONF) --variable=libdir sqlite3)/libsqlite3.a)
+ifeq ($(SQLITE_LIB),)
+$(error libsqlite3.a not found: sudo port install sqlite3; with Homebrew, see the Hermit OS README.md, Prerequisites)
+endif
+PKG_LIBS := $(SQLITE_LIB) -lz
 endif
 endif
 

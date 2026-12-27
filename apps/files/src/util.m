@@ -783,6 +783,15 @@ files_posix_error(int code, NSURL *url)
     return [NSError errorWithDomain:NSPOSIXErrorDomain code:code userInfo:info];
 }
 
+/* files_real_path — see util.h. */
+NSString *
+files_real_path(NSURL *url)
+{
+    char buf[PATH_MAX];
+    return realpath(url.fileSystemRepresentation, buf) ? @(buf)
+                                                       : url.URLByStandardizingPath.path;
+}
+
 /* files_rename_new — see util.h. */
 int
 files_rename_new(NSURL *src, NSURL *dst)

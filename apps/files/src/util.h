@@ -476,6 +476,18 @@ void files_show_error(NSString *title, NSError *err, NSWindow *window);
 NSError *files_posix_error(int code, NSURL *url);
 
 /*
+ * files_real_path — the canonical path of an existing item: symbolic links
+ * resolved and each name in its on-disk case (realpath(3)), so two
+ * spellings of one folder compare equal.
+ *
+ * Inputs:
+ *   url — file URL; should exist
+ *
+ * Output: canonical path, or the standardized path if realpath fails.
+ */
+NSString *files_real_path(NSURL *url);
+
+/*
  * files_rename_new — renames an item without replacing anything. Volumes
  * that cannot do that in one step (exFAT, FAT, most network shares) get a
  * check for the name and then a plain rename: something created in the

@@ -18,7 +18,13 @@ xcode-select --install
 
 ## Dependencies
 
-No third-party libraries, but one shared module: `lib/shared_ui`, the
+SQLite from MacPorts (`sudo port install sqlite3 pkgconf`), the build every
+Hermit OS app uses on the shared database, where Files corrects the paths of
+files attached to tasks (`lib/shared_data`, `src/task_links.m`). Its static
+library is linked in, so Files runs without MacPorts. MacPorts builds it for
+the macOS it runs on, so that is also the oldest macOS the built app runs on.
+
+The interface comes from `lib/shared_ui`, the
 interface module Files shares with Notes and Tasks (the tool panel and the
 notices and confirmations built on it, colours, symbols). It is found at
 `../../lib/shared_ui` in this repository, or set `SHARED_UI_DIR`; the Makefile compiles its
@@ -67,12 +73,12 @@ macOS) to render the app icon; see [App icon](#app-icon).
 
 The tests are never run by a normal build. `make test-unit` links each `tests/unit/*_test.m` against the app's objects (all but
 `main.o`) and runs it. `file_ops_test` exercises the copy engine on a scratch
-folder in `$TMPDIR` and on a small HFS+ disk image it creates and mounts
+folder in `$TMPDIR`, a shared database under `dev/test`, and on a small HFS+ disk image it creates and mounts
 (`hdiutil`): locked files and folders, Keep Both, Replace, duplicate in
 place, copy into itself, same-volume and cross-volume moves, and SHA-256
 validation (APFS clones and copies to another volume are both hashed),
 folders whose name is taken, links across volumes, a move stopped midway or
-out of room, a Replace that is refused, renames, exFAT, and emptying a
+out of room, a Replace that is refused, renames, tasks' links, exFAT, and emptying a
 folder as the Trash is emptied. Not covered, because they would change the
 Mac they run on: the real Trash, taking over from Finder (`default_viewer`)
 and uploads to a synced folder. It

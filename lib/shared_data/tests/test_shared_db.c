@@ -13,6 +13,7 @@
 
 #define _DARWIN_C_SOURCE
 
+#include "shared_attachments.h"
 #include "shared_config.h"
 #include "shared_db.h"
 #include "shared_tags.h"
@@ -3608,6 +3609,31 @@ test_config(void)
 }
 
 /*
+ * test_attachments_moved — links to a moved item and to what is inside it
+ * follow; those to its neighbours of a like name do not.
+ */
+static void
+test_attachments_moved(void)
+{
+    char *path = tpath("attachments.db");
+    shared_db *db = shared_db_open(path, NULL);
+    free(path);
+    CHECK(db != NULL, "create attachments.db");
+    if (db == NULL) {
+        return;
+    }
+    exec_db(db, "INSERT INTO tasks (id, title) VALUES (1, 't');"
+                "INSERT INTO attachments (task_id, path) VALUES"
+                " (1, '/a/caf\xc3\xa9_x'), (1, '/a/caf\xc3\xa9_x/in/f'),"
+                " (1, '/a/caf\xc3\xa9_xy'), (1, '/a/caf\xc3\xa9-x/f'), (1, '/A/CAF\xc3\xa9_X/f');");
+    CHECK(shared_attachments_moved(db, "/a/caf\xc3\xa9_x", "/b") == 2, "two links follow");
+    CHECK(query_i64(db, "SELECT COUNT(*) FROM attachments WHERE path IN ('/b', '/b/in/f')") == 2,
+          "the item's and the one inside it");
+    CHECK(shared_attachments_moved(db, "/nothing", "/c") == 0, "none follows an item without links");
+    shared_db_close(db);
+}
+
+/*
  * main — run every test against $SHARED_DB_TEST_DIR.
  *
  * Inputs:  none (environment: SHARED_DB_TEST_DIR, a dev/test directory).
@@ -3655,6 +3681,7 @@ main(void)
     test_check();
     test_tags();
     test_config();
+    test_attachments_moved();
     test_stress();
     if (failures != 0) {
         fprintf(stderr, "%d check(s) failed\n", failures);

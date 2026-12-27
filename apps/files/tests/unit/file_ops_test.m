@@ -9,6 +9,7 @@
 #import "util.h"
 #import "file_jobs.h"
 #import "test_check.h"
+#include "shared_attachments.h"
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -374,6 +375,68 @@ rename_item(NSURL *url, NSString *name)
 }
 
 /*
+ * attached_path — where the one attachment in the shared database is, once
+ * Files' jobs are over.
+ *
+ * Inputs:
+ *   db — open connection
+ *
+ * Output: its path, or nil.
+ */
+static NSString *
+attached_path(shared_db *db)
+{
+    while (files_jobs_running()) {
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode
+                            beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    }
+    sqlite3_stmt *st = shared_db_prepare(db, "SELECT path FROM attachments");
+    NSString *path   = sqlite3_step(st) == SQLITE_ROW ? @((const char *)sqlite3_column_text(st, 0)) : nil;
+    sqlite3_finalize(st);
+    return path;
+}
+
+/*
+ * check_task_links — a task's attachment follows its file through a rename,
+ * a move, and a rename of its folder, and stays put when it is copied.
+ *
+ * Inputs:
+ *   root — scratch folder
+ */
+static void
+check_task_links(NSURL *root)
+{
+    const char *file = getenv(SHARED_DB_ENV_VAR);
+    if (file == NULL) {
+        check(NO, @"task links: run by make test-unit, on a database of its own");
+        return;
+    }
+    shared_db *db  = shared_db_open(file, NULL);
+    NSURL *dir     = make_dir(root, @"links");
+    NSURL *sub_dir = make_dir(dir, @"caf\u00e9");
+    NSURL *one     = [dir URLByAppendingPathComponent:@"one.txt"];
+    write_file(one, @"1");
+    shared_db_run(db, "INSERT INTO tasks (id, title) VALUES (1, 't')");
+    /* As Tasks stores it, by the real path; root is shown through a link. */
+    sqlite3_stmt *st = shared_db_prepare(db, "INSERT INTO attachments (task_id, path) VALUES (1, ?)");
+    NSString *stored = [files_real_path(dir) stringByAppendingPathComponent:@"one.txt"];
+    sqlite3_bind_text(st, 1, stored.fileSystemRepresentation, -1, SQLITE_TRANSIENT);
+    check(shared_db_finish(db, st), @"task links: a file is attached");
+
+    NSURL *two = rename_item(one, @"two.txt");
+    check([attached_path(db) isEqualToString:@(two.path.fileSystemRepresentation)], @"task links: a rename is followed");
+    transfer(@[two], sub_dir, NO, NO, FilesConflictKeepBoth, nil);
+    check([attached_path(db) isEqualToString:@(two.path.fileSystemRepresentation)], @"task links: a copy is not");
+    transfer(@[two], sub_dir, YES, NO, FilesConflictOverwrite, nil);
+    NSURL *moved = [sub_dir URLByAppendingPathComponent:@"two.txt"];
+    check([attached_path(db) isEqualToString:@(moved.path.fileSystemRepresentation)], @"task links: a move is followed");
+    moved = [rename_item(sub_dir, @"new") URLByAppendingPathComponent:@"two.txt"];
+    check([attached_path(db) isEqualToString:@(moved.path.fileSystemRepresentation)],
+          @"task links: a rename of the folder is followed");
+    shared_db_close(db);
+}
+
+/*
  * check_rename — a rename, one of case only, and those that are refused.
  *
  * Inputs:
@@ -574,6 +637,7 @@ main(void)
         check_replace_refused(root);
         check_folder_clashes(root);
         check_rename(root);
+        check_task_links(root);
         check_delete_contents(root);
 
         /* Another volume: data copy, hashed, then move. */
