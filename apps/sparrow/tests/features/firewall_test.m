@@ -44,7 +44,9 @@ main(void)
         check([wall flag:PREF_BLOCK_MODE], "a setting changes");
 
         engine.gone_handler();
-        check(wall.state == firewall_failed, "an extension that is gone is a problem");
+        check(wall.state == firewall_on && wall.problem == nil, "an extension that is gone is started again");
+        engine.gone_handler();
+        check(wall.state == firewall_failed && wall.problem != nil, "one that is soon gone again is a problem");
         [wall turn_on:nil];
         check(wall.state == firewall_on, "and can be started again");
 

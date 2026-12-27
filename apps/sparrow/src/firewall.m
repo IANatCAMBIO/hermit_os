@@ -8,11 +8,13 @@
 NSNotificationName const firewall_changed       = @"firewall_changed";
 NSNotificationName const firewall_rules_changed = @"firewall_rules_changed";
 
-static const NSInteger start_tries = 20;   /* seconds the extension may take to answer */
+static const NSInteger start_tries = 20;             /* seconds the extension may take to answer */
+static const NSTimeInterval restart_every = 60;      /* one that ends sooner after a restart is broken */
 
 @implementation firewall {
     filter_control *_filter;
     NSUInteger _turn;   /* counts starts and stops: an answer to an older one is dropped */
+    NSDate *_restarted; /* when the extension was last started again; nil when never     */
 }
 
 /*
@@ -71,12 +73,21 @@ enter:(firewall_state)state problem:(NSString *)problem
 }
 
 /*
- * engine_gone — the extension stopped and did not come back.
+ * engine_gone — the extension stopped and did not come back: start it again.
+ * This follows every install, as macOS lets the old extension answer before
+ * it puts the new one in its place, and does not start that one by itself.
  */
 - (void)
 engine_gone
 {
-    if (_state == firewall_on) {
+    if (_state != firewall_on) {
+        return;
+    }
+    if (_restarted == nil || -_restarted.timeIntervalSinceNow > restart_every) {
+        _restarted = [NSDate date];
+        _state = firewall_failed;       /* not told: turn_on: goes on from it at once */
+        [self turn_on:nil];
+    } else {
         [self enter:firewall_failed problem:@"The network extension has stopped. Turn the firewall on again."];
     }
 }
