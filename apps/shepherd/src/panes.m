@@ -21,8 +21,8 @@
 
 /* The columns of how long a session or a day was worked on (work_time), and
  * the lengths they show; the records have first, last, active and span. */
-#define ACTIVE_COLUMN { @"active", @"Active", @"active", 90, NO, NO, YES }
-#define SPAN_COLUMN { @"span", @"First to Last", @"span", 90, NO, NO, YES }
+#define ACTIVE_COLUMN { @"active", @"Time Active", @"active", 90, NO, NO, YES }
+#define SPAN_COLUMN { @"span", @"Time Total", @"span", 90, NO, NO, YES }
 
 /*
  * length_text — a length in one of those columns.

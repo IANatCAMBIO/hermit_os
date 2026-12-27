@@ -80,11 +80,11 @@ and ID. A dot before the title means it is open now.
 
 Two columns say how long a session took, its subagents included:
 
-- **Active** is the time it was being worked on. A stretch of more than five
+- **Time Active** is the time it was being worked on. A stretch of more than five
   minutes in which nothing was written to the session is a break and does not
   count, so it is an estimate: a single command that runs for longer than that
   is left out too.
-- **First to Last** is all the time from the first prompt to the last answer,
+- **Time Total** is all the time from the first prompt to the last answer,
   breaks included. Hover over it for the two moments.
 
 The status bar adds up the active time of the sessions shown, so search for a
@@ -106,7 +106,7 @@ exact number: where there is no room for all of them, only the highest bar has
 its number and one day a week its name. The tokens are those the menu bar counts, and
 are brought up to date as often.
 
-The list also has each day's **Active** time and its **First to Last**, which
+The list also has each day's **Time Active** and its **Time Total**, which
 mean what they do for a [session](#sessions), but over all the day's sessions
 together: two that work at once count once. The status bar has the active time
 of the days in the graph. A dash means the time is not known: the day's
