@@ -13,6 +13,7 @@ NSString *const menu_bar_changed = @"menu_bar_changed";
 
 static NSString *const pref_backup_dir = @"backup_dir";
 static NSString *const pref_menu_bar_icon = @"menu_bar_icon";
+static NSString *const pref_chart_days = @"chart_days";
 
 /*
  * app_prefs_register — see app_prefs.h.
@@ -20,7 +21,10 @@ static NSString *const pref_menu_bar_icon = @"menu_bar_icon";
 void
 app_prefs_register(void)
 {
-    [NSUserDefaults.standardUserDefaults registerDefaults:@{ pref_sidebar_width : @(shared_look_sidebar_w) }];
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{
+        pref_sidebar_width : @(shared_look_sidebar_w),
+        pref_chart_days : @7,
+    }];
 }
 
 /*
@@ -69,4 +73,22 @@ app_prefs_set_menu_bar_icon(BOOL icon)
 {
     [NSUserDefaults.standardUserDefaults setBool:icon forKey:pref_menu_bar_icon];
     [NSNotificationCenter.defaultCenter postNotificationName:menu_bar_changed object:nil];
+}
+
+/*
+ * app_prefs_chart_days — see app_prefs.h.
+ */
+NSInteger
+app_prefs_chart_days(void)
+{
+    return [NSUserDefaults.standardUserDefaults integerForKey:pref_chart_days];
+}
+
+/*
+ * app_prefs_set_chart_days — see app_prefs.h.
+ */
+void
+app_prefs_set_chart_days(NSInteger days)
+{
+    [NSUserDefaults.standardUserDefaults setInteger:days forKey:pref_chart_days];
 }

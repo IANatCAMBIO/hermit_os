@@ -24,13 +24,14 @@ static const double look_menu_bar_icon = 18.0;
 static const double look_tokens_s     = 5.0;    /* the tokens used are counted this often */
 
 /* The graph of the last days' use. */
-static const int    look_chart_days   = 7;
-static const double look_chart_h      = 190.0;
+static const double look_chart_h      = 164.0;
 static const double look_chart_inset  = 16.0;   /* around it                              */
-static const double look_chart_title_h = 26.0;  /* the title, and the air under it        */
+static const double look_chart_title_gap = 8.0; /* between its title, the menu and itself */
 static const double look_chart_line_h = 18.0;   /* a day's number over its bar, its name under */
 static const double look_chart_band_w = 96.0;   /* a day's share of the width, at most    */
-static const double look_chart_bar_w  = 24.0;
+static const double look_chart_bar_w  = 24.0;   /* a bar, at most ...                     */
+static const double look_chart_bar_share = 0.7; /* ... and its share of its day's width   */
+static const double look_chart_text_gap = 4.0;  /* between one day's text and the next's  */
 static const double look_chart_radius = 4.0;    /* a bar's top corners                    */
 
 #endif /* SHEPHERD_LOOK_H */

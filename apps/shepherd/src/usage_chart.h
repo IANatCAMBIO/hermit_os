@@ -1,6 +1,8 @@
 /*
  * usage_chart.h — a graph of the tokens used on each of the last days: a bar
- * a day, its number over it.  Hover for the exact number.
+ * a day, its number over it.  Where the days are too narrow for that, only the
+ * highest bar has its number and one day a week its name.  Hover for the exact
+ * number.
  */
 #import <Cocoa/Cocoa.h>
 

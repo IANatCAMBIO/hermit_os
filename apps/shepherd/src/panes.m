@@ -3,6 +3,7 @@
  */
 #import "panes.h"
 
+#import "app_prefs.h"
 #import "backup.h"
 #import "claude_paths.h"
 #import "instances.h"
@@ -224,13 +225,18 @@ static const shared_list_column usage_columns[] = {
     { @"tokens", @"Tokens Used", @"tokens", 120, NO, NO, YES },
 };
 
+/* The numbers of days the graph can show. */
+static const NSInteger chart_choices[] = { 7, 28 };
+
 @implementation usage_pane {
     NSView *_view;
+    NSPopUpButton *_choice;     /* how many days the graph shows: an item's tag */
     usage_chart *_chart;
 }
 
 /*
- * init — the pane, the latest day first: the graph, and the list under it.
+ * init — the pane, the latest day first: the graph under its title and the
+ * choice of its days, and the list under it.
  *
  * Output: the pane.
  */
@@ -243,14 +249,31 @@ init
     }
 
     NSView *list = [super view];
+    NSTextField *title = shared_ui_heading(@"Tokens used per day");
 
     _view = [[NSView alloc] initWithFrame:NSZeroRect];
     _view.translatesAutoresizingMaskIntoConstraints = NO;
     _chart = [[usage_chart alloc] init];
-    [_view addSubview:_chart];
-    [_view addSubview:list];
+    _choice = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    _choice.target = self;
+    _choice.action = @selector(days_chosen:);
+    _choice.accessibilityLabel = @"Days in the graph";
+    for (size_t i = 0; i < COUNT_OF(chart_choices); i++) {
+        [_choice addItemWithTitle:[NSString stringWithFormat:@"Last %ld Days", (long)chart_choices[i]]];
+        _choice.lastItem.tag = chart_choices[i];
+    }
+    /* A number that is no longer a choice leaves the first one selected. */
+    [_choice selectItemWithTag:app_prefs_chart_days()];
+    for (NSView *view in @[ title, _choice, _chart, list ]) {
+        view.translatesAutoresizingMaskIntoConstraints = NO;
+        [_view addSubview:view];
+    }
     [NSLayoutConstraint activateConstraints:@[
-        [_chart.topAnchor constraintEqualToAnchor:_view.topAnchor constant:look_chart_inset],
+        [_choice.topAnchor constraintEqualToAnchor:_view.topAnchor constant:look_chart_inset],
+        [title.leadingAnchor constraintEqualToAnchor:_view.leadingAnchor constant:look_chart_inset],
+        [title.firstBaselineAnchor constraintEqualToAnchor:_choice.firstBaselineAnchor],
+        [_choice.leadingAnchor constraintEqualToAnchor:title.trailingAnchor constant:look_chart_title_gap],
+        [_chart.topAnchor constraintEqualToAnchor:_choice.bottomAnchor constant:look_chart_title_gap],
         [_chart.leadingAnchor constraintEqualToAnchor:_view.leadingAnchor constant:look_chart_inset],
         [_chart.trailingAnchor constraintEqualToAnchor:_view.trailingAnchor constant:-look_chart_inset],
         [list.topAnchor constraintEqualToAnchor:_chart.bottomAnchor constant:look_chart_inset],
@@ -271,6 +294,31 @@ view
 }
 
 /*
+ * show_chart — draw the days chosen, of all that are known.
+ */
+- (void)
+show_chart
+{
+    _chart.days = usage_last_days(self.all_rows, NSDate.date, _choice.selectedTag);
+}
+
+/*
+ * days_chosen: — show that many days, now and from now on.
+ *
+ * Inputs:
+ *   sender — the menu
+ */
+- (void)
+days_chosen:(id)sender
+{
+    app_prefs_set_chart_days(_choice.selectedTag);
+    [self show_chart];
+    if (self.days_changed != nil) {
+        self.days_changed();
+    }
+}
+
+/*
  * show_rows: — see shared_list_pane.h.  The graph shows its days whatever is
  * searched for in the list.
  */
@@ -278,7 +326,7 @@ view
 show_rows:(NSArray<usage_day *> *)rows
 {
     [super show_rows:rows];
-    _chart.days = usage_last_days(rows, NSDate.date, look_chart_days);
+    [self show_chart];
 }
 
 /*
@@ -303,8 +351,8 @@ summary
     for (usage_day *day in _chart.days) {
         tokens += day.tokens;
     }
-    return [NSString stringWithFormat:@"%@ tokens in the past %d days, %@ kept", token_text(tokens), look_chart_days,
-                                      shared_list_count_text(self.all_rows.count, @"day")];
+    return [NSString stringWithFormat:@"%@ tokens in the past %ld days, %@ kept", token_text(tokens),
+                                      (long)_choice.selectedTag, shared_list_count_text(self.all_rows.count, @"day")];
 }
 
 @end

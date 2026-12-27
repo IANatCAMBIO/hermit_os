@@ -86,9 +86,12 @@ Claude Code itself deletes sessions it has not used for a while; its
 
 ## Usage
 
-A graph of the tokens used on each of the past seven days, today included, and
-under it a list of every day Shepherd knows of on which any were used. Hover
-over a bar for the exact number. The tokens are those the menu bar counts, and
+A graph of the tokens used on each of the past days, today included, and under
+it a list of every day Shepherd knows of on which any were used. The menu over
+the graph chooses **Last 7 Days**, the default, or **Last 28 Days**; Shepherd
+remembers which, and the status bar has their sum. Hover over a bar for the
+exact number: where there is no room for all of them, only the highest bar has
+its number and one day a week its name. The tokens are those the menu bar counts, and
 are brought up to date as often.
 
 Claude Code deletes old sessions, so Shepherd keeps each day's total in a file

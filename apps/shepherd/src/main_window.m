@@ -173,6 +173,9 @@ build_panes
             [weak_self.window.toolbar validateVisibleItems];
         };
     }
+    _usage.days_changed = ^{
+        [weak_self show_status];
+    };
     _backups.activated = ^{
         [weak_self restore_selected];
     };

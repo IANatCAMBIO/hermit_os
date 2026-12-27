@@ -178,7 +178,8 @@ test_lists(NSWindow *window, NSString *dir)
 }
 
 /*
- * test_usage — the days, and that no command of a file's is offered for one.
+ * test_usage — the days, that no command of a file's is offered for one, and
+ * the choice of the days in the graph.
  *
  * Inputs:
  *   window — the window
@@ -194,6 +195,15 @@ test_usage(NSWindow *window, NSString *dir)
     check(!menu_item(@"open").enabled && !menu_item(@"reveal").enabled && !menu_item(@"trash").enabled,
           "usage: a day is not a file");
     snapshot(window, dir, @"usage");
+
+    NSPopUpButton *choice = (NSPopUpButton *)find(window.contentView, NSPopUpButton.class, @"Last 7 Days");
+
+    if (check(choice != nil, "usage: seven days at first")) {
+        [choice.menu performActionForItemAtIndex:1];
+        check(app_prefs_chart_days() == 28, "usage: 28 days are remembered");
+        check_str(choice.title, @"Last 28 Days", @"usage: the menu says so");
+        snapshot(window, dir, @"usage_28");
+    }
 }
 
 /*

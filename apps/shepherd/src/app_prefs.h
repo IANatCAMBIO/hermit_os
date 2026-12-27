@@ -58,3 +58,18 @@ void app_prefs_set_menu_bar_icon(BOOL icon);
 
 /* Posted on the main thread when it is chosen. */
 extern NSString *const menu_bar_changed;
+
+/*
+ * app_prefs_chart_days — how many days the graph of the tokens used shows.
+ *
+ * Output: the number last chosen, else 7.
+ */
+NSInteger app_prefs_chart_days(void);
+
+/*
+ * app_prefs_set_chart_days — choose that.
+ *
+ * Inputs:
+ *   days — how many, > 0
+ */
+void app_prefs_set_chart_days(NSInteger days);

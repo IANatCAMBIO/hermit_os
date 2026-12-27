@@ -26,9 +26,12 @@
 @property (nonatomic, copy) NSSet<NSString *> *open_ids;
 @end
 
-/* The tokens used each day (usage_day), under a graph of the last days. */
+/* The tokens used each day (usage_day), under a graph of the last 7 or 28 days. */
 @interface usage_pane : shared_list_pane
 - (instancetype)init;
+
+/* Called when the graph is to show another number of days: summary differs. */
+@property (nonatomic, copy) void (^days_changed)(void);
 
 /*
  * summary — the use in a line, for the status bar.
