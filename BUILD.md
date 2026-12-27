@@ -106,7 +106,7 @@ Run from the repository root:
 |---|---|
 | `make` | build the libraries, every app and the mods, stopping at the first failure |
 | `make run APP=<app>` | build and run one app (`APP` is a folder under `apps/`); apps that use the database run against sandbox data under their own `dev/`, never your real data |
-| `make install` | install every app in `~/Applications` (no `sudo`) |
+| `make install` | install every app in `~/Applications`, and Sparrow, last, in `/Applications` (no `sudo`) |
 | `make install-mods` | install the mods (the tweaks ask for `sudo` and need Ammonia; `classic_cursor` and the window-corner settings do not) |
 | `make test` | run every component's release checks; all run, and the failures are listed at the end |
 | `make clean` | remove every component's build products |

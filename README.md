@@ -24,7 +24,7 @@ changes the look of macOS itself.
 | Shepherd | — (the running instances, sessions, context files and backups of Claude Code) | [apps/shepherd](apps/shepherd) |
 | Pomodoro | the timers in Clock, for the Pomodoro technique (it can keep Do Not Disturb on while you work) | [apps/pomodoro](apps/pomodoro) |
 | Drives | Google Drive for desktop (it mounts your Google Drive and shared drives as folders) | [apps/drives](apps/drives) |
-| Sparrow | the macOS firewall, which only checks incoming connections (it decides which programs may connect out, and shows what they are connected to; a fork of LuLu, installed on its own) | [apps/sparrow](apps/sparrow) |
+| Sparrow | the macOS firewall, which only checks incoming connections (it decides which programs may connect out, and shows what they are connected to; a fork of LuLu, with a setup of its own) | [apps/sparrow](apps/sparrow) |
 | Vault | Passwords (a KeePass-compatible fork of MacPass) | [apps/vault](apps/vault) |
 | Solitaire | — | [apps/solitaire](apps/solitaire) |
 | Santa Cam | — (photographs Santa Claus when he moves in front of the camera) | [apps/santa_cam](apps/santa_cam) |
@@ -142,14 +142,15 @@ cd hermit_os
 make install
 ```
 
-`make install` builds every app but Sparrow and copies it to `~/Applications`
-(per user; no `sudo`). A running copy is asked to quit first and reopened
+`make install` builds every app and copies it to `~/Applications`, or for
+Sparrow `/Applications` (no `sudo`). A running copy is asked to quit first and reopened
 afterwards. To build or install one app, run `make` or `make install` in
 its folder.
 
-Sparrow is installed on its own, because it needs System Integrity
-Protection off and goes in `/Applications`: see
-[its README](apps/sparrow/README.md).
+Sparrow comes last. It needs a certificate, made once with `make cert` in its
+folder, and System Integrity Protection off to work. Without the certificate
+`make install` ends with an error that says so, with every other app
+installed. See [its README](apps/sparrow/README.md).
 
 ### First run
 

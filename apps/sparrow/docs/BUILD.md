@@ -23,7 +23,8 @@ make test     # all four below; for a release, never part of a build
 make test-build test-unit test-features test-ui
 ```
 
-The top-level `make install` leaves Sparrow out.
+The top-level `make install` installs Sparrow too, after every other app. It
+stops there if there is no certificate yet.
 
 ## The two programs
 
