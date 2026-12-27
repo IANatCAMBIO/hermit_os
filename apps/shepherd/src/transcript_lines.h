@@ -7,6 +7,14 @@
  */
 #import <Foundation/Foundation.h>
 
+/*
+ * transcript_timed_types — the types of the records that show a session at
+ * work: prompts, tools' results and Claude's answers, all with a time.
+ *
+ * Output: the types.
+ */
+NSArray<NSString *> *transcript_timed_types(void);
+
 @interface transcript_lines : NSObject
 
 /*

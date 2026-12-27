@@ -24,6 +24,13 @@
 
 /* The ids of the sessions an instance has open, marked in the list. */
 @property (nonatomic, copy) NSSet<NSString *> *open_ids;
+
+/*
+ * summary — the sessions shown in a line, for the status bar.
+ *
+ * Output: e.g. "152 sessions, 3 d 5 h active".
+ */
+- (NSString *)summary;
 @end
 
 /* The tokens used each day (usage_day), under a graph of the last 7 or 28 days. */
@@ -36,7 +43,7 @@
 /*
  * summary — the use in a line, for the status bar.
  *
- * Output: e.g. "8.2M tokens in the past 7 days, 31 days kept".
+ * Output: e.g. "8.2M tokens and 9 h 5 min active in the past 7 days, 31 days kept".
  */
 - (NSString *)summary;
 @end

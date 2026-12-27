@@ -11,10 +11,49 @@
 #import "shared_commands.h"
 #import "shared_ui.h"
 #import "usage_chart.h"
+#import "work_time.h"
 
 #include "look.h"
 
 #define COUNT_OF(table) (sizeof(table) / sizeof((table)[0]))
+
+/* ── Times ──────────────────────────────────────────────────────────────── */
+
+/* The columns of how long a session or a day was worked on (work_time), and
+ * the lengths they show; the records have first, last, active and span. */
+#define ACTIVE_COLUMN { @"active", @"Active", @"active", 90, NO, NO, YES }
+#define SPAN_COLUMN { @"span", @"First to Last", @"span", 90, NO, NO, YES }
+
+/*
+ * length_text — a length in one of those columns.
+ *
+ * Inputs:
+ *   first  — the record's; 0 if its times are not known
+ *   length — the length, in seconds
+ *
+ * Output: the text.
+ */
+static NSString *
+length_text(int64_t first, int64_t length)
+{
+    return first > 0 ? time_text(length) : @"—";
+}
+
+/*
+ * span_tip — the hover text of the time from first to last.
+ *
+ * Inputs:
+ *   first, last — the record's
+ *
+ * Output: both moments; @"" if they are not known.
+ */
+static NSString *
+span_tip(int64_t first, int64_t last)
+{
+    return first > 0 ? [NSString stringWithFormat:@"%@ to %@", shared_ui_format_date(first, shared_ui_date_list),
+                                                  shared_ui_format_date(last, shared_ui_date_list)]
+                     : @"";
+}
 
 /* ── Running ────────────────────────────────────────────────────────────── */
 
@@ -149,6 +188,8 @@ static const shared_list_column session_columns[] = {
     { @"title", @"Title", @"title", 160, YES, YES, NO },
     { @"folder", @"Folder", @"folder", 120, YES, NO, NO },
     { @"modified", @"Last Active", @"modified", 100, NO, NO, NO },
+    ACTIVE_COLUMN,
+    SPAN_COLUMN,
     { @"size", @"Size", @"size", 60, NO, NO, YES },
     { @"id", @"Session ID", @"session_id", 100, YES, NO, NO },
 };
@@ -198,6 +239,12 @@ text_for:(session_record *)row column:(NSString *)ident
     if ([ident isEqualToString:@"modified"]) {
         return shared_ui_format_date(row.modified, shared_ui_date_list);
     }
+    if ([ident isEqualToString:@"active"]) {
+        return length_text(row.first, row.active);
+    }
+    if ([ident isEqualToString:@"span"]) {
+        return length_text(row.first, row.span);
+    }
     if ([ident isEqualToString:@"size"]) {
         return shared_ui_format_bytes(row.size);
     }
@@ -213,7 +260,25 @@ tip_for:(session_record *)row column:(NSString *)ident
     if ([ident isEqualToString:@"title"] && [self.open_ids containsObject:row.session_id]) {
         return [row.title stringByAppendingString:@"\nRunning now"];
     }
+    if ([ident isEqualToString:@"span"]) {
+        return span_tip(row.first, row.last);
+    }
     return [super tip_for:row column:ident];
+}
+
+/*
+ * summary — see panes.h.
+ */
+- (NSString *)
+summary
+{
+    int64_t active = 0;
+
+    for (session_record *row in self.rows) {
+        active += row.active;
+    }
+    return [NSString stringWithFormat:@"%@, %@ active", shared_list_count_text(self.rows.count, @"session"),
+                                      time_text(active)];
 }
 
 @end
@@ -223,6 +288,8 @@ tip_for:(session_record *)row column:(NSString *)ident
 static const shared_list_column usage_columns[] = {
     { @"day", @"Day", @"date", 160, NO, YES, NO },
     { @"tokens", @"Tokens Used", @"tokens", 120, NO, NO, YES },
+    ACTIVE_COLUMN,
+    SPAN_COLUMN,
 };
 
 /* The numbers of days the graph can show. */
@@ -335,9 +402,22 @@ show_rows:(NSArray<usage_day *> *)rows
 - (NSString *)
 text_for:(usage_day *)row column:(NSString *)ident
 {
-    return [ident isEqualToString:@"day"]
-               ? shared_ui_format_date((int64_t)row.date.timeIntervalSince1970, @"EEEE, MMM d, yyyy")
-               : token_exact_text(row.tokens);
+    if ([ident isEqualToString:@"day"]) {
+        return shared_ui_format_date((int64_t)row.date.timeIntervalSince1970, @"EEEE, MMM d, yyyy");
+    }
+    if ([ident isEqualToString:@"tokens"]) {
+        return token_exact_text(row.tokens);
+    }
+    return length_text(row.first, [ident isEqualToString:@"active"] ? row.active : row.span);
+}
+
+/*
+ * tip_for:column: — see shared_list_pane.h.
+ */
+- (NSString *)
+tip_for:(usage_day *)row column:(NSString *)ident
+{
+    return [ident isEqualToString:@"span"] ? span_tip(row.first, row.last) : [super tip_for:row column:ident];
 }
 
 /*
@@ -346,13 +426,15 @@ text_for:(usage_day *)row column:(NSString *)ident
 - (NSString *)
 summary
 {
-    int64_t tokens = 0;
+    int64_t tokens = 0, active = 0;
 
     for (usage_day *day in _chart.days) {
         tokens += day.tokens;
+        active += day.active;
     }
-    return [NSString stringWithFormat:@"%@ tokens in the past %ld days, %@ kept", token_text(tokens),
-                                      (long)_choice.selectedTag, shared_list_count_text(self.all_rows.count, @"day")];
+    return [NSString stringWithFormat:@"%@ tokens and %@ active in the past %ld days, %@ kept",
+                                      token_text(tokens), time_text(active), (long)_choice.selectedTag,
+                                      shared_list_count_text(self.all_rows.count, @"day")];
 }
 
 @end

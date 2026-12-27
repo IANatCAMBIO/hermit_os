@@ -12,6 +12,15 @@
 
 static const size_t read_block = 4u << 20;
 
+/*
+ * transcript_timed_types — see transcript_lines.h.
+ */
+NSArray<NSString *> *
+transcript_timed_types(void)
+{
+    return @[ @"assistant", @"user" ];
+}
+
 @implementation transcript_lines {
     NSString *_path;
     NSArray<NSString *> *_types;

@@ -4,6 +4,8 @@
 #import "session_history.h"
 
 #import "claude_paths.h"
+#import "transcript_lines.h"
+#import "work_time.h"
 
 #include <sys/stat.h>
 
@@ -28,6 +30,12 @@ static const struct {
 };
 enum { title_record_count = sizeof(title_records) / sizeof(title_records[0]) };
 
+@interface session_record ()
+/* What the times are read with, handed on to the session's next record. */
+@property (nonatomic) work_time *time;
+@property (nonatomic) NSMutableDictionary<NSString *, transcript_lines *> *files;   /* by path */
+@end
+
 @implementation session_record
 
 /*
@@ -37,6 +45,15 @@ enum { title_record_count = sizeof(title_records) / sizeof(title_records[0]) };
 row_id
 {
     return self.session_id;
+}
+
+/*
+ * span — see session_history.h.
+ */
+- (int64_t)
+span
+{
+    return self.last - self.first;
 }
 
 @end
@@ -148,12 +165,52 @@ read_folder(NSString *path)
 }
 
 /*
+ * read_time — how long a session was worked on: read what was added to its
+ * transcript and its subagents' since the last time.
+ *
+ * Inputs:
+ *   record — the session, its transcript set; its times are set
+ *   before — its record of the earlier read, or nil
+ */
+static void
+read_time(session_record *record, session_record *before)
+{
+    NSString *agents = [record.transcript.stringByDeletingPathExtension stringByAppendingPathComponent:@"subagents"];
+    NSMutableArray<NSString *> *paths = [NSMutableArray arrayWithObject:record.transcript];
+    work_time *time = before.time ?: [[work_time alloc] init];
+
+    record.time = time;
+    record.files = before.files ?: [NSMutableDictionary dictionary];
+    for (NSString *file in [NSFileManager.defaultManager enumeratorAtPath:agents]) {
+        if ([file.pathExtension isEqualToString:@"jsonl"]) {
+            [paths addObject:[agents stringByAppendingPathComponent:file]];
+        }
+    }
+    for (NSString *path in paths) {
+        if (record.files[path] == nil) {
+            record.files[path] = [[transcript_lines alloc] init_with_path:path types:transcript_timed_types()];
+        }
+        [record.files[path] read:^(NSDictionary *line) {
+            int64_t moment = claude_time(line);
+
+            if (moment > 0) {
+                [time add:moment];
+            }
+        } restarted:nil];
+    }
+    record.active = time.active;
+    record.first = time.first;
+    record.last = time.last;
+}
+
+/*
  * session_history_read — see session_history.h.
  */
 NSArray<session_record *> *
 session_history_read(NSArray<session_record *> *known)
 {
     NSMutableDictionary<NSString *, session_record *> *sessions = [NSMutableDictionary dictionary];
+    NSMutableArray<session_record *> *changed = [NSMutableArray array];
     NSDictionary<NSString *, session_record *> *before =
         [NSDictionary dictionaryWithObjects:known ?: @[] forKeys:[known valueForKey:@"transcript"] ?: @[]];
 
@@ -179,6 +236,7 @@ session_history_read(NSArray<session_record *> *known)
                     record.size = info.st_size;
                     record.title = read_title(path, info.st_size);
                     record.folder = folder.length > 0 ? folder : read_folder(path);
+                    [changed addObject:record];
                 }
                 /* A session given another folder has two transcripts: the
                  * one it went on in is the session. */
@@ -189,6 +247,13 @@ session_history_read(NSArray<session_record *> *known)
             }
         }
     }
+    /* Whole transcripts are read the first time, which is seconds of work one
+     * after the other; none has to do with another. */
+    dispatch_apply(changed.count, DISPATCH_APPLY_AUTO, ^(size_t i) {
+        @autoreleasepool {
+            read_time(changed[i], before[changed[i].transcript]);
+        }
+    });
     return sessions.allValues;
 }
 

@@ -75,6 +75,16 @@ NSArray *claude_array(NSDictionary *object, NSString *key);
 int64_t claude_number(NSDictionary *object, NSString *key);
 
 /*
+ * claude_time — when a record of a transcript was written.
+ *
+ * Inputs:
+ *   record — the record; its "timestamp" is like "2026-12-27T14:05:09.123Z"
+ *
+ * Output: seconds since the epoch, or 0 if it does not say.
+ */
+int64_t claude_time(NSDictionary *record);
+
+/*
  * claude_one_line — text on one line: runs of white space made one space.
  *
  * Inputs:

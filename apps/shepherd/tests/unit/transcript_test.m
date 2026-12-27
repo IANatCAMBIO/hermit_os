@@ -9,6 +9,7 @@
 #import "session_history.h"
 #import "terminal.h"
 #import "transcript_reader.h"
+#import "work_time.h"
 
 #include <sys/stat.h>
 #include <time.h>
@@ -161,9 +162,35 @@ test_day(void)
     tokens = [[day_tokens alloc] init_with_path:kept];
     check(used_on(tokens, now, 2) == 610, "history: kept when the transcript is gone");
     check(used_on(tokens, now, 0) == 360, "history: today's does not go down either");
+    check(usage_last_days([tokens read_on:now], now, 1)[0].first > 0, "history: its time is kept too");
+    [[NSString stringWithFormat:@"{\"%@\": 7}", usage_last_days(@[], now, 1)[0].row_id]
+        writeToFile:kept atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    check(usage_last_days([[[day_tokens alloc] init_with_path:kept] read_on:now], now, 1)[0].first > 0,
+          "history: a file from before the times is given them");
     [@"not json" writeToFile:kept atomically:YES encoding:NSUTF8StringEncoding error:NULL];
     check(used_on([[day_tokens alloc] init_with_path:kept], now, 0) == 160,
           "history: a file that cannot be read is counted afresh");
+}
+
+/*
+ * test_work_time — moments in any order, breaks, and lengths in words.
+ */
+static void
+test_work_time(void)
+{
+    /* Two stretches, 1000 to 1500 and 5000 to 5060, with a repeat. */
+    static const int64_t moments[] = { 1000, 5060, 1500, 5000, 1250, 1250 };
+    work_time *time = [[work_time alloc] init];
+
+    check(time.first == 0 && time.last == 0 && time.active == 0, "time: nothing yet");
+    for (size_t i = 0; i < sizeof(moments) / sizeof(moments[0]); i++) {
+        [time add:moments[i]];
+    }
+    check(time.first == 1000 && time.last == 5060, "time: from the first to the last, in any order");
+    check(time.active == 560, "time: without the break");
+    check_str(time_text(59), @"< 1 min", @"time: hardly any");
+    check_str(time_text(3 * 3600 + 5 * 60), @"3 h 5 min", @"time: hours");
+    check_str(time_text(2 * 86400 + 4 * 3600), @"2 d 4 h", @"time: days");
 }
 
 /*
@@ -240,7 +267,8 @@ test_sessions(void)
     NSString *gone = @"/nonexistent/old_place", *moved = [NSHomeDirectory() stringByAppendingPathComponent:@"new place"];
     NSString *other = @"aaaaaaaa-0000-0000-0000-000000000000";
     NSString *text = [NSString stringWithFormat:
-        @"{\"type\":\"user\",\"cwd\":\"%@/inner\",\"message\":{}}\n{\"type\":\"user\",\"cwd\":\"%@\",\"message\":{}}\n"
+        @"{\"type\":\"user\",\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"cwd\":\"%@/inner\",\"message\":{}}\n"
+         "{\"type\":\"user\",\"timestamp\":\"2026-12-01T10:04:00.000Z\",\"cwd\":\"%@\",\"message\":{}}\n"
          "{\"type\":\"ai-title\",\"aiTitle\":\"First\"}\n{\"type\":\"last-prompt\",\"lastPrompt\":\"do it\"}\n"
          "{\"type\":\"ai-title\",\"aiTitle\":\"Second\\n title\"}\n", gone, gone];
     NSString *path = check_write([NSString stringWithFormat:@".claude/projects/%@/%@.jsonl",
@@ -257,9 +285,12 @@ test_sessions(void)
     check_str(record.folder, gone, @"sessions: the folder it was started in");
     check([session_history_read(@[ record ]) containsObject:record], "sessions: one not changed is not read again");
 
+    check(record.active == 240 && record.span == 240, "sessions: how long it was worked on");
+    append(path, @"{\"type\":\"user\",\"timestamp\":\"2026-12-01T12:00:00.000Z\",\"message\":{}}\n");
     append(path, @"{\"type\":\"custom-title\",\"customTitle\":\"Mine\"}\n{\"type\":\"ai-title\",\"aiTitle\":\"Third\"}\n");
     again = [session_history_read(@[ record ]) filteredArrayUsingPredicate:mine];
     check_str(again.firstObject.title, @"Mine", @"sessions: a name the user gave comes first");
+    check(again.firstObject.active == 240 && again.firstObject.span == 7200, "sessions: a break is not active");
 
     check(session_adopt(again.firstObject, moved, &error), "sessions: given another folder");
     check([NSFileManager.defaultManager fileExistsAtPath:claude_transcript_path(other, moved)] &&
@@ -348,6 +379,7 @@ main(void)
         check_sandbox();
         test_reader();
         test_day();
+        test_work_time();
         test_words();
         test_instances();
         test_sessions();

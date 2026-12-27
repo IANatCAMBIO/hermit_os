@@ -57,7 +57,8 @@ src/
   claude_paths         where Claude Code keeps things; reading its JSON
   transcript_lines     follows a transcript as it grows
   transcript_reader    one session's: tokens, activity
-  day_tokens           the tokens used each day, over every transcript, and the file they are kept in
+  work_time            how long something was worked on, from the moments it was written about
+  day_tokens           the tokens used and time worked each day, over every transcript, and the file they are kept in
   instances            the running instances, from ~/.claude/sessions
   session_history      every session kept, and moving one to another folder
   context_files        finding, reading and saving context files

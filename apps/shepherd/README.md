@@ -78,8 +78,8 @@ Claude Code and its sessions are not affected.
 - **A glance at the menu bar**: whether a session is working (🟢), waiting for
   you (⚠️) or neither (🔴), and the tokens used today or the app's icon. The
   window minimizes there too.
-- **What you use each day**: a graph of the tokens of the past 7 or 28 days, and
-  a history that outlasts the sessions Claude Code deletes.
+- **What you use each day**: a graph of the tokens of the past 7 or 28 days, how
+  long you worked, and a history that outlasts the sessions Claude Code deletes.
 - **Reopen any session**: double-click it, and Terminal opens in its folder
   with the session restored.
 - **Jump to a running instance**: double-click it to bring its Terminal tab

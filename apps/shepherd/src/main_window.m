@@ -478,7 +478,7 @@ show_status
     if (_shown == pane_running) {
         text = [_running summary];
     } else if (_shown == pane_sessions) {
-        text = shared_list_count_text(pane.rows.count, @"session");
+        text = [_sessions summary];
     } else if (_shown == pane_usage) {
         text = _usage_read ? [_usage summary] : @"Counting the tokens used…";
     } else if (_shown == pane_context) {

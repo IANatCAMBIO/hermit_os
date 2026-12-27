@@ -5,6 +5,7 @@
 
 #import "claude_paths.h"
 #import "transcript_reader.h"
+#import "work_time.h"
 
 #include <signal.h>
 #include <time.h>
@@ -59,29 +60,6 @@ same_process(const process_info_t *info, NSString *started)
         return YES;
     }
     return labs(timegm(&parts) - info->started) <= start_slack;
-}
-
-/*
- * span_text — a length of time, roughly: "5 min", "3 h", "2 days".
- *
- * Inputs:
- *   seconds — the length
- *
- * Output: the text.
- */
-static NSString *
-span_text(int64_t seconds)
-{
-    if (seconds < 60) {
-        return @"less than a minute";
-    }
-    if (seconds < 3600) {
-        return [NSString stringWithFormat:@"%lld min", seconds / 60];
-    }
-    if (seconds < 2 * 86400) {
-        return [NSString stringWithFormat:@"%lld h", seconds / 3600];
-    }
-    return [NSString stringWithFormat:@"%lld days", seconds / 86400];
 }
 
 @implementation instance_monitor {
@@ -171,7 +149,7 @@ record_from:(NSDictionary *)entry
         int64_t since = claude_number(entry, @"statusUpdatedAt") / 1000;
 
         record.state = instance_state_idle;
-        record.activity = since > 0 ? [@"Idle for " stringByAppendingString:span_text(time(NULL) - since)] : @"";
+        record.activity = since > 0 ? [@"Idle for " stringByAppendingString:time_text(time(NULL) - since)] : @"";
     } else if ([status isEqualToString:@"busy"] && !reader.asks_user) {
         record.state = instance_state_busy;
         record.activity = reader.activity ?: @"Starting";

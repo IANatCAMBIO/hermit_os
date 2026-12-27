@@ -3,6 +3,9 @@
  */
 #import "claude_paths.h"
 
+#include <time.h>
+#include <xlocale.h>
+
 NSString *const claude_config_file = @".claude.json";
 NSString *const claude_config_dir  = @".claude";
 
@@ -137,6 +140,21 @@ int64_t
 claude_number(NSDictionary *object, NSString *key)
 {
     return ((NSNumber *)value_of(object, key, NSNumber.class)).longLongValue;
+}
+
+/*
+ * claude_time — see claude_paths.h.
+ */
+int64_t
+claude_time(NSDictionary *record)
+{
+    NSString *text = claude_string(record, @"timestamp");
+    struct tm parts = { 0 };
+
+    if (text == nil || strptime_l(text.UTF8String, "%Y-%m-%dT%H:%M:%S", &parts, NULL) == NULL) {
+        return 0;
+    }
+    return timegm(&parts);
 }
 
 /*

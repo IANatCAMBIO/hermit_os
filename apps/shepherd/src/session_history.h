@@ -11,11 +11,16 @@
 @property (nonatomic, copy) NSString *transcript;
 @property (nonatomic) int64_t modified;             /* seconds since the epoch                 */
 @property (nonatomic) int64_t size;                 /* the transcript's                        */
+@property (nonatomic) int64_t active;               /* work_time's, of it and its subagents;   */
+@property (nonatomic) int64_t first;                /* ... 0 if it has no times                */
+@property (nonatomic) int64_t last;
+@property (nonatomic, readonly) int64_t span;       /* seconds from first to last              */
 @property (nonatomic, readonly) NSString *row_id;   /* the session's id                        */
 @end
 
 /*
- * session_history_read — the sessions.
+ * session_history_read — the sessions.  One thread at a time: records follow
+ * their transcripts on from the earlier read.
  *
  * Inputs:
  *   known — the records of an earlier read; those whose transcript has not

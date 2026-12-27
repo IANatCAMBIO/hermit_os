@@ -67,8 +67,8 @@ window can be seen, and every three while it is hidden.
 
 ## Sessions
 
-Every session kept on this Mac, with its title, folder, last use, size and ID.
-A dot before the title means it is open now.
+Every session kept on this Mac, with its title, folder, last use, times, size
+and ID. A dot before the title means it is open now.
 
 - **Double-click** a session to resume it in a new Terminal window, in the
   folder it was started in. One that is already open is shown instead.
@@ -77,6 +77,18 @@ A dot before the title means it is open now.
 - **Copy Session ID** (⇧⌘C) copies it, for `claude --resume`.
 - **Move to Trash** (⌘⌫) removes a session that is not open. Put it back from
   the Trash if you change your mind.
+
+Two columns say how long a session took, its subagents included:
+
+- **Active** is the time it was being worked on. A stretch of more than five
+  minutes in which nothing was written to the session is a break and does not
+  count, so it is an estimate: a single command that runs for longer than that
+  is left out too.
+- **First to Last** is all the time from the first prompt to the last answer,
+  breaks included. Hover over it for the two moments.
+
+The status bar adds up the active time of the sessions shown, so search for a
+project to see how long you spent on it.
 
 A title is the name you gave the session; failing that, the one Claude Code
 gave it, or your last prompt.
@@ -94,7 +106,13 @@ exact number: where there is no room for all of them, only the highest bar has
 its number and one day a week its name. The tokens are those the menu bar counts, and
 are brought up to date as often.
 
-Claude Code deletes old sessions, so Shepherd keeps each day's total in a file
+The list also has each day's **Active** time and its **First to Last**, which
+mean what they do for a [session](#sessions), but over all the day's sessions
+together: two that work at once count once. The status bar has the active time
+of the days in the graph. A dash means the time is not known: the day's
+sessions were deleted before Shepherd kept times.
+
+Claude Code deletes old sessions, so Shepherd keeps each day's totals in a file
 of its own. The first time it runs, it fills that from the sessions still on
 this Mac. After that:
 
@@ -199,7 +217,7 @@ where they are, and the list shows the chosen folder's.
 | What | Where |
 |---|---|
 | Backups | `~/Library/Application Support/Hermit OS/shepherd/backups`, unless you chose another folder |
-| Tokens used each day | `~/Library/Application Support/Hermit OS/shepherd/usage.json` |
+| Tokens used and time worked each day | `~/Library/Application Support/Hermit OS/shepherd/usage.json` |
 | Preferences | `defaults read io.camb.hermit.shepherd` |
 | Running instances (Claude Code's) | `~/.claude/sessions` |
 | Sessions (Claude Code's) | `~/.claude/projects` |

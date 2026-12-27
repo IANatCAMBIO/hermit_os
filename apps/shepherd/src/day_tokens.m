@@ -1,14 +1,15 @@
 /*
- * day_tokens.m — how many tokens Claude Code has used each day.
+ * day_tokens.m — how many tokens Claude Code has used each day, and
+ * how long it was worked with.
  */
 #import "day_tokens.h"
 
 #import "claude_paths.h"
 #import "transcript_lines.h"
 #import "transcript_reader.h"
+#import "work_time.h"
 
 static const NSTimeInterval save_every = 60;    /* seconds between writes of the file */
-static const NSUInteger minute_length = 16;     /* of "2026-12-27T14:05"              */
 
 /*
  * day_format — how a day is written in the file.
@@ -29,46 +30,59 @@ day_format(void)
 @implementation usage_day
 
 /*
- * init_with_date:ident:tokens: — a day.
+ * init_with_date:ident:tokens:active:first:last: — a day.
  *
  * Inputs:
  *   date   — its midnight
  *   ident  — the day as day_format has it
  *   tokens — what was used on it
+ *   active, first, last — its time; 0 if not known
  *
  * Output: the record.
  */
 - (instancetype)
-init_with_date:(NSDate *)date ident:(NSString *)ident tokens:(int64_t)tokens
+init_with_date:(NSDate *)date ident:(NSString *)ident tokens:(int64_t)tokens active:(int64_t)active
+         first:(int64_t)first last:(int64_t)last
 {
     self = [super init];
     if (self != nil) {
         _date = date;
         _row_id = [ident copy];
         _tokens = tokens;
+        _active = active;
+        _first = first;
+        _last = last;
     }
     return self;
+}
+
+/*
+ * span — see day_tokens.h.
+ */
+- (int64_t)
+span
+{
+    return self.last - self.first;
 }
 
 @end
 
 @implementation day_tokens {
     NSString *_path;
-    NSMutableDictionary<NSString *, NSNumber *> *_days;     /* what is kept, by day */
+    NSMutableDictionary<NSString *, usage_day *> *_days;    /* what is kept, by day */
     BOOL _changed;                  /* _days is not what the file has          */
     NSDate *_saved_at;              /* nil: to be saved at the next chance     */
 
     NSDate *_since;                 /* the start of the first day being counted;
                                      * earlier ones are done with.  nil: not read */
-    NSString *_from;                /* the same as a transcript's times start  */
     NSMutableDictionary<NSString *, transcript_lines *> *_files;    /* by path */
 
     /* Each message's tokens, by its id: a message is written as several
      * lines, and a session copied or branched repeats its messages. */
     NSMutableDictionary<NSString *, NSNumber *> *_messages;
     NSMutableDictionary<NSString *, NSNumber *> *_counted;  /* by day, from _since on */
-    NSMutableDictionary<NSString *, NSString *> *_minutes;  /* the day here of a UTC minute */
-    NSISO8601DateFormatter *_times;
+    NSMutableDictionary<NSString *, work_time *> *_times;   /* the same            */
+    NSMutableDictionary<NSNumber *, NSString *> *_minutes;  /* the day here of a minute since the epoch */
     NSDateFormatter *_format;
 }
 
@@ -81,7 +95,6 @@ init_with_path:(NSString *)path
     self = [super init];
     if (self != nil) {
         _path = [path copy];
-        _times = [[NSISO8601DateFormatter alloc] init];
         _format = day_format();
     }
     return self;
@@ -90,26 +103,33 @@ init_with_path:(NSString *)path
 /*
  * load — read the file.  What is not a day and a number in it is left out.
  *
- * Output: the last day in it, which may not have been over when it was
- *         written; the distant past if there is none.
+ * Output: the day to count from: the last in it, which may not have been over
+ *         when it was written; the distant past if there is none, or if one
+ *         is from before the times were kept.
  */
 - (NSDate *)
 load
 {
     NSDictionary *kept = claude_json_object([NSData dataWithContentsOfFile:_path]);
     NSDate *last = NSDate.distantPast;
+    BOOL timed = YES;
 
     _days = [NSMutableDictionary dictionary];
     for (NSString *ident in kept) {
         NSDate *date = [_format dateFromString:ident];
-        int64_t tokens = claude_number(kept, ident);
+        NSDictionary *day = claude_dictionary(kept, ident);
+        int64_t tokens = day != nil ? claude_number(day, @"tokens") : claude_number(kept, ident);
 
         if (date != nil && tokens > 0) {
-            _days[ident] = @(tokens);
+            _days[ident] = [[usage_day alloc] init_with_date:date ident:ident tokens:tokens
+                                                      active:claude_number(day, @"active")
+                                                       first:claude_number(day, @"first")
+                                                        last:claude_number(day, @"last")];
             last = [last laterDate:date];
+            timed = timed && day != nil;
         }
     }
-    return last;
+    return timed ? last : NSDate.distantPast;
 }
 
 /*
@@ -119,12 +139,17 @@ load
 - (void)
 save
 {
+    NSMutableDictionary<NSString *, NSDictionary *> *kept = [NSMutableDictionary dictionary];
     NSData *data;
 
     if (!_changed || (_saved_at != nil && -_saved_at.timeIntervalSinceNow < save_every)) {
         return;
     }
-    data = [NSJSONSerialization dataWithJSONObject:_days
+    for (usage_day *day in _days.allValues) {
+        kept[day.row_id] = @{ @"tokens" : @(day.tokens), @"active" : @(day.active), @"first" : @(day.first),
+                              @"last" : @(day.last) };
+    }
+    data = [NSJSONSerialization dataWithJSONObject:kept
                                            options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:NULL];
     [NSFileManager.defaultManager createDirectoryAtPath:_path.stringByDeletingLastPathComponent
                             withIntermediateDirectories:YES attributes:nil error:NULL];
@@ -143,14 +168,11 @@ save
 - (void)
 start_from:(NSDate *)midnight
 {
-    NSString *text = [_times stringFromDate:midnight];
-
     _since = midnight;
-    /* Without the Z: a transcript's times go on with fractions of a second. */
-    _from = [text substringToIndex:text.length - 1];
     _files = [NSMutableDictionary dictionary];
     _messages = [NSMutableDictionary dictionary];
     _counted = [NSMutableDictionary dictionary];
+    _times = [NSMutableDictionary dictionary];
     _minutes = [NSMutableDictionary dictionary];
     _saved_at = nil;
 }
@@ -162,7 +184,6 @@ start_from:(NSDate *)midnight
 read_on:(NSDate *)now
 {
     NSDate *midnight = [NSCalendar.currentCalendar startOfDayForDate:now];
-    NSMutableArray<usage_day *> *days = [NSMutableArray array];
 
     if (_since == nil) {
         [self start_from:[self load]];
@@ -173,15 +194,11 @@ read_on:(NSDate *)now
     }
     [self scan];
     [self save];
-    for (NSString *ident in _days) {
-        [days addObject:[[usage_day alloc] init_with_date:[_format dateFromString:ident] ident:ident
-                                                   tokens:_days[ident].longLongValue]];
-    }
-    return days;
+    return _days.allValues;
 }
 
 /*
- * scan — count what was added to the transcripts.
+ * scan — count what was added to the transcripts, and keep it.
  */
 - (void)
 scan
@@ -207,26 +224,50 @@ scan
             }
         }
     }
+    for (NSString *ident in _counted) {
+        [self keep:ident];
+    }
+}
+
+/*
+ * keep: — put what was counted of a day with what is kept of it.  Less than
+ * that means that a transcript counted then is gone.
+ *
+ * Inputs:
+ *   ident — the day
+ */
+- (void)
+keep:(NSString *)ident
+{
+    usage_day *kept = _days[ident];
+    work_time *time = _times[ident];
+    int64_t tokens = MAX(kept.tokens, _counted[ident].longLongValue);
+    int64_t active = MAX(kept.active, time.active), last = MAX(kept.last, time.last);
+    int64_t first = kept.first > 0 ? MIN(kept.first, time.first) : time.first;
+
+    if (kept == nil || tokens != kept.tokens || active != kept.active || first != kept.first || last != kept.last) {
+        _days[ident] = [[usage_day alloc] init_with_date:[_format dateFromString:ident] ident:ident tokens:tokens
+                                                  active:active first:first last:last];
+        _changed = YES;
+    }
 }
 
 /*
  * day_of: — the day here on which something was written.
  *
  * Inputs:
- *   time — when, as a transcript has it: "2026-12-27T14:05:09.123Z"
+ *   time — when, in seconds since the epoch
  *
- * Output: the day as the file has it, or nil if that is no time.
+ * Output: the day as the file has it.
  */
 - (NSString *)
-day_of:(NSString *)time
+day_of:(int64_t)time
 {
-    NSString *minute = time.length > minute_length ? [time substringToIndex:minute_length] : nil;
-    NSString *day = minute != nil ? _minutes[minute] : nil;
+    NSNumber *minute = @(time / 60);
+    NSString *day = _minutes[minute];
 
-    if (minute != nil && day == nil) {
-        NSDate *date = [_times dateFromString:[minute stringByAppendingString:@":00Z"]];
-
-        day = date != nil ? [_format stringFromDate:date] : nil;
+    if (day == nil) {
+        day = [_format stringFromDate:[NSDate dateWithTimeIntervalSince1970:time]];
         _minutes[minute] = day;
     }
     return day;
@@ -242,28 +283,29 @@ day_of:(NSString *)time
 read_file:(NSString *)path
 {
     if (_files[path] == nil) {
-        _files[path] = [[transcript_lines alloc] init_with_path:path types:@[ @"assistant" ]];
+        _files[path] = [[transcript_lines alloc] init_with_path:path types:transcript_timed_types()];
     }
     [_files[path] read:^(NSDictionary *record) {
         NSDictionary *message = claude_dictionary(record, @"message");
-        NSString *ident = claude_string(message, @"id"), *time = claude_string(record, @"timestamp");
+        NSString *ident = claude_string(message, @"id"), *day;
+        int64_t time = claude_time(record);
         transcript_usage usage = transcript_usage_of(message);
         int64_t used = usage.input + usage.output + usage.cache_write;
         int64_t before = ident != nil ? self->_messages[ident].longLongValue : 0;
-        NSString *day;
 
-        /* Both are UTC in one format, so their order is that of the text. */
-        if (ident == nil || time == nil || [time compare:self->_from options:NSLiteralSearch] == NSOrderedAscending ||
-            used <= before || (day = [self day_of:time]) == nil) {
+        if (time == 0 || time < self->_since.timeIntervalSince1970) {
+            return;
+        }
+        day = [self day_of:time];
+        if (self->_times[day] == nil) {
+            self->_times[day] = [[work_time alloc] init];
+        }
+        [self->_times[day] add:time];
+        if (ident == nil || used <= before) {
             return;
         }
         self->_messages[ident] = @(used);
         self->_counted[day] = @(self->_counted[day].longLongValue + used - before);
-        /* Less than what is kept: a transcript counted then is gone. */
-        if (self->_counted[day].longLongValue > self->_days[day].longLongValue) {
-            self->_days[day] = self->_counted[day];
-            self->_changed = YES;
-        }
     } restarted:nil];
 }
 
@@ -288,7 +330,8 @@ usage_last_days(NSArray<usage_day *> *days, NSDate *now, NSInteger count)
         }];
 
         [last addObject:index != NSNotFound ? days[index]
-                                            : [[usage_day alloc] init_with_date:date ident:ident tokens:0]];
+                                            : [[usage_day alloc] init_with_date:date ident:ident tokens:0 active:0 first:0
+                                                                           last:0]];
     }
     return last;
 }

@@ -1,20 +1,30 @@
 /*
- * day_tokens.h — how many tokens Claude Code has used each day, in every
- * session on this Mac, running or not, their subagents included.
+ * day_tokens.h — how many tokens Claude Code has used each day, and how long it
+ * was worked with, in every session on this Mac, running or not, their
+ * subagents included.
  *
  * Used is what the dashboard means by it: input, output and what was written
  * to the cache, not what was read from it.
  *
+ * The time is that of all sessions together (work_time): two at work at once
+ * count once.
+ *
  * Claude Code deletes old transcripts, so the days are kept in a file of
- * Shepherd's own: a JSON object of tokens by day, {"2026-12-27": 24609}.
+ * Shepherd's own, a JSON object by day: {"2026-12-27": {"tokens": 24609,
+ * "active": 5400, "first": 1798380000, "last": 1798390800}}.  Before the times
+ * were kept, a day was its tokens alone: {"2026-12-27": 24609}.
  */
 #import <Foundation/Foundation.h>
 
-/* A day and what was used on it.  Does not change once made. */
+/* A day and what was done on it.  Does not change once made. */
 @interface usage_day : NSObject
 @property (nonatomic, readonly, copy) NSString *row_id;     /* "2026-12-27", here         */
 @property (nonatomic, readonly) NSDate *date;               /* its midnight               */
 @property (nonatomic, readonly) int64_t tokens;
+@property (nonatomic, readonly) int64_t active;             /* work_time's; these are 0   */
+@property (nonatomic, readonly) int64_t first;              /* ... if not known           */
+@property (nonatomic, readonly) int64_t last;
+@property (nonatomic, readonly) int64_t span;               /* seconds from first to last */
 @end
 
 /* Use from one thread at a time. */
@@ -33,8 +43,9 @@
 /*
  * read_on: — bring the days up to date with the transcripts, and keep them.
  * The first call reads what was written since the last day in the file, or
- * every transcript there is if there is no file; later ones only what was
- * added since.  A day's tokens never go down, even if a transcript is deleted.
+ * every transcript there is if there is no file, or one without the times;
+ * later ones only what was added since.  A day's tokens and time never go down,
+ * even if a transcript is deleted.
  *
  * Inputs:
  *   now — a moment of today, which starts at midnight here
