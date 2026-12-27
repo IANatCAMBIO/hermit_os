@@ -21,10 +21,11 @@
 #include "look.h"
 #include "processes.h"
 
-/* The four lists. */
+/* The lists. */
 typedef NS_ENUM(NSInteger, pane_kind) {
     pane_running,
     pane_sessions,
+    pane_usage,
     pane_context,
     pane_backups,
     pane_count,
@@ -41,6 +42,7 @@ typedef struct {
 static const side_row side_rows[] = {
     { pane_running, context_kind_count, @"Running" },
     { pane_sessions, context_kind_count, @"Sessions" },
+    { pane_usage, context_kind_count, @"Usage" },
     { pane_backups, context_kind_count, @"Backups" },
     { pane_count, context_kind_count, @"Context" },
     { pane_context, context_kind_count, @"All Files" },
@@ -70,6 +72,8 @@ enum { claude_pids_max = 256 };
 
     dashboard_pane *_running;
     sessions_pane *_sessions;
+    usage_pane *_usage;
+    BOOL _usage_read;           /* the tokens used have been counted                */
     context_pane *_context;
     backups_pane *_backups;
     context_editor *_editor;
@@ -148,7 +152,7 @@ dealloc
 /* ── Building ───────────────────────────────────────────────────────────── */
 
 /*
- * build_panes — the four lists and the editor.
+ * build_panes — the lists and the editor.
  */
 - (void)
 build_panes
@@ -157,10 +161,11 @@ build_panes
 
     _running = [[dashboard_pane alloc] init];
     _sessions = [[sessions_pane alloc] init];
+    _usage = [[usage_pane alloc] init];
     _context = [[context_pane alloc] init];
     _backups = [[backups_pane alloc] init];
     _editor = [[context_editor alloc] init];
-    for (shared_list_pane *pane in @[ _running, _sessions, _context, _backups ]) {
+    for (shared_list_pane *pane in @[ _running, _sessions, _usage, _context, _backups ]) {
         pane.activated = ^{
             [weak_self open_selected];
         };
@@ -204,7 +209,7 @@ build_layout
     [_context_split addArrangedSubview:_editor.view];
     [_context.view.heightAnchor constraintGreaterThanOrEqualToConstant:look_editor_min_h].active = YES;
     [_editor.view.heightAnchor constraintGreaterThanOrEqualToConstant:look_editor_min_h].active = YES;
-    for (NSView *view in @[ _running.view, _sessions.view, _context_split, _backups.view ]) {
+    for (NSView *view in @[ _running.view, _sessions.view, _usage.view, _context_split, _backups.view ]) {
         view.hidden = YES;
         [host addSubview:view];
         shared_ui_pin_edges(view, host);
@@ -417,6 +422,7 @@ tableViewSelectionDidChange:(NSNotification *)note
     }
     _running.view.hidden = _shown != pane_running;
     _sessions.view.hidden = _shown != pane_sessions;
+    _usage.view.hidden = _shown != pane_usage;
     _context_split.hidden = _shown != pane_context;
     _backups.view.hidden = _shown != pane_backups;
     [self pane].search = _search.searchField.stringValue ?: @"";
@@ -436,6 +442,8 @@ pane
     switch (_shown) {
     case pane_sessions:
         return _sessions;
+    case pane_usage:
+        return _usage;
     case pane_context:
         return _context;
     case pane_backups:
@@ -468,6 +476,8 @@ show_status
         text = [_running summary];
     } else if (_shown == pane_sessions) {
         text = shared_list_count_text(pane.rows.count, @"session");
+    } else if (_shown == pane_usage) {
+        text = _usage_read ? [_usage summary] : @"Counting the tokens used…";
     } else if (_shown == pane_context) {
         text = _context_read ? shared_list_count_text(pane.rows.count, @"file") : @"Looking for files…";
     } else {
@@ -509,6 +519,19 @@ tick
 windowDidChangeOcclusionState:(NSNotification *)note
 {
     [self tick];
+}
+
+/*
+ * show_usage: — see main_window.h.
+ */
+- (void)
+show_usage:(NSArray<usage_day *> *)days
+{
+    _usage_read = YES;
+    [_usage show_rows:days];
+    if (_shown == pane_usage) {
+        [self show_status];
+    }
 }
 
 /*
@@ -824,7 +847,7 @@ copy_ids
 /*
  * selected_paths — the files the selected rows stand for.
  *
- * Output: their paths.
+ * Output: their paths; none for days, which are no files.
  */
 - (NSArray<NSString *> *)
 selected_paths
@@ -832,7 +855,7 @@ selected_paths
     NSString *key = _shown == pane_running || _shown == pane_sessions ? @"transcript" : @"path";
     NSMutableArray<NSString *> *paths = [NSMutableArray array];
 
-    for (id row in [self pane].selected) {
+    for (id row in _shown != pane_usage ? [self pane].selected : @[]) {
         NSString *path = [row valueForKey:key];
 
         if (path != nil) {
@@ -1338,7 +1361,7 @@ may_open(id target, id item, SharedCommandState *state)
                [window instance_of:((session_record *)chosen[0]).session_id] != nil) {
         shared_command_state_set(state, @"Show in Terminal", nil, NO);
     }
-    return chosen.count == 1 && window->_shown != pane_backups;
+    return chosen.count == 1 && window->_shown != pane_backups && window->_shown != pane_usage;
 }
 
 static BOOL
@@ -1369,8 +1392,8 @@ may_trash(id target, id item, SharedCommandState *state)
     main_window *window = target;
 
     /* In text, ⌘⌫ deletes to the start of the line. */
-    return window->_shown != pane_running && [window pane].selected.count > 0 && window->_work == nil &&
-           ![window.window.firstResponder isKindOfClass:NSText.class];
+    return window->_shown != pane_running && window->_shown != pane_usage && [window pane].selected.count > 0 &&
+           window->_work == nil && ![window.window.firstResponder isKindOfClass:NSText.class];
 }
 
 static BOOL

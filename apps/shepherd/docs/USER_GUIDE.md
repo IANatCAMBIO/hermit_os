@@ -6,6 +6,7 @@ Installing is covered in the [README](../README.md), building in
 - [In the menu bar](#in-the-menu-bar)
 - [Running](#running)
 - [Sessions](#sessions)
+- [Usage](#usage)
 - [Context](#context)
 - [Backups](#backups)
 - [Clean Up](#clean-up)
@@ -33,7 +34,7 @@ sign is at most a few seconds behind, the number five.
 It counts every session on this Mac since midnight, running or not, with
 their subagents: input, output and what was written to the cache. Reading
 from the cache is not counted. Moving a session to the Trash does not lower
-the count until Shepherd is next started.
+the count. The days before are under [Usage](#usage).
 
 To have Shepherd's icon in place of the number, see [Settings](#settings).
 
@@ -82,6 +83,26 @@ gave it, or your last prompt.
 
 Claude Code itself deletes sessions it has not used for a while; its
 `cleanupPeriodDays` setting says how long it keeps them.
+
+## Usage
+
+A graph of the tokens used on each of the past seven days, today included, and
+under it a list of every day Shepherd knows of on which any were used. Hover
+over a bar for the exact number. The tokens are those the menu bar counts, and
+are brought up to date as often.
+
+Claude Code deletes old sessions, so Shepherd keeps each day's total in a file
+of its own. The first time it runs, it fills that from the sessions still on
+this Mac. After that:
+
+- A day stays in the list when its sessions are deleted.
+- If Shepherd was not running for some days, it counts them when it next
+  starts, as long as their sessions are still there.
+- A day starts at midnight, in the time zone your Mac was in when it was
+  counted.
+
+To start over, quit Shepherd and delete the file; see
+[Where things are kept](#where-things-are-kept).
 
 ## Context
 
@@ -175,6 +196,7 @@ where they are, and the list shows the chosen folder's.
 | What | Where |
 |---|---|
 | Backups | `~/Library/Application Support/Hermit OS/shepherd/backups`, unless you chose another folder |
+| Tokens used each day | `~/Library/Application Support/Hermit OS/shepherd/usage.json` |
 | Preferences | `defaults read io.camb.hermit.shepherd` |
 | Running instances (Claude Code's) | `~/.claude/sessions` |
 | Sessions (Claude Code's) | `~/.claude/projects` |

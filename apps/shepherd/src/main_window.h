@@ -1,9 +1,11 @@
 /*
  * main_window.h — Shepherd's window: a sidebar, and the list it picks: what
- * is running, the sessions, the context files over an editor, the backups.
+ * is running, the sessions, the tokens used each day, the context files over
+ * an editor, the backups.
  */
 #import <Cocoa/Cocoa.h>
 
+#import "day_tokens.h"
 #import "instances.h"
 
 @interface main_window : NSWindowController
@@ -38,6 +40,14 @@
  * Output: YES if it is one of the window's and can.
  */
 - (BOOL)validate_command:(id)item;
+
+/*
+ * show_usage: — bring the tokens used each day up to date.
+ *
+ * Inputs:
+ *   days — the days, as day_tokens reads them
+ */
+- (void)show_usage:(NSArray<usage_day *> *)days;
 
 /*
  * refresh — read again what the list shown is of.

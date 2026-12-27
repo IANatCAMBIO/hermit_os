@@ -11,8 +11,19 @@ extern NSString *const pref_sidebar_width;  /* integer: points */
 void app_prefs_register(void);
 
 /*
+ * app_prefs_data_path — a path in Shepherd's own folder, under
+ * ~/Library/Application Support/Hermit OS.
+ *
+ * Inputs:
+ *   name — the file's or folder's name there
+ *
+ * Output: its path; it may not exist yet.
+ */
+NSString *app_prefs_data_path(NSString *name);
+
+/*
  * app_prefs_backup_dir — the folder backups are kept in: the one chosen in
- * Settings, else Shepherd's own under ~/Library/Application Support/Hermit OS.
+ * Settings, else the one in Shepherd's own folder.
  *
  * Output: its path; it may not exist yet.
  */

@@ -2,6 +2,7 @@
  * panes.h — the window's lists: what each shows of its records.
  */
 #import "context_files.h"
+#import "day_tokens.h"
 #import "shared_list_pane.h"
 
 /* The running instances (instance_record): state, name, what each is doing,
@@ -23,6 +24,18 @@
 
 /* The ids of the sessions an instance has open, marked in the list. */
 @property (nonatomic, copy) NSSet<NSString *> *open_ids;
+@end
+
+/* The tokens used each day (usage_day), under a graph of the last days. */
+@interface usage_pane : shared_list_pane
+- (instancetype)init;
+
+/*
+ * summary — the use in a line, for the status bar.
+ *
+ * Output: e.g. "8.2M tokens in the past 7 days, 31 days kept".
+ */
+- (NSString *)summary;
 @end
 
 /* The context files (context_file). */

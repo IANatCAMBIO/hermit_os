@@ -4,12 +4,14 @@
 #import "app_delegate.h"
 
 #import "app_prefs.h"
+#import "day_tokens.h"
 #import "main_window.h"
 #import "menu_bar_item.h"
 #import "settings_window.h"
 #import "shared_commands.h"
 #import "shared_menus.h"
 #import "shared_ui.h"
+#import "usage_monitor.h"
 
 #include "identity.h"
 
@@ -47,6 +49,7 @@ static const shared_command_t commands[] = {
 @implementation app_delegate {
     main_window *_window;
     menu_bar_item *_menu_bar_item;
+    usage_monitor *_usage;
 }
 
 /*
@@ -175,11 +178,16 @@ applicationDidFinishLaunching:(NSNotification *)note
     _window = [[main_window alloc] init];
     _menu_bar_item = [[menu_bar_item alloc] init_with_window:_window.window];
 
+    main_window *window = _window;
     menu_bar_item *item = _menu_bar_item;
 
     _window.instances_read = ^(NSArray<instance_record *> *instances) {
         [item show_instances:instances];
     };
+    _usage = [[usage_monitor alloc] init_with_read:^(NSArray<usage_day *> *days) {
+        [item show_tokens:usage_last_days(days, NSDate.date, 1)[0].tokens];
+        [window show_usage:days];
+    }];
     [_window showWindow:nil];
     [NSApp activate];
 }

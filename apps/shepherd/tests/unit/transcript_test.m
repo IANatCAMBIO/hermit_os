@@ -108,6 +108,22 @@ test_reader(void)
 }
 
 /*
+ * used_on — the tokens used on a day, read now.
+ *
+ * Inputs:
+ *   tokens — the days
+ *   now    — a moment of today
+ *   ago    — how many days before it
+ *
+ * Output: the number.
+ */
+static int64_t
+used_on(day_tokens *tokens, NSDate *now, NSInteger ago)
+{
+    return usage_last_days([tokens read_on:now], now, ago + 1)[0].tokens;
+}
+
+/*
  * test_day — the tokens of a day, over sessions, subagents and copies.
  */
 static void
@@ -126,17 +142,28 @@ test_day(void)
     NSString *path = check_write(@".claude/projects/day/s1.jsonl",
                                  [at(2 * 86400, answer(@"d0", 500, text)) stringByAppendingString:
                                      at(0, answer(@"d1", 5, text))]);
-    day_tokens *tokens = [[day_tokens alloc] init];
+    NSString *kept = [NSHomeDirectory() stringByAppendingPathComponent:@"kept/usage.json"];
+    day_tokens *tokens = [[day_tokens alloc] init_with_path:kept];
 
-    check([tokens count_on:now] == 115, "day: today's, without the cache's or an earlier day's");
+    check(used_on(tokens, now, 0) == 115, "day: today's, without the cache's or an earlier day's");
     append(path, at(0, answer(@"d1", 50, text)));
-    check([tokens count_on:now] == 160, "day: a message in several lines counts once");
+    check(used_on(tokens, now, 0) == 160, "day: a message in several lines counts once");
     check_write(@".claude/projects/day/s1/subagents/agent-1.jsonl", at(0, answer(@"d2", 90, text)));
-    check([tokens count_on:now] == 360, "day: subagents count");
+    check(used_on(tokens, now, 0) == 360, "day: subagents count");
     check_write(@".claude/projects/other/s1.jsonl", at(0, answer(@"d1", 50, text)));
-    check([tokens count_on:now] == 360, "day: a copied session does not count twice");
-    check([[[day_tokens alloc] init] count_on:now] == 360, "day: the same read afresh");
-    check([tokens count_on:[now dateByAddingTimeInterval:2 * 86400]] == 0, "day: another day starts from nothing");
+    check(used_on(tokens, now, 0) == 360, "day: a copied session does not count twice");
+    check(used_on([[day_tokens alloc] init_with_path:kept], now, 0) == 360, "day: the same read afresh");
+    check(used_on(tokens, [now dateByAddingTimeInterval:2 * 86400], 0) == 0, "day: another day starts from nothing");
+
+    check(used_on(tokens, now, 2) == 610, "history: an earlier day's, from its transcript");
+    check(used_on(tokens, now, 1) == 0, "history: a day without use");
+    [NSFileManager.defaultManager removeItemAtPath:claude_path(@"projects/day") error:NULL];
+    tokens = [[day_tokens alloc] init_with_path:kept];
+    check(used_on(tokens, now, 2) == 610, "history: kept when the transcript is gone");
+    check(used_on(tokens, now, 0) == 360, "history: today's does not go down either");
+    [@"not json" writeToFile:kept atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    check(used_on([[day_tokens alloc] init_with_path:kept], now, 0) == 160,
+          "history: a file that cannot be read is counted afresh");
 }
 
 /*

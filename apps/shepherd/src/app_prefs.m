@@ -24,15 +24,22 @@ app_prefs_register(void)
 }
 
 /*
+ * app_prefs_data_path — see app_prefs.h.
+ */
+NSString *
+app_prefs_data_path(NSString *name)
+{
+    return [[NSHomeDirectory() stringByAppendingPathComponent:
+                @"Library/Application Support/Hermit OS/" SHEPHERD_DATA_DIR_NAME] stringByAppendingPathComponent:name];
+}
+
+/*
  * app_prefs_backup_dir — see app_prefs.h.
  */
 NSString *
 app_prefs_backup_dir(void)
 {
-    NSString *chosen = [NSUserDefaults.standardUserDefaults stringForKey:pref_backup_dir];
-
-    return chosen ?: [NSHomeDirectory() stringByAppendingPathComponent:
-                         @"Library/Application Support/Hermit OS/" SHEPHERD_DATA_DIR_NAME "/backups"];
+    return [NSUserDefaults.standardUserDefaults stringForKey:pref_backup_dir] ?: app_prefs_data_path(@"backups");
 }
 
 /*

@@ -5,11 +5,13 @@
 
 #import "backup.h"
 #import "claude_paths.h"
-#import "day_tokens.h"
 #import "instances.h"
 #import "session_history.h"
 #import "shared_commands.h"
 #import "shared_ui.h"
+#import "usage_chart.h"
+
+#include "look.h"
 
 #define COUNT_OF(table) (sizeof(table) / sizeof((table)[0]))
 
@@ -211,6 +213,98 @@ tip_for:(session_record *)row column:(NSString *)ident
         return [row.title stringByAppendingString:@"\nRunning now"];
     }
     return [super tip_for:row column:ident];
+}
+
+@end
+
+/* ── Usage ──────────────────────────────────────────────────────────────── */
+
+static const shared_list_column usage_columns[] = {
+    { @"day", @"Day", @"date", 160, NO, YES, NO },
+    { @"tokens", @"Tokens Used", @"tokens", 120, NO, NO, YES },
+};
+
+@implementation usage_pane {
+    NSView *_view;
+    usage_chart *_chart;
+}
+
+/*
+ * init — the pane, the latest day first: the graph, and the list under it.
+ *
+ * Output: the pane.
+ */
+- (instancetype)
+init
+{
+    self = [super init_with_columns:usage_columns count:COUNT_OF(usage_columns) sorted_by:@"day" menu:@[]];
+    if (self == nil) {
+        return nil;
+    }
+
+    NSView *list = [super view];
+
+    _view = [[NSView alloc] initWithFrame:NSZeroRect];
+    _view.translatesAutoresizingMaskIntoConstraints = NO;
+    _chart = [[usage_chart alloc] init];
+    [_view addSubview:_chart];
+    [_view addSubview:list];
+    [NSLayoutConstraint activateConstraints:@[
+        [_chart.topAnchor constraintEqualToAnchor:_view.topAnchor constant:look_chart_inset],
+        [_chart.leadingAnchor constraintEqualToAnchor:_view.leadingAnchor constant:look_chart_inset],
+        [_chart.trailingAnchor constraintEqualToAnchor:_view.trailingAnchor constant:-look_chart_inset],
+        [list.topAnchor constraintEqualToAnchor:_chart.bottomAnchor constant:look_chart_inset],
+        [list.leadingAnchor constraintEqualToAnchor:_view.leadingAnchor],
+        [list.trailingAnchor constraintEqualToAnchor:_view.trailingAnchor],
+        [list.bottomAnchor constraintEqualToAnchor:_view.bottomAnchor],
+    ]];
+    return self;
+}
+
+/*
+ * view — see shared_list_pane.h.
+ */
+- (NSView *)
+view
+{
+    return _view;
+}
+
+/*
+ * show_rows: — see shared_list_pane.h.  The graph shows its days whatever is
+ * searched for in the list.
+ */
+- (void)
+show_rows:(NSArray<usage_day *> *)rows
+{
+    [super show_rows:rows];
+    _chart.days = usage_last_days(rows, NSDate.date, look_chart_days);
+}
+
+/*
+ * text_for:column: — see shared_list_pane.h.
+ */
+- (NSString *)
+text_for:(usage_day *)row column:(NSString *)ident
+{
+    return [ident isEqualToString:@"day"]
+               ? shared_ui_format_date((int64_t)row.date.timeIntervalSince1970, @"EEEE, MMM d, yyyy")
+               : token_exact_text(row.tokens);
+}
+
+/*
+ * summary — see panes.h.
+ */
+- (NSString *)
+summary
+{
+    int64_t tokens = 0;
+
+    for (usage_day *day in _chart.days) {
+        tokens += day.tokens;
+    }
+    return [NSString stringWithFormat:@"%@ tokens in the past %d days, %@ kept", token_text(tokens), look_chart_days,
+                                      shared_list_count_text(self.all_rows.count, @"day")];
 }
 
 @end

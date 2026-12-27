@@ -9,6 +9,7 @@
 #import "app_delegate.h"
 #import "app_prefs.h"
 #import "claude_paths.h"
+#import "day_tokens.h"
 #import "settings_window.h"
 #import "shared_commands.h"
 
@@ -87,16 +88,18 @@ make_up(void)
     char started[64];
     struct tm parts;
 
+    NSString *now = [[[NSISO8601DateFormatter alloc] init] stringFromDate:NSDate.date];
+
     process_read(getpid(), &info);
     gmtime_r(&info.started, &parts);
     strftime(started, sizeof(started), "%a %b %e %H:%M:%S %Y", &parts);
     check_write([NSString stringWithFormat:@".claude/projects/%@/%@.jsonl", claude_project_name(folder), live],
-                [start stringByAppendingString:
-                    @"{\"type\":\"assistant\",\"timestamp\":\"9999\",\"message\":{\"id\":\"m\",\"model\":\"claude-opus-5-6\",\"usage\":"
+                [start stringByAppendingFormat:
+                    @"{\"type\":\"assistant\",\"timestamp\":\"%@\",\"message\":{\"id\":\"m\",\"model\":\"claude-opus-5-6\",\"usage\":"
                      "{\"input_tokens\":4,\"output_tokens\":1088,\"cache_creation_input_tokens\":23517,"
                      "\"cache_read_input_tokens\":52293},\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":"
                      "\"Bash\",\"input\":{\"description\":\"Count the sheep\"}}]}}\n"
-                     "{\"type\":\"ai-title\",\"aiTitle\":\"Mend the north fence\"}\n"]);
+                     "{\"type\":\"ai-title\",\"aiTitle\":\"Mend the north fence\"}\n", now]);
     check_write([NSString stringWithFormat:@".claude/projects/%@/%@.jsonl", claude_project_name(folder), old],
                 [start stringByAppendingString:@"{\"type\":\"ai-title\",\"aiTitle\":\"Plan the spring shearing\"}\n"]);
     check_write(@".claude/sessions/1.json", [NSString stringWithFormat:
@@ -175,6 +178,25 @@ test_lists(NSWindow *window, NSString *dir)
 }
 
 /*
+ * test_usage — the days, and that no command of a file's is offered for one.
+ *
+ * Inputs:
+ *   window — the window
+ *   dir    — the snapshots' folder
+ */
+static void
+test_usage(NSWindow *window, NSString *dir)
+{
+    NSTableView *list = show(window, 2, 1);
+
+    check_str(cell_text(list, 0, @"tokens"), token_exact_text(24609), @"usage: today's tokens");
+    [list selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+    check(!menu_item(@"open").enabled && !menu_item(@"reveal").enabled && !menu_item(@"trash").enabled,
+          "usage: a day is not a file");
+    snapshot(window, dir, @"usage");
+}
+
+/*
  * test_editor — a context file changed, looked away from, reverted, changed
  * again and saved.
  *
@@ -185,7 +207,7 @@ test_lists(NSWindow *window, NSString *dir)
 static void
 test_editor(NSWindow *window, NSString *dir)
 {
-    NSTableView *list = show(window, 4, 2);
+    NSTableView *list = show(window, 5, 2);
     NSInteger row = [cell_text(list, 0, @"name") isEqualToString:@"CLAUDE.md"] ? 0 : 1;
     NSIndexSet *ours = [NSIndexSet indexSetWithIndex:(NSUInteger)row];
     NSIndexSet *other = [NSIndexSet indexSetWithIndex:(NSUInteger)(1 - row)];
@@ -240,7 +262,7 @@ test_editor(NSWindow *window, NSString *dir)
 static void
 test_backups(NSWindow *window, NSString *dir)
 {
-    NSTableView *list = show(window, 2, 1);
+    NSTableView *list = show(window, 3, 1);
     NSWindow *panel;
 
     check(!menu_item(@"restore").enabled, "backups: nothing selected, nothing to restore");
@@ -355,6 +377,7 @@ main(int argc, const char *argv[])
         if (check(window != nil, "window: it is there")) {
             test_chrome(window);
             test_lists(window, dir);
+            test_usage(window, dir);
             test_editor(window, dir);
             test_backups(window, dir);
             [settings_window.shared showWindow:nil];

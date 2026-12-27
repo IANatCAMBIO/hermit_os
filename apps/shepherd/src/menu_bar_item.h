@@ -27,4 +27,12 @@
  */
 - (void)show_instances:(NSArray<instance_record *> *)instances;
 
+/*
+ * show_tokens: — bring the tokens used today up to date.
+ *
+ * Inputs:
+ *   tokens — the number
+ */
+- (void)show_tokens:(int64_t)tokens;
+
 @end

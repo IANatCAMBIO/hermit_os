@@ -38,7 +38,7 @@ None of the test targets is a dependency of `all`, `run` or `install`.
 ```sh
 make test           # all of the below
 make test-build     # clean rebuild with no warnings, plutil -lint, codesign --verify
-make test-unit      # transcripts, the day's tokens, instances, sessions, context files, the Terminal script
+make test-unit      # transcripts, each day's tokens and their file, instances, sessions, context files, the Terminal script
 make test-features  # backing up, both restores, archives to refuse, rollback, clean-up
 make test-ui        # the windows, built in-process; snapshots in dev/snapshots
 ```
@@ -57,7 +57,7 @@ src/
   claude_paths         where Claude Code keeps things; reading its JSON
   transcript_lines     follows a transcript as it grows
   transcript_reader    one session's: tokens, activity
-  day_tokens           the tokens used today, over every transcript
+  day_tokens           the tokens used each day, over every transcript, and the file they are kept in
   instances            the running instances, from ~/.claude/sessions
   session_history      every session kept, and moving one to another folder
   context_files        finding, reading and saving context files
@@ -70,7 +70,9 @@ src/
   app_prefs            the user defaults
   main_window          the window, its commands and their questions
   menu_bar_item        the menu bar's count or icon, on shared_menu_bar_item
-  panes                the four lists, each a shared_list_pane
+  usage_monitor        counts the tokens now and then, for the menu bar and the window
+  usage_chart          the graph of the past seven days
+  panes                the five lists, each a shared_list_pane
   context_editor       the editor under the context files
   settings_window      Settings
 resources/
