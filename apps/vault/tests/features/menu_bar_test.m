@@ -3,7 +3,8 @@
  * the chest is in the menu bar, Minimize hides a window into it and Vault
  * leaves the Dock, and the chest brings the window back; turning the
  * setting off takes the chest away, brings hidden windows back and gives
- * Minimize back to the Dock.  The window is transparent, so nothing shows;
+ * Minimize back to the Dock.  Closing a database's window closes it, or
+ * with "Keep databases unlocked" on hides it, still unlocked.  The window is transparent, so nothing shows;
  * Vault's Dock icon does come and go as it would for the user.
  */
 
@@ -143,6 +144,28 @@ main(int argc, const char *argv[])
         check(yellow.target == menu_bar, @"on: and takes Minimize over again");
         [window close];
         check(wait_policy(NSApplicationActivationPolicyAccessory), @"close: closing the last window leaves the Dock");
+
+        MPDocument *document = check_open_sample(@"test_password_1234.kdbx");
+        if (!check_unlock(document)) {
+            return check_result();
+        }
+        [document makeWindowControllers];
+        [document showWindows];
+        NSWindow *database = document.windowControllers.firstObject.window;
+        check(![defaults boolForKey:kMPSettingsKeyKeepUnlockedOnClose], @"keep unlocked: off by default");
+        check([database.delegate windowShouldClose:database], @"keep unlocked: off, the window closes");
+        [defaults setBool:YES forKey:kMPSettingsKeyKeepUnlockedOnClose];
+        [database performClose:nil];
+        check(!database.visible && !document.encrypted && document.tree != nil,
+              @"keep unlocked: on, closing hides the window and the database stays unlocked");
+        [menu_bar show_vault:nil];
+        check(database.visible && !document.encrypted, @"keep unlocked: the chest brings it back unlocked");
+        [document lockDatabase:nil];
+        check(check_wait(^bool {
+            return document.encrypted;
+        }, 30.0), @"keep unlocked: (the database locks)");
+        check([database.delegate windowShouldClose:database], @"keep unlocked: a locked database's window closes");
+        [defaults removeObjectForKey:kMPSettingsKeyKeepUnlockedOnClose];
         return check_result();
     }
 }

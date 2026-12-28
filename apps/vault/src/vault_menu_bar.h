@@ -40,6 +40,22 @@ NS_ASSUME_NONNULL_BEGIN
 - (IBAction)minimize_window:(nullable id)sender;
 
 /*
+ * hide_closing_window: — a database's window is about to close: with
+ * "Keep databases unlocked in the menu bar when their window is closed"
+ * (Settings ▸ Security) and the menu bar setting both on, hide it into
+ * the menu bar instead, so its database stays open and unlocked. Only a
+ * window with an unlocked database saved to a file is kept: a locked one
+ * loses nothing by closing, and a new one has to be asked about. A window
+ * with a sheet open is left to AppKit.
+ *
+ * Inputs:
+ *   window — the window
+ *
+ * Output: YES when it was hidden, and so must not close.
+ */
+- (BOOL)hide_closing_window:(NSWindow *)window;
+
+/*
  * show_vault: — bring Vault to the front of every app: the windows hidden
  * into the menu bar and the open ones, else one from the Dock; with none,
  * what clicking the Dock icon does (the last database or the welcome

@@ -48,6 +48,7 @@ APPKIT_EXTERN NSString *const kMPSettingsKeyLockOnSleep;
 APPKIT_EXTERN NSString *const kMPSettingskeyLockOnLogout;
 APPKIT_EXTERN NSString *const kMPSettingsKeyIdleLockTimeOut;
 APPKIT_EXTERN NSString *const kMPSettingskeyLockOnScreenSleep;
+APPKIT_EXTERN NSString *const kMPSettingsKeyKeepUnlockedOnClose;            // Closing an unlocked database's window hides it in the menu bar, still unlocked
 
 /* Autosaving states */
 APPKIT_EXTERN NSString *const kMPSettingsKeyShowInspector;

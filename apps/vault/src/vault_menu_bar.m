@@ -5,6 +5,7 @@
 #import "vault_menu_bar.h"
 
 #import "MPAppDelegate.h"
+#import "MPDocument.h"
 #import "MPSettingsHelper.h"
 #import "NSApplication+MPAdditions.h"
 #import "shared_ui.h"
@@ -272,6 +273,19 @@ minimize_window:(nullable id)sender
     }
     [self hide_window:window];
     [self update_activation_policy];
+}
+
+- (BOOL)
+hide_closing_window:(NSWindow *)window
+{
+    MPDocument *document = window.windowController.document;
+    if (!self.enabled || ![NSUserDefaults.standardUserDefaults boolForKey:kMPSettingsKeyKeepUnlockedOnClose] ||
+        document.encrypted || document.fileURL == nil || window.attachedSheet != nil) {
+        return NO;
+    }
+    [self hide_window:window];
+    [self update_activation_policy];
+    return YES;
 }
 
 /*

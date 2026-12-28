@@ -58,7 +58,9 @@ labeled_row(NSString *label, NSView *control)
  * loadView — builds the Security tab (what MacPass's
  * MPSecurityPreferencesController interface file held): one column of
  * clipboard, locking and key file settings, each explanation below its
- * setting, and the lock options indented. viewDidLoad binds the controls.
+ * setting, and the lock options indented. viewDidLoad binds the controls;
+ * keeping databases unlocked needs the menu bar, so its checkbox is on
+ * offer only while Vault is kept there.
  *
  * Inputs: none
  * Output: none; sets self.view and the outlets.
@@ -92,6 +94,8 @@ labeled_row(NSString *label, NSView *control)
   self.lockOnLogoutCheckButton = preferences_checkbox(SECURITY_STRING(@"fdI-0a-VRg.title", @"Lock after log out"));
   self.lockOnScreenSleepCheckButton = preferences_checkbox(SECURITY_STRING(@"8mt-iT-q7d.title", @"Lock after screen sleep"));
   [self.lockOnScreenSleepCheckButton setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
+  self.keep_unlocked_check_button = preferences_checkbox(SECURITY_STRING(@"keep_unlocked.title", @"Keep databases unlocked in the menu bar when their window is closed"));
+  [self.keep_unlocked_check_button setContentHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
   self.rememberKeyFileCheckButton = preferences_checkbox(SECURITY_STRING(@"Q9B-M0-yCP.title", @"Remember Keyfile for Databases"));
   [self.rememberKeyFileCheckButton setContentHuggingPriority:249 forOrientation:NSLayoutConstraintOrientationVertical];
   NSTextField *key_file_note = vault_ui_note(SECURITY_STRING(@"5aM-bw-1qA.title", @"Enabling this compromises security. If enabled, your preferences will contain mappings from database to keyfile. Key locations for databases without a password will not be saved."), 400);
@@ -112,6 +116,7 @@ labeled_row(NSString *label, NSView *control)
                                                            self.lockOnSleepCheckButton,
                                                            self.lockOnLogoutCheckButton,
                                                            self.lockOnScreenSleepCheckButton,
+                                                           self.keep_unlocked_check_button,
                                                            self.rememberKeyFileCheckButton,
                                                            key_file_note,
                                                            clear_key_files,
@@ -165,6 +170,14 @@ labeled_row(NSString *label, NSView *control)
                                  toObject:NSUserDefaultsController.sharedUserDefaultsController
                               withKeyPath:[MPSettingsHelper defaultControllerPathForKey:kMPSettingskeyLockOnScreenSleep]
                                   options:nil];
+  [self.keep_unlocked_check_button bind:NSValueBinding
+                               toObject:NSUserDefaultsController.sharedUserDefaultsController
+                            withKeyPath:[MPSettingsHelper defaultControllerPathForKey:kMPSettingsKeyKeepUnlockedOnClose]
+                                options:nil];
+  [self.keep_unlocked_check_button bind:NSEnabledBinding
+                               toObject:NSUserDefaultsController.sharedUserDefaultsController
+                            withKeyPath:[MPSettingsHelper defaultControllerPathForKey:kMPSettingsKeyShowInMenuBar]
+                                options:nil];
   [self.idleTimeOutPopup bind:NSSelectedTagBinding
                      toObject:NSUserDefaultsController.sharedUserDefaultsController
                   withKeyPath:[MPSettingsHelper defaultControllerPathForKey:kMPSettingsKeyIdleLockTimeOut]

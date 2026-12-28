@@ -21,6 +21,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (strong) NSButton *lockOnSleepCheckButton;
 @property (strong) NSButton *lockOnLogoutCheckButton;
 @property (strong) NSButton *lockOnScreenSleepCheckButton;
+/* Keep databases unlocked when their window is closed (kMPSettingsKeyKeepUnlockedOnClose). */
+@property (strong) NSButton *keep_unlocked_check_button;
 @property (strong) NSButton *rememberKeyFileCheckButton;
 @property (strong) NSButton *allowScreenshotsCheckButton;
 

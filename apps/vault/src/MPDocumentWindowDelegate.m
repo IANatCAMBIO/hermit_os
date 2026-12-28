@@ -21,11 +21,28 @@
 //
 
 #import "MPDocumentWindowDelegate.h"
+#import "MPAppDelegate.h"
 #import "MPDocument.h"
+#import "NSApplication+MPAdditions.h"
+#import "vault_menu_bar.h"
 
 #import "KeePassKit/KeePassKit.h"
 
 @implementation MPDocumentWindowDelegate
+
+/*
+ * windowShouldClose: — the close button or File ▸ Close: the window closes,
+ * and its database with it, unless the user keeps databases unlocked in the
+ * menu bar (vault_menu_bar.h, hide_closing_window:).
+ *
+ * Inputs:
+ *   sender — the window
+ *
+ * Output: YES to close, NO when it was hidden instead.
+ */
+- (BOOL)windowShouldClose:(NSWindow *)sender {
+  return ![NSApp.mp_delegate.menu_bar hide_closing_window:sender];
+}
 
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
   MPDocument *document = sender.draggingDestinationWindow.windowController.document;

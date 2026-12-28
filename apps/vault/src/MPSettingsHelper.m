@@ -44,6 +44,7 @@ NSString *const kMPSettingsKeyDisplayClearTextPasswordsInEntryList              
 NSString *const kMPSettingsKeyLockOnSleep                                       = @"LockOnSleep";
 NSString *const kMPSettingskeyLockOnLogout                                      = @"LockOnLogout";
 NSString *const kMPSettingskeyLockOnScreenSleep                                 = @"LockOnScreenSleep";
+NSString *const kMPSettingsKeyKeepUnlockedOnClose                               = @"KeepUnlockedOnClose";
 NSString *const kMPSettingsKeyIdleLockTimeOut                                   = @"IdleLockTimeOut";
 NSString *const kMPSettingsKeyShowInspector                                     = @"ShowInspector";
 NSString *const kMPSettingsKeyEntryTableSortDescriptors                         = @"EntryTableSortDescriptors";
@@ -145,6 +146,7 @@ NSString *const kMPDepricatedSettingsKeyAutotypeHideAccessibiltyWarning         
       kMPSettingsKeyLockOnSleep: @YES,
       kMPSettingskeyLockOnLogout: @NO,
       kMPSettingskeyLockOnScreenSleep: @NO,
+      kMPSettingsKeyKeepUnlockedOnClose: @NO, // Closing a window closes its database by default
       kMPSettingsKeyIdleLockTimeOut: @0, // Do not lock while idle by default
       kMPSettingsKeyLegacyHideNotes: @NO,
       kMPSettingsKeyLegacyHidePassword: @YES,

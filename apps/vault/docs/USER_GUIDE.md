@@ -338,7 +338,13 @@ Keep Vault in the menu bar; on by default):
   Vault.
 
 Hiding a window does not lock its database; Lock All Databases, ⌘L or the
-Security settings do. Quitting with unsaved changes (Autosave off)
+Security settings do. Closing a window (the red button, ⌘W) closes its
+database, which opens locked the next time. To keep it unlocked instead,
+turn on Settings ▸ Security ▸ **Keep databases unlocked in the menu bar
+when their window is closed**: closing then hides the window as Minimize
+does, and clicking the chest brings it back. To close such a database for
+good, lock it (⌘L) and close its window; a locked database, or a new one
+not saved to a file yet, always closes. Quitting with unsaved changes (Autosave off)
 brings hidden windows back first so Vault can ask about them.
 
 Turn the setting off and Vault is an ordinary Dock app: the chest goes,
@@ -370,6 +376,9 @@ settings; the window takes the tab's height and names it in its title.
 - Prevent Universal Clipboard support (on).
 - Lock while idle: never (the default), or after 1, 5 or 15 minutes; lock
   after sleep (on), log out or screen sleep.
+- Keep databases unlocked in the menu bar when their window is closed
+  (off; needs Keep Vault in the menu bar): see
+  [The menu bar](#the-menu-bar). The lock settings above still apply.
 - Remember Keyfile for Databases, and Clear all stored locations.
 - Allow Window Screenshots (off by default: database windows are hidden
   from screenshots and screen recordings).
