@@ -9,6 +9,7 @@
  */
 
 #import "check.h"
+#import "MPSecurityPreferencesController.h"
 #import "MPSettingsHelper.h"
 #import "vault_menu_bar.h"
 
@@ -149,14 +150,23 @@ main(int argc, const char *argv[])
         if (!check_unlock(document)) {
             return check_result();
         }
+        [NSDocumentController.sharedDocumentController addDocument:document];
         [document makeWindowControllers];
         [document showWindows];
         NSWindow *database = document.windowControllers.firstObject.window;
         check(![defaults boolForKey:kMPSettingsKeyKeepUnlockedOnClose], @"keep unlocked: off by default");
         check([database.delegate windowShouldClose:database], @"keep unlocked: off, the window closes");
-        [defaults setBool:YES forKey:kMPSettingsKeyKeepUnlockedOnClose];
-        [database performClose:nil];
-        check(!database.visible && !document.encrypted && document.tree != nil,
+        MPSecurityPreferencesController *security = [[MPSecurityPreferencesController alloc] init];
+        (void)security.view;
+        check(security.keep_unlocked_check_button.enabled, @"keep unlocked: its checkbox is on offer");
+        [security.keep_unlocked_check_button performClick:nil];
+        check([defaults boolForKey:kMPSettingsKeyKeepUnlockedOnClose], @"keep unlocked: ticking it saves the setting");
+        [[database standardWindowButton:NSWindowCloseButton] performClick:nil];
+        /* AppKit asks the document first, and closes the window later. */
+        check(check_wait(^bool {
+            return !database.visible;
+        }, 3.0) && !document.encrypted && document.tree != nil &&
+              [NSDocumentController.sharedDocumentController.documents containsObject:document],
               @"keep unlocked: on, closing hides the window and the database stays unlocked");
         [menu_bar show_vault:nil];
         check(database.visible && !document.encrypted, @"keep unlocked: the chest brings it back unlocked");
