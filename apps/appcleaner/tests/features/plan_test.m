@@ -5,7 +5,7 @@
  * `make test-features` gives it; nothing is moved to the Trash.
  */
 #import "app_inventory.h"
-#import "claude_review.h"
+#import "shared_claude.h"
 #import "delete_plan.h"
 #import "shared_subprocess.h"
 
@@ -115,13 +115,13 @@ test_orphans(void)
 static void
 test_answers(void)
 {
-    check(claude_json_array(@"[{\"i\":0,\"note\":\"a\"}]").count == 1, "answer: a bare list");
-    check(claude_json_array(@"Here it is:\n```json\n[{\"i\":0},{\"i\":1}]\n```\nDone.").count == 2,
+    check(shared_claude_json_array(@"[{\"i\":0,\"note\":\"a\"}]").count == 1, "answer: a bare list");
+    check(shared_claude_json_array(@"Here it is:\n```json\n[{\"i\":0},{\"i\":1}]\n```\nDone.").count == 2,
           "answer: a list with talk around it");
-    check(claude_json_array(@"[{\"i\":0,\"note\":\"a\"},{\"i\":1,\"note\":\"cut of").count == 1,
+    check(shared_claude_json_array(@"[{\"i\":0,\"note\":\"a\"},{\"i\":1,\"note\":\"cut of").count == 1,
           "answer: what came of a list cut short");
-    check(claude_json_array(@"Not logged in") == nil, "answer: no list");
-    check(claude_json_array(@"") == nil && claude_json_array(nil) == nil, "answer: nothing");
+    check(shared_claude_json_array(@"Not logged in") == nil, "answer: no list");
+    check(shared_claude_json_array(@"") == nil && shared_claude_json_array(nil) == nil, "answer: nothing");
 }
 
 /*

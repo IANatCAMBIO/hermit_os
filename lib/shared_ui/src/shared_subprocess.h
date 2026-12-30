@@ -46,6 +46,21 @@ NSString *shared_subprocess_quote(NSString *text);
 NSString *shared_subprocess_arguments(NSArray<NSString *> *words);
 
 /*
+ * shared_admin_run — run a shell command as root, once the user has given an
+ * administrator's password in macOS's own panel.  macOS does not ask again
+ * for five minutes.  Main thread only (NSAppleScript), which it holds up.
+ *
+ * Inputs:
+ *   command — for /bin/sh; quote what goes into it (shared_subprocess_quote)
+ *   prompt  — a sentence for the panel: what it is for
+ *   output  — set to what it printed; may be NULL
+ *   why     — set to what went wrong, or to nil when the user cancelled
+ * Output:
+ *   YES if it ran and succeeded.
+ */
+BOOL shared_admin_run(NSString *command, NSString *prompt, NSString **output, NSString **why);
+
+/*
  * shared_claude_path — find the Claude Code command, in the places it is
  * installed to or, failing those, by asking the user's login shell.
  *

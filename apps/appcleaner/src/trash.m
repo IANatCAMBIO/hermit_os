@@ -70,8 +70,7 @@ trash_as_admin(NSArray<NSString *> *paths)
 {
     NSMutableArray<NSString *> *eligible = [NSMutableArray array];
     NSString *trash = [NSHomeDirectory() stringByAppendingPathComponent:@".Trash"];
-    NSString *command, *source;
-    NSDictionary *error = nil;
+    NSString *command, *why = nil;
 
     for (NSString *path in paths) {
         if ([path hasPrefix:@"/"] && path.pathComponents.count > 2 && ![path containsString:@"\n"]) {
@@ -87,14 +86,8 @@ trash_as_admin(NSArray<NSString *> *paths)
          "while [ -e \"$d\" ] || [ -L \"$d\" ]; do n=$((n+1)); d=\"$t/$b $n\"; done; "
          "mv -- \"$p\" \"$d\" && chown -R -h %u:%u \"$d\"; done",
         shared_subprocess_quote(trash), shared_subprocess_arguments(eligible), getuid(), getgid()];
-    source = [NSString stringWithFormat:
-        @"do shell script \"%@\" with prompt \"AppCleaner needs permission to move protected items to the Trash.\" "
-         "with administrator privileges",
-        [[command stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"]
-            stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""]];
-    if ([[[NSAppleScript alloc] initWithSource:source] executeAndReturnError:&error] != nil) {
+    if (shared_admin_run(command, @"AppCleaner needs permission to move protected items to the Trash.", NULL, &why)) {
         return nil;
     }
-    return [error[NSAppleScriptErrorNumber] intValue] == -128 ? @"The administrator password prompt was cancelled."
-                                                             : (error[NSAppleScriptErrorMessage] ?: @"Unknown error.");
+    return why ?: @"The administrator password prompt was cancelled.";
 }

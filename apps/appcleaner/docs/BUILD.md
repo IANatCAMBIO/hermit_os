@@ -94,7 +94,7 @@ src/
   delete_plan            what a deletion would remove
   review_panel           the panel that asks
   orphan_search          the orphan scan and its review, with shared_progress's panel
-  claude_review          one request to Claude Code
+  claude_review          the question to Claude Code (shared_claude.m asks it)
   trash                  moving to the Trash, as you or as root
 resources/
   Info.plist    bundle metadata copied into AppCleaner.app (version and build date stamped by make)

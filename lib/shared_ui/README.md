@@ -42,18 +42,18 @@ below means Notes and Tasks:
   Screen and the Window menu.
 - `src/shared_list_pane.[hm]` — `shared_list_pane`, a list of records: sortable
   columns, a search, a row's menu, and a selection that survives a reload
-  (Shepherd's lists, Drives' drives).  An app subclasses it to say what its
+  (Shepherd's lists, Drives' drives, Audit's findings and events).  An app subclasses it to say what its
   cells show.
 - `src/shared_menu_bar.[hm]` — `shared_menu_bar_item`, for an app that lives in
   the menu bar: Minimize and Close hide its window there, and with none open it
-  leaves the Dock (Shepherd, Drives, Sparrow).
+  leaves the Dock (Shepherd, Drives, Sparrow, Audit).
 - `src/shared_hotkey.[hm]` — an app's one system-wide shortcut (Tasks' Quick
   Task ⌃⌥⌘T, Notes' New Note ⌃⌥⌘N).
 - `src/shared_login_item.h` — the state and action of a Settings check box that
-  starts the app at login (the Database Manager, Drives, Sparrow).  A header
+  starts the app at login (the Database Manager, Drives, Sparrow, Audit).  A header
   alone; an app that includes it links ServiceManagement.
 - `src/shared_settings.[hm]` — `shared_settings_window`, THE Settings
-  window of every Hermit OS app that has one (AppCleaner, Browser, the
+  window of every Hermit OS app that has one (AppCleaner, Audit, Browser, the
   Database Manager, Drives, Files, go_fish, Notes, Pomodoro, Shepherd,
   Sparrow, Tasks, Vault): a row of sections under the title, each a
   full-colour tile icon over its label as in Mail's settings, that puts the
@@ -68,8 +68,14 @@ below means Notes and Tasks:
   Files' archives, Shepherd's backups).
 - `src/shared_subprocess.[hm]` — `shared_subprocess_run`, another program run
   to its end with its input, output, a time limit and a way to stop it, and
-  the quoting of words for a shell; `shared_claude_path` finds Claude Code
-  (AppCleaner, Files, Shepherd, Drives, Sparrow).
+  the quoting of words for a shell; `shared_admin_run`, a shell command run as
+  root once macOS has asked for an administrator's password (AppCleaner,
+  Audit); `shared_claude_path` finds Claude Code (AppCleaner, Files, Shepherd,
+  Drives, Sparrow).
+- `src/shared_claude.[hm]` — `shared_claude_ask`, a question to the user's own
+  Claude Code that it answers with a JSON list.  It gets no tools and none of
+  the user's instructions, hooks or MCP servers; a missing sign-in is retried
+  and explained, and a failure logged (AppCleaner's orphans, Audit's advice).
 - `src/shared_day_planner.[hm]` — `SharedDayPlanner`, the day planner
   panel both library windows show at their right: a day's hours with its
   scheduled tasks and calendar events, the date header, the

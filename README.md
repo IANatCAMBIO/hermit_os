@@ -25,13 +25,14 @@ changes the look of macOS itself.
 | Pomodoro | the timers in Clock, for the Pomodoro technique (it can keep Do Not Disturb on while you work) | [apps/pomodoro](apps/pomodoro) |
 | Drives | Google Drive for desktop (it mounts your Google Drive and shared drives as folders) | [apps/drives](apps/drives) |
 | Sparrow | the macOS firewall, which only checks incoming connections (it decides which programs may connect out, and shows what they are connected to; a fork of LuLu, with a setup of its own) | [apps/sparrow](apps/sparrow) |
+| Audit | — (tells you when startup items, security settings or signatures differ from the baseline you established, and audits the Mac on demand; for a Mac with System Integrity Protection off) | [apps/audit](apps/audit) |
 | Vault | Passwords (a KeePass-compatible fork of MacPass) | [apps/vault](apps/vault) |
 | Solitaire | — | [apps/solitaire](apps/solitaire) |
 | Santa Cam | — (photographs Santa Claus when he moves in front of the camera) | [apps/santa_cam](apps/santa_cam) |
 | Hermit OS Database Manager | — (the menu bar app that owns the database Notes, Tasks and Browser share) | [apps/hermit_db](apps/hermit_db) |
 
 Shared code lives in [lib/](lib): `shared_data`, the one SQLite database
-module Notes, Tasks, Browser, Files, Vault and the Database Manager compile
+module Notes, Tasks, Browser, Files, Vault, Audit and the Database Manager compile
 in, `shared_ui`, the interface pieces the apps share, `vault_fill`, what
 Browser and Vault say when Browser fills a sign-in from Vault,
 `vault_proof`, how Vault tells the Database Manager which files it found
@@ -151,6 +152,9 @@ Sparrow comes last. It needs a certificate, made once with `make cert` in its
 folder, and System Integrity Protection off to work. Without the certificate
 `make install` ends with an error that says so, with every other app
 installed. See [its README](apps/sparrow/README.md).
+
+Audit has a second part, a helper that runs as root. `make install` leaves it
+out; [its README](apps/audit/README.md) has the steps.
 
 ### First run
 

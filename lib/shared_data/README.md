@@ -12,7 +12,8 @@ which is the only place that:
   triggers that keep the tag rules for every writer (the `Action Items`
   tag of a Notes item, the `Recurring` tag of a recurring task),
   `note_task`, `shared_settings` (the backup policy, and the calendar
-  settings both apps' Settings show, `shared_ui/src/shared_calendar.h`),
+  settings both apps' Settings show, `shared_ui/src/shared_calendar.h`, and the
+  System Baseline of Audit, signed),
   `note_file`, `cal_note`, the note Notes took for a calendar event, and
   Browser's `browser_bookmark` (a tree: a folder is a row with no URL),
   `browser_history`, `browser_site` (each site's zoom, ad blocking and

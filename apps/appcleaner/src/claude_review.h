@@ -21,14 +21,3 @@
  */
 NSDictionary<NSNumber *, NSDictionary *> *claude_review_batch(NSArray<delete_plan *> *plans, NSRange range,
                                                               shared_progress *progress, NSString **error);
-
-/*
- * claude_json_array — the JSON array in a model's reply, whatever is around
- * it, and as much of it as came if the reply was cut short.
- *
- * Inputs:
- *   answer — the reply; may be nil
- * Output:
- *   the array, or nil if there is none to be had.
- */
-NSArray *claude_json_array(NSString *answer);

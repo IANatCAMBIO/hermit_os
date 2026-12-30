@@ -7,7 +7,7 @@ Vault's key files.
 
 | Picture | Size |
 |---|---|
-| `appcleaner`, `browser`, `drives`, `files`, `hermit_db`, `pomodoro`, `shepherd`, `solitaire`, `sparrow`, `tasks`, `vault` | 2048 px |
+| `appcleaner`, `audit`, `browser`, `drives`, `files`, `hermit_db`, `pomodoro`, `shepherd`, `solitaire`, `sparrow`, `tasks`, `vault` | 2048 px |
 | `markdown_preview`, `santa_cam` | 1024 px |
 | `notes`, `vault_key` | 800 px |
 | `go_fish` | 512 px |
@@ -20,13 +20,13 @@ here. To change an icon:
 2. Put the picture in the app at 1024 px:
    `sips -z 1024 1024 icons/<app>.png --out apps/<app>/resources/app_icon.png`
    (Vault's key icon is `apps/vault/resources/key_file_icon.png`).
-3. Vault and Sparrow only: remake `apps/<app>/resources/menu_bar_icon.png`,
+3. Audit, Vault and Sparrow only: remake `apps/<app>/resources/menu_bar_icon.png`,
    the same picture cropped to its edges at 128 px. Vault's menu bar item and Browser's
    Vault button use it.
 
 Drives' and Pomodoro's are drawn by programs, with `lib/icon_draw`:
 `make -C apps/drives icon` (or `apps/pomodoro`) does all of this,
-and draws Drives' menu bar icon, the cask without the cloud.
+and draws the menu bar icon of Drives, the cask without the cloud.
 
 The Markdown Preview icon is a rendering of Apple's Preview icon, for
 personal use only.

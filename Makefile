@@ -22,7 +22,7 @@ LIBS = lib/shared_data lib/shared_ui
 # and by then the others are in.
 APPS = apps/hermit_db apps/notes apps/tasks apps/browser apps/files apps/vault \
        apps/markdown_preview apps/appcleaner apps/solitaire apps/go_fish \
-       apps/santa_cam apps/shepherd apps/pomodoro apps/drives apps/sparrow
+       apps/santa_cam apps/shepherd apps/pomodoro apps/drives apps/audit apps/sparrow
 MODS = mods
 
 TESTED = $(LIBS) $(APPS) $(MODS)

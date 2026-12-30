@@ -26,6 +26,9 @@ Don't do it on a Mac your employer or school manages without asking them, or
 if you are not comfortable with the risk. The apps other than Sparrow work
 fully without it.
 
+With SIP off, [Audit](../apps/audit/README.md) can tell you when what SIP would
+have guarded is changed, or code is put into a program. It does not prevent it.
+
 You need an administrator's password, and a few minutes with the Mac out of
 use. Save your work first.
 

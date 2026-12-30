@@ -288,6 +288,17 @@
 /* SHA-256 of the fixed-name copy of the Vault database last put in the
  * backup folder (apps/hermit_db, vault_file.h).                           */
 #define SHARED_SETTING_VAULT_COPY   "vault_copy_sha256"
+/* Audit's System Baseline, signed, and the Secure Enclave's
+ * wrapped form of the key it was signed with, of use on this Mac alone
+ * (apps/audit, baseline.h, approver.h).                                   */
+#define SHARED_SETTING_AUDIT_BASELINE "audit_baseline"
+#define SHARED_SETTING_AUDIT_KEY      "audit_key"
+/* The findings of a security audit the user made an exception of, not signed
+ * (apps/audit, security_audit.h).                                         */
+#define SHARED_SETTING_AUDIT_EXCEPTIONS "audit_exceptions"
+/* What the last audit found, for the next to miss none of it, not signed
+ * (apps/audit, audit_memory.h).                                           */
+#define SHARED_SETTING_AUDIT_MEMORY   "audit_memory"
 
 #define SHARED_BACKUP_ENABLED_DEFAULT      1
 #define SHARED_BACKUP_INTERVAL_MIN_DEFAULT 1440    /* daily                */

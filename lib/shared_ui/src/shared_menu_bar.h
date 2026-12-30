@@ -1,6 +1,6 @@
 /*
  * shared_menu_bar.h — an app that lives in the menu bar and keeps its main
- * window there (Shepherd, Drives, Sparrow).
+ * window there (Shepherd, Drives, Sparrow, Audit).
  *
  * The item is there as long as the app runs.  The main window's Minimize and
  * Close hide the window into it, and with no window open the app leaves the

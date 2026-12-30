@@ -135,6 +135,8 @@ and **Cancel** stops it. Worth knowing:
 - **The file paths are sent to Claude**, which means off your Mac. The paths
   only, at most five of a group; nothing in the files is read. With the review
   turned off nothing leaves the Mac.
+- Claude Code is run without tools, and without your `CLAUDE.md`, hooks, plugins
+  and MCP servers: it can answer the question and do nothing else.
 - AppCleaner clears Claude Code's own session variables (`CLAUDECODE`,
   `CLAUDE_CODE_*`) before running it. Without that, an AppCleaner started from
   a terminal that is itself inside a Claude Code session passes them on, the

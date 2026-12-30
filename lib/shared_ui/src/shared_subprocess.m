@@ -3,6 +3,8 @@
  */
 #import "shared_subprocess.h"
 
+#import <CoreServices/CoreServices.h>
+
 #include <fcntl.h>
 #include <signal.h>
 
@@ -232,6 +234,44 @@ shared_subprocess_arguments(NSArray<NSString *> *words)
         [quoted addObject:shared_subprocess_quote(word)];
     }
     return [quoted componentsJoinedByString:@" "];
+}
+
+/*
+ * script_quote — a string as AppleScript writes one.
+ *
+ * Inputs:
+ *   text — the string
+ * Output:
+ *   it, in double quotes.
+ */
+static NSString *
+script_quote(NSString *text)
+{
+    return [NSString stringWithFormat:@"\"%@\"",
+        [[text stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"]
+            stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""]];
+}
+
+/*
+ * shared_admin_run — see shared_subprocess.h.
+ */
+BOOL
+shared_admin_run(NSString *command, NSString *prompt, NSString **output, NSString **why)
+{
+    NSString *source = [NSString stringWithFormat:@"do shell script %@ with prompt %@ with administrator privileges "
+                                                   "without altering line endings",
+                                                  script_quote(command), script_quote(prompt)];
+    NSDictionary *error = nil;
+    NSAppleEventDescriptor *printed = [[[NSAppleScript alloc] initWithSource:source] executeAndReturnError:&error];
+
+    if (output != NULL) {
+        *output = printed.stringValue;
+    }
+    if (printed == nil) {
+        *why = [error[NSAppleScriptErrorNumber] intValue] == userCanceledErr
+            ? nil : error[NSAppleScriptErrorMessage] ?: @"macOS did not say why.";
+    }
+    return printed != nil;
 }
 
 /*
