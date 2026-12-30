@@ -39,7 +39,7 @@ static const char *const cloud_folders[] = {
 };
 
 /* ===========================================================================
- * The schema (version 211)
+ * The schema (version 212)
  *
  * Notes and Tasks organise their items by ONE shared set of tags; there
  * are no lists and no folders.  The tables whose shape the 100 → 200
@@ -49,7 +49,7 @@ static const char *const cloud_folders[] = {
  * temporary name beside the old ones).  Everything created after the data
  * is in place — indexes on rebuilt tables, the view, every trigger — is
  * LATE_SQL, run last by both.  What a LATER version added (note_file,
- * cal_note, task_completion and the recurring-tag triggers) is its own
+ * cal_note, task_completion, task_pomodoro and the recurring-tag triggers) is its own
  * macro, run by SCHEMA_SQL and by the migration step that introduced it,
  * never by LATE_SQL: a file brought up from 100 reaches those steps too.
  * The Browser app's tables (BROWSER_SQL, since 208; BROWSER_AUTOFILL_SQL,
@@ -160,6 +160,18 @@ static const char *const cloud_folders[] = {
     "  occurrence   INTEGER NOT NULL DEFAULT 0);" \
     "CREATE INDEX idx_task_completion_task ON task_completion(task_id);" \
     REV_TRIGGERS("task_completion", REV_TASKS)
+
+/* One pomodoro worked on a task (since 212): when it ended, and the
+ * seconds of work in it.  Written by the Pomodoro app, read by Tasks
+ * (shared_pomodoro.h).  The rows go with the task, like its completions.   */
+#define TASK_POMODORO_SQL \
+    "CREATE TABLE task_pomodoro (" \
+    "  id       INTEGER PRIMARY KEY," \
+    "  task_id  INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE," \
+    "  ended_at INTEGER NOT NULL," \
+    "  seconds  INTEGER NOT NULL CHECK (seconds > 0));" \
+    "CREATE INDEX idx_task_pomodoro_task ON task_pomodoro(task_id);" \
+    REV_TRIGGERS("task_pomodoro", REV_TASKS)
 
 /* The Browser app's data (since 208), read and written by Browser alone,
  * under its own change_rev row so a second Browser process (or the skill)
@@ -473,7 +485,8 @@ static const char SCHEMA_SQL[] =
     TASK_COMPLETION_SQL
     RECUR_TAG_TRIGGERS_SQL
     BROWSER_SQL
-    BROWSER_AUTOFILL_SQL;
+    BROWSER_AUTOFILL_SQL
+    TASK_POMODORO_SQL;
 
 /* ===========================================================================
  * The migration from version 100
@@ -1299,6 +1312,23 @@ migrate_from_210(sqlite3 *sq, char **err)
 }
 
 /*
+ * migrate_from_211 — the step from version 211 to 212: the pomodoros worked
+ * on a task (TASK_POMODORO_SQL), none so far.
+ *
+ * Inputs:
+ *   sq  — handle inside the migration's transaction.
+ *   err — optional error out-param.
+ *
+ * Output:
+ *   0 on success, -1 on failure (the caller rolls back).
+ */
+static int
+migrate_from_211(sqlite3 *sq, char **err)
+{
+    return shared_db_exec_sql(sq, TASK_POMODORO_SQL, err);
+}
+
+/*
  * bind_parent — bind a parent id, NULL for the top level, so "parent_id IS
  * ?n" matches either way.
  *
@@ -1474,6 +1504,7 @@ static const struct {
     { 208, migrate_from_208 },
     { 209, migrate_from_209 },
     { 210, migrate_from_210 },
+    { 211, migrate_from_211 },
 };
 
 #define MIGRATION_COUNT (sizeof migrations / sizeof migrations[0])

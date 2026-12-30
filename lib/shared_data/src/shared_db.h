@@ -87,8 +87,10 @@
  * right, empty or not, and is renamed or moved as one row.
  * 211: a site's permissions in Browser (browser_site.camera, microphone,
  * screen and popups: SHARED_DB_SITE_*), each 0 for the default its
- * Settings give every site. */
-#define SHARED_DB_SCHEMA_VERSION 211
+ * Settings give every site.
+ * 212: the pomodoros worked on a task (task_pomodoro), logged by the
+ * Pomodoro app and shown by Tasks. */
+#define SHARED_DB_SCHEMA_VERSION 212
 
 /* A browser_site permission column's values (since 211).                  */
 #define SHARED_DB_SITE_DEFAULT 0   /* what Settings set for every site     */

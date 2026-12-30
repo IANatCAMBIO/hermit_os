@@ -22,17 +22,17 @@ changes the look of macOS itself.
 | go_fish | the Cmd-Tab app switcher (it switches windows) | [apps/go_fish](apps/go_fish) |
 | AppCleaner | dragging apps to the Trash (it also removes the files they leave behind) | [apps/appcleaner](apps/appcleaner) |
 | Shepherd | — (the running instances, sessions, context files and backups of Claude Code) | [apps/shepherd](apps/shepherd) |
-| Pomodoro | the timers in Clock, for the Pomodoro technique (it can keep Do Not Disturb on while you work) | [apps/pomodoro](apps/pomodoro) |
+| Pomodoro | the timers in Clock, for the Pomodoro technique (it logs what you finish on your tasks, and can keep Do Not Disturb on while you work) | [apps/pomodoro](apps/pomodoro) |
 | Drives | Google Drive for desktop (it mounts your Google Drive and shared drives as folders) | [apps/drives](apps/drives) |
 | Sparrow | the macOS firewall, which only checks incoming connections (it decides which programs may connect out, and shows what they are connected to; a fork of LuLu, with a setup of its own) | [apps/sparrow](apps/sparrow) |
 | Audit | — (tells you when startup items, security settings or signatures differ from the baseline you established, and audits the Mac on demand; for a Mac with System Integrity Protection off) | [apps/audit](apps/audit) |
 | Vault | Passwords (a KeePass-compatible fork of MacPass) | [apps/vault](apps/vault) |
 | Solitaire | — | [apps/solitaire](apps/solitaire) |
 | Santa Cam | — (photographs Santa Claus when he moves in front of the camera) | [apps/santa_cam](apps/santa_cam) |
-| Hermit OS Database Manager | — (the menu bar app that owns the database Notes, Tasks and Browser share) | [apps/hermit_db](apps/hermit_db) |
+| Hermit OS Database Manager | — (the menu bar app that owns the database Notes, Tasks, Browser and Pomodoro share) | [apps/hermit_db](apps/hermit_db) |
 
 Shared code lives in [lib/](lib): `shared_data`, the one SQLite database
-module Notes, Tasks, Browser, Files, Vault, Audit and the Database Manager compile
+module Notes, Tasks, Browser, Pomodoro, Files, Vault, Audit and the Database Manager compile
 in, `shared_ui`, the interface pieces the apps share, `vault_fill`, what
 Browser and Vault say when Browser fills a sign-in from Vault,
 `vault_proof`, how Vault tells the Database Manager which files it found

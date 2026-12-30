@@ -12,6 +12,7 @@
 #import "shared_menus.h"
 #import "shared_ui.h"
 #import "sounds.h"
+#import "task_book.h"
 #import "timer_window.h"
 
 static const CGFloat dock_icon = 128.0;
@@ -31,6 +32,7 @@ static const shared_command_t commands[] = {
 
 @implementation app_delegate {
     pomodoro_timer *_timer;
+    task_book *_tasks;
     timer_window *_window;
     settings_window *_settings;     /* nil until first shown */
 }
@@ -212,20 +214,31 @@ applicationDidFinishLaunching:(NSNotification *)note
     _timer = [[pomodoro_timer alloc] init_with_keeper:keeper permitted:^{
         return focus_permitted();
     }];
-    _window = [[timer_window alloc] init_with_timer:_timer];
+    _tasks = [[task_book alloc] init];
+    _window = [[timer_window alloc] init_with_timer:_timer tasks:_tasks];
 
     __weak app_delegate *weak_self = self;
+    __weak timer_window *window = _window;
+    task_book *tasks = _tasks;
 
     _timer.on_change = ^{
         [weak_self timer_changed];
     };
     _timer.on_phase_end = ^(enum pomodoro_event event) {
+        if (event == POMODORO_EVENT_WORK_ENDED) {
+            [tasks log_seconds:POMODORO_WORK_SECONDS];
+        }
         sounds_ring(event);
         [NSApp requestUserAttention:NSInformationalRequest];
     };
     _timer.on_problem = ^(NSString *title, NSString *detail) {
         shared_ui_notice(nil, title, detail, nil);
     };
+    _tasks.on_change = ^{
+        [window refresh_tasks];
+    };
+    _tasks.on_problem = _timer.on_problem;
+    [_tasks refresh];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(window_closing:)
                                                name:NSWindowWillCloseNotification object:_window.window];
     [_window showWindow:nil];
@@ -243,6 +256,19 @@ timer_changed
 }
 
 /*
+ * applicationDidBecomeActive: — tasks may have been added or done in another
+ * app.
+ *
+ * Inputs:
+ *   note — the notification
+ */
+- (void)
+applicationDidBecomeActive:(NSNotification *)note
+{
+    [_tasks refresh];
+}
+
+/*
  * window_closing: — the timer's window is the app: closing it quits, even
  * with Settings open.
  *
@@ -256,7 +282,8 @@ window_closing:(NSNotification *)note
 }
 
 /*
- * applicationWillTerminate: — leave Do Not Disturb as it was found.
+ * applicationWillTerminate: — leave Do Not Disturb as it was found, and the
+ * last pomodoro written.
  *
  * Inputs:
  *   note — the notification
@@ -265,6 +292,7 @@ window_closing:(NSNotification *)note
 applicationWillTerminate:(NSNotification *)note
 {
     [_timer stop_for_quit];
+    [_tasks finish];
 }
 
 @end

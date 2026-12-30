@@ -10,6 +10,8 @@
 #import "settings_window.h"
 #import "shared_commands.h"
 
+#include "shared_query.h"
+
 /*
  * snapshot — draw a window, frame and all, in light and in dark.
  *
@@ -80,6 +82,14 @@ main(int argc, char **argv)
         }
         check_sandbox();
 
+        char *path = shared_db_path(NULL);
+        shared_db *db = shared_db_open(path, NULL);
+
+        free(path);
+        check(db != NULL && shared_db_run(db, "INSERT INTO tasks (id, title, status) VALUES (1, 'Write the report', 1),"
+                                              " (2, 'Call the plumber about the boiler, again', 0);"),
+              @"a database with tasks");
+
         NSApplication *app = NSApplication.sharedApplication;
         app_delegate *delegate = [[app_delegate alloc] init];
 
@@ -100,6 +110,18 @@ main(int argc, char **argv)
         check(window.toolbarStyle == NSWindowToolbarStyleExpanded && window.toolbar.items.count == 4,
               @"the toolbar is below it, with its buttons");
 
+        __block NSPopUpButton *tasks;
+
+        check_wait(^bool {
+            tasks = (NSPopUpButton *)button_titled(window.contentView, @"No Task");
+            return tasks != nil && !tasks.hidden;
+        }, 5);
+        check([[tasks.itemTitles componentsJoinedByString:@"|"]
+                  isEqualToString:@"No Task|In Progress|Write the report|New|Call the plumber about the boiler, again"],
+              @"the open tasks can be chosen");
+        [tasks.menu performActionForItemAtIndex:2];
+        check_str(tasks.titleOfSelectedItem, @"Write the report", @"and one is");
+
         NSButton *start = button_titled(window.contentView, @"Start");
         NSMenu *menu = [app.mainMenu itemAtIndex:1].submenu;
 
@@ -112,6 +134,12 @@ main(int argc, char **argv)
         snapshot(window, @(argv[1]), @"running");
         [start performClick:nil];
         check_str(start.title, @"Start", @"and back");
+
+        shared_db_run(db, "DELETE FROM tasks;");
+        [delegate applicationDidBecomeActive:[NSNotification notificationWithName:@"" object:nil]];
+        check(check_wait(^bool { return [tasks.titleOfSelectedItem isEqualToString:@"No Task"]; }, 5),
+              @"a task that is gone is no longer chosen");
+        shared_db_close(db);
 
         __weak settings_window *released = nil;
 

@@ -9,8 +9,8 @@ app's Makefile can set; this app's own Makefile holds the rest.
 - macOS 14 (Sonoma) or later; the deployment target is 14.0.
 - Apple clang from the Xcode Command Line Tools. The full Xcode IDE is not
   needed.
-- Frameworks, all part of macOS: Cocoa and AVFoundation. No third-party
-  libraries.
+- Frameworks, all part of macOS: Cocoa and AVFoundation.
+- SQLite and pkgconf: `sudo port install sqlite3 pkgconf`. SQLite is linked statically, so the installed app does not need them.
 
 ## Layout
 
@@ -18,12 +18,13 @@ app's Makefile can set; this app's own Makefile holds the rest.
 |---|---|
 | `src/pomodoro_state.[ch]` | The rules, in plain C: phases, counting, what ends when |
 | `src/pomodoro_timer.[hm]` | Those rules on a real clock, with the options applied |
+| `src/task_book.[hm]` | The open tasks, the one chosen and the logging, on `lib/shared_data` |
 | `src/focus.[hm]` | Works Control Center's Do Not Disturb switch |
 | `src/focus_keeper.[hm]` | When to switch it, and whose Do Not Disturb it is |
 | `src/sounds.[hm]` | The ticking and the bell |
 | `src/tomato_view.[hm]` | The tomato in the window |
 | `src/timer_window.[hm]` | The window and its toolbar |
-| `src/settings_window.[hm]`, `src/app_prefs.[hm]` | Settings, and the two options |
+| `src/settings_window.[hm]`, `src/app_prefs.[hm]` | Settings; the two options and the task chosen |
 | `src/app_delegate.[hm]`, `src/main.m` | Launch, the menu bar and the command table |
 | `resources/ticking.mp3` | The ticking, which loops |
 | `resources/app_icon.png` | The icon, 1024 px, drawn by `tools/draw_icon.c` |
@@ -38,7 +39,7 @@ are.
 | Target | Effect |
 |---|---|
 | `make` | build `Pomodoro.app`, signed with the first "Apple Development" identity in the keychain, else ad hoc |
-| `make run` | build and open the app |
+| `make run` | build and open the app on the development database of Tasks (`apps/tasks/dev`), made first if there is none. The options are your own |
 | `make install` | build and copy to `~/Applications`; a running copy is stopped first and reopened |
 | `make clean` | remove `build/` and the bundle |
 | `make clean-dev` | remove `dev/`, the tests' scratch data |
@@ -47,10 +48,10 @@ are.
 | `make test` | the four below |
 | `make test-build` | a from-scratch build without warnings, and a sound bundle |
 | `make test-unit` | the rules |
-| `make test-features` | the timer and its options, with a stand-in for Do Not Disturb |
+| `make test-features` | the timer and its options, with a stand-in for Do Not Disturb; the tasks, in a scratch database |
 | `make test-ui` | the app launched in-process, with snapshots in `dev/snapshots` |
 
-The tests have a home folder of their own under `dev/test`. None switches the
+The tests have a home folder and a database of their own under `dev/test`. None switches the
 Mac's Do Not Disturb: try that with the app or `build/focus_tool`. Snapshots
 are drawn off screen, where macOS 26 leaves the toolbar's glass white in dark
 mode; on screen it is not.

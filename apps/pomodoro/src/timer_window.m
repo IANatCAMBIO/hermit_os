@@ -9,8 +9,9 @@
 
 static const CGFloat tomato_w = 100.0, tomato_h = 98.0;
 static const CGFloat time_font = 64.0, start_font = 16.0;
+static const CGFloat window_w = 240.0, task_w = 200.0;
 static const CGFloat start_w = 160.0, start_h = 34.0;
-static const CGFloat margin_x = 40.0, margin_top = 18.0, margin_bottom = 22.0;
+static const CGFloat margin_top = 18.0, margin_bottom = 22.0;
 
 @interface timer_window () <NSToolbarDelegate>
 @end
@@ -24,15 +25,17 @@ timer_window_start_title(pomodoro_timer *timer)
 
 @implementation timer_window {
     pomodoro_timer *_timer;
+    task_book *_tasks;
     tomato_view *_tomato;
     NSTextField *_time;
     NSTextField *_completed;
+    NSPopUpButton *_task;
     NSButton *_start;
 }
 
-/* init_with_timer: — see timer_window.h. */
+/* init_with_timer:tasks: — see timer_window.h. */
 - (instancetype)
-init_with_timer:(pomodoro_timer *)timer
+init_with_timer:(pomodoro_timer *)timer tasks:(task_book *)tasks
 {
     NSWindow *window = [[NSWindow alloc]
         initWithContentRect:NSZeroRect
@@ -45,6 +48,7 @@ init_with_timer:(pomodoro_timer *)timer
         return nil;
     }
     _timer = timer;
+    _tasks = tasks;
 
     NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"pomodoro"];
 
@@ -59,9 +63,10 @@ init_with_timer:(pomodoro_timer *)timer
 
     window.contentView = content;
     [self refresh];
-    [window setContentSize:content.fittingSize];
+    [self refresh_tasks];
     [window center];
     window.frameAutosaveName = @"timer_window";
+    [self fit];                     /* the frame kept may be of a window with the menu, or without */
     return self;
 }
 
@@ -86,6 +91,13 @@ build_content
     _completed.font = [NSFont systemFontOfSize:shared_look_ui_font];
     _completed.textColor = NSColor.secondaryLabelColor;
 
+    _task = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    _task.target = self;
+    _task.action = @selector(task_chosen:);
+    _task.toolTip = @"The task that finished pomodoros are logged on. Tasks shows its total.";
+    _task.accessibilityLabel = @"Task";
+    ((NSPopUpButtonCell *)_task.cell).lineBreakMode = NSLineBreakByTruncatingTail;
+
     /* Sent up to the app delegate, which runs the command it is named for. */
     _start = [NSButton buttonWithTitle:@"" target:nil action:@selector(run_app_command:)];
     _start.identifier = @"toggle";
@@ -93,16 +105,19 @@ build_content
     _start.font = [NSFont systemFontOfSize:start_font weight:NSFontWeightSemibold];
     _start.keyEquivalent = @"\r";
 
-    NSStackView *column = [NSStackView stackViewWithViews:@[ _tomato, _time, _completed, _start ]];
+    NSStackView *column = [NSStackView stackViewWithViews:@[ _tomato, _time, _completed, _task, _start ]];
 
     column.orientation = NSUserInterfaceLayoutOrientationVertical;
     column.alignment = NSLayoutAttributeCenterX;
-    column.edgeInsets = NSEdgeInsetsMake(margin_top, margin_x, margin_bottom, margin_x);
+    column.edgeInsets = NSEdgeInsetsMake(margin_top, 0, margin_bottom, 0);
     column.spacing = 2;
-    [column setCustomSpacing:16 afterView:_completed];
+    [column setCustomSpacing:12 afterView:_completed];
+    [column setCustomSpacing:14 afterView:_task];
     [NSLayoutConstraint activateConstraints:@[
+        [column.widthAnchor constraintEqualToConstant:window_w],
         [_tomato.widthAnchor constraintEqualToConstant:tomato_w],
         [_tomato.heightAnchor constraintEqualToConstant:tomato_h],
+        [_task.widthAnchor constraintEqualToConstant:task_w],
         [_start.widthAnchor constraintEqualToConstant:start_w],
         [_start.heightAnchor constraintEqualToConstant:start_h],
     ]];
@@ -123,6 +138,60 @@ refresh
     _start.title = timer_window_start_title(_timer);
     _tomato.turning = state.running;
     [self.window.toolbar validateVisibleItems];
+}
+
+/* ── The task ───────────────────────────────────────────────────────────── */
+
+/*
+ * fit — give the window its content's size, its title bar where it is.
+ */
+- (void)
+fit
+{
+    NSRect frame = [self.window frameRectForContentRect:(NSRect){ NSZeroPoint, self.window.contentView.fittingSize }];
+    NSRect now = self.window.frame;
+
+    frame.origin = NSMakePoint(NSMinX(now), NSMaxY(now) - NSHeight(frame));
+    [self.window setFrame:frame display:YES];
+}
+
+/* refresh_tasks — see timer_window.h. */
+- (void)
+refresh_tasks
+{
+    NSMenu *menu = [[NSMenu alloc] init];
+    NSMenuItem *chosen = [menu addItemWithTitle:@"No Task" action:nil keyEquivalent:@""];
+    NSString *section = nil;
+
+    for (open_task *task in _tasks.tasks) {
+        NSString *under = task.in_progress ? @"In Progress" : @"New";
+
+        if (![under isEqualToString:section]) {
+            section = under;
+            [menu addItem:[NSMenuItem sectionHeaderWithTitle:section]];
+        }
+
+        NSMenuItem *item = [menu addItemWithTitle:task.title action:nil keyEquivalent:@""];
+
+        item.tag = (NSInteger)task.ident;
+        chosen = task.ident == _tasks.chosen ? item : chosen;
+    }
+    _task.menu = menu;
+    [_task selectItem:chosen];
+    _task.hidden = _tasks.tasks == nil;
+    [self fit];
+}
+
+/*
+ * task_chosen: — another task, or none, is worked on.
+ *
+ * Inputs:
+ *   sender — the menu
+ */
+- (void)
+task_chosen:(NSPopUpButton *)sender
+{
+    _tasks.chosen = sender.selectedItem.tag;
 }
 
 /* ── The toolbar ────────────────────────────────────────────────────────── */

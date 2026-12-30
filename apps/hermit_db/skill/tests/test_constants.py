@@ -112,6 +112,11 @@ NOT_MIRRORED = {
                                     "it; the scripts never touch it"),
     "SHARED_SETTING_VAULT_COPY": ("the manager's alone; the scripts never "
                                   "touch it"),
+    "SHARED_SETTING_AUDIT_BASELINE": ("Audit's, and signed; the scripts never "
+                                      "touch it"),
+    "SHARED_SETTING_AUDIT_KEY": ("Audit's; the scripts never touch it"),
+    "SHARED_SETTING_AUDIT_EXCEPTIONS": ("Audit's; the scripts never touch it"),
+    "SHARED_SETTING_AUDIT_MEMORY": ("Audit's; the scripts never touch it"),
     "SHARED_DB_RUN_DIR_NAME": ("locks and sockets; the scripts use none"),
     "SHARED_VAULT_KEY_PREFIX": ("the Vault database is the manager's; the "
                                 "scripts never touch it"),

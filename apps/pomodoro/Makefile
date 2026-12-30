@@ -4,11 +4,13 @@
 HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 IDENT      = POMODORO
 FRAMEWORKS = Cocoa AVFoundation
+PKGS       = sqlite3
+STATIC_SQLITE = 1
 SHARED_UI  = shared_ui shared_tool_panel shared_settings shared_commands shared_menus
 include $(HERMIT_ROOT)/lib/make/app.mk
 
 SOUND    = resources/ticking.mp3
-OBJS     = $(call objects,$(wildcard src/*.c src/*.m)) $(SHARED_UI_OBJS)
+OBJS     = $(call objects,$(wildcard src/*.c src/*.m)) $(SHARED_UI_OBJS) $(SHARED_DATA_OBJS)
 # What the tests link: all but main().
 APP_OBJS = $(filter-out build/main.o,$(OBJS))
 
@@ -19,8 +21,13 @@ $(BUNDLE): $(APP_BIN) $(BUNDLE_DEPS) $(SOUND)
 	@cp $(SOUND) $(RSRC)/
 	$(end_bundle)
 
+# On the tasks of Tasks' development database, never on the user's.
+DEV_TASKS = $(HERMIT_ROOT)/apps/tasks
+DEV_SHARED_DB = $(DEV_TASKS)/dev/data/shared_data.db
+
 run: all
-	@open $(BUNDLE)
+	@[ -f "$(DEV_SHARED_DB)" ] || $(MAKE) -C $(DEV_TASKS) seed
+	@HERMIT_SHARED_DB="$(DEV_SHARED_DB)" $(APP_BIN)
 
 # ── Developer tools ──────────────────────────────────────────────────────
 .PHONY: focus-tool
@@ -51,12 +58,13 @@ test-unit: build/pomodoro_state_test
 build/pomodoro_state_test: tests/unit/pomodoro_state_test.c $(CHECK_H) build/pomodoro_state.o $(MAKEFILES_USED) | build
 	$(CC) $(CFLAGS) $(TEST_FLAGS) $(LDFLAGS) -o $@ $< build/pomodoro_state.o
 
-# The timer and its options, with a stand-in for Do Not Disturb.
-test-features: build/timer_test
-	$(call run_tests,$<)
+# The timer and its options, with a stand-in for Do Not Disturb, and the
+# tasks, in a database of the test's own.
+test-features: build/timer_test build/task_book_test
+	$(call run_tests,$^)
 	@echo "test-features: ok"
 
-build/timer_test: tests/features/timer_test.m $(CHECK_H) $(APP_OBJS) $(MAKEFILES_USED) | build
+build/timer_test build/task_book_test: build/%: tests/features/%.m $(CHECK_H) $(APP_OBJS) $(MAKEFILES_USED) | build
 	$(link_test)
 
 # The windows built in-process, with light and dark snapshots in dev/snapshots.

@@ -4,8 +4,8 @@
 
 Pomodoro is a small timer for the Pomodoro technique: 25 minutes of work,
 a 5-minute break, and again. Unlike the timer in macOS's Clock, it goes on to
-the break by itself, counts what you have finished, and can keep Do Not
-Disturb on while you work.
+the break by itself, logs what you have finished on a task of the Tasks app,
+and can keep Do Not Disturb on while you work.
 
 ## Quickstart
 
@@ -13,8 +13,10 @@ Disturb on while you work.
 
 - macOS 14 (Sonoma) or later
 - Xcode Command Line Tools: `xcode-select --install`
+- SQLite and pkgconf: `sudo port install sqlite3 pkgconf` with
+  [MacPorts](https://www.macports.org)
 
-**Clone and build.** The app compiles in the shared interface module from
+**Clone and build.** The app compiles in the shared modules from
 `lib/` in the Hermit OS repository:
 
 ```sh
@@ -26,7 +28,7 @@ make install
 | Command | What it does |
 |---|---|
 | `make` | build `Pomodoro.app` in this folder |
-| `make run` | build, then launch |
+| `make run` | build, then launch on made-up tasks, not yours |
 | `make install` | build, then install to `~/Applications` |
 | `make test` | release checks; none touches your options or Do Not Disturb |
 | `make clean` | remove `build/` and the bundle |
@@ -35,7 +37,9 @@ See [BUILD.md](docs/BUILD.md) for the toolchain and the test targets.
 
 ## First run
 
-Open **Pomodoro** from `~/Applications` and press **Start**, or Return.
+Open **Pomodoro** from `~/Applications` and press **Start**, or Return. If you use Tasks, choose above it what you
+are working on; without Tasks there is no such menu, and the timer works the
+same.
 
 It needs no permission until you turn on **Do Not Disturb During Pomodoros**.
 macOS then asks for the **Accessibility** permission, because the app has to
@@ -48,7 +52,7 @@ it has to be given again.
 
 1. Quit Pomodoro, which turns off Do Not Disturb if the app had turned it on,
    and delete `~/Applications/Pomodoro.app`.
-2. To remove the options, the window's position and the permission:
+2. To remove the options, the task chosen, the window's position and the permission:
 
    ```sh
    defaults delete io.camb.hermit.pomodoro
@@ -58,6 +62,8 @@ it has to be given again.
 ## Features
 
 - **Breaks start by themselves** — the next pomodoro waits for you
+- **Knows your tasks** — choose one, and each pomodoro you finish is logged on
+  it; Tasks shows the total
 - **Do Not Disturb while you work** — off again for the break, on pausing and
   on quitting; if you had it on yourself, it stays on
 - **A tomato that turns** — its marks run out as the time does

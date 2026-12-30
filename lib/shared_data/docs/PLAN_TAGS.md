@@ -1,7 +1,7 @@
 # Plan: one tag system for Notes and Tasks (schema 200)
 
 **A historical record.**  The work it plans is done and the schema has moved
-on (now 211): since 201 a task may have no tag, and a note's Tags field has
+on (now 212): since 201 a task may have no tag, and a note's Tags field has
 given way to the `#word` tags of its tag line.  Where this file and the code
 differ, the code, `../README.md` and
 `../../../apps/hermit_db/skill/reference/SCHEMA.md` are right.

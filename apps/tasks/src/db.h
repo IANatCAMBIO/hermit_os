@@ -19,6 +19,8 @@
  *                scheduled_start / scheduled_duration (the day planner)
  *   task_completion  id, task_id, completed_at, occurrence — one row per
  *                completed iteration of a recurring task (recur.h)
+ *   task_pomodoro  the pomodoros worked on a task: Pomodoro writes it,
+ *                shared_pomodoro.h adds it up
  *   attachments  id, task_id, path, added_at
  *   sync_state   key, value
  *   tags         id, name (UNIQUE, compared case-insensitively; never

@@ -31,7 +31,7 @@ import urllib.parse
 # ---------------------------------------------------------------------------
 
 APPLICATION_ID = 0x43414D42           # PRAGMA application_id, "CAMB"
-SCHEMA_VERSION = 211                  # PRAGMA user_version
+SCHEMA_VERSION = 212                  # PRAGMA user_version
 BUSY_TIMEOUT_MS = 5000
 
 ENV_VAR = "HERMIT_SHARED_DB"

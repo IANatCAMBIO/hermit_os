@@ -81,6 +81,7 @@
 
 #include "check.h"
 
+#include "shared_pomodoro.h"
 #include "cleanup.h"
 #include "core_views.h"
 #include "task_config.h"
@@ -2582,7 +2583,7 @@ check_tags(TaskApp *app, NSString *dir)
         check([[editor tokenField:field shouldAddObjects:@[@"UI CHECK TAG"] atIndex:3] count] == 0,
               "tags: a tag the task carries is not added twice");
         check(snapshot(editor_win, dir, @"editor-tags"), "tags: snapshot, the editor's tag field");
-        NSTextField *done_line = [(NSObject *)editor valueForKey:@"completed_label"];
+        NSTextField *done_line = [(NSObject *)editor valueForKey:@"history_label"];
         check(done_line.hiddenOrHasHiddenAncestor &&
               find_button(editor_win.contentView, @"Favorite") == nil,
               "editor: no completion line for a task never completed, and no Favorite box");
@@ -2591,10 +2592,16 @@ check_tags(TaskApp *app, NSString *dir)
          * the status; that line is always there, so the window keeps its
          * height. */
         CGFloat open_h = NSHeight(editor_win.frame);
+        for (int i = 0; i < 3; i++) {
+            shared_pomodoro_add(app->db->shared, tagged, 1000 + i, 1500);
+        }
+        tasks_editor_refresh_all();
+        check_spin(0.2);
+        check_str(done_line.stringValue, @"3 pomodoros, 1h 15m", @"editor: what was worked on the task with Pomodoro");
         task_db_task_set_status(app->db, tagged, TASK_STATUS_DONE);
         tasks_editor_refresh_all();
         check_spin(0.2);
-        check(!done_line.hiddenOrHasHiddenAncestor && [done_line.stringValue hasPrefix:@"Completed "] && NSHeight(editor_win.frame) == open_h,
+        check(!done_line.hiddenOrHasHiddenAncestor && [done_line.stringValue hasPrefix:@"3 pomodoros, 1h 15m · Completed "] && NSHeight(editor_win.frame) == open_h,
               "editor: a Done task shows when it was completed, beside the priority flag");
         check(snapshot(editor_win, dir, @"editor-completed"), "editor: snapshot, a completed task");
         task_db_task_set_status(app->db, tagged, TASK_STATUS_NEW);

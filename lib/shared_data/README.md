@@ -5,10 +5,11 @@ row in `tasks`; a `note_task` row links it to the note it was written in.
 This directory holds the module the apps compile in, `src/shared_db.[ch]`,
 which is the only place that:
 
-- defines the schema (version 211: ONE set of tags both apps organise
+- defines the schema (version 212: ONE set of tags both apps organise
   everything by — no folders, no lists — Tasks' tables with `cal_task`,
   its scheduled sessions' calendar events, and `task_completion`, a
-  recurring task's completed iterations, Notes' tables, the view and the
+  recurring task's completed iterations, and `task_pomodoro`, the
+  pomodoros worked on a task, Notes' tables, the view and the
   triggers that keep the tag rules for every writer (the `Action Items`
   tag of a Notes item, the `Recurring` tag of a recurring task),
   `note_task`, `shared_settings` (the backup policy, and the calendar
@@ -20,9 +21,9 @@ which is the only place that:
   `browser_history`, `browser_site` (each site's zoom, ad blocking and
   camera, microphone, screen-sharing and pop-up permissions), `browser_address` and `browser_card`);
 - stamps a new file (`PRAGMA application_id = 0x43414D42` "CAMB",
-  `PRAGMA user_version = 211`) and refuses, untouched, every other file —
+  `PRAGMA user_version = 212`) and refuses, untouched, every other file —
   an old `tasks.db` or `notes.db` is never opened by mistake;
-- migrates a shared file at an older version (100, 200 to 210) in place when
+- migrates a shared file at an older version (100, 200 to 211) in place when
   an app opens it read-write: a verified backup first, then ONE transaction,
   step by step to the present version.  The step from 100 turns every list,
   list group, folder and `#word` tag into a shared tag, rebuilds `tasks` and
@@ -187,12 +188,13 @@ shared_db_close(worker);
 shared_db_close(db);
 ```
 
-Every function's contract is documented in `src/shared_db.h`. Three smaller
+Every function's contract is documented in `src/shared_db.h`. Four smaller
 files build on it:
 `src/shared_query.h` (statements that log their failures, and transactions
 that join one already open), `src/shared_tags.h` (the tags Notes and
-Tasks share) and `src/shared_attachments.h` (tasks' attachments follow the
-files that Files moves). `src/shared_config.h` is the settings file each of the two
+Tasks share), `src/shared_attachments.h` (tasks' attachments follow the
+files that Files moves) and `src/shared_pomodoro.h` (the pomodoros worked on
+tasks). `src/shared_config.h` is the settings file each of the two
 keeps; `src/shared_loop.h` gives plain C timers and background work,
 `src/shared_lock.h` is the lock that allows one running copy, and
 `src/shared_socket.h` the Unix sockets Browser and Vault talk over;

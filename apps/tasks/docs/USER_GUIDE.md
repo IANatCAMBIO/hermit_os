@@ -55,6 +55,9 @@ row says what it is tagged.
   none to begin with. Tasks you already have are not changed, and a tag can
   still be taken off a new task in its editor. Action items written in
   Notes do not get them.
+- Below the due date the editor says how many **pomodoros** were worked on the
+  task and its subtasks with the Pomodoro app, and how long that was, such as
+  "3 pomodoros, 1h 15m"; and when the task was completed.
 - **Save +1**, beside Save in the editor, saves the task and opens a new
   one with the same tags in its place (exactly those: the default tags are
   not added, and a repeating task's Recurring tag is not carried over).

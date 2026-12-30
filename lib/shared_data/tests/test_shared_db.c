@@ -14,6 +14,7 @@
 #define _DARWIN_C_SOURCE
 
 #include "shared_attachments.h"
+#include "shared_pomodoro.h"
 #include "shared_config.h"
 #include "shared_db.h"
 #include "shared_tags.h"
@@ -130,7 +131,10 @@ exec_on(sqlite3 *sq, const char *sql)
 /* What turns a file made at the current version back into one of version
  * 207 and before: no Browser tables (their triggers go with them) and no
  * browser change_rev row.                                                 */
+#define TASKS_BEFORE_212 \
+    "DROP TABLE task_pomodoro;"
 #define BROWSER_BEFORE_211 \
+    TASKS_BEFORE_212 \
     "ALTER TABLE browser_site DROP COLUMN camera;" \
     "ALTER TABLE browser_site DROP COLUMN microphone;" \
     "ALTER TABLE browser_site DROP COLUMN screen;" \
@@ -380,8 +384,8 @@ test_open_new(void)
     CHECK(query_i64(db, "SELECT next FROM action_uid_seq WHERE id = 1") == 1,
           "action_uid_seq seeded");
     CHECK(query_i64(db, "SELECT COUNT(*) FROM sqlite_master WHERE type ="
-                        " 'trigger' AND name LIKE 'change_rev_%'") == 39,
-          "change_rev triggers: 3 on each of 13 tables");
+                        " 'trigger' AND name LIKE 'change_rev_%'") == 42,
+          "change_rev triggers: 3 on each of 14 tables");
     static const char *const gone[] = {
         "lists", "list_groups", "folders", "task_tag_names",
         "trash_folder_ids", "action_items_ctx", "idx_tasks_list",
@@ -3634,6 +3638,55 @@ test_attachments_moved(void)
 }
 
 /*
+ * test_pomodoros — logged on a task, added up with its subtasks', gone with
+ * it; and schema 212 gives a file at 211 the table, keeping its tasks.
+ */
+static void
+test_pomodoros(void)
+{
+    char *path = tpath("pomodoros.db"), *err = NULL;
+    shared_db *db = shared_db_open(path, NULL);
+    shared_db_findings f = { 0 };
+    int64_t seconds = -1;
+
+    CHECK(db != NULL, "create pomodoros.db");
+    if (db != NULL) {
+        exec_db(db, "INSERT INTO tasks (id, title) VALUES (1, 't'), (3, 'other');"
+                    "INSERT INTO tasks (id, title, parent_id) VALUES (2, 's', 1);");
+        CHECK(shared_pomodoro_total(db, 1, &seconds) == 0 && seconds == 0, "none yet");
+        int64_t before = rev_of(db, SHARED_DB_REV_TASKS);
+        CHECK(shared_pomodoro_add(db, 1, 1000, 1500) && shared_pomodoro_add(db, 2, 2000, 1500)
+              && shared_pomodoro_add(db, 3, 3000, 1500), "three are logged");
+        CHECK(rev_of(db, SHARED_DB_REV_TASKS) > before, "which raises the tasks revision");
+        CHECK(shared_pomodoro_total(db, 1, &seconds) == 2 && seconds == 3000, "a task's, with its subtask's");
+        CHECK(shared_pomodoro_total(db, 2, &seconds) == 1 && seconds == 1500, "the subtask's alone");
+        CHECK(!shared_pomodoro_add(db, 99, 1, 1500), "none on a task that is not there");
+        CHECK(!shared_pomodoro_add(db, 1, 1, 0), "none without work");
+        exec_db(db, "DELETE FROM tasks WHERE id = 3");
+        CHECK(query_i64(db, "SELECT COUNT(*) FROM task_pomodoro") == 2, "they go with their task");
+        shared_db_close(db);
+
+        raw_exec(path, TASKS_BEFORE_212 "PRAGMA user_version = 211;");
+        db = shared_db_open_existing(path, &err);
+        CHECK(db != NULL, "migrate 211: %s", err ? err : "?");
+        free(err);
+    }
+    if (db != NULL) {
+        CHECK(query_i64(db, "PRAGMA user_version") == SHARED_DB_SCHEMA_VERSION
+              && query_i64(db, "SELECT COUNT(*) FROM tasks") == 2, "migrated from 211: the tasks kept");
+        CHECK(shared_pomodoro_add(db, 1, 1000, 1500) && shared_pomodoro_total(db, 1, &seconds) == 1,
+              "migrated from 211: a pomodoro can be logged");
+        CHECK(query_i64(db, "SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'change_rev_task_pomodoro_%'"
+                            " OR name = 'idx_task_pomodoro_task'") == 4,
+              "migrated from 211: the triggers and the index are there");
+        CHECK(shared_db_check(db, 1, &f, NULL) == 0 && f.count == 0, "migrated from 211: the file checks clean");
+    }
+    free(path);
+    shared_db_findings_free(&f);
+    shared_db_close(db);
+}
+
+/*
  * main — run every test against $SHARED_DB_TEST_DIR.
  *
  * Inputs:  none (environment: SHARED_DB_TEST_DIR, a dev/test directory).
@@ -3682,6 +3735,7 @@ main(void)
     test_tags();
     test_config();
     test_attachments_moved();
+    test_pomodoros();
     test_stress();
     if (failures != 0) {
         fprintf(stderr, "%d check(s) failed\n", failures);

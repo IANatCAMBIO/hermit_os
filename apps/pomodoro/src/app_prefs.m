@@ -7,6 +7,7 @@ NSString *const app_prefs_changed = @"app_prefs_changed";
 
 static NSString *const pref_do_not_disturb = @"do_not_disturb";
 static NSString *const pref_ticking = @"ticking";
+static NSString *const pref_task = @"task";
 
 /*
  * set — store an option and say so.
@@ -48,4 +49,18 @@ void
 app_prefs_set_ticking(BOOL on)
 {
     set(pref_ticking, on);
+}
+
+/* app_prefs_task — see app_prefs.h. */
+int64_t
+app_prefs_task(void)
+{
+    return [NSUserDefaults.standardUserDefaults integerForKey:pref_task];
+}
+
+/* app_prefs_set_task — see app_prefs.h. */
+void
+app_prefs_set_task(int64_t ident)
+{
+    [NSUserDefaults.standardUserDefaults setInteger:ident forKey:pref_task];
 }

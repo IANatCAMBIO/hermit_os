@@ -147,6 +147,8 @@ Compared with Reminders:
 - **One database, looked after in one place** — its integrity checks and
   daily verified backups are Hermit OS Database Manager's (`../hermit_db`), the
   same for Notes
+- **Time spent** — choose a task in [Pomodoro](../pomodoro), and its editor
+  shows the pomodoros worked on it.
 - **Recurring tasks that are never "done"** — ticking one completes an
   iteration: it is logged in the task, and the due date moves to the next
   occurrence. Every repeating task carries the 🔄 Recurring tag, so the

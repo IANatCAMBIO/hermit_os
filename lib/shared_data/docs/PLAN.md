@@ -1,7 +1,7 @@
 # Shared Notes + Tasks database: plan and contract
 
 **A historical record.**  The work it plans is done and the schema has moved
-on (now 211).  Where this file and the code differ, the code,
+on (now 212).  Where this file and the code differ, the code,
 `../README.md` and `../../../apps/hermit_db/skill/reference/SCHEMA.md` are
 right.
 

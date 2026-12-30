@@ -227,7 +227,7 @@ be put into any app.
 - The seed tool and the tests create their scratch database with
   `shared_db_open`; the app itself opens an existing one only
   (`shared_db_open_existing`), as Tasks does, because Hermit OS Database
-  Manager owns the file. Browser needs schema 211 (`browser_bookmark` as a
+  Manager owns the file. Browser needs schema 211 or later (`browser_bookmark` as a
   tree: a folder is a row with no URL, every row names its parent; and
   `browser_site`'s camera, microphone, screen and popups permission
   columns); opening an older database migrates it in place (a 209 file's

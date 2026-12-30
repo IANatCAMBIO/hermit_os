@@ -4,6 +4,7 @@ The full reference. See [README.md](../README.md) to install it and
 [BUILD.md](BUILD.md) to build it.
 
 - [The timer](#the-timer)
+- [Tasks](#tasks)
 - [Do Not Disturb](#do-not-disturb)
 - [Sounds](#sounds)
 - [Commands](#commands)
@@ -30,6 +31,24 @@ phase that ran out during sleep ends when the Mac wakes; the time slept beyond
 that is dropped, so the break that follows a pomodoro is a full one.
 
 Closing the window quits the app.
+
+## Tasks
+
+The menu above **Start** lists the open tasks and subtasks of the Tasks app:
+those In Progress first, then the New ones, each by due date. Choose the one
+you are working on. Each pomodoro that runs to its end is logged on the task
+chosen at that moment, as 25 minutes; one that is reset is not logged. With
+**No Task** nothing is.
+
+Tasks shows the total in the task's editor, such as "3 pomodoros, 1h 15m". A
+task's total includes its subtasks'.
+
+The choice is remembered. A task that is completed or deleted is let go, and
+the menu goes back to No Task. The list is read when the app opens and each
+time it comes to the front.
+
+The tasks are in the shared Hermit OS database, which the Database Manager
+makes. Without that database there is no menu, and the timer works the same.
 
 ## Do Not Disturb
 
@@ -70,9 +89,18 @@ preferences domain `io.camb.hermit.pomodoro`:
 |---|---|
 | `do_not_disturb` | Do Not Disturb During Pomodoros |
 | `ticking` | Ticking Sound |
+| `task` | the task chosen, by its number in the database; 0 for none |
+
+The pomodoros logged are in the shared database, not here, and are in its
+backups.
 
 ## When something goes wrong
 
+- **The menu of tasks is missing**: there is no Hermit OS database, or it
+  cannot be read. If other Hermit OS apps work, this one was probably built at
+  another time: install them all again from the same copy of the repository.
+- **"The pomodoro was not logged on its task"**: the message says why. The
+  timer goes on.
 - **"Accessibility permission needed"**: turn Pomodoro on in System Settings ▸
   Privacy & Security ▸ Accessibility, then choose the option again. If it is on
   there already, the app was probably rebuilt with another signature: remove it

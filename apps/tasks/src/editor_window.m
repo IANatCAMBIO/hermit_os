@@ -5,6 +5,7 @@
 
 #include "cal_sync.h"
 #include "recur.h"
+#include "shared_pomodoro.h"
 #include "task_dates.h"
 #include "task_edit.h"
 #include "task_ops.h"
@@ -611,7 +612,7 @@ mouseDown:(NSEvent *)event
 @property (nonatomic, strong) NSPopover     *date_popover;      /* the open calendar, if any   */
 @property (nonatomic, weak)   NSTextField   *date_popover_field; /* the date field it fills in */
 @property (nonatomic, strong) NSButton      *priority_check;
-@property (nonatomic, strong) NSTextField   *completed_label;
+@property (nonatomic, strong) NSTextField   *history_label;
 @property (nonatomic, strong) NSScrollView  *notes_scroll;
 @property (nonatomic, strong) NSTextView    *notes_view;
 
@@ -890,18 +891,21 @@ build_fields:(NSStackView *)form
     [form setCustomSpacing:tasks_look_form_spacing * 1.2 afterView:tags_row];
     add_row(form, due_row);
 
-    /* When the task was completed, at the left of the line under the status;
-     * hidden for a task never completed (show_completed:).  The flag is
+    /* The pomodoros worked on the task and when it was completed, at the left
+     * of the line under the status; hidden without either (show_history:).  The flag is
      * right-aligned under the status pop-up on the same line. */
-    self.completed_label = [NSTextField labelWithString:@""];
-    self.completed_label.font      = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-    self.completed_label.textColor = NSColor.secondaryLabelColor;
-    self.completed_label.hidden    = YES;
+    self.history_label = [NSTextField labelWithString:@""];
+    self.history_label.font      = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+    self.history_label.textColor = NSColor.secondaryLabelColor;
+    self.history_label.hidden    = YES;
+    self.history_label.lineBreakMode = NSLineBreakByTruncatingTail;
+    [self.history_label setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                                 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
     self.priority_check = [NSButton checkboxWithTitle:@"High Priority" target:self
                                                action:@selector(flag_changed:)];
     self.priority_check.font = [NSFont systemFontOfSize:shared_look_ui_font];
-    NSView *flag_row = row_stack(@[self.completed_label, spacer(), self.priority_check]);
+    NSView *flag_row = row_stack(@[self.history_label, spacer(), self.priority_check]);
     add_row(form, flag_row);
 
     [form setCustomSpacing:tasks_look_form_spacing * 2.5 afterView:flag_row];
@@ -1250,7 +1254,7 @@ show_task:(const Task *)task
     self.priority_check.state = task->priority ? NSControlStateValueOn : NSControlStateValueOff;
     [self show_date:task->due in:self.due_field];
     show_time(self.due_time_field, task->due_time, SHARED_DB_TASK_DUE_TIME_DEFAULT);
-    [self show_completed:task];
+    [self show_history:task];
 
     NSString *notes = tasks_string(task->notes);
     if (![self.notes_view.string isEqualToString:notes]) {
@@ -1519,29 +1523,42 @@ show_count:(int)count in:(NSTextField *)field stepper:(NSStepper *)stepper
 
 
 /*
- * show_completed: — the read-only line saying when the task was last
- * completed: "Completed <date>" while it is Done, "Last completed <date>"
- * once it has been reopened; hidden when it never was.  The window is
+ * show_history: — the read-only line saying what was worked on the task
+ * with Pomodoro, its subtasks included ("3 pomodoros, 1h 15m"), and when it
+ * was last completed: "Completed <date>" while it is Done, "Last completed
+ * <date>" once it has been reopened; hidden without either.  The window is
  * refitted when the line appears or goes.
  *
  * Inputs:
  *   task — the task as stored (borrowed)
  */
 - (void)
-show_completed:(const Task *)task
+show_history:(const Task *)task
 {
     gchar    *when   = task_due_format(task->completed_at);
-    NSString *text   = *when == '\0' ? @"" :
-        [NSString stringWithFormat:@"%@ %@",
-            task->status == TASK_STATUS_DONE ? @"Completed" : @"Last completed",
-            tasks_string(when)];
+    int64_t   seconds;
+    int64_t   worked = shared_pomodoro_total(self.app->db->shared, task->id, &seconds);
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    if (worked > 0) {
+        NSDateComponentsFormatter *length = [[NSDateComponentsFormatter alloc] init];
+        length.allowedUnits = NSCalendarUnitHour | NSCalendarUnitMinute;
+        length.unitsStyle   = NSDateComponentsFormatterUnitsStyleAbbreviated;
+        [parts addObject:[NSString stringWithFormat:@"%lld pomodoro%s, %@", worked, worked == 1 ? "" : "s",
+                                                    [length stringFromTimeInterval:(NSTimeInterval)seconds]]];
+    }
+    if (*when != '\0') {
+        [parts addObject:[NSString stringWithFormat:@"%@ %@",
+            task->status == TASK_STATUS_DONE ? @"Completed" : @"Last completed", tasks_string(when)]];
+    }
+    NSString *text   = [parts componentsJoinedByString:@" · "];
     BOOL      hidden = text.length == 0;
     g_free(when);
 
-    if ([self.completed_label.stringValue isEqualToString:text] &&
-        self.completed_label.hidden == hidden) return;
-    self.completed_label.stringValue = text;
-    self.completed_label.hidden      = hidden;
+    if ([self.history_label.stringValue isEqualToString:text] &&
+        self.history_label.hidden == hidden) return;
+    self.history_label.stringValue = text;
+    self.history_label.toolTip     = text;
+    self.history_label.hidden      = hidden;
     if (self.window.visible) [self refit_animated:NO];
 }
 
@@ -1650,7 +1667,7 @@ save_now
         Task *fresh = task_db_task_get(self.app->db, self.task_id);
         if (fresh != NULL) {
             self.loaded->completed_at = fresh->completed_at;
-            [self show_completed:fresh];
+            [self show_history:fresh];
         }
         task_free(fresh);
     }

@@ -55,7 +55,7 @@ nothing about the system.
 Hermit OS database at `~/Library/Application Support/Hermit OS/shared_data.db`,
 the file Notes and Tasks use. Browser does not create it: if it is
 missing, Browser says so and quits, and Hermit OS Database Manager makes it.
-Browser brings the database to schema 211 (its tables, each site's
+Browser brings the database to schema 212 (its tables, each site's
 permissions among them); Notes, Tasks and Database Manager built before
 that schema refuse the file until they are rebuilt from current sources
 and reinstalled.

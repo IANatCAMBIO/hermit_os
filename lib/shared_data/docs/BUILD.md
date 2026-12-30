@@ -32,7 +32,7 @@ Zero warnings is enforced by `-Werror`.
 
 `lib/make/app.mk`, which every app's Makefile includes, finds the library
 (`SHARED_DATA_DIR`), adds its `src` to the include path and compiles its
-files with the app's own flags.  Notes, Tasks and Audit link all of them
+files with the app's own flags.  Notes, Tasks, Audit and Pomodoro link all of them
 (`$(SHARED_DATA_OBJS)`); the others link `build/shared_db.o` with what else
 they need: Browser and Vault `shared_socket.o`, the Database Manager
 `shared_lock.o`, Files `shared_query.o` and `shared_attachments.o`.  The apps

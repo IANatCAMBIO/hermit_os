@@ -18,7 +18,7 @@ while you work.
 `$HERMIT_SHARED_DB` if set → else the path inside the one-line pointer file
 `~/Library/Application Support/Hermit OS/location` → else
 `~/Library/Application Support/Hermit OS/shared_data.db`.  It is stamped
-(`application_id` 0x43414D42, `user_version` 211 — `SCHEMA_VERSION` in
+(`application_id` 0x43414D42, `user_version` 212 — `SCHEMA_VERSION` in
 `scripts/shared_db.py`, kept equal to the apps') and in WAL mode;
 anything else is refused, with the apps' own messages.  Only Hermit OS
 Database Manager (`hermit_db`, the menu-bar app this skill lives beside)

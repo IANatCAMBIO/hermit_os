@@ -1,7 +1,7 @@
 /*
  * store — Browser's data in the shared Hermit OS database (shared_db.h):
  * bookmarks, history, per-site choices and autofill in the browser_* tables
- * (schema 211), its settings as browser_* keys of shared_settings.  The schema,
+ * (since schema 211), its settings as browser_* keys of shared_settings.  The schema,
  * the stamps, WAL, the location and the backups are the shared module's;
  * this is the one place Browser spells its SQL.
  *

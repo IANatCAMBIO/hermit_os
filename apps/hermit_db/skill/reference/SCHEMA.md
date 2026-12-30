@@ -1,4 +1,4 @@
-# The shared database, schema version 211
+# The shared database, schema version 212
 
 One SQLite file shared by Notes, Tasks and Browser; Audit keeps four
 settings in it.  The DDL lives in exactly one
@@ -14,7 +14,7 @@ revisions · Views · Triggers · Indexes · Ownership · Invariants
 | what | value |
 |---|---|
 | `PRAGMA application_id` | `0x43414D42` (1128353090, "CAMB") |
-| `PRAGMA user_version` | `211` (one set of tags for both apps; no folders, no lists; since 201 a task may carry no tag; since 206 a recurring task is never Done — its iterations are logged in `task_completion`; since 207 a schedule is a count of days, weeks, months or years from the due date, every occurrence due at 08:00; since 208 the Browser app's bookmarks, history and per-site choices are here too; since 209 its autofill addresses and cards; since 210 its bookmarks are a tree of folder rows; since 211 each site's camera, microphone, screen-sharing and pop-up permissions.  An app opening a file at an older version read-write migrates it in place: a verified backup first, then one transaction — see "The migration from 100" and the steps after it) |
+| `PRAGMA user_version` | `212` (one set of tags for both apps; no folders, no lists; since 201 a task may carry no tag; since 206 a recurring task is never Done — its iterations are logged in `task_completion`; since 207 a schedule is a count of days, weeks, months or years from the due date, every occurrence due at 08:00; since 208 the Browser app's bookmarks, history and per-site choices are here too; since 209 its autofill addresses and cards; since 210 its bookmarks are a tree of folder rows; since 211 each site's camera, microphone, screen-sharing and pop-up permissions; since 212 the pomodoros worked on a task.  An app opening a file at an older version read-write migrates it in place: a verified backup first, then one transaction — see "The migration from 100" and the steps after it) |
 | journal mode | WAL (persistent; `-wal` and `-shm` sidecars live beside the file) |
 | default path | `~/Library/Application Support/Hermit OS/shared_data.db` |
 | path resolution | `$HERMIT_SHARED_DB` → the one-line pointer file `~/Library/Application Support/Hermit OS/location` → the default |
@@ -204,6 +204,14 @@ had no due date).  Newest last by id.  Index `idx_task_completion_task
 (task_id)`.  Written by Tasks when a recurring task is completed; the
 rows go with the task.  Read-only for scripts.
 
+### task_pomodoro — the pomodoros worked on a task
+
+`id` INTEGER PK · `task_id` → tasks(id) ON DELETE CASCADE · `ended_at`
+INTEGER NOT NULL (unix seconds) · `seconds` INTEGER NOT NULL, CHECK > 0 (the
+work in it).  Index `idx_task_pomodoro_task(task_id)`.  Written by Pomodoro
+when a pomodoro ends with a task chosen; Tasks shows a task's total, its
+subtasks' included.  The rows go with the task.  Read-only for scripts.
+
 ### sync_state
 
 `key` TEXT PK · `value` TEXT — Tasks' own key/value state.  Not for
@@ -365,9 +373,9 @@ only names of exactly the backup shape.
 ## Change revisions: change_rev
 
 `change_rev(name TEXT PK, rev INTEGER NOT NULL)` holds three rows,
-`'tasks'`, `'notes'` and `'browser'`.  39 triggers `change_rev_<table>_{ins,upd,del}` (none on `note_file`, `cal_task`, `cal_note`) add 1 on
+`'tasks'`, `'notes'` and `'browser'`.  42 triggers `change_rev_<table>_{ins,upd,del}` (none on `note_file`, `cal_task`, `cal_note`) add 1 on
 every INSERT / UPDATE / DELETE: to `'tasks'` for `tasks`, `attachments`,
-`note_task`, `task_tags`, `task_completion`; to `'notes'` for `notes`, `note_tags`; to BOTH
+`note_task`, `task_tags`, `task_completion`, `task_pomodoro`; to `'notes'` for `notes`, `note_tags`; to BOTH
 for `tags` (an emoji set in one app redraws the other); to `'browser'` for
 `browser_bookmark`, `browser_history`, `browser_site`, `browser_address`,
 `browser_card`.  They fire for
@@ -436,7 +444,7 @@ recurring task revived: tagged `Recurring` again.
 = 0`, `idx_note_tags_tag(tag_id, note_id)`,
 `idx_task_tags_tag(tag_id, task_id)`, `idx_note_task_note(note_id)`,
 `idx_note_file_note(note_id)`, `idx_cal_note_note(note_id)`,
-`idx_task_completion_task(task_id)`,
+`idx_task_completion_task(task_id)`, `idx_task_pomodoro_task(task_id)`,
 `idx_browser_bookmark_parent(parent_id, position)`,
 `idx_browser_history_last(last_visit)`, plus
 the automatic ones for UNIQUE/PK constraints.
@@ -448,6 +456,7 @@ the automatic ones for UNIQUE/PK constraints.
 | notes, note_tags, note_file, action_uid_seq | Notes (and `notes_lib.py`) |
 | attachments | Tasks; Files corrects `path` when it moves or renames an attached file or a folder it is in |
 | sync_state, cal_task, task_completion | Tasks |
+| task_pomodoro | Pomodoro |
 | task_tags | Tasks; Notes (and `notes_lib.py`) gives a new item's task its note's tags, and its live tasks the tags the note gains and loses after; the schema gives `Action Items` and `Recurring` |
 | tags | both (a tag's emoji from either; each app its own favorite flag) |
 | tasks: `title` ↔ line text, `status = 2` ↔ struck, `due` ↔ `due <date>` | SHARED, two-way |
@@ -511,7 +520,7 @@ or the Trash should handle.
 Version 100 kept notes in a tree of folders and tasks in lists (in list
 groups), with Notes' `#word` tags in a table of their own.  The first
 read-write open by an app (or `shared_db_open`) takes it to 200 (the
-steps below), then on through every later migration to 211:
+steps below), then on through every later migration to 212:
 
 1. A verified backup into the backup folder — no backup, no migration.
 2. Foreign keys off, then ONE `BEGIN IMMEDIATE` transaction.
@@ -610,3 +619,8 @@ bookmarks filed under the deepest.  Its index and triggers are recreated.
 211: `browser_site` gains `camera`, `microphone`, `screen` and `popups`
 (INTEGER, default 0 = the default for every site, CHECK 0..3).  Every
 existing row keeps its other columns.  Nothing else changes.
+
+## The migration from 211
+
+212: `task_pomodoro` is created, empty, with its index and triggers.
+Nothing else changes.
