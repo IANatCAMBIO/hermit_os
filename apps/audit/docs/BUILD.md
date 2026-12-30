@@ -121,7 +121,7 @@ src/
     audit_view, audit_pane   the audit in the window; its list
     main_window, finding_pane, event_pane, settings_window
     setup, setup_row     the setup checklist: what is in place; a line of it
-    notice, app_prefs
+    app_prefs
   identity.h, look.h     names; sizes and timings
 resources/               Info.plist, the icon, the menu bar's (the same,
                          cropped to its edges, 128 px), the helper's entitlement and launchd job

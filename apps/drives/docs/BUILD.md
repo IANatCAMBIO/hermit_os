@@ -122,7 +122,6 @@ src/
   drive_pane           its list
   activity_window      Activity, with graph_view's graphs
   settings_window      Settings
-  stuck_notice         the notification
 resources/
   Info.plist, extension_info.plist   bundle metadata (names and versions stamped by make)
   extension.entitlements             the extension's sandbox

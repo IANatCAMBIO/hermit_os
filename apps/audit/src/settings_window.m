@@ -4,7 +4,7 @@
 #import "settings_window.h"
 
 #import "app_prefs.h"
-#import "notice.h"
+#import "shared_notice.h"
 #import "setup_row.h"
 #import "shared_login_item.h"
 #import "shared_ui.h"
@@ -198,7 +198,7 @@ act:(setup_step *)step
         self.review();
         break;
     case setup_action_ask_notices:
-        notice_ask(answered);
+        shared_notice_ask(answered);
         break;
     case setup_action_notices:
         [workspace openURL:[NSURL URLWithString:notices_pane]];

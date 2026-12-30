@@ -1,4 +1,5 @@
 #import "util.h"
+#import "shared_subprocess.h"
 #import "shared_ui.h"
 #import "shared_tool_panel.h"
 #import "git_info.h"
@@ -374,31 +375,17 @@ files_has_full_disk_access(void)
 }
 
 /*
- * files_run_tool — runs a command-line tool and waits for it, up to timeout.
+ * files_run_tool — shared_subprocess_data, for the tools Files asks.
  * Inputs/output are documented in util.h.
  */
 BOOL
 files_run_tool(NSString *tool, NSArray<NSString *> *args, double timeout, NSData **out)
 {
-    NSTask *task        = [[NSTask alloc] init];
-    task.executableURL  = [NSURL fileURLWithPath:tool];
-    task.arguments      = args;
-    task.standardInput  = NSFileHandle.fileHandleWithNullDevice;
-    task.standardError  = NSFileHandle.fileHandleWithNullDevice;
-    NSPipe *pipe        = [NSPipe pipe];
-    task.standardOutput = pipe;
-    if (![task launchAndReturnError:nil]) return NO;
-    if (timeout > 0) {
-        /* Terminating the tool closes its end of the pipe, ending the read. */
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC)),
-                       dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-            if (task.running) [task terminate];
-        });
-    }
-    NSData *data = [pipe.fileHandleForReading readDataToEndOfFile];
-    [task waitUntilExit];
+    int status = -1;
+    NSData *data = shared_subprocess_data(tool, args, nil, timeout, nil, NULL, NULL, &status);
+
     if (out) *out = data;
-    return task.terminationStatus == 0;
+    return status == 0;
 }
 
 /*

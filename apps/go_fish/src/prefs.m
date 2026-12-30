@@ -12,7 +12,7 @@ atomic_int g_hotkey_modifier = 0;
 /* Quick-switch delay in milliseconds: 75, 100 (default), or 150. */
 atomic_int g_quick_switch_delay_ms = 100;
 
-/* 1 = show the focus (eyeball) button on each grid tile (default on). */
+/* 1 = show the focus button on each grid tile (default on). */
 atomic_int g_show_focus_button = 1;
 
 /* 1 = show the ⊞ tile button on each grid tile (default on). */

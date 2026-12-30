@@ -266,15 +266,26 @@ pause_unless_stopped(NSTimeInterval seconds, BOOL (^should_stop)(void))
 }
 
 /*
- * shared_claude_ask — see shared_claude.h.
+ * ask — put a question to Claude Code.
+ *
+ * Inputs:
+ *   role, prompt, should_stop, error — as for shared_claude_ask
+ *   model   — which Claude; nil for the user's own choice
+ *   timeout — seconds to wait for an answer
+ *   read    — given what it printed, which may be nil, and its exit status;
+ *             gives the answer in it, or nil if there is none
+ *
+ * Output:
+ *   the answer, or nil on failure.
  */
-NSArray *
-shared_claude_ask(NSString *role, NSString *prompt, BOOL (^should_stop)(void), NSString **error)
+static id
+ask(NSString *role, NSString *prompt, NSString *model, NSTimeInterval timeout, BOOL (^should_stop)(void),
+    id (^read)(NSString *printed, int status), NSString **error)
 {
     NSString *claude = shared_claude_path();
     NSString *answer, *problems = nil;
     BOOL timed_out = NO;
-    NSArray *parsed = nil;
+    id parsed = nil;
 
     if (claude == nil) {
         *error = [NSString stringWithFormat:@"Claude Code is not installed, or %@ could not find it. Install it from "
@@ -296,8 +307,9 @@ shared_claude_ask(NSString *role, NSString *prompt, BOOL (^should_stop)(void), N
      * but it stops Claude Code reading the keychain, which is where the
      * sign-in lives.
      */
-    NSArray<NSString *> *direct = @[ @"-p", @"--safe-mode", @"--tools", @"", @"--no-session-persistence",
-                                     @"--system-prompt", role ];
+    NSArray<NSString *> *direct = [@[ @"-p", @"--safe-mode", @"--tools", @"", @"--no-session-persistence",
+                                      @"--system-prompt", role ]
+        arrayByAddingObjectsFromArray:model != nil ? @[ @"--model", model ] : @[]];
     /*
      * The fallback attempt also records Claude Code's own debug output, which
      * is where the reason behind a refused credential shows up. It goes to a
@@ -356,7 +368,7 @@ shared_claude_ask(NSString *role, NSString *prompt, BOOL (^should_stop)(void), N
         for (NSArray *attempt in attempts) {
             int status = -1;
 
-            answer = shared_subprocess_run(attempt[0], attempt[1], prompt, answer_timeout,
+            answer = shared_subprocess_run(attempt[0], attempt[1], prompt, timeout,
                                  should_stop, &problems, &timed_out, &status);
             [report appendFormat:@"\n--- ran: %@ %@\nexit %d%@\n--- stdout ---\n%@\n"
                                   "--- stderr ---\n%@\n",
@@ -370,15 +382,15 @@ shared_claude_ask(NSString *role, NSString *prompt, BOOL (^should_stop)(void), N
             if (timed_out) {
                 NSString *log = log_write(report);
 
-                *error = [NSString stringWithFormat:@"Claude Code was still working after %g minutes, "
+                *error = [NSString stringWithFormat:@"Claude Code had not answered after %g min, "
                                                      "so %@ stopped waiting.%@%@",
-                                                    answer_timeout / 60.0, shared_ui_app_name(), quoted(problems),
+                                                    timeout / 60.0, shared_ui_app_name(), quoted(problems),
                                                     log != nil ? [NSString stringWithFormat:
                                                         @"\n\nWhat it printed was written to %@", log]
                                                                : @""];
                 return nil;
             }
-            parsed = shared_claude_json_array(answer);
+            parsed = read(answer, status);
             if (parsed != nil) {
                 break;
             }
@@ -395,11 +407,37 @@ shared_claude_ask(NSString *role, NSString *prompt, BOOL (^should_stop)(void), N
         NSString *hint = signin_hint(claude, trace, report);
         NSString *log = log_write(report);
 
-        *error = [NSString stringWithFormat:@"Claude Code did not give the list %@ asked for.%@%@%@", shared_ui_app_name(), hint, trace,
+        *error = [NSString stringWithFormat:@"Claude Code did not give the answer %@ asked for.%@%@%@", shared_ui_app_name(), hint, trace,
                                             log != nil ? [NSString stringWithFormat:
                                                 @"\n\nThe full exchange was written to %@", log]
                                                        : @""];
         return nil;
     }
     return parsed;
+}
+
+/*
+ * shared_claude_ask — see shared_claude.h.
+ */
+NSArray *
+shared_claude_ask(NSString *role, NSString *prompt, BOOL (^should_stop)(void), NSString **error)
+{
+    return ask(role, prompt, nil, answer_timeout, should_stop, ^id(NSString *printed, int status) {
+        return shared_claude_json_array(printed);
+    }, error);
+}
+
+/*
+ * shared_claude_text — see shared_claude.h.
+ */
+NSString *
+shared_claude_text(NSString *role, NSString *prompt, NSString *model, NSTimeInterval timeout, NSString **error)
+{
+    return ask(role, prompt, model, timeout, nil, ^id(NSString *printed, int status) {
+        NSString *text =
+            [printed stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+
+        /* It prints what went wrong too, but then does not exit with 0. */
+        return status == 0 && text.length > 0 ? text : nil;
+    }, error);
 }

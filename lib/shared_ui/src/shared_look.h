@@ -1,5 +1,5 @@
 /* ===========================================================================
- * shared_look.h — the look Notes and Tasks share: the sizes and colours of
+ * shared_look.h — the look the apps share: the sizes and colours of
  * the interface elements both apps build the same way (shared_ui.h,
  * shared_tool_panel.h), defined ONCE here so the two cannot drift.
  *

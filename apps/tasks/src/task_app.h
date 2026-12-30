@@ -30,7 +30,7 @@
  *   changed_l      — listeners for a FULL refresh (sidebar + task pane +
  *                    open editors): lists created, renamed or deleted.
  *   tasks_l        — listeners for the LIGHTER event, the task pane only.
- *                    Editor saves and subtask/attachment edits use it —
+ *                    Editor saves and subtask edits use it —
  *                    they can never change the sidebar.
  *   notes_l        — listeners for a change to Notes' data made elsewhere
  *                    (a note renamed): only what Tasks shows of notes —

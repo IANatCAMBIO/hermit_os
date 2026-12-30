@@ -14,8 +14,8 @@
 /* CFBundleIdentifier. */
 #define TASKS_BUNDLE_ID "io.camb.hermit.tasks"
 
-/* The folder under ~/Library/Application Support that holds the ini and the
- * attachments.  Renaming it moves none of them: move the folder by hand. */
+/* The folder under ~/Library/Application Support that holds the ini.
+ * Renaming it does not move that: move the folder by hand. */
 #define TASKS_DATA_DIR_NAME "Hermit OS/tasks"
 
 /* The app's icon in the bundle's Resources, built from

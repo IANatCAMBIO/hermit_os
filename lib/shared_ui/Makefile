@@ -1,4 +1,4 @@
-# shared_ui — the AppKit elements Notes and Tasks share (compiled into each
+# shared_ui — the AppKit elements the apps share (compiled into each
 # app from SHARED_UI_DIR; see docs/BUILD.md)
 #
 #   make          compile every src/*.m to build/ (what the apps do, so a
@@ -16,7 +16,8 @@ DEPLOY_TARGET = 14.0
 CFLAGS  = -fobjc-arc -O2 -Wall -Wextra -Werror -Werror=unguarded-availability \
           -mmacosx-version-min=$(DEPLOY_TARGET) -I src -MMD -MP -Wno-unused-parameter
 LDFLAGS = -mmacosx-version-min=$(DEPLOY_TARGET) -framework Cocoa \
-          -framework UniformTypeIdentifiers -framework EventKit -framework Carbon
+          -framework UniformTypeIdentifiers -framework EventKit -framework Carbon \
+          -framework UserNotifications
 
 SRCS     = $(wildcard src/*.m)
 OBJS     = $(patsubst src/%.m,build/%.o,$(SRCS))

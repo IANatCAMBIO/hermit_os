@@ -82,7 +82,7 @@ and cannot explain it, do not re-establish the baseline.
 The signature is made by a key that never leaves this Mac's Secure Enclave,
 and that it uses only when you confirm. The first baseline makes the key, and
 the helper then trusts that one alone. Only root can make it trust another:
-`make forget-key`, after which you quit Audit and open it again.
+`make forget-key`.
 
 ## Changes, and Activity
 
@@ -368,6 +368,5 @@ can write.
   The advice there is so far is kept.
 - **"The System Baseline was altered or removed"**: if you restored or
   replaced the database, look through **Baseline** and establish it again. If the
-  key is gone with it, first run `make forget-key`, quit Audit and open it
-  again. If you did neither,
-  something else did.
+  key is gone with it, first run `make forget-key`. If you did
+  neither, something else did.

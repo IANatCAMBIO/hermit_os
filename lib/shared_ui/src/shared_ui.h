@@ -1,5 +1,5 @@
 /*
- * shared_ui — the AppKit helpers Notes and Tasks share, so each exists
+ * shared_ui — the AppKit helpers the apps share, so each exists
  * exactly once: colours from shared_look.h, glyphs, images at their
  * display size, the dialogs (shared_tool_panel.h), the file picker, status
  * labels, the apps' text size, the table that selects on mouse-down and

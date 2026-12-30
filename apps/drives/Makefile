@@ -6,7 +6,7 @@ HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 IDENT       = DRIVES
 FRAMEWORKS  = Cocoa FileProvider Security ServiceManagement UniformTypeIdentifiers UserNotifications
 SHARED_UI   = shared_ui shared_tool_panel shared_settings shared_commands shared_menus shared_subprocess \
-              shared_list_pane shared_menu_bar
+              shared_list_pane shared_menu_bar shared_notice
 BUILD_CHECK = codesign --verify --strict $(EXT_BUNDLE) && plutil -lint $(EXT_CONTENTS)/Info.plist >/dev/null
 include $(HERMIT_ROOT)/lib/make/app.mk
 

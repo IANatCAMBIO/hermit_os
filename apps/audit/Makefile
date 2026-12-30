@@ -18,7 +18,7 @@ FRAMEWORKS    = Cocoa LocalAuthentication Security ServiceManagement UniformType
 PKGS          = sqlite3
 STATIC_SQLITE = 1
 SHARED_UI     = shared_ui shared_tool_panel shared_settings shared_commands shared_menus shared_list_pane \
-                shared_menu_bar shared_subprocess shared_claude shared_progress
+                shared_menu_bar shared_subprocess shared_claude shared_progress shared_notice
 # macOS kills a program with the helper's entitlement that an Apple
 # Development certificate signed without a provisioning profile.
 SIGN_AS       = Audit Dev
@@ -96,8 +96,11 @@ uninstall-helper:
 	sudo rm -f "$(HELPER_JOB)" "$(HELPER_PATH)"
 	sudo rm -rf "$(HELPER_DIR)"
 
+# The helper tells Audit which key it trusts when Audit connects, so it is
+# started again: Audit then connects anew by itself.
 forget-key:
 	sudo rm -f "$(HELPER_DIR)/$(HELPER_KEY)"
+	-@sudo launchctl kickstart -k system/$(HELPER_ID)
 
 # ── Tests ─────────────────────────────────────────────────────────────────
 # None is root, asks for Touch ID or touches the helper that is installed: the

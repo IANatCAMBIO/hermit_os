@@ -233,7 +233,7 @@ setup_look(NSURL *app, monitor *watcher, void (^done)(setup_facts *facts))
             facts.confirm_problem = error.localizedDescription ?: @"macOS cannot ask for either.";
         }
         facts.at_login = shared_login_item_state() == NSControlStateValueOn;
-        notice_look(^(notice_permission permission) {
+        shared_notice_look(^(shared_notice_permission permission) {
             facts.notices = permission;
             done(facts);
         });
@@ -427,12 +427,12 @@ notices_step(setup_facts *facts)
                     setup_action_general);
     }
     switch (facts.notices) {
-    case notice_undecided:
+    case shared_notice_undecided:
         return step(title, setup_needed, @"macOS has not asked you for them yet.", setup_action_ask_notices);
-    case notice_refused:
+    case shared_notice_refused:
         return step(title, setup_needed, @"macOS does not show Audit’s. Allow them in System Settings.",
                     setup_action_notices);
-    case notice_allowed:
+    case shared_notice_allowed:
         return step(title, setup_done, @"macOS shows them.", setup_action_none);
     }
 }

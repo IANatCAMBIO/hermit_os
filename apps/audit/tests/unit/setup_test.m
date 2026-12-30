@@ -26,7 +26,7 @@ all_good(void)
     facts.state = monitor_clean;
     facts.watching = @WATCH_ON;
     facts.approved_at = [NSDate date];
-    facts.notices = notice_allowed;
+    facts.notices = shared_notice_allowed;
     facts.notices_wanted = YES;
     facts.at_login = YES;
     return facts;
@@ -105,9 +105,9 @@ main(void)
         check_step(facts, setup_step_count, setup_done, setup_action_none, @"approved: a change is no setup matter");
 
         facts = all_good();
-        facts.notices = notice_undecided;
+        facts.notices = shared_notice_undecided;
         check_step(facts, at_notices, setup_needed, setup_action_ask_notices, @"notifications: not asked");
-        facts.notices = notice_refused;
+        facts.notices = shared_notice_refused;
         check_step(facts, at_notices, setup_needed, setup_action_notices, @"notifications: refused");
         facts.notices_wanted = NO;
         check_step(facts, at_notices, setup_advised, setup_action_general, @"notifications: not wanted");

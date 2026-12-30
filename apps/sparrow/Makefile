@@ -16,7 +16,7 @@ IDENT         = SPARROW
 FRAMEWORKS    = Cocoa NetworkExtension SystemExtensions ServiceManagement Security \
                 SystemConfiguration Carbon UniformTypeIdentifiers MapKit CoreLocation
 SHARED_UI     = shared_ui shared_menus shared_tool_panel shared_commands shared_settings shared_sidebar \
-                shared_menu_bar shared_subprocess
+                shared_menu_bar shared_subprocess shared_claude
 # The extension answers only a program signed with its own certificate, and
 # macOS kills one with these entitlements that an Apple Development
 # certificate signed without a provisioning profile.

@@ -10,8 +10,8 @@
 #import "shared_commands.h"
 #import "shared_menu_bar.h"
 #import "shared_menus.h"
+#import "shared_notice.h"
 #import "shared_ui.h"
-#import "stuck_notice.h"
 
 #include "identity.h"
 #include "look.h"
@@ -235,15 +235,18 @@ applicationDidFinishLaunching:(NSNotification *)note
     };
     _library.stuck = ^(mount_record *mount) {
         if (app_prefs_notify()) {
-            stuck_notice_show(mount);
+            shared_notice_show(mount.ident, [NSString stringWithFormat:@"“%@” has stopped answering", mount.name],
+                               @"Remounting it usually helps. Files in Google Drive are not touched.", YES, nil);
         }
     };
-    stuck_notice_install(^(NSString *ident) {
+    shared_notice_install(@"Remount", ^(NSString *ident, BOOL on_button) {
         app_delegate *delegate = weak_self;
 
-        [delegate->_window remount:ident];
-    }, ^{
-        run_show_window(weak_self, nil);
+        if (on_button) {
+            [delegate->_window remount:ident];
+        } else {
+            run_show_window(delegate, nil);
+        }
     });
     _menu_bar_item.button.image = shared_ui_app_icon(@"menu_bar_icon.png", look_menu_bar_icon);
     _menu_bar_item.button.imagePosition = NSImageLeft;

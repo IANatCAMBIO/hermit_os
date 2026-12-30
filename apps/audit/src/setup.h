@@ -4,7 +4,7 @@
  * things are, setup_steps says what that means and what to do about it.
  */
 #import "monitor.h"
-#import "notice.h"
+#import "shared_notice.h"
 
 /* The certificate the app is signed with. */
 typedef NS_ENUM(NSInteger, setup_certificate) {
@@ -34,7 +34,7 @@ typedef NS_ENUM(NSInteger, setup_helper) {
 @property (nonatomic, strong) NSDate *approved_at;          /* monitor's */
 @property (nonatomic, copy) NSString *database_problem;     /* nil: it can be read */
 @property (nonatomic, copy) NSString *confirm_problem;      /* nil: the user can confirm a baseline */
-@property (nonatomic, assign) notice_permission notices;
+@property (nonatomic, assign) shared_notice_permission notices;
 @property (nonatomic, assign) BOOL notices_wanted;          /* the user's choice in General */
 @property (nonatomic, assign) BOOL at_login;
 @end

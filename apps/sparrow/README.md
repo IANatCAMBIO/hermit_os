@@ -59,12 +59,13 @@ LuLu's rules, turn LuLu off, and import them here (**Rule ▸ Import Rules…**)
 1. Choose **Settings ▸ General ▸ Uninstall…**. It deletes the rules and
    settings, and removes the filter, the extension and the login item from
    macOS.
-2. Move `/Applications/Sparrow.app` to the Trash. Window sizes and the list of
-   malicious addresses stay behind; to delete them too:
+2. Move `/Applications/Sparrow.app` to the Trash. Window sizes, the list of
+   malicious addresses and the report of a summary Claude could not give stay
+   behind; to delete them too:
 
    ```sh
    defaults delete io.camb.hermit.sparrow
-   rm -rf ~/Library/Caches/io.camb.hermit.sparrow
+   rm -rf ~/Library/Caches/io.camb.hermit.sparrow ~/Library/Logs/Sparrow
    ```
 
 3. If nothing else needs it, run `systemextensionsctl developer off`, turn

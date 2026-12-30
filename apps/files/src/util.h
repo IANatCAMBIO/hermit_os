@@ -262,7 +262,7 @@ BOOL files_set_custom_icon(NSURL *url, NSImage *icon, NSError **err);
 /*
  * files_run_tool — runs a command-line tool with stdin and stderr at
  * /dev/null, optionally capturing stdout, and waits for it to exit, or
- * terminates it (SIGTERM) after timeout seconds — so a tool stuck on an
+ * stops it after timeout seconds — so a tool stuck on an
  * unresponsive network volume cannot block its caller for good. A process
  * in an uninterruptible kernel wait may still outlive the timeout.
  * Blocks; call off the main thread.

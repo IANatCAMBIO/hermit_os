@@ -4,8 +4,7 @@
 #import "connection_summary.h"
 
 #import "ip_location.h"
-#import "shared_subprocess.h"
-#import "shared_ui.h"
+#import "shared_claude.h"
 
 #include "port_names.h"
 
@@ -51,40 +50,18 @@ connection_facts(connection *connection)
 }
 
 /*
- * connection_summarize — see connection_summary.h.  Claude gets no tools and
- * none of the user's own instructions, and keeps no session of it.
+ * connection_summarize — see connection_summary.h.
  */
 void
 connection_summarize(NSString *facts, void (^done)(NSString *, NSString *))
 {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSString *claude = shared_claude_path();
-        NSString *errors = nil;
         NSString *problem = nil;
-        NSString *summary = nil;
-        BOOL timed_out = NO;
-        int status = -1;
+        NSString *summary = shared_claude_text(role, facts, @"haiku", summary_timeout, &problem);
 
-        if (claude == nil) {
-            problem = @"Summaries need Claude Code, which was not found. Install it from claude.com/claude-code.";
-        } else {
-            summary = shared_subprocess_run(claude, @[ @"-p", @"--model", @"haiku", @"--tools", @"",
-                                                       @"--setting-sources", @"", @"--disable-slash-commands",
-                                                       @"--no-session-persistence", @"--system-prompt", role ],
-                                            facts, summary_timeout, nil, &errors, &timed_out, &status);
-            summary = [summary stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            if (timed_out) {
-                problem = @"Claude did not answer within a minute.";
-            } else if (status != 0 || summary.length == 0) {
-                /* It says why on either: "Not logged in" comes on standard output. */
-                NSString *why = errors.length > 0 ? errors : summary;
-
-                problem = [@"Claude could not answer. " stringByAppendingString:why ?: @""];
-            }
-        }
         if (summary.length > summary_max) {
             summary = [[summary substringToIndex:summary_max] stringByAppendingString:@"…"];
         }
-        dispatch_async(dispatch_get_main_queue(), ^{ done(problem == nil ? summary : nil, problem); });
+        dispatch_async(dispatch_get_main_queue(), ^{ done(summary, problem); });
     });
 }

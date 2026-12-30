@@ -30,7 +30,7 @@ xcode-select --install
 | SQLite 3 (3.35 or later; developed with 3.54) | storage | MacPorts `sqlite3` |
 | `shared_db` (the shared database module: schema, stamps, path, backups, check) | the database Notes and Tasks share | `lib/shared_data` in this repository, compiled in from source (below) |
 | `shared_ui` (the shared interface module: the command table and its dispatch, the tool panel, the sidebar's split view, the table, status labels, the emoji slot, `shared_look.h`) | what Notes and Tasks show the same way | `lib/shared_ui` in this repository, compiled in from source (below) |
-| UserNotifications | reminders through Notification Center, when Settings chooses it (`src/task_notify.m`) | macOS SDK |
+| UserNotifications | reminders through Notification Center, when Settings chooses it (`lib/shared_ui`’s `shared_notice`) | macOS SDK |
 | EventKit | the day planner's calendar: the macOS Calendar's events, and the sessions written to it (`src/cal_eventkit.m`, `shared_ui/src/shared_calendar.m`); asks for calendar access once, the reason in `Info.plist` (`NSCalendarsFullAccessUsageDescription`) | macOS SDK |
 
 ```sh

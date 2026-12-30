@@ -25,7 +25,7 @@ include $(HERMIT_ROOT)/lib/make/app.mk
 # ── Sandbox data ─────────────────────────────────────────────────────────
 # `make run`, `make seed`, `make test` and `make ui-check` ALWAYS point the
 # app at these directories through TASKS_DATA_DIR (src/task_paths.h) — the
-# ini and attachments — and at a shared database
+# ini — and at a shared database
 # file inside them through HERMIT_SHARED_DB (shared_db.h), so no
 # development run ever uses the per-user data directory or the per-user
 # shared database.  dev/ is gitignored.

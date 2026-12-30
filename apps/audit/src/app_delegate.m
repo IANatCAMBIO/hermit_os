@@ -5,7 +5,7 @@
 
 #import "app_prefs.h"
 #import "main_window.h"
-#import "notice.h"
+#import "shared_notice.h"
 #import "settings_window.h"
 #import "shared_commands.h"
 #import "shared_menu_bar.h"
@@ -502,7 +502,7 @@ applicationDidFinishLaunching:(NSNotification *)note
     shared_ui_quit_on_signals(nil);
     [self build_menu_bar];
     [self build_menu_bar_item];
-    notice_install(^{
+    shared_notice_install(nil, ^(NSString *ident, BOOL on_button) {
         app_delegate *delegate = weak_self;
 
         run_show_window(delegate, nil);
@@ -515,7 +515,7 @@ applicationDidFinishLaunching:(NSNotification *)note
     };
     _monitor.alert = ^(NSString *title, NSString *text) {
         if (app_prefs_notify()) {
-            notice_show(title, text);
+            shared_notice_show(nil, title, text, YES, nil);
         }
     };
     [self show_state];

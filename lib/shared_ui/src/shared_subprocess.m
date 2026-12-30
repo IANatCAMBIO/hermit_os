@@ -93,33 +93,20 @@ stop_task(NSTask *task)
 }
 
 /*
- * shared_subprocess_run — run a program, feed it input, and collect what it prints.
- *
- * Inputs:
- *   launch_path — the executable
- *   args        — its arguments
- *   input       — written to its standard input, which is then closed; may be nil
- *   timeout     — seconds before the program is killed
- *   should_stop — polled while it runs; return YES to kill it early. May be nil
- *   errors      — set to whatever it wrote to standard error; may be NULL
- *   timed_out   — set to YES if the timeout killed it; may be NULL
- *   status      — set to its exit status, or -1 if it was killed or could not
- *                 be started; may be NULL
- * Output:
- *   its standard output, or nil if it could not be started. Blocks until the
- *   program exits, so call it off the main thread.
+ * shared_subprocess_data — see shared_subprocess.h.
  */
-NSString *
-shared_subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString *input,
-            NSTimeInterval timeout, BOOL (^should_stop)(void), NSString **errors, BOOL *timed_out,
-            int *status)
+NSData *
+shared_subprocess_data(NSString *launch_path, NSArray<NSString *> *args, NSString *input,
+                       NSTimeInterval timeout, BOOL (^should_stop)(void), NSString **errors, BOOL *timed_out,
+                       int *status)
 {
     NSTask *task = [[NSTask alloc] init];
     NSPipe *output = [NSPipe pipe];
-    NSPipe *problems = [NSPipe pipe];
-    NSPipe *feed = [NSPipe pipe];
+    NSPipe *problems = errors != NULL ? [NSPipe pipe] : nil;
+    NSPipe *feed = input != nil ? [NSPipe pipe] : nil;
     NSError *error = nil;
     dispatch_group_t collecting = dispatch_group_create();
+    dispatch_semaphore_t exited = dispatch_semaphore_create(0);
     __block NSData *problem_data = nil;
     __block BOOL killed = NO;
     NSData *data;
@@ -132,8 +119,8 @@ shared_subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString
         task.environment = environment;
     }
     task.standardOutput = output;
-    task.standardError = problems;
-    task.standardInput = feed;
+    task.standardError = problems ?: NSFileHandle.fileHandleWithNullDevice;
+    task.standardInput = feed ?: NSFileHandle.fileHandleWithNullDevice;
     if (![task launchAndReturnError:&error]) {
         if (errors != NULL) {
             *errors = error.localizedDescription;
@@ -147,29 +134,34 @@ shared_subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString
      * Standard error is drained on its own queue: left unread it fills its
      * pipe and stops the program, which would look like a hang.
      */
-    dispatch_group_async(collecting, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        problem_data = [problems.fileHandleForReading readDataToEndOfFile];
-    });
+    if (problems != nil) {
+        dispatch_group_async(collecting, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            problem_data = [problems.fileHandleForReading readDataToEndOfFile];
+        });
+    }
     /*
      * A watchdog on its own queue, so neither a program that never answers nor
-     * one the user has stopped waiting for can hold everything open. It is a
-     * poll rather than a single timer because Cancel has to take effect while
-     * the program is still running, not once it finishes.
+     * one the user has stopped waiting for can hold everything open. It polls
+     * when there is a Cancel, which has to take effect while the program is
+     * still running, not once it finishes.
      */
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:timeout];
+    if (timeout > 0 || should_stop != nil) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            NSDate *deadline = timeout > 0 ? [NSDate dateWithTimeIntervalSinceNow:timeout] : NSDate.distantFuture;
 
-        while (task.isRunning) {
-            BOOL late = deadline.timeIntervalSinceNow <= 0;
+            while (task.isRunning) {
+                NSTimeInterval left = deadline.timeIntervalSinceNow;
 
-            if (late || (should_stop != nil && should_stop())) {
-                killed = late;
-                stop_task(task);
-                return;
+                if (left <= 0 || (should_stop != nil && should_stop())) {
+                    killed = left <= 0;
+                    stop_task(task);
+                    return;
+                }
+                left = should_stop != nil ? MIN(left, 0.25) : left;
+                dispatch_semaphore_wait(exited, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(left * NSEC_PER_SEC)));
             }
-            [NSThread sleepForTimeInterval:0.25];
-        }
-    });
+        });
+    }
     /*
      * The input goes out on its own queue. A pipe holds only so much, so a
      * prompt bigger than that would block here until the program drained it,
@@ -178,16 +170,17 @@ shared_subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString
      * that exits without reading it all must be an error here, not a SIGPIPE
      * that ends this app.
      */
-    fcntl(feed.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1);
-    dispatch_group_async(collecting, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        if (input != nil) {
+    if (feed != nil) {
+        fcntl(feed.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1);
+        dispatch_group_async(collecting, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             [feed.fileHandleForWriting writeData:[input dataUsingEncoding:NSUTF8StringEncoding] error:NULL];
-        }
-        [feed.fileHandleForWriting closeAndReturnError:NULL];
-    });
+            [feed.fileHandleForWriting closeAndReturnError:NULL];
+        });
+    }
     data = [output.fileHandleForReading readDataToEndOfFile];
     dispatch_group_wait(collecting, DISPATCH_TIME_FOREVER);
     [task waitUntilExit];
+    dispatch_semaphore_signal(exited);
 
     if (errors != NULL) {
         *errors = [[[NSString alloc] initWithData:problem_data ?: [NSData data]
@@ -200,7 +193,20 @@ shared_subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString
     if (status != NULL) {
         *status = killed ? -1 : task.terminationStatus;
     }
-    return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    return data;
+}
+
+/*
+ * shared_subprocess_run — see shared_subprocess.h.
+ */
+NSString *
+shared_subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString *input,
+                      NSTimeInterval timeout, BOOL (^should_stop)(void), NSString **errors, BOOL *timed_out,
+                      int *status)
+{
+    NSData *data = shared_subprocess_data(launch_path, args, input, timeout, should_stop, errors, timed_out, status);
+
+    return data != nil ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
 }
 
 /*

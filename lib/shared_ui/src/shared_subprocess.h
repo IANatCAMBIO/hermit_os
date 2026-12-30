@@ -4,22 +4,35 @@
 #import <Foundation/Foundation.h>
 
 /*
- * shared_subprocess_run — run a program, feed it input, and collect what it prints.
+ * shared_subprocess_data — run a program, feed it input, and collect the
+ * bytes it prints.
  *
  * Inputs:
  *   launch_path — the executable
  *   args        — its arguments
  *   input       — written to its standard input, which is then closed; may be nil
- *   timeout     — seconds before the program is stopped
+ *   timeout     — seconds before the program is stopped; 0 for no limit
  *   should_stop — polled while it runs, on another thread; return YES to stop
  *                 it early. May be nil
- *   errors      — set to whatever it wrote to standard error; may be NULL
+ *   errors      — set to whatever it wrote to standard error, which is thrown
+ *                 away if this is NULL
  *   timed_out   — set to YES if the timeout stopped it; may be NULL
- *   status      — set to its exit status, or -1 if it was stopped or could not
- *                 be started; may be NULL
+ *   status      — set to its exit status, or -1 if it was stopped by the
+ *                 timeout or could not be started; may be NULL
  * Output:
  *   its standard output, or nil if it could not be started. Blocks until the
  *   program exits: call it off the main thread.
+ */
+NSData *shared_subprocess_data(NSString *launch_path, NSArray<NSString *> *args, NSString *input,
+                               NSTimeInterval timeout, BOOL (^should_stop)(void), NSString **errors, BOOL *timed_out,
+                               int *status);
+
+/*
+ * shared_subprocess_run — the same, for a program that prints text.
+ *
+ * Output:
+ *   its standard output, or nil if it could not be started or printed what is
+ *   not UTF-8.
  */
 NSString *shared_subprocess_run(NSString *launch_path, NSArray<NSString *> *args, NSString *input,
                          NSTimeInterval timeout, BOOL (^should_stop)(void), NSString **errors, BOOL *timed_out,

@@ -66,16 +66,22 @@ below means Notes and Tasks:
 - `src/shared_progress.[hm]` — `shared_progress`, a tool panel with a bar, a
   line and Cancel for long work on another thread (AppCleaner's scans,
   Audit's questions to Claude, Files' archives, Shepherd's backups).
+- `src/shared_notice.[hm]` — notifications in Notification Center: asking for
+  leave, showing one, with a button if wanted, and hearing the click (Audit,
+  Drives, Tasks).
 - `src/shared_subprocess.[hm]` — `shared_subprocess_run`, another program run
-  to its end with its input, output, a time limit and a way to stop it, and
+  to its end with its input, output, a time limit and a way to stop it (its
+  output as bytes from `shared_subprocess_data`), and
   the quoting of words for a shell (AppCleaner, Audit, Drives, Files,
   Shepherd, Sparrow); `shared_admin_run`, a shell command run as
   root once macOS has asked for an administrator's password (AppCleaner,
-  Audit); `shared_claude_path` finds Claude Code (`shared_claude`, Sparrow).
+  Audit); `shared_claude_path` finds Claude Code (`shared_claude`).
 - `src/shared_claude.[hm]` — `shared_claude_ask`, a question to the user's own
-  Claude Code that it answers with a JSON list.  It gets no tools and none of
+  Claude Code that it answers with a JSON list, and `shared_claude_text`, one
+  it answers in words.  It gets no tools and none of
   the user's instructions, hooks or MCP servers; a missing sign-in is retried
-  and explained, and a failure logged (AppCleaner's orphans, Audit's advice).
+  and explained, and a failure logged (AppCleaner's orphans, Audit's advice, Sparrow's
+  summaries).
 - `src/shared_day_planner.[hm]` — `SharedDayPlanner`, the day planner
   panel both library windows show at their right: a day's hours with its
   scheduled tasks and calendar events, the date header, the
@@ -90,7 +96,8 @@ below means Notes and Tasks:
   shared database through the app's `SharedCalendarSettings`.
 
 The conventions are the apps': the appearance is followed by dynamic
-colours, no `NSAlert` or sheet is ever shown, an image view is created at
+colours, no `NSAlert` or sheet is shown (go_fish's Settings,
+Browser's certificate panel and Vault's documents still do), an image view is created at
 its final size before it gets its image, Return never performs a
 destructive action.
 

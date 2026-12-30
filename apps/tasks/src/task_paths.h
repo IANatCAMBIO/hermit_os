@@ -1,7 +1,7 @@
 /*
  * task_paths — where this program keeps its data.
  *
- * Everything the app stores per user (the ini, attachments) lives in ONE
+ * Everything the app stores per user but the database (the ini) lives in ONE
  * directory, answered by task_data_dir():
  *
  *   1. $TASKS_DATA_DIR when it is set and not empty (the development and

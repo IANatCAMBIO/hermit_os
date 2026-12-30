@@ -145,6 +145,10 @@ test_subprocess(void)
     check(shared_subprocess_run(@"/nonexistent", @[], nil, 20, nil, &errors, NULL, &status) == nil && status == -1,
           "run: a program that is not there");
 
+    check([shared_subprocess_data(@"/bin/sh", @[ @"-c", @"echo no >&2; cat; printf 'a\\000\\377'" ], nil, 0, nil, NULL, NULL,
+                                  &status) isEqualToData:[NSData dataWithBytes:"a\0\377" length:3]] && status == 0,
+          "run: bytes that are not text, with no input and no time limit");
+
     start = [NSDate date];
     shared_subprocess_run(@"/bin/sh", @[ @"-c", @"trap '' TERM; while :; do sleep 0.2; done" ], nil, 0.5, nil, NULL,
                    &timed_out, &status);

@@ -24,7 +24,7 @@ HERMIT_ROOT ?= $(abspath $(CURDIR)/../..)
 IDENT      = ON
 # GLib (phase one keeps it in the core) and SQLite, both from MacPorts.
 PKGS       = glib-2.0 sqlite3
-FRAMEWORKS = $(CORE_FRAMEWORKS) Cocoa CoreText UniformTypeIdentifiers Carbon EventKit CoreData QuartzCore
+FRAMEWORKS = $(CORE_FRAMEWORKS) Cocoa CoreText UniformTypeIdentifiers Carbon EventKit CoreData QuartzCore UserNotifications
 # The core's own: ImageIO is for image_io.c.
 CORE_FRAMEWORKS = CoreFoundation CoreGraphics ImageIO
 DEFS       = -DON_VERSION='"$(VERSION)"'

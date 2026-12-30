@@ -35,7 +35,7 @@
 #import "db.h"
 #import "ui_util.h"
 
-#import <UserNotifications/UserNotifications.h>
+#import "shared_notice.h"
 
 #include <time.h>
 #include <glib.h>
@@ -124,52 +124,6 @@ play_chime(void)
 }
 
 /*
- * notification_presenter — shows Tasks' notifications while Tasks is the
- * front app too, when macOS would otherwise keep them quiet.
- */
-@interface notification_presenter : NSObject <UNUserNotificationCenterDelegate>
-@end
-
-@implementation notification_presenter
-
-/*
- * userNotificationCenter:willPresentNotification:withCompletionHandler: —
- * a notification arrives while Tasks is in front: show it as usual (the
- * chime is play_chime's).
- *
- * Inputs:
- *   center       — the notification center (unused)
- *   notification — the notification (unused)
- *   show         — called with how to show it
- */
-- (void)
-userNotificationCenter:(UNUserNotificationCenter *)center willPresentNotification:(UNNotification *)notification
-    withCompletionHandler:(void (^)(UNNotificationPresentationOptions))show
-{
-    show(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList);
-}
-
-@end
-
-/*
- * notification_center — macOS's notification center, with the presenter
- * as its delegate.
- *
- * Output: the center.
- */
-static UNUserNotificationCenter *
-notification_center(void)
-{
-    static notification_presenter *presenter;               /* the center keeps it weakly */
-    UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
-    if (presenter == nil) {
-        presenter       = [[notification_presenter alloc] init];
-        center.delegate = presenter;
-    }
-    return center;
-}
-
-/*
  * fire_notification — deliver one notification for the given task.
  *
  * Inputs:
@@ -190,34 +144,30 @@ fire_notification(TaskApp *app, const Task *task, const gchar *subtitle, const g
     g_free(mode);
 
     if (native) {
-        UNMutableNotificationContent *content =
-            [[UNMutableNotificationContent alloc] init];
-        content.title = ns_title;
-        content.body  = ns_sub;
-
-        UNTimeIntervalNotificationTrigger *trigger =
-            [UNTimeIntervalNotificationTrigger triggerWithTimeInterval:0.1
-                                                               repeats:NO];
         NSString *ns_ident = tasks_string(ident);
-        UNNotificationRequest *req =
-            [UNNotificationRequest requestWithIdentifier:ns_ident
-                                                 content:content
-                                                 trigger:trigger];
-        gint64 task_id = task->id;
-        [notification_center() addNotificationRequest:req withCompletionHandler:^(NSError *error) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (app->db == NULL) return;                /* quitting */
-                if (error != nil) {
-                    /* Not allowed, or refused: the reminder must not be lost. */
-                    tasks_notify_add(app, task_id, ns_ident, ns_title, ns_sub);
-                    return;
-                }
-                /* The Notification Center is not told when it is dismissed:
-                 * delivered is dismissed, so a restart does not deliver it
-                 * again. */
-                task_db_reminder_dismiss(app->db, ns_ident.UTF8String);
-            });
-        }];
+        gint64    task_id  = task->id;
+        void (^delivered)(BOOL) = ^(BOOL taken) {
+            if (app->db == NULL) return;                    /* quitting */
+            if (!taken) {
+                /* Not allowed, or refused: the reminder must not be lost. */
+                tasks_notify_add(app, task_id, ns_ident, ns_title, ns_sub);
+                return;
+            }
+            /* The Notification Center is not told when it is dismissed:
+             * delivered is dismissed, so a restart does not deliver it
+             * again. */
+            task_db_reminder_dismiss(app->db, ns_ident.UTF8String);
+        };
+
+        /* Undecided counts as not allowed: the reminder would wait for an
+         * answer the user may never give. */
+        shared_notice_look(^(shared_notice_permission permission) {
+            if (permission == shared_notice_allowed) {
+                shared_notice_show(ns_ident, ns_title, ns_sub, NO, delivered);
+            } else {
+                delivered(NO);
+            }
+        });
     } else {
         tasks_notify_add(app, task->id, tasks_string(ident), ns_title, ns_sub);
     }
@@ -367,6 +317,7 @@ void
 task_notify_init(TaskApp *app)
 {
     (void)app;
+    shared_notice_install(nil, nil);
     task_worker_register(&notif_worker);
 }
 
@@ -380,9 +331,5 @@ task_notify_init(TaskApp *app)
 void
 task_notify_request_native_auth(void)
 {
-    [notification_center() requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
-                                         completionHandler:^(BOOL granted, NSError *error) {
-        (void)granted;
-        (void)error;
-    }];
+    shared_notice_ask(nil);
 }
