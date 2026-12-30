@@ -38,10 +38,8 @@ b http://browser/                                      # {"app":"Browser","tabs"
   the tab list) flash a passing status message naming you instead. Keep the header honest; `b http://browser/`
   answers with the identity shown, under `agent`.
 - JSON bodies: `-H 'Content-Type: application/json' -d '{…}'`. Query
-  parameters work too, except for the page actions (click, type, select,
-  press, scroll) and answering a dialog: send those a JSON body. In a query
-  an action gets numbers and flags as strings, so `clear=false` or
-  `count=2` does nothing there, and `/dialog` reads only the body.
+  parameters work too, except for answering a dialog, which reads only the
+  body.
 
 ## The working loop
 

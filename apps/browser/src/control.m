@@ -757,7 +757,8 @@ act(browser_window *tab, NSDictionary *cmd, void (^done)(NSDictionary *result, N
 
 /*
  * action_command — the page-script command an action request stands for:
- * the body's parameters, the operation from the path, a numeric ref.
+ * the parameters, flags and numbers as such, the operation from the path, a
+ * numeric ref.
  *
  * Inputs:
  *   req — the request
@@ -773,6 +774,17 @@ action_command(control_request *req)
         cmd[key] = value;
     }];
     [cmd addEntriesFromDictionary:req.body ?: @{}];
+    /* A query has only strings, and to the page script "false" is true. */
+    for (NSString *key in @[ @"clear", @"submit" ]) {
+        if (cmd[key] != nil) {
+            cmd[key] = @(param_bool(req, key, NO));
+        }
+    }
+    for (NSString *key in @[ @"count", @"x", @"y" ]) {
+        if (cmd[key] != nil) {
+            cmd[key] = @(param_number(req, key, 0));
+        }
+    }
     if ([cmd[@"ref"] isKindOfClass:NSString.class]) {
         cmd[@"ref"] = @([[cmd[@"ref"] stringByReplacingOccurrencesOfString:@"@" withString:@""] integerValue]);
     }

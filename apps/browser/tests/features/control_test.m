@@ -203,6 +203,8 @@ main(void)
               && [json[@"name"] isEqualToString:@"Go"], "click: the button by ref");
         check(call(@"POST", [t stringByAppendingString:@"/eval"], @"{\"js\": \"return [document.getElementById('out').textContent, document.getElementById('colour').value, document.getElementById('agree').checked]\"}", &json, NULL) == 200
               && [json[@"value"] isEqualToArray:@[@"Clicked Ada", @"g", @YES]], "eval: the page saw the typing, the choice, the tick and the click");
+        check(call(@"POST", [t stringByAppendingFormat:@"/type?ref=%ld&text=B&clear=false&submit=false", (long)name_ref], nil, &json, NULL) == 200
+              && [json[@"value"] isEqualToString:@"AdaB"], "type: flags in the query are flags");
         check(call(@"POST", [t stringByAppendingString:@"/eval"], @"{\"js\": \"throw new Error('boom')\"}", &json, NULL) == 400
               && [json[@"error"] containsString:@"boom"], "eval: an exception is a 400 with its message");
         check(call(@"POST", [t stringByAppendingString:@"/click"], @"{\"selector\": \"#missing\"}", &json, NULL) == 400
