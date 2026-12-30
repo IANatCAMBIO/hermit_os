@@ -21,7 +21,8 @@ static const double look_hidden_s     = 3.0;    /* ... and this often with the w
 static const double look_sessions_s   = 15.0;   /* and the session history this often    */
 
 static const double look_menu_bar_icon = 18.0;
-static const double look_tokens_s     = 5.0;    /* the tokens used are counted this often */
+static const double look_tokens_s     = 5.0;    /* changes to transcripts are gathered this long, then counted */
+static const double look_tokens_idle_s = 60.0;  /* ... and without any, a new day is looked for this often */
 
 /* The graph of the last days' use. */
 static const double look_chart_h      = 164.0;

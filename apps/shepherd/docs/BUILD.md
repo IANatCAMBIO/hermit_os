@@ -71,7 +71,7 @@ src/
   app_prefs            the user defaults
   main_window          the window, its commands and their questions
   menu_bar_item        the menu bar's count or icon, on shared_menu_bar_item
-  usage_monitor        counts the tokens now and then, for the menu bar and the window
+  usage_monitor        counts the tokens when macOS says a transcript changed (FSEvents), for the menu bar and the window
   usage_chart          the graph of the tokens used each day
   panes                the five lists, each a shared_list_pane
   context_editor       the editor under the context files

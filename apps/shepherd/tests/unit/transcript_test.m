@@ -9,6 +9,7 @@
 #import "session_history.h"
 #import "terminal.h"
 #import "transcript_reader.h"
+#import "usage_monitor.h"
 #import "work_time.h"
 
 #include <sys/stat.h>
@@ -151,9 +152,13 @@ test_day(void)
     check(used_on(tokens, now, 0) == 160, "day: a message in several lines counts once");
     check_write(@".claude/projects/day/s1/subagents/agent-1.jsonl", at(0, answer(@"d2", 90, text)));
     check(used_on(tokens, now, 0) == 360, "day: subagents count");
+    append(path, at(0, answer(@"d3", 5, text)));
+    check(usage_last_days([tokens read_on:now changed:@[]], now, 1)[0].tokens == 360, "day: told of no change, none");
+    check(usage_last_days([tokens read_on:now changed:@[ path, @"/nonexistent.jsonl" ]], now, 1)[0].tokens == 475,
+          "day: only what changed is read");
     check_write(@".claude/projects/other/s1.jsonl", at(0, answer(@"d1", 50, text)));
-    check(used_on(tokens, now, 0) == 360, "day: a copied session does not count twice");
-    check(used_on([[day_tokens alloc] init_with_path:kept], now, 0) == 360, "day: the same read afresh");
+    check(used_on(tokens, now, 0) == 475, "day: a copied session does not count twice");
+    check(used_on([[day_tokens alloc] init_with_path:kept], now, 0) == 475, "day: the same read afresh");
     check(used_on(tokens, [now dateByAddingTimeInterval:2 * 86400], 0) == 0, "day: another day starts from nothing");
 
     check(used_on(tokens, now, 2) == 610, "history: an earlier day's, from its transcript");
@@ -161,7 +166,7 @@ test_day(void)
     [NSFileManager.defaultManager removeItemAtPath:claude_path(@"projects/day") error:NULL];
     tokens = [[day_tokens alloc] init_with_path:kept];
     check(used_on(tokens, now, 2) == 610, "history: kept when the transcript is gone");
-    check(used_on(tokens, now, 0) == 360, "history: today's does not go down either");
+    check(used_on(tokens, now, 0) == 475, "history: today's does not go down either");
     check(usage_last_days([tokens read_on:now], now, 1)[0].first > 0, "history: its time is kept too");
     [[NSString stringWithFormat:@"{\"%@\": 7}", usage_last_days(@[], now, 1)[0].row_id]
         writeToFile:kept atomically:YES encoding:NSUTF8StringEncoding error:NULL];
@@ -170,6 +175,34 @@ test_day(void)
     [@"not json" writeToFile:kept atomically:YES encoding:NSUTF8StringEncoding error:NULL];
     check(used_on([[day_tokens alloc] init_with_path:kept], now, 0) == 160,
           "history: a file that cannot be read is counted afresh");
+}
+
+/*
+ * test_monitor — a change to a transcript is counted without being asked for.
+ */
+static void
+test_monitor(void)
+{
+    NSISO8601DateFormatter *format = [[NSISO8601DateFormatter alloc] init];
+    NSString *line = [answer(@"m1", 40, @"{\"type\":\"text\"}")
+        stringByReplacingOccurrencesOfString:@"{\"isSidechain\":false,"
+                                  withString:[NSString stringWithFormat:@"{\"timestamp\":\"%@\",",
+                                                                        [format stringFromDate:NSDate.date]]];
+    NSString *path = check_write(@".claude/projects/watched/s1.jsonl", @"");
+    __block int64_t today = -1;
+    int64_t before;
+    usage_monitor *monitor = [[usage_monitor alloc] init_with_read:^(NSArray<usage_day *> *days) {
+        today = usage_last_days(days, NSDate.date, 1)[0].tokens;
+    }];
+
+    check(check_wait(^bool { return today >= 0; }, 10), "monitor: counted at the start");
+    before = today;
+    append(path, line);
+    check(check_wait(^bool { return today == before + 150; }, 20), "monitor: a line added is counted");
+    check_write(@".claude/projects/watched/s1/subagents/agent-1.jsonl",
+                [line stringByReplacingOccurrencesOfString:@"m1" withString:@"m2"]);
+    check(check_wait(^bool { return today == before + 300; }, 20), "monitor: and a new transcript");
+    check(monitor != nil, "monitor: there all along");
 }
 
 /*
@@ -379,6 +412,7 @@ main(void)
         check_sandbox();
         test_reader();
         test_day();
+        test_monitor();
         test_work_time();
         test_words();
         test_instances();

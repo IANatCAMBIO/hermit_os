@@ -54,6 +54,20 @@
  */
 - (NSArray<usage_day *> *)read_on:(NSDate *)now;
 
+/*
+ * read_on:changed: — the same, looking only at the files said to have
+ * changed.  Every transcript is still looked at on the first call and on the
+ * first of a day.
+ *
+ * Inputs:
+ *   now   — a moment of today
+ *   paths — files under Claude Code's projects that may have changed, those
+ *           that are not transcripts too; nil for every transcript
+ *
+ * Output: the days on which any were used, in no order.
+ */
+- (NSArray<usage_day *> *)read_on:(NSDate *)now changed:(NSArray<NSString *> *)paths;
+
 @end
 
 /*

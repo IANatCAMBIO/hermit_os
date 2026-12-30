@@ -27,6 +27,17 @@ day_format(void)
     return format;
 }
 
+/*
+ * file_keys — what is asked of a file to tell whether to read it.
+ *
+ * Output: the keys.
+ */
+static NSArray<NSURLResourceKey> *
+file_keys(void)
+{
+    return @[ NSURLIsRegularFileKey, NSURLContentModificationDateKey ];
+}
+
 @implementation usage_day
 
 /*
@@ -183,50 +194,88 @@ start_from:(NSDate *)midnight
 - (NSArray<usage_day *> *)
 read_on:(NSDate *)now
 {
+    return [self read_on:now changed:nil];
+}
+
+/*
+ * read_on:changed: — see day_tokens.h.
+ */
+- (NSArray<usage_day *> *)
+read_on:(NSDate *)now changed:(NSArray<NSString *> *)paths
+{
     NSDate *midnight = [NSCalendar.currentCalendar startOfDayForDate:now];
 
     if (_since == nil) {
         [self start_from:[self load]];
+        paths = nil;
     }
     if (![midnight isEqualToDate:_since]) {
         [self scan];                /* what the days before had still to come */
         [self start_from:midnight];
+        paths = nil;
     }
-    [self scan];
+    if (paths == nil) {
+        [self scan];
+    } else {
+        for (NSString *path in paths) {
+            [self look_at:[NSURL fileURLWithPath:path isDirectory:NO]];
+        }
+        [self keep_counted];
+    }
     [self save];
     return _days.allValues;
 }
 
 /*
- * scan — count what was added to the transcripts, and keep it.
+ * look_at: — count what was added to a file, if it is a transcript written
+ * to since the first day being counted.
+ *
+ * Inputs:
+ *   url — the file, which may be gone
+ */
+- (void)
+look_at:(NSURL *)url
+{
+    @autoreleasepool {
+        NSDictionary *values = [url.pathExtension isEqualToString:@"jsonl"]
+                                   ? [url resourceValuesForKeys:file_keys() error:NULL] : nil;
+
+        if ([values[NSURLIsRegularFileKey] boolValue] &&
+            [values[NSURLContentModificationDateKey] compare:_since] != NSOrderedAscending) {
+            [self read_file:url.path];
+        }
+    }
+}
+
+/*
+ * keep_counted — keep what was counted, of each day.
+ */
+- (void)
+keep_counted
+{
+    for (NSString *ident in _counted) {
+        [self keep:ident];
+    }
+}
+
+/*
+ * scan — count what was added to any transcript, and keep it.
  */
 - (void)
 scan
 {
-    NSArray<NSURLResourceKey> *keys = @[ NSURLIsRegularFileKey, NSURLContentModificationDateKey ];
-
     for (NSString *dir in claude_project_dirs()) {
         /* A session's subagents have transcripts of their own, in folders
          * under the project's. */
         NSDirectoryEnumerator<NSURL *> *tree =
-            [NSFileManager.defaultManager enumeratorAtURL:[NSURL fileURLWithPath:dir] includingPropertiesForKeys:keys
+            [NSFileManager.defaultManager enumeratorAtURL:[NSURL fileURLWithPath:dir] includingPropertiesForKeys:file_keys()
                                                   options:0 errorHandler:nil];
 
         for (NSURL *url in tree) {
-            @autoreleasepool {
-                NSDictionary *values = [url.pathExtension isEqualToString:@"jsonl"]
-                                           ? [url resourceValuesForKeys:keys error:NULL] : nil;
-
-                if ([values[NSURLIsRegularFileKey] boolValue] &&
-                    [values[NSURLContentModificationDateKey] compare:_since] != NSOrderedAscending) {
-                    [self read_file:url.path];
-                }
-            }
+            [self look_at:url];
         }
     }
-    for (NSString *ident in _counted) {
-        [self keep:ident];
-    }
+    [self keep_counted];
 }
 
 /*
