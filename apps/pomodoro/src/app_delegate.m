@@ -6,6 +6,7 @@
 #import "app_prefs.h"
 #import "focus.h"
 #import "identity.h"
+#import "menu_bar_item.h"
 #import "pomodoro_timer.h"
 #import "settings_window.h"
 #import "shared_commands.h"
@@ -20,6 +21,7 @@ static const CGFloat dock_icon = 128.0;
 /* Every command: the menus and the toolbar are made from this table. */
 static const shared_command_t commands[] = {
     { @"about", @"About " @POMODORO_APP_NAME, @"", 0, SharedCommandScopeApp, nil, nil },
+    { @"show-window", @"Show " @POMODORO_APP_NAME, @"", 0, SharedCommandScopeApp, nil, nil },
     { @"settings", @"Settings…", @",", NSEventModifierFlagCommand, SharedCommandScopeApp, nil, nil },
     { @"toggle", @"Start", @"r", NSEventModifierFlagCommand, SharedCommandScopeApp, nil, nil },
     { @"reset", @"Reset", @"r", NSEventModifierFlagCommand | NSEventModifierFlagShift, SharedCommandScopeApp,
@@ -34,6 +36,7 @@ static const shared_command_t commands[] = {
     pomodoro_timer *_timer;
     task_book *_tasks;
     timer_window *_window;
+    menu_bar_item *_menu_bar_item;
     settings_window *_settings;     /* nil until first shown */
 }
 
@@ -47,7 +50,15 @@ run_about(id target, id sender)
     shared_ui_show_about(@"Twenty-five minutes, then put the kettle on.", nil);
 }
 
-/* run_settings — Settings…. */
+/* run_show_window — Show Pomodoro. */
+static void
+run_show_window(id target, id sender)
+{
+    [((app_delegate *)target)->_menu_bar_item show_window];
+}
+
+/* run_settings — Settings…, which the menu bar item's menu has too, when
+ * another app may be in front. */
 static void
 run_settings(id target, id sender)
 {
@@ -57,6 +68,7 @@ run_settings(id target, id sender)
         delegate->_settings = [[settings_window alloc] init];
     }
     [delegate->_settings showWindow:nil];
+    [NSApp activate];
 }
 
 /* run_toggle — start or pause. */
@@ -119,6 +131,7 @@ look_ticking(id target, id item, SharedCommandState *state)
 
 static const shared_command_handler_t handlers[] = {
     { @"about", run_about, NULL },
+    { @"show-window", run_show_window, NULL },
     { @"settings", run_settings, NULL },
     { @"toggle", run_toggle, look_toggle },
     { @"reset", run_reset, NULL },
@@ -185,7 +198,7 @@ build_menu_bar
     shared_command_add_items(timer, @[ @"toggle", @"reset", shared_command_rule, @"do-not-disturb", @"ticking",
                                        shared_command_rule ]);
     [timer addItem:shared_menu_item(@"Close", @selector(performClose:), @"w", NSEventModifierFlagCommand)];
-    shared_menu_add_window_menu(bar, nil);
+    shared_menu_add_window_menu(bar, @[ shared_command_menu_item(@"show-window", nil) ]);
     NSApp.mainMenu = bar;
 }
 
@@ -216,6 +229,8 @@ applicationDidFinishLaunching:(NSNotification *)note
     }];
     _tasks = [[task_book alloc] init];
     _window = [[timer_window alloc] init_with_timer:_timer tasks:_tasks];
+    _window.window.delegate = self;
+    _menu_bar_item = [[menu_bar_item alloc] init_with_window:_window.window timer:_timer];
 
     __weak app_delegate *weak_self = self;
     __weak timer_window *window = _window;
@@ -239,8 +254,6 @@ applicationDidFinishLaunching:(NSNotification *)note
     };
     _tasks.on_problem = _timer.on_problem;
     [_tasks refresh];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(window_closing:)
-                                               name:NSWindowWillCloseNotification object:_window.window];
     [_window showWindow:nil];
     [NSApp activate];
 }
@@ -252,6 +265,7 @@ applicationDidFinishLaunching:(NSNotification *)note
 timer_changed
 {
     [_window refresh];
+    [_menu_bar_item refresh];
     sounds_set_ticking(_timer.working && app_prefs_ticking());
 }
 
@@ -269,16 +283,38 @@ applicationDidBecomeActive:(NSNotification *)note
 }
 
 /*
- * window_closing: — the timer's window is the app: closing it quits, even
- * with Settings open.
+ * applicationShouldHandleReopen:hasVisibleWindows: — the app was opened
+ * again: show the timer, which may be minimized.
  *
  * Inputs:
- *   note — the notification
+ *   app     — the application
+ *   visible — whether any window is on screen
+ *
+ * Output:
+ *   NO: it is done.
  */
-- (void)
-window_closing:(NSNotification *)note
+- (BOOL)
+applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible
+{
+    [_menu_bar_item show_window];
+    return NO;
+}
+
+/*
+ * windowShouldClose: — the timer's window is the app: closing it quits, even
+ * with Settings open.  Minimizing it does not ask (shared_menu_bar.h).
+ *
+ * Inputs:
+ *   sender — the window
+ *
+ * Output:
+ *   NO: quitting closes it.
+ */
+- (BOOL)
+windowShouldClose:(NSWindow *)sender
 {
     [NSApp terminate:nil];
+    return NO;
 }
 
 /*

@@ -6,7 +6,8 @@ IDENT      = POMODORO
 FRAMEWORKS = Cocoa AVFoundation
 PKGS       = sqlite3
 STATIC_SQLITE = 1
-SHARED_UI  = shared_ui shared_tool_panel shared_settings shared_commands shared_menus
+SHARED_UI  = shared_ui shared_tool_panel shared_settings shared_commands shared_menus \
+             shared_menu_bar
 include $(HERMIT_ROOT)/lib/make/app.mk
 
 SOUND    = resources/ticking.mp3
@@ -73,5 +74,6 @@ test-ui: build/ui_check
 	$(call run_tests,$<,$(CURDIR)/dev/snapshots)
 	@echo "test-ui: ok"
 
-build/ui_check: tests/ui/ui_check.m $(CHECK_H) $(APP_OBJS) $(MAKEFILES_USED) | build
+# It finds the icon beside itself, in build/.
+build/ui_check: tests/ui/ui_check.m $(CHECK_H) $(APP_OBJS) $(ICON) $(MAKEFILES_USED) | build
 	$(link_test)

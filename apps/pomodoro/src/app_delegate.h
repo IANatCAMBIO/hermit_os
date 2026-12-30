@@ -3,5 +3,5 @@
  */
 #import <Cocoa/Cocoa.h>
 
-@interface app_delegate : NSObject <NSApplicationDelegate, NSUserInterfaceValidations>
+@interface app_delegate : NSObject <NSApplicationDelegate, NSUserInterfaceValidations, NSWindowDelegate>
 @end

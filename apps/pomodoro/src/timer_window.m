@@ -3,6 +3,7 @@
  */
 #import "timer_window.h"
 
+#import "shared_menu_bar.h"
 #import "tomato_view.h"
 #import "shared_commands.h"
 #import "shared_ui.h"
@@ -37,7 +38,7 @@ timer_window_start_title(pomodoro_timer *timer)
 - (instancetype)
 init_with_timer:(pomodoro_timer *)timer tasks:(task_book *)tasks
 {
-    NSWindow *window = [[NSWindow alloc]
+    NSWindow *window = [[shared_menu_bar_window alloc]
         initWithContentRect:NSZeroRect
                   styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
                     backing:NSBackingStoreBuffered
@@ -136,7 +137,7 @@ refresh
     _time.stringValue = @(left);
     _completed.stringValue = [NSString stringWithFormat:@"Completed pomodoros: %d", state.completed_pomodoros];
     _start.title = timer_window_start_title(_timer);
-    _tomato.turning = state.running;
+    _tomato.turning = state.running && self.window.visible;
     [self.window.toolbar validateVisibleItems];
 }
 

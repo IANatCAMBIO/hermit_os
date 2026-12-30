@@ -7,6 +7,7 @@
  */
 #import "app_delegate.h"
 #import "check.h"
+#import "menu_bar_item.h"
 #import "app_prefs.h"
 #import "settings_window.h"
 #import "shared_commands.h"
@@ -135,6 +136,26 @@ main(int argc, char **argv)
         snapshot(window, @(argv[1]), @"running");
         [start performClick:nil];
         check_str(start.title, @"Start", @"and back");
+
+        menu_bar_item *item = [delegate valueForKey:@"_menu_bar_item"];
+        pomodoro_timer *timer = [delegate valueForKey:@"_timer"];
+
+        check(!item.visible, @"nothing in the menu bar while the window is open");
+        [timer reset];
+        [start performClick:nil];
+        [window performMiniaturize:nil];
+        check_spin(0.3);
+        check(!window.visible && !window.miniaturized && item.visible, @"minimized, it is in the menu bar");
+        check(app.activationPolicy == NSApplicationActivationPolicyAccessory, @"and not in the Dock");
+        [timer advance:61];
+        check([item.button.title hasPrefix:@"23:5"] && item.button.image != nil, @"a tomato and the time left");
+        snapshot(item.button.window, @(argv[1]), @"menu_bar");
+        [timer toggle];
+        check_str(item.button.toolTip, @"Pomodoro, paused", @"which says when it is paused");
+        [item.button performClick:nil];
+        check(check_wait(^bool { return window.visible && !item.visible; }, 5) &&
+              app.activationPolicy == NSApplicationActivationPolicyRegular, @"a click brings the window back");
+        [timer reset];
 
         CGFloat height = NSHeight(window.frame), top = NSMaxY(window.frame);
 

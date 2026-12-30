@@ -4,6 +4,7 @@ The full reference. See [README.md](../README.md) to install it and
 [BUILD.md](BUILD.md) to build it.
 
 - [The timer](#the-timer)
+- [In the menu bar](#in-the-menu-bar)
 - [Tasks](#tasks)
 - [Do Not Disturb](#do-not-disturb)
 - [Sounds](#sounds)
@@ -31,6 +32,19 @@ phase that ran out during sleep ends when the Mac wakes; the time slept beyond
 that is dropped, so the break that follows a pomodoro is a full one.
 
 Closing the window quits the app.
+
+## In the menu bar
+
+**Minimize** (⌘M, or the yellow button) puts the window away in the menu bar:
+a tomato, and the time left beside it. The timer goes on, and Pomodoro leaves
+the Dock and ⌘Tab unless Settings is open. Hover to see which phase it is, and
+whether it is paused.
+
+- **Click** it to have the window back.
+- **Right-click** it for a menu: Start or Pause, Reset, Show Pomodoro,
+  Settings, About and Quit.
+
+While the window is open there is nothing in the menu bar.
 
 ## Tasks
 
@@ -69,7 +83,7 @@ Accessibility permission.
 ## Sounds
 
 Glass sounds at the end of a pomodoro and Blow at the end of a break, and the
-Dock icon bounces once if another app is in front. **Ticking Sound** adds the
+Dock icon bounces once if another app is in front and the app is in the Dock. **Ticking Sound** adds the
 ticking of a kitchen timer during pomodoros.
 
 ## Commands
@@ -81,6 +95,7 @@ ticking of a kitchen timer during pomodoros.
 | Do Not Disturb During Pomodoros | ⌘D | the moon, filled when on |
 | Ticking Sound | ⌘T | the speaker, struck through when off |
 | Settings… | ⌘, | no |
+| Minimize to the menu bar | ⌘M | no |
 | Close (and quit) | ⌘W | no |
 
 ## Settings and where they are kept

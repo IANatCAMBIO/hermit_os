@@ -46,7 +46,7 @@ below means Notes and Tasks:
   cells show.
 - `src/shared_menu_bar.[hm]` — `shared_menu_bar_item`, for an app that lives in
   the menu bar: Minimize and Close hide its window there, and with none open it
-  leaves the Dock (Shepherd, Drives, Sparrow, Audit).
+  leaves the Dock (Shepherd, Drives, Sparrow, Audit; Pomodoro on Minimize only).
 - `src/shared_hotkey.[hm]` — an app's one system-wide shortcut (Tasks' Quick
   Task ⌃⌥⌘T, Notes' New Note ⌃⌥⌘N).
 - `src/shared_login_item.h` — the state and action of a Settings check box that

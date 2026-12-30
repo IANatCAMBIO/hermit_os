@@ -67,6 +67,7 @@ it has to be given again.
 - **Do Not Disturb while you work** — off again for the break, on pausing and
   on quitting; if you had it on yourself, it stays on
 - **A tomato that turns** — its marks run out as the time does
+- **Minimizes to the menu bar** — a tomato with the time left beside it
 - **Ticking**, if you like it — silent in the breaks
 - **Keeps time** through the Mac's sleep and changes of the clock
 
