@@ -1,5 +1,11 @@
 # Plan: one tag system for Notes and Tasks (schema 200)
 
+**A historical record.**  The work it plans is done and the schema has moved
+on (now 211): since 201 a task may have no tag, and a note's Tags field has
+given way to the `#word` tags of its tag line.  Where this file and the code
+differ, the code, `../README.md` and
+`../../../apps/hermit_db/skill/reference/SCHEMA.md` are right.
+
 Notes loses its folders and Tasks its lists for good: every note and every
 task lives in one store per app, organised by ONE shared set of tags.  The
 schema is rebuilt (version 200) without the old organising tables and

@@ -1,18 +1,23 @@
 # Block document model — design for the note engine's replacement
 
 > **In this fork (Notes AppKit).**  This document was written for the GTK4
-> app and is kept unchanged below as the design record of the MODEL —
-> `document.[ch]` and `bnbf.[ch]`, which this fork carries untouched and
+> app and is kept below as the design record of the MODEL —
+> `document.[ch]` and `bnbf.[ch]`, which this fork carries, has added to
+> since (the dated notes below) and
 > which remain the single mutation path of a note.  Everything it says
 > about the VIEW (the drawn GTK widget, PangoLayout, GtkIMContext,
 > GdkClipboard, snapshot painting, `GTK4_MIGRATION.md`) describes
 > the GTK build's `src/note_view.c` and `doc_layout.c` (git commit
 > `51ec5a4`), the
-> specification the AppKit view is being written from; the AppKit
+> specification the AppKit view was written from; the AppKit
 > interfaces are `doc_layout.h`, `text_layout.h` and `note_view.h`
 > (see `docs/INTERFACES.md`).  File references such as
 > `GTK4_MIGRATION.md` and `CLAUDE.md` mean the GTK build's `docs/` at
-> that commit.
+> that commit.  So do `library_window.c`, `note_view.c`, `editor_window.c`,
+> `cli.c`, `tests/ui_probe.c` and `make ui-test`: none is in this tree.
+> Here the windows are `.m` files of the same names, there is no
+> command-line tool, the probe is `tests/ui/ui_probe_test.m` with
+> `tests/ui/scripts/*.txt`, and the target is `make test-ui`.
 
 > **Attached files (2026-10-20, BNBF v7, schema 203).**  An attached file
 > is an INLINE OBJECT, like an inline image (`OnInlineObject`, kind

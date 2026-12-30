@@ -38,7 +38,10 @@ b http://browser/                                      # {"app":"Browser","tabs"
   the tab list) flash a passing status message naming you instead. Keep the header honest; `b http://browser/`
   answers with the identity shown, under `agent`.
 - JSON bodies: `-H 'Content-Type: application/json' -d '{…}'`. Query
-  parameters work for every string, number or flag too.
+  parameters work too, except for the page actions (click, type, select,
+  press, scroll) and answering a dialog: send those a JSON body. In a query
+  an action gets numbers and flags as strings, so `clear=false` or
+  `count=2` does nothing there, and `/dialog` reads only the body.
 
 ## The working loop
 
@@ -65,8 +68,8 @@ b http://browser/                                      # {"app":"Browser","tabs"
 | Method, path | Body / query | Answer |
 |---|---|---|
 | `GET /` | | app, version, pid, tab count, socket path, `agent` (who you are taken to be) |
-| `GET /tabs` | | every tab: id, url, title, loading, private, group (its window), key, can_go_back, can_go_forward, dialog |
-| `POST /tabs` | `url` or `input` (as typed in the address field), `private`, `beside`, `front`, `wait` | the new tab, after its load |
+| `GET /tabs` | | every tab: id, url, title, loading, private, reader, group (its window), key, can_go_back, can_go_forward, dialog |
+| `POST /tabs` | `url` or `input` (as typed in the address field), `private`, `beside`, `front`, `wait` | the new tab, after its load. `front` counts only with `beside`, which also takes the neighbour's privacy, not `private`; without `beside` a new window opens in front |
 | `GET /tabs/ID` · `DELETE /tabs/ID` | | one tab · closes it |
 | `POST /tabs/ID/activate` | | brings the tab and the app to the front |
 | `POST /tabs/ID/go` | `url` or `input`, `wait` (default true) | the tab after the load (`loaded`, `timed_out`) |
@@ -81,10 +84,10 @@ b http://browser/                                      # {"app":"Browser","tabs"
 | `POST /tabs/ID/press` | `key` (Enter, Tab, Escape, ArrowDown, a…), optional `ref`/`selector` | `{ok, default_prevented}` |
 | `POST /tabs/ID/scroll` | `ref`/`selector` (into view), or `to: "top"/"bottom"`, or `x`, `y` (default: most of a screen down) | `{ok, x, y, height, viewport}` |
 | `POST /tabs/ID/eval` | `js`: the body of an async function; `return` a value, `await` allowed | `{value}`; a thrown error is 400 with its message |
-| `GET /tabs/ID/screenshot` | `ref` or `selector` for one element, `scale` (1) | image/png of the visible page or the element |
+| `GET /tabs/ID/screenshot` | `ref` or `selector` for one element, `scale` (1; above 0, at most 4) | image/png of the visible page or the element |
 | `GET /tabs/ID/fetch?url=` | | the resource's bytes with its Content-Type, fetched by the page with its cookies |
 | `GET /tabs/ID/console` | `clear=1` | the page's console lines and errors since its load (main frame only; lines written before automation was switched on are not there) |
-| `GET /tabs/ID/dialog` · `POST /tabs/ID/dialog` | `accept`, `text` (prompt), `user`, `password` (HTTP auth), `remember` (permission, redirect) | the pending alert/confirm/prompt/auth/permission (camera, microphone, screen)/redirect (the page would leave for the site `to`) · answers it |
+| `GET /tabs/ID/dialog` · `POST /tabs/ID/dialog` | `accept` (say `true`: a body without it refuses), `text` (prompt), `user`, `password` (HTTP auth), `remember` (permission, redirect) | the pending alert/confirm/prompt/auth/permission (camera, microphone, screen)/redirect (the page would leave for the site `to`) · answers it |
 | `GET /cookies` | `domain`, `name` | cookies of the default store (`/tabs/ID/cookies`: the tab's store, which differs for private windows) |
 | `POST /cookies` | `name`, `value`, `domain`, `path`, `expires` (unix s), `secure`, `http_only`, `same_site` | the cookie set |
 | `DELETE /cookies` | `domain` and/or `name` (one required) | `{deleted: n}` |
@@ -97,7 +100,9 @@ b http://browser/                                      # {"app":"Browser","tabs"
 
 Statuses: 400 bad parameters or a failed action (the error says what), 404 no
 such tab or route, 405 wrong method, 409 nothing to do (no dialog pending,
-nothing to go back to, the tab closed), 502 a fetch the site refused.
+nothing to go back to, the tab closed, or no outline, text or screenshot to
+be had, as when a selector matches nothing), 413 a body over 16 MB, 502 a
+fetch the site refused.
 
 ## Examples
 

@@ -100,9 +100,14 @@ Everything is reversible:
 2. Quit Browser and delete `~/Applications/Browser.app`.
 3. Delete `~/.claude/skills/hermit-browser` (the Claude Code skill).
 4. To remove its data, delete `~/Library/Application Support/Hermit OS/browser`
-   (filter lists, compiled rules, plugins) and, in Database Manager, drop
-   the `browser_bookmark`, `browser_history` and `browser_site` tables or
-   leave them: the other apps ignore them.
+   (filter lists, compiled rules, plugins, site icons, the saved session
+   and the downloads list), `~/Library/WebKit/io.camb.hermit.browser` (site
+   data) and `~/Library/HTTPStorages/io.camb.hermit.browser*` (cookies).
+   Saved card numbers are Keychain items named
+   `io.camb.hermit.browser.card`. In the shared database, the
+   `browser_bookmark`, `browser_history`, `browser_site`,
+   `browser_address` and `browser_card` tables can stay: the other apps
+   ignore them.
 
 ## Features
 

@@ -56,7 +56,8 @@ file gets the same message everywhere.
 `SQLITE_CORRUPT` / `NOTADB`.  Stop writing.
 
 **Fix.**
-1. Ask the user to quit BOTH apps (the scripts cannot check this; ask).
+1. Ask the user to quit Notes, Tasks, Browser and Hermit OS Database
+   Manager (the scripts cannot check this; ask).
 2. Preserve the evidence: copy the damaged file AND its `-wal` and `-shm`
    (if present) together to a safe folder — copies, not moves.
 3. Prefer restoring the newest backup that passes
@@ -98,7 +99,8 @@ Back up first; each fix is one short write transaction.
 | `line_of_tombstone` (warning) | a line is back whose task Notes tombstoned | the next save of that note revives it (`resave NOTE`) |
 | `change_rev` | a `change_rev` row is missing | report it; the apps cannot tell what changed without it (do not invent revs) |
 | `pending_pull` / `pending_delete` (info) | task changes Notes has not applied yet | normal; `notes_lib.py sync` applies them now |
-| `subtask_*` / `task_list` | Tasks' own invariants | report to the user; Tasks owns these rows |
+| `subtask_parent` / `subtask_depth` | Tasks' own invariants | report to the user; Tasks owns these rows |
+| `tag_unused` | a tag no note and no task carries (the schema deletes a tag with its last link, so a row was written without one) | report to the user |
 
 ## The `-wal` file is large
 

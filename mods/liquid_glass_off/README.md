@@ -32,7 +32,7 @@ change per process avoids both problems.
 * Ammonia installed and working, with SIP disabled
   ([how](../../docs/DISABLING_SIP.md)) and the
   `-arm64e_preview_abi` boot argument set, as Ammonia requires.
-* Xcode Command Line Tools (`clang`, `codesign`).
+* Xcode Command Line Tools (`clang`).
 
 ## Install
 
@@ -65,7 +65,15 @@ Mail
 Messages
 Notes
 Terminal
+Activity Monitor
+Slack
+Claude
+Reminders
 ```
+
+`Notes` is there for Apple's, and matches the Hermit OS app of that name too.
+The Hermit OS apps need no entry: each opts out by itself (see
+[Limitations](#limitations)).
 
 Edit it, run `make install-whitelist` and relaunch the app. Keep system UI
 processes such as `NotificationCenter`, `ControlCenter`, `Dock`,
@@ -117,7 +125,8 @@ then relaunch the affected apps.
   None of the default whitelist entries do this in their main windows.
 * Apps you build yourself do not need the tweak: set
   `UIDesignRequiresCompatibility` to `YES` in their Info.plist, Apple's
-  supported per-app opt-out, which still works on macOS 26.6.
+  supported per-app opt-out, which still works on macOS 26.6. Every Hermit OS
+  app does.
 
 ## Credits
 

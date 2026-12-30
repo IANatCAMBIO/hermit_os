@@ -4,6 +4,9 @@ Ammonia is a modern macOS extension/tweak loader, enabling modifications on Mac 
 
 Build this fork; upstream's package lacks its fixes ([docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)).
 
+Prerequisites: Xcode Command Line Tools and CMake 3.15 or later
+(`sudo port install cmake`, or `brew install cmake`).
+
 1. Turn off SIP: `csrutil disable` in Recovery ([step by step](../../docs/DISABLING_SIP.md)).
 2. `sh setup_frida.sh && sh compile.sh && sh package.sh` makes `ammonia.pkg`.
    `setup_frida.sh` downloads frida-gum and stops if a checksum is wrong.

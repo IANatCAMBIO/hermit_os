@@ -27,7 +27,7 @@ xcode-select --install
 | Carbon (`RegisterEventHotKey` only) | Quick Task's system-wide shortcut, ⌃⌥⌘T (`shared_ui/src/shared_hotkey.m`); needs no Accessibility permission | macOS SDK |
 | libdispatch, CoreFoundation | timers and background work in the core; the tests' run loop | macOS SDK |
 | GLib 2 (`glib-2.0`; developed with 2.88) | utilities in the core — strings, arrays, key file, dates | MacPorts `glib2` |
-| SQLite 3 (3.35 or later; developed with 3.53) | storage | MacPorts `sqlite3` |
+| SQLite 3 (3.35 or later; developed with 3.54) | storage | MacPorts `sqlite3` |
 | `shared_db` (the shared database module: schema, stamps, path, backups, check) | the database Notes and Tasks share | `lib/shared_data` in this repository, compiled in from source (below) |
 | `shared_ui` (the shared interface module: the command table and its dispatch, the tool panel, the sidebar's split view, the table, status labels, the emoji slot, `shared_look.h`) | what Notes and Tasks show the same way | `lib/shared_ui` in this repository, compiled in from source (below) |
 | UserNotifications | reminders through Notification Center, when Settings chooses it (`src/task_notify.m`) | macOS SDK |
@@ -75,7 +75,7 @@ SHARED_UI_DIR ?= $(HERMIT_ROOT)/lib/shared_ui
 and stops with a message when the directory has no sources.  The module
 is Objective-C against Cocoa only (`shared_ui/README.md`).
 
-Notes, Tasks, Browser, Files, Vault and the Database Manager must be built
+Notes, Tasks, Browser, Files, Vault, Audit and the Database Manager must be built
 from the same `shared_data`: the module brings an older database file up to its
 own schema version (`SHARED_DB_SCHEMA_VERSION` in `shared_db.h`) the first time
 an app opens it, after a verified backup, and an app built against an older

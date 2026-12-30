@@ -18,7 +18,8 @@ xcode-select --install
 
 ## Dependencies
 
-SQLite from MacPorts (`sudo port install sqlite3 pkgconf`), the build every
+SQLite from MacPorts (`sudo port install sqlite3 pkgconf`) or Homebrew (see
+the [Hermit OS README](../../../README.md#prerequisites)), the build every
 Hermit OS app uses on the shared database, where Files corrects the paths of
 files attached to tasks (`lib/shared_data`, `src/task_links.m`). Its static
 library is linked in, so Files runs without MacPorts. MacPorts builds it for

@@ -13,9 +13,10 @@ target, test layout, platform notes).
 |---|---|---|---|
 | macOS | 14 (Sonoma) or later | everything | — |
 | Xcode Command Line Tools | `clang`, the macOS SDK, `sips`, `iconutil`, `plutil` | everything | `xcode-select --install` |
-| MacPorts `sqlite3` | 3.53 (≥ 3.27 for `VACUUM INTO`) | lib/shared_data, and every app that compiles it in (Notes, Tasks, Browser, Files, Vault, Audit, Database Manager) | `sudo port install sqlite3` |
+| MacPorts `sqlite3` | 3.54 (≥ 3.35 for `RETURNING`) | lib/shared_data, and every app that compiles it in (Notes, Tasks, Browser, Files, Vault, Audit, Database Manager) | `sudo port install sqlite3` |
 | MacPorts `pkgconf` | — | finding sqlite3 and glib2 | `sudo port install pkgconf` |
 | MacPorts `glib2` | 2.88 | Notes and Tasks (their cores), the Database Manager's skill tests | `sudo port install glib2` |
+| CMake | 3.15 or later | `mods/ammonia`, which `make` leaves out | `sudo port install cmake` |
 | Python | 3.9 or later | the Database Manager's agent skill and its tests | MacPorts or the system's |
 
 Put MacPorts first on the path so its `pkg-config` is found:
@@ -34,8 +35,8 @@ export PKG_CONFIG_PATH="$(brew --prefix sqlite)/lib/pkgconfig"
 
 `PKG_CONFIG_PATH` is required. Homebrew's `sqlite` is keg-only (not linked
 into Homebrew's `lib`), and its `pkg-config` also knows macOS's own SQLite,
-so without the variable most apps build against the wrong library (Vault,
-which links `libsqlite3.a`, stops with an error).
+so without the variable most apps build against the wrong library (Files,
+Vault and Audit, which link `libsqlite3.a`, stop with an error).
 `pkg-config --libs sqlite3` shows which one is found.
 
 ### One SQLite
@@ -106,7 +107,7 @@ Run from the repository root:
 | Target | What it does |
 |---|---|
 | `make` | build the libraries, every app and the mods, stopping at the first failure |
-| `make run APP=<app>` | build and run one app (`APP` is a folder under `apps/`); apps that use the database run against sandbox data under their own `dev/`, never your real data |
+| `make run APP=<app>` | build and run one app (`APP` is a folder under `apps/`); Notes, Tasks, Browser and the Database Manager run against sandbox data under their own `dev/`, never your real data; the others, Files, Vault and Audit among them, open as the installed app does, on your real data and settings |
 | `make install` | install every app in `~/Applications`, and Sparrow, last, in `/Applications` (no `sudo`) |
 | `make install-mods` | install the mods (the tweaks ask for `sudo` and need Ammonia; `classic_cursor` and the window-corner settings do not) |
 | `make test` | run every component's release checks; all run, and the failures are listed at the end |
@@ -125,8 +126,8 @@ test targets (`test-unit`, `test-features`, `test-ui`).
 - **The package manager's libraries and the deployment target.** Every app is
   compiled for macOS 14. The package manager's SQLite and GLib are built for
   the macOS they were installed on, so the apps that link them (Notes, Tasks,
-  Browser, Files, Vault and the Database Manager) run on the macOS they were
-  built on or later.
+  Browser, Files, Vault, Audit and the Database Manager) run on the macOS they
+  were built on or later.
 - **Interface tests** (`test-ui`) open real windows; run them in a logged-in
   session, not over SSH.
 - **The tweaks** in `mods/` (all but `classic_cursor`) are injected into

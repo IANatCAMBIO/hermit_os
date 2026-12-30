@@ -52,7 +52,7 @@ is what moving the suite to another toolkit would take.
 
 | Database | Holds | Where it is |
 |---|---|---|
-| The shared database | notes, tasks and Browser's data, in one SQLite file | `~/Library/Application Support/Hermit OS/shared_data.db` |
+| The shared database | notes, tasks, Browser's data and Audit's System Baseline, in one SQLite file | `~/Library/Application Support/Hermit OS/shared_data.db` |
 | The Vault database | your passwords, in a KeePass file (`.kdbx`) encrypted with your master password | wherever you save it; Vault suggests `~/Library/Application Support/Hermit OS/` |
 
 They are kept apart on purpose: Vault never writes a password to the shared
@@ -128,8 +128,8 @@ export PKG_CONFIG_PATH="$(brew --prefix sqlite)/lib/pkgconfig"
 
 Do not skip `PKG_CONFIG_PATH`. Homebrew keeps its SQLite out of the default
 search path, and without that line the build picks up the one that comes
-with macOS: most apps link it without a word, and Vault does not build. To
-check, `pkg-config --libs sqlite3` should print a path inside Homebrew's
+with macOS: most apps link it without a word, and Files, Vault and Audit do
+not build. To check, `pkg-config --libs sqlite3` should print a path inside Homebrew's
 folder.
 
 The `export` lines last for one shell. Run them again, or put them in
@@ -208,8 +208,10 @@ needs `sudo`. Relaunch an app to see the change in it.
 ### Configuration
 
 - **Where the data lives**: `~/Library/Application Support/Hermit OS/`
-  (the shared database, its backups and every app's own files; `run/` holds
-  only locks and sockets). To keep the
+  (the shared database, its backups and the apps' own files; `run/` holds
+  only locks and sockets). Sparrow's rules, which are the whole Mac's, are in
+  `/Library/Application Support/Hermit OS/Sparrow`, and Santa Cam's pictures in
+  `~/Pictures/Santa Cam`. To keep the
   database elsewhere, quit the apps, move it, and write its absolute path
   as the one line of `~/Library/Application Support/Hermit OS/location`;
   every app follows that file. The backup folder is chosen in the Database
@@ -228,7 +230,9 @@ a Mac that runs those versions:
 
 1. Quit every camb.io app, including camb.io Database Manager in the menu
    bar.
-2. Run `make migrate` from this folder. It moves
+2. Run `make cert` in `apps/sparrow`: without that certificate the
+   installation ends with an error, and the migration stops there.
+3. Run `make migrate` from this folder. It moves
    `~/Library/Application Support/camb.io` to `.../Hermit OS`, copies each
    app's preferences, cookies and saved state from its old `com.cambio.*`
    bundle id to the new `io.camb.hermit.*` one, copies Browser's saved cards
@@ -236,7 +240,7 @@ a Mac that runs those versions:
    Files and Markdown Preview as your defaults. It prints what is left to do
    by hand: macOS privacy permissions and login items are tied to the old
    ids, so you allow them again.
-3. Once every app works, remove the old copies:
+4. Once every app works, remove the old copies:
 
    ```sh
    for d in com.cambio.browser com.cambio.files com.cambio.markdown_preview \

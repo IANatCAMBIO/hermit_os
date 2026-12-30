@@ -82,7 +82,7 @@ and cannot explain it, do not re-establish the baseline.
 The signature is made by a key that never leaves this Mac's Secure Enclave,
 and that it uses only when you confirm. The first baseline makes the key, and
 the helper then trusts that one alone. Only root can make it trust another:
-`make forget-key`.
+`make forget-key`, after which you quit Audit and open it again.
 
 ## Changes, and Activity
 
@@ -139,7 +139,7 @@ after you quit Audit too.
 | What happens | The finding |
 |---|---|
 | a tool of macOS fails, or takes too long | stays, marked "Not looked at this time" |
-| you give no password | a file that is unchanged since it was read keeps its finding; any other is listed as not read |
+| you give no password | a file that is unchanged since it was read keeps its finding, until you quit Audit; any other is listed as not read |
 | the baseline cannot be read, or was altered | changes already listed stay |
 | Claude judges the same item more mildly than before | stays. Make an exception if you agree with the milder view |
 | an item Claude raised changes | stays until you ask Claude again |
@@ -160,14 +160,14 @@ finding is still there, you are told.
 | Set Aside | moves the file away, and stops it if it is a startup item | move it back |
 | Move to Trash | for your own files and apps | put it back from the Trash |
 | Open System Settings | shows the page; the change is yours to make | |
-| Copy Command | for SIP and what goes with it, which macOS lets nobody change but you, in Recovery | |
+| Copy Command | for SIP and what goes with it, which macOS lets nobody change but you, in Recovery; and for the boot arguments, in Terminal | |
 
 What is set aside is in `/Library/Application Support/Hermit OS Audit Set Aside`,
 in a folder for each time. Only root can open it: `sudo ls -R` shows what is
 there.
 
 A finding with no button is one where Audit cannot know what is right, such as
-who should be an administrator.
+whether your employer accepts a Mac with SIP off.
 
 A fix is a change like any other: it appears in **Changes** until you
 re-establish the baseline.
@@ -195,8 +195,8 @@ findings say. That includes lines of the hosts file, the `sudo` rules and
 the scheduled jobs, and the names of accounts and sign-in keys. Your user name is
 not sent, nor are the keys. What looks like a password is replaced by `<hidden>`,
 but not every form can be recognised (`-psecret` is not): look through your
-scheduled jobs first if one may hold a password. Exceptions of findings are not
-sent, but other items are, also if you made an exception of them.
+scheduled jobs first if one may hold a password. Exceptions are not
+sent, unless what they were made for has changed since.
 
 ## Asking Claude
 
@@ -215,7 +215,7 @@ tampered with or dangerous. Click the column's title to sort by it.
 | each item's name and place, its permissions and owner, its signer | what is in the files, and their hashes |
 | the values of the settings | your user name, and the path of your home folder |
 | the program a startup item runs; for a shell or another interpreter also the first 200 characters of its command | any other program's arguments |
-| what Audit found out, as listed [above](#the-window) | files of `/etc` that are Apple's originals, and folders only root can change: Audit is sure of those by itself |
+| what Audit found out, as listed [above](#the-window) | files of `/etc` that are Apple's originals, and folders only root can change, unless they changed since the baseline: Audit is sure of those by itself |
 
 - **It is an opinion, and can be wrong.** It accepts nothing into the baseline, and Claude is
   given no tools: it can only answer.
@@ -331,6 +331,7 @@ against 0.65 GB/s for MD5, which can also be forged.
 | the helper | `/Library/PrivilegedHelperTools/io.camb.hermit.audit.helper`, started by `/Library/LaunchDaemons/io.camb.hermit.audit.helper.plist` |
 | the key the helper trusts | `/Library/Application Support/Hermit OS Audit/approval_key` |
 | the log | `events.log` there; at 1 MB a new one is started and one old one kept |
+| what went wrong with a question to Claude | `~/Library/Logs/Audit` |
 
 Any program you run can write to the shared database. That is why the baseline
 is signed, and why the key it is checked against lies where only root
@@ -367,5 +368,6 @@ can write.
   The advice there is so far is kept.
 - **"The System Baseline was altered or removed"**: if you restored or
   replaced the database, look through **Baseline** and establish it again. If the
-  key is gone with it, run `make forget-key` first. If you did neither,
+  key is gone with it, first run `make forget-key`, quit Audit and open it
+  again. If you did neither,
   something else did.

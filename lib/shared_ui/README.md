@@ -65,13 +65,13 @@ below means Notes and Tasks:
   and `SharedHero`, the blue strip of Tasks' reminders window.
 - `src/shared_progress.[hm]` — `shared_progress`, a tool panel with a bar, a
   line and Cancel for long work on another thread (AppCleaner's scans,
-  Files' archives, Shepherd's backups).
+  Audit's questions to Claude, Files' archives, Shepherd's backups).
 - `src/shared_subprocess.[hm]` — `shared_subprocess_run`, another program run
   to its end with its input, output, a time limit and a way to stop it, and
-  the quoting of words for a shell; `shared_admin_run`, a shell command run as
+  the quoting of words for a shell (AppCleaner, Audit, Drives, Files,
+  Shepherd, Sparrow); `shared_admin_run`, a shell command run as
   root once macOS has asked for an administrator's password (AppCleaner,
-  Audit); `shared_claude_path` finds Claude Code (AppCleaner, Files, Shepherd,
-  Drives, Sparrow).
+  Audit); `shared_claude_path` finds Claude Code (`shared_claude`, Sparrow).
 - `src/shared_claude.[hm]` — `shared_claude_ask`, a question to the user's own
   Claude Code that it answers with a JSON list.  It gets no tools and none of
   the user's instructions, hooks or MCP servers; a missing sign-in is retried

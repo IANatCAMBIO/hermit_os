@@ -81,10 +81,10 @@ rebuilding the helper, run `make install-helper` again.
 
 1. Turn off **Settings ▸ General ▸ Start Audit at login**, and quit Audit.
 2. Run `make uninstall-helper` in this folder.
-3. Delete the app and its settings:
+3. Delete the app, its settings and the log of its questions to Claude:
 
    ```sh
-   rm -rf ~/Applications/Audit.app
+   rm -rf ~/Applications/Audit.app ~/Library/Logs/Audit
    defaults delete io.camb.hermit.audit
    ```
 
@@ -118,7 +118,7 @@ shared database: `audit_baseline`, `audit_key`, `audit_exceptions` and
   a system file is still Apple's original. Claude Code can go through the whole
   list with you.
 - **Tells you of injected code** as it happens: libraries, threads and
-  debuggers. Ammonia's own are left out.
+  debuggers. Ammonia's own libraries are left out.
 - **Watches the places SIP would guard**, and says which program changed them.
 - **Notices when a security tool stops running.**
 - **Costs next to nothing**: the kernel sends it only what it watches, and

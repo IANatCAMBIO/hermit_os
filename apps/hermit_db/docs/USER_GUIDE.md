@@ -121,7 +121,7 @@ integrity_check`, `PRAGMA foreign_key_check`, the two stamps that mark
 the file as a shared database, WAL mode, and the cross-table rules Notes
 and Tasks rely on (every action-item link names a note and a task, the
 uid counter is ahead of every uid, no subtask of a subtask, every tag is
-carried by something, both change counters exist).
+carried by something, all three change counters exist).
 
 It runs at launch, once a day while the app is running, and on
 **Check Databases Now**. It runs on a read-only connection
@@ -172,7 +172,7 @@ database does not live on.
 
 **The apps' files.** With each backup of the shared database goes an
 archive, `hermit_files-….tgz`, in the same folder and as many kept: the
-settings of every Hermit OS app, Notes' record of what it imported from Apple
+settings of every Hermit OS app, Notes' record of the copies it keeps in Apple
 Notes, and Browser's open tabs, downloads list and plugins. Browser's filter
 lists, compiled rules and site icons are left out: it fetches or makes them
 again.

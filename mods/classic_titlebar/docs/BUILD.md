@@ -12,8 +12,8 @@ here includes. The dylib is built in `build/`.
   through the Objective-C runtime (`objc/runtime.h`, `objc/message.h`).
   QuartzCore is needed for the sharp-corner override, which manipulates the
   titlebar decoration's `CUIWindowFrameLayer` directly.
-* Unlike the other tweaks here, nothing is resolved with `dlsym` and
-  frida-gum is not used. Ammonia hands every tweak a `GumInterceptor` through
+* Unlike `liquid_glass_off`, it resolves nothing with `dlsym` and does not use
+  frida-gum. Ammonia hands every tweak a `GumInterceptor` through
   the exported `LoadFunction`, but this tweak's `LoadFunction` is a no-op that
   exists only so Ammonia can confirm a clean load; the real work is installed
   from a library constructor, synchronously, so the swizzles are in place
@@ -42,11 +42,12 @@ askpass helper, or `make install SUDO=` when already root. `ARCHS` and
 
 * `src/classic_titlebar.m` — the tweak. A library constructor swizzles a set of
   `NSWindow` setters (`setStyleMask:`, `setToolbar:`, `setToolbarStyle:`,
-  `setSubtitle:`, the titlebar-accessory inserters and `orderFront:`) plus
-  `-[NSThemeFrame _defaultTitlebarTitleRect]`, and classifies each window at
-  runtime to pick the base or the Electron treatment. `ElectronNSWindow` and
-  `NSTitlebarContainerView` swizzles are installed lazily, on first sight of
-  such a window, because the class only exists once the app has loaded it.
+  `setSubtitle:`, the titlebar-accessory inserters, `orderFront:` and
+  `makeKeyAndOrderFront:`), `-[NSThemeFrame _defaultTitlebarTitleRect]`,
+  `setFrame:` of `NSTitlebarContainerView`, and `updateLayer` and `layout` of
+  `_NSTitlebarDecorationView`. It classifies each window at runtime to add the
+  native or the Electron treatment to the base one. If `ElectronNSWindow` is
+  not loaded yet, its swizzle is installed on first sight of such a window.
 * `resources/classic_titlebar.dylib.whitelist` — process names the tweak loads into.
   Ammonia reads `<dylib>.whitelist` next to the installed dylib.
 

@@ -152,7 +152,7 @@ and **Cancel** stops it. Worth knowing:
 - If Claude Code is missing, not signed in, or does not answer, the scan is
   still shown — unfiltered and without notes — and says why. A scan that took
   minutes is not thrown away because the review could not run.
-- **A batch that reports no sign-in is retried**, up to four times, eight
+- **A batch that reports no sign-in is tried again**, up to four times in all, eight
   seconds apart. Claude Code intermittently reports `authMethod: "none"` for a
   second or two at a time with its keychain entry present and readable
   throughout — measured on the machine this was built on, from a plain

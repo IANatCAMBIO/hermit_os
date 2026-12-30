@@ -132,14 +132,15 @@ The files that tell Claude Code what to know and how to work:
 
 | Row | Files |
 |---|---|
-| Instructions | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and rules |
+| Instructions | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, rules and output styles |
 | Memory | what Claude noted for itself about a project |
 | Skills | each skill's `SKILL.md` |
 | Agents & Commands | agents and slash commands |
 | Plans | plans Claude wrote |
-| Settings | `settings.json`, `settings.local.json`, `.mcp.json` |
+| Settings | `settings.json`, `settings.local.json`, `keybindings.json`, `.mcp.json` |
 
-Shepherd looks in `~/.claude`, in the folder of every session, and wherever
+Shepherd looks in `~/.claude`, in the folder of every session and of every
+project `~/.claude.json` names, and wherever
 Spotlight knows of an instructions file in your home folder.
 `~/.claude.json` is not listed: Claude Code rewrites it all the time.
 

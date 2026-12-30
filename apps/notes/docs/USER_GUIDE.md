@@ -22,6 +22,8 @@ tags Tasks uses (one set in the shared file).
   always led by a 🏷️ that is part of the line's look, not its text (the
   caret, a selection and a delete never reach it; search and export never
   see it). The editor's status bar lists them too (`#Sage #Summit`).
+  Under the tag line, in grey, is the day the note was made; it is drawn,
+  not text, so it cannot be selected or edited.
 - When a note's tags change, the library window rebuilds its sidebar and
   note list once the note is saved, a moment after you stop typing. Its
   status bar shows a spinner and "Refreshing Library…" at its left while
@@ -238,7 +240,7 @@ settings and lock.
 
 Backups, and the integrity check, are Hermit OS Database Manager's: its window
 (click its lantern in the menu bar) shows the database's health, path, size
-and SHA-256, and holds the backup switch, schedule and folder — one policy
+and SHA-256, and its Settings hold the backup switch, schedule and folder — one policy
 for Notes and Tasks, kept in the database itself. Notes has no backup or
 database settings of its own.
 

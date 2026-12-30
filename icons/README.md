@@ -22,7 +22,8 @@ here. To change an icon:
    (Vault's key icon is `apps/vault/resources/key_file_icon.png`).
 3. Audit, Vault and Sparrow only: remake `apps/<app>/resources/menu_bar_icon.png`,
    the same picture cropped to its edges at 128 px. Vault's menu bar item and Browser's
-   Vault button use it.
+   Vault button use it. The Database Manager's is the lantern without its
+   glow.
 
 Drives' and Pomodoro's are drawn by programs, with `lib/icon_draw`:
 `make -C apps/drives icon` (or `apps/pomodoro`) does all of this,

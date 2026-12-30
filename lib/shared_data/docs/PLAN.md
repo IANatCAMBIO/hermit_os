@@ -1,6 +1,11 @@
 # Shared Notes + Tasks database: plan and contract
 
-Written 2026-10-12.  This is the CONTRACT for every work package.  If code and
+**A historical record.**  The work it plans is done and the schema has moved
+on (now 211).  Where this file and the code differ, the code,
+`../README.md` and `../../../apps/hermit_db/skill/reference/SCHEMA.md` are
+right.
+
+Written 2026-10-12.  This was the CONTRACT for every work package.  If code and
 this file disagree, stop and ask the lead; do not quietly diverge.
 
 **Superseded in part (2026-10-15) by `PLAN_TAGS.md`, schema 200:** folders

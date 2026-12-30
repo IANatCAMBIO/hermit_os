@@ -47,8 +47,7 @@ reads it (NULLIF: 0 means "no date", not 1970-01-01).
 
 Notes and Tasks share ONE set of tags (`tags`): a note carries a tag
 through a `#word` in its text (`note_tags.in_text`; rows with
-`in_field` are the move from folders' old Tags field until Notes writes
-them into the text), a task through `task_tags`.  Names compare case-insensitively
+`in_field` are the move from folders' old Tags field), a task through `task_tags`.  Names compare case-insensitively
 (`COLLATE NOCASE` on the column, so `= :tag` matches any case).  There
 are no folders and no lists: a former folder or list is a tag of the same
 name.
@@ -178,7 +177,7 @@ WHERE g.name = :tag AND n.trashed = 0 ORDER BY n.updated_at DESC;
 ```
 
 `in_text`: a `#word` in its text has it; `in_field`: the old Tags field
-(the move from folders), until Notes writes it into the text at launch.
+(the move from folders) has it.
 
 ## Writing task rows
 
@@ -190,6 +189,9 @@ into its note line (see "How a row edit reaches the note").  Run each in
 for the apps' refresh by themselves; never update `change_rev`.
 
 ### Mark done (by action uid; for a plain task use `id = :task_id`)
+
+Not for a recurring task (`recur_interval <> 0`): that is never Done, and
+Tasks turns the write into one completed iteration (SCHEMA.md, tasks).
 
 ```sql
 -- recipe: mark_done

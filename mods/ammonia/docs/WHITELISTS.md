@@ -12,8 +12,8 @@ only if it passes *both*.
 
 ### Layer 1 — does `libopener` get injected at all? (global, per-process)
 
-`liblibinfect.dylib` loads into every spawned process via the launchd/xpcproxy
-hook, but it only pulls in `libopener.dylib` (the component that actually loads
+`liblibinfect.dylib` loads into launchd and into every `xpcproxy` launchd
+starts, where it hooks the launching of programs. It only pulls in `libopener.dylib` (the component that actually loads
 tweaks) for processes that qualify. Two modes, decided by one file:
 
 - **Strict allowlist mode** — active when
@@ -28,7 +28,7 @@ tweaks) for processes that qualify. Two modes, decided by one file:
 The repo ships an `ammonia.allowlist` (strict list). The package and
 `install.sh` copy it to `/private/var/ammonia/core/ammonia.allowlist` when
 there is none; a list that is there is never replaced, so later changes to the
-repo's have to be copied by hand. A list that exists but cannot be read allows
+repo's have to be installed with `make install-allowlist`. A list that exists but cannot be read allows
 nothing. If that path does not exist, you
 are in role-based mode and Layer 1 is wide open to all GUI apps; the per-tweak
 whitelists (Layer 2) are then the only thing deciding where tweak *code* runs.
@@ -78,7 +78,7 @@ dumber one.
 - Leading and trailing whitespace is trimmed.
 - Blank lines are skipped.
 - Lines beginning with `#` are skipped — **comments work, own line only**
-  (`libinfect/libinfect.m:125`).
+  (`libinfect/libinfect.m:130`).
 
 **Per-tweak list** (`<tweak>.dylib.whitelist` / `.blacklist`, parsed inline in
 `opener/opener.m` using `chomp_line`):
@@ -150,8 +150,8 @@ non-whitelisted apps carry nothing.
    ```
 
    The strong test is **differential**: pick a process that one whitelist
-   includes and another excludes (e.g. an app in `liquid_glass_off` but not in
-   `classic_titlebar`) and confirm `vmmap` shows exactly the expected subset.
+   includes and another excludes (e.g. an app in `classic_titlebar` but not in
+   `liquid_glass_off`, such as Files) and confirm `vmmap` shows exactly the expected subset.
 
 3. **Map a running process name to its executable path** (what the whitelist
    actually matches against):
@@ -227,13 +227,13 @@ launchd-spawned XPC agents (`maild`, `icloudmailagent`), which are not
 allowlisted, carried no ammonia images and no `DYLD` var — the strict Layer-1
 path gated them clean.
 
-One behaviour was characterised in full and written up under *The loader leaks
-into children of injected apps*: `libopener` + `fridagum` were mapped into 19
+One behaviour was characterised in full and written up in
+`LOADER_INHERITANCE_NOTES.md` (it has been fixed since): `libopener` + `fridagum` were mapped into 19
 processes, but a tweak into only the 8 intended targets. The extra 11 are
 children of injected GUI apps (Slack/Claude Electron helpers and their crashpad
 handlers) that inherited `DYLD_INSERT_LIBRARIES=…libopener` from their parent
 and loaded the loader but no tweak. This is footprint/surface, not a tweak
-leak; the stripping options and their risks are documented in that section.
+leak; the stripping options and their risks are documented there.
 
 The `Notes` basename collision (Apple Notes and `~/Applications/Notes.app`
 share the executable name) remains the one intentional double-match; neither

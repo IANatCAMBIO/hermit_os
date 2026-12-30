@@ -5,7 +5,7 @@
 | What | Version used | How to get it |
 |---|---|---|
 | clang (Apple) | Xcode command-line tools | `xcode-select --install` |
-| SQLite | 3.53 (MacPorts; needs ≥ 3.27 for `VACUUM INTO`) | `sudo port install sqlite3` |
+| SQLite | 3.54 (MacPorts; needs ≥ 3.27 for `VACUUM INTO`) | `sudo port install sqlite3` |
 | pkg-config | MacPorts `pkgconf` | `sudo port install pkgconf` |
 
 The Makefile finds `pkg-config` on `PATH` or at `/opt/local/bin/pkg-config`
@@ -32,7 +32,7 @@ Zero warnings is enforced by `-Werror`.
 
 `lib/make/app.mk`, which every app's Makefile includes, finds the library
 (`SHARED_DATA_DIR`), adds its `src` to the include path and compiles its
-files with the app's own flags.  Notes and Tasks link all of them
+files with the app's own flags.  Notes, Tasks and Audit link all of them
 (`$(SHARED_DATA_OBJS)`); the others link `build/shared_db.o` with what else
 they need: Browser and Vault `shared_socket.o`, the Database Manager
 `shared_lock.o`, Files `shared_query.o` and `shared_attachments.o`.  The apps

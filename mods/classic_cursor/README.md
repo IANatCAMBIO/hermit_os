@@ -5,7 +5,7 @@
 # classic_cursor
 
 macOS 26 (Tahoe) and later replaced the system cursors with a new design.  
-Classic_cursor is a tiny, simple patch that restores the classic cursors from macOS Big Sur and earlier.
+Classic_cursor is a tiny, simple patch that restores the classic cursors from macOS 15 (Sequoia) and earlier.
 Once the cursors are updated, the tool exits. 
 
 Cursors stay replaced until logout or reboot. There is no backup/restore; run it
@@ -36,7 +36,7 @@ make uninstall           # removes it and the binary
 System Settings → General → Login Items & Extensions → Allow in the Background.
 
 
-*`~/.local/bin` is not on PATH by default on macOS; add it to your shell profile if you
+`~/.local/bin` is not on PATH by default on macOS; add it to your shell profile if you
 want to run `classic_cursor` by hand. The LaunchAgent uses the full path, so it works
 either way. If you install with a different `PREFIX`, pass the same `PREFIX` to
 `make install-agent`.

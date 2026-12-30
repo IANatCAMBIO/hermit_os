@@ -14,8 +14,9 @@ include, so the two ends cannot drift apart:
 The two ends:
 
 - **Vault** (`apps/vault/src/browser_fill.[hm]`) listens while it runs. It
-  answers only a process signed with Browser's bundle identifier and the
-  same certificate as Vault, so build and install both apps with the same
+  answers only a process signed with Browser's bundle identifier, the same
+  certificate as Vault and the hardened runtime (which `make` gives
+  Browser), so build and install both apps with the same
   `CODESIGN_IDENTITY`. Signed ad hoc, it serves no one.
 - **Browser** (`apps/browser/src/vault.[hm]`) connects when the user clicks
   a fill button or chooses Edit ▸ Fill from Vault.

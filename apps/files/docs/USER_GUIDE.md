@@ -149,7 +149,8 @@ empty.
 ## Bookmarks bar
 
 Directly under the toolbar, where Tasks and Notes put their Favorites bar
-(Home, Desktop, Downloads, Documents, Applications, Trash). ⌘D adds the
+(Home, Desktop, Downloads, Documents, Applications, iCloud Drive when it is
+set up, Trash). ⌘D adds the
 current folder, and right-click ▸ Add to Bookmarks on a folder in the list
 adds that folder (before Trash, which is always last). The star right of
 the address bar, in the toolbar, shows ★ when the current folder is a

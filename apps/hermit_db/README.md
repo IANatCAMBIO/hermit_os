@@ -91,7 +91,7 @@ certificate if you have one, else ad hoc. Nothing here needs a privacy
 grant, so either works.
 
 **One copy per database.** A second copy started on the same file quits
-with a notice: a lock file beside the database says who has it.
+with a notice: a lock file in the `run` folder beside the database says who has it.
 
 ## Uninstalling
 

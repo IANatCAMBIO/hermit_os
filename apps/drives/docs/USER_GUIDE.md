@@ -94,7 +94,8 @@ column's header to sort by it.
   Macs once all of it is there. What you change in it on Google's website is
   not noticed until the package is next saved from a Mac. Extended attributes
   are not kept.
-- **`.DS_Store` and `._` files** stay on the Mac and are not uploaded.
+- **`.DS_Store` and `._` files**, and symbolic links outside a package, stay on
+  the Mac and are not uploaded.
 
 If the connection fails, macOS holds a change back and Drives has it tried
 again as soon as Google answers. A file that had arrived already is not

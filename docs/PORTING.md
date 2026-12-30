@@ -49,7 +49,8 @@ calls the interface**: it changes data and announces it (Tasks' event bus in
 | Notes' document model and its layout | nearly | `document.c`, `bnbf.c` and `doc_layout.c` are plain C; only `text_layout.c` (text shaping) and `paint.c` (drawing) call the system |
 | `lib/shared_ui` | the headers, as a specification | it is the toolkit layer of the suite. Port it first: every app is mostly made of it |
 | `src/*.m` | no | rewrite; the behaviour is the specification |
-| Files, go_fish, AppCleaner, Vault, Markdown Preview, Drives, Sparrow, Santa Cam | mostly no | they are about macOS itself (Finder, windows of other apps, bundles, the pasteboard, Quick Look, mounted volumes, network extensions, the camera). Porting them is a new app, not a port |
+| Files, go_fish, AppCleaner, Vault, Markdown Preview, Drives, Sparrow, Audit, Shepherd, Santa Cam | mostly no | they are about macOS itself (Finder, windows of other apps, bundles, the pasteboard, Quick Look, mounted volumes, network extensions, Endpoint Security, processes and Terminal's windows, the camera). Porting them is a new app, not a port |
+| Browser, the Database Manager, Solitaire, Pomodoro, Santa Cam's motion detector | the `src/*.c` files | plain C without a toolkit (Browser's store and control socket, the backups and checks, the rules of the game and of the timer); their windows are AppKit, and Browser's pages WebKit |
 
 When something in a `.m` file turns out to be a decision rather than a
 drawing (a comparison, a rule about what a drop means, a parser), move it

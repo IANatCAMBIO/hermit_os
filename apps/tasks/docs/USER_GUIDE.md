@@ -330,9 +330,9 @@ nothing is ever deleted sooner than the retention allows.
 ## Backups
 
 Backups, like the integrity check and the database's fingerprint, are
-**Hermit OS Database Manager**'s (`hermit_db.app`, in `apps/hermit_db`): its menu bar window holds the backup switch, the
-schedule, the folder and **Back Up Now**, and shows when the last backup
-was made. Tasks makes no backups of its own.
+**Hermit OS Database Manager**'s (`hermit_db.app`, in `apps/hermit_db`): its
+Settings hold the backup switch, the schedule and the folder, and its menu
+bar window has **Back Up Now** and shows when the last backup was made. Tasks makes no backups of its own.
 
 ## Configuration
 

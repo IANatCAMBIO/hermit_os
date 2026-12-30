@@ -553,7 +553,7 @@ folder. A manifest naming a missing file shows the reason in its status.
 `src/plugin_api.h`, which documents the whole interface:
 
 ```sh
-clang -dynamiclib -o libmine.dylib mine.c -I /path/to/Browser/src
+clang -dynamiclib -o libmine.dylib mine.c -I /path/to/hermit_os/apps/browser/src
 ```
 
 The library exports `browser_plugin_entry`, returning a table of four
@@ -752,7 +752,7 @@ way Reader mode finds it. The routes:
 | Route | What it does |
 |---|---|
 | `GET /` | the app, version, process id, tab count, socket path, and `agent`: who Browser takes the caller to be |
-| `GET /tabs`, `POST /tabs`, `GET /tabs/N`, `DELETE /tabs/N` | list, open (`url` or `input`, `private`, `beside` a tab, `front`), describe, close |
+| `GET /tabs`, `POST /tabs`, `GET /tabs/N`, `DELETE /tabs/N` | list, open (`url` or `input`, `private`, `beside` a tab, and with it `front`), describe, close |
 | `POST /tabs/N/go`, `/back`, `/forward`, `/reload`, `/stop`, `/activate`; `GET /tabs/N/wait` | navigation; the answer comes when the load ends (`wait: false` to answer at once) |
 | `GET /tabs/N/outline` (`selector`, `interactive`, `format=json`), `/text` (`full`), `/html` | reading the page |
 | `POST /tabs/N/click`, `/type`, `/select`, `/press`, `/scroll` | acting on it, by `ref` or `selector`; `wait` to answer after the load an action starts |
@@ -810,6 +810,8 @@ uploads) do so through the Hermit OS tool panels or the system file picker.
 |---|---|
 | ⌘L | Focus the address field |
 | ⌘T / ⌘W | New tab / close tab |
+| ⇧⌘W | Close window |
+| ⇧⌘\ | Show all tabs |
 | ⌃⌘Tab / ⌃⇧⌘Tab | Next / previous tab |
 | ⌘N / ⇧⌘N | New window / new private window |
 | ⌘[ / ⌘] | Back / forward |

@@ -18,8 +18,11 @@ intention — see [Speed](#speed).
 
 - macOS 14.0 (Sonoma) or later
 - Xcode Command Line Tools: `xcode-select --install`
-- SQLite and pkgconf, from [MacPorts](https://www.macports.org):
-  `sudo port install sqlite3 pkgconf`
+- SQLite and pkgconf: `sudo port install sqlite3 pkgconf` with
+  [MacPorts](https://www.macports.org), or `brew install sqlite pkgconf`
+  with Homebrew, which also needs the two `export` lines in the
+  [Hermit OS README](../../README.md#prerequisites). Use the same one for
+  every Hermit OS app
 
 **Clone and build.** Files compiles in shared modules from
 `lib/` in the Hermit OS repository:

@@ -45,7 +45,7 @@ other apps costs nothing.
 | Turn over a tableau card            | +5     |
 | Foundation back to tableau          | −15    |
 | Recycle the waste, Draw One         | −100   |
-| Recycle the waste, Draw Three (after the third pass) | −20 |
+| Recycle the waste, Draw Three (from the fourth time on) | −20 |
 | Every 10 seconds of play            | −2     |
 | Winning after more than 30 seconds  | +700000 ÷ seconds |
 

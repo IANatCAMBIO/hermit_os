@@ -146,7 +146,8 @@ the start (any indentation) or inside the line before a letter or digit:
 - **Action items**: a `!` line ⇔ a task row + `note_task(uid, task_id,
   note_id, ord, seen_*)`.  Shared fields: title ↔ line text, status 2 ↔
   struck, due ↔ `due <date>`.  Everything else on the task (notes,
-  priority, tags after creation, subtasks, recurrence…) belongs to Tasks.
+  priority, subtasks, recurrence…) belongs to Tasks; its tags follow the
+  note's, beside any set in Tasks.
   New items carry the tag "Action Items" ❗ (the schema adds it).  Address
   items by `uid` (stable), never by position.
 - **Tasks**: status 0 New / 1 In Progress / 2 Done; `due` = local-midnight
@@ -189,7 +190,7 @@ before changing its content or running `sync` on it.
 3. `replace` swaps the WHOLE content: only on a note you just created or
    when the user asks for a rewrite.  It keeps tasks of items whose text
    is unchanged, tombstones the others, and refuses (without `--force`) to
-   drop images or tables.  To add, use `append` / `action-add`.
+   drop images, attached files or tables.  To add, use `append` / `action-add`.
 4. `action-text` renames the item only: it keeps what stands before the
    `!`, the `!`, the done state and the due suffix — pass just the new
    text.  Refused: blank text, a

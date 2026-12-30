@@ -118,7 +118,8 @@ Compared with Apple's Passwords:
   tags, entry history, expiry dates, field references and templates
 - **Stays in the menu bar** — Minimize hides a window into a chest in the
   menu bar instead of the Dock, and Vault leaves the Dock while no window is
-  open; click the chest to hide or show it (optional, on by default)
+  open; click the chest to hide or show it (optional, on by default).
+  Closing a window can keep its database unlocked there (off by default)
 - A password generator with an entropy meter, and search across every field
 - Locks on idle, sleep or screen sleep; clears copied passwords after a
   delay

@@ -19,7 +19,8 @@ here includes. The dylib is built in `build/`.
 | `make`           | builds `liquid_glass_off.dylib` (arm64 + arm64e) and `solarium_probe` |
 | `make run`       | prints the Liquid Glass state of a fresh process with and without the tweak |
 | `make test`      | fails unless the tweak flips every probe from ON to OFF             |
-| `make install`   | copies the dylib and whitelist into `/private/var/ammonia/core/tweaks` (needs sudo) |
+| `make install`   | copies the dylib into `/private/var/ammonia/core/tweaks`, and the whitelist only if none is installed (needs sudo) |
+| `make install-whitelist` | replaces the installed whitelist with this repo's copy (needs sudo) |
 | `make uninstall` | removes them again (needs sudo)                                     |
 | `make clean`     | deletes the built dylib and probe                                   |
 

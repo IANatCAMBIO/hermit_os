@@ -9,7 +9,7 @@ app's Makefile can set; this app's own Makefile holds the rest.
 | What | Version used | How to get it |
 |---|---|---|
 | clang (Apple) | Xcode command-line tools | `xcode-select --install` |
-| SQLite | 3.53 (MacPorts; ≥ 3.27 for `VACUUM INTO`) | `sudo port install sqlite3` |
+| SQLite | 3.54 (MacPorts; ≥ 3.27 for `VACUUM INTO`) | `sudo port install sqlite3` |
 | pkg-config | MacPorts `pkgconf` | `sudo port install pkgconf` |
 | `shared_data` (the shared database module: schema, stamps, location, connections, backups, check) | `lib/shared_data` in this repository | part of the `hermit_os` checkout |
 | `shared_ui` (the tool panel, the copy link, the About panel, formatting, the menus, the command table, the Settings window) | `lib/shared_ui` in this repository | part of the `hermit_os` checkout |
@@ -120,7 +120,7 @@ skill/             the hermit_data agent skill: SKILL.md, reference/,
 ## Platform notes
 
 - arm64 and x86_64 macOS 14+; not sandboxed (the database may be
-  anywhere local; a lock file beside it).
+  anywhere local; a lock file in the `run` folder beside it).
 - `LSUIElement`: no Dock icon, no menu bar menus. A minimal main menu is
   still built so that ⌘Q, ⌘W and the Edit shortcuts work in the window.
 - The login item is `SMAppService.mainAppService` (macOS 13+); the

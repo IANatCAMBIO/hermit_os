@@ -26,7 +26,7 @@ applies decides:
 3. A connection to this Mac itself, if the setting allows those.
 4. A rule. DNS look-ups by macOS get through a rule that blocks, if the
    setting allows them.
-5. Passive mode's answer.
+5. Passive mode's answer. The same DNS look-ups get through if it blocks.
 6. DNS look-ups, Apple's programs, programs already installed and the iOS
    Simulator, if the settings allow them.
 7. Your answer to a question. The connection waits for it.

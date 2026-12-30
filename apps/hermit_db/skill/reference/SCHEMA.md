@@ -1,6 +1,7 @@
 # The shared database, schema version 211
 
-One SQLite file shared by Notes, Tasks and Browser.  The DDL lives in exactly one
+One SQLite file shared by Notes, Tasks and Browser; Audit keeps four
+settings in it.  The DDL lives in exactly one
 place, `shared_data/src/shared_db.c` (`SCHEMA_SQL`); `sqlite3 FILE .schema`
 prints it from a file.  This page says what every object MEANS.
 
@@ -17,7 +18,7 @@ revisions · Views · Triggers · Indexes · Ownership · Invariants
 | journal mode | WAL (persistent; `-wal` and `-shm` sidecars live beside the file) |
 | default path | `~/Library/Application Support/Hermit OS/shared_data.db` |
 | path resolution | `$HERMIT_SHARED_DB` → the one-line pointer file `~/Library/Application Support/Hermit OS/location` → the default |
-| backups | `backups/` in the directory of the OPEN database file (the default file → `Hermit OS/backups`; a file elsewhere → beside itself), or `shared_settings.backup_dir`; named `shared_data-YYYYMMDD-HHMMSSZ[_NN].db` in UTC |
+| backups | `backups/` in the directory of the OPEN database file (the default file → `Hermit OS/backups`; a file elsewhere → beside itself), or `shared_settings.backup_dir`; named `shared_data-YYYYMMDD-HHMMSSZ[_NN].db` in UTC; the backup made before a migration is `shared_data-before-update-…`, a series of its own |
 
 A file without BOTH stamps is refused by the apps and by every script.
 Hermit OS Database Manager creates a missing file, ATOMICALLY (the other
@@ -68,7 +69,7 @@ folders and no lists.
 |---|---|
 | note_id | → notes(id) ON DELETE CASCADE |
 | tag_id | → tags(id) ON DELETE CASCADE; PK (note_id, tag_id), WITHOUT ROWID |
-| in_field | 1 = in the old Tags field: the move from folders gave it; Notes writes these into the text at launch (a `#word` on the note's bottom line) and clears them |
+| in_field | 1 = in the old Tags field: the move from folders gave it; still read as one of the note's tags, never written |
 | in_text | 1 = a `#word` tag in the note's text (DERIVED from the content's tag runs, rewritten by a save when they change) |
 
 CHECK: at least one of the two is set.  A content save touches only
@@ -343,7 +344,10 @@ Vault found in the files it opened, `lib/vault_proof`) and
 Tasks share `calendar_enabled` ("1" = the planners show the macOS
 Calendar), `calendar_shown` (the shown calendars' identifiers, one per
 line; unset = all) and `calendar_tasks` (the calendar Tasks' sessions go
-to).
+to).  Audit keeps `audit_baseline` (its System Baseline, signed),
+`audit_key` (the signing key, wrapped for this Mac alone),
+`audit_exceptions` and `audit_memory` (what its last audit found).  Never
+write these from a script.
 
 A value that is unset or not an integer means the default; values are
 held to their ranges (`shared_db.py constants` prints the table).
@@ -443,16 +447,17 @@ the automatic ones for UNIQUE/PK constraints.
 |---|---|
 | notes, note_tags, note_file, action_uid_seq | Notes (and `notes_lib.py`) |
 | attachments | Tasks; Files corrects `path` when it moves or renames an attached file or a folder it is in |
-| sync_state, cal_task, task_tags, task_completion | Tasks |
+| sync_state, cal_task, task_completion | Tasks |
+| task_tags | Tasks; Notes (and `notes_lib.py`) gives a new item's task its note's tags, and its live tasks the tags the note gains and loses after; the schema gives `Action Items` and `Recurring` |
 | tags | both (a tag's emoji from either; each app its own favorite flag) |
 | tasks: `title` ↔ line text, `status = 2` ↔ struck, `due` ↔ `due <date>` | SHARED, two-way |
-| tasks: everything else (notes, priority, due_time, recurrence, tags after creation, parent_id, subtasks, attachments, scheduling) | Tasks only — Notes never writes them |
+| tasks: everything else (notes, priority, due_time, recurrence, parent_id, subtasks, attachments, scheduling) | Tasks only — Notes never writes them after creation (a new task's `notes` start as a copy of the text around its line) |
 | note_task (incl. seen_*) | Notes (and `notes_lib.py`); Tasks never |
 | browser_bookmark, browser_history, browser_site, browser_address, browser_card | Browser |
-| shared_settings | Hermit OS Database Manager (the backup policy, `vault_*`); Vault (`vault_proofs`); Notes and Tasks (`calendar_*`); Browser (its own `browser_*` keys) |
+| shared_settings | Hermit OS Database Manager (the backup policy, `vault_*`); Vault (`vault_proofs`); Notes and Tasks (`calendar_*`); Browser (its own `browser_*` keys); Audit (`audit_*`) |
 
-New items get the tag `Action Items` (by the schema); tags given in Tasks
-stick (Notes never writes a task's tags after creation).  Tasks' In
+New items get the tag `Action Items` (by the schema); a tag given in
+Tasks alone sticks (Notes moves only the tags its note gains or loses).  Tasks' In
 Progress (1) is "not done" to Notes.
 
 ## Invariants

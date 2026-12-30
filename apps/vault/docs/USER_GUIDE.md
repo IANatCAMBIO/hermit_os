@@ -121,7 +121,8 @@ on screen, Vault says to open the database first.
 first: the window keeps its place and asks for the password again. A
 database with no password yet asks you to set one before it locks. Vault
 also locks every open database by itself after the idle time set in
-Settings ▸ Security, and, as chosen there, when the Mac sleeps (on by
+Settings ▸ Security (time without keyboard or mouse use in Vault itself,
+whatever you do in other apps), and, as chosen there, when the Mac sleeps (on by
 default), the screen sleeps or you log out.
 
 **Saves are checked.** After each save Vault reads the file back from
@@ -430,6 +431,7 @@ settings; the window takes the tab's height and names it in its title.
 | Databases | wherever you save them |
 | Settings | `~/Library/Preferences/io.camb.hermit.vault.plist` (`defaults read io.camb.hermit.vault`) |
 | Browser's socket, while Vault runs | `~/Library/Application Support/Hermit OS/run/vault.sock`, mode 0600 |
+| When each database was last found sound or damaged, for Database Manager (its path, time and a checksum; no passwords) | the `vault_proofs` setting in the shared Hermit OS database |
 | Quick Look copies | a temporary folder, deleted when the preview closes |
 
 Vault keeps no passwords outside the database: no keychain items, no
@@ -443,7 +445,7 @@ cache.
 | ⌘O | Open |
 | ⌘S / ⇧⌘S / ⌥⌘S | Save / Save As / Save a Copy |
 | ⌘L | Lock the front database |
-| ⌘W | Close |
+| ⌘W | Close (hides an unlocked database instead, with Keep databases unlocked in the menu bar on) |
 | ⌘N / ⇧⌘N | New Entry / New Group |
 | ⇧⌘D | Duplicate Entry |
 | ⌘⌫ | Delete |
@@ -459,7 +461,7 @@ cache.
 | ⌥⌘P | Password Generator |
 | ⌥⌘T | Show or hide the toolbar |
 | ⌘M | Minimize into the menu bar (into the Dock with Keep Vault in the menu bar off) |
-| ⌘, | Settings |
+| ⌘, / ⌘? | Settings / help (Vault's page on GitHub) |
 | ⌃⌥M | Global Auto-Type (Settings ▸ Integration) |
 
 ## Differences from MacPass
@@ -478,6 +480,7 @@ Vault is MacPass 0.8.2 with these changes:
   document types are separate from MacPass's, so both can be installed.
 - **Lives in the menu bar** (optional, on by default): Minimize hides a
   window into it and Vault leaves the Dock while no window is open.
+  Closing a window can keep its database unlocked there (off by default).
 - A treasure chest for its icon and its databases' icons, in place of
   MacPass's padlock, and a key for `.keyx` key files, which it also opens.
 - Fills Browser's sign-in forms itself (`src/browser_fill.m`), with no
