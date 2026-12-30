@@ -1,7 +1,8 @@
 /*
  * task_book.h — the open tasks of the Tasks app, from the shared Hermit OS
  * database, and the one being worked on, on which finished pomodoros are
- * logged.  Without a database there are none, and the timer does without.
+ * logged.  Without a database, or with the option off (app_prefs_tasks), there
+ * are none and nothing is logged; the timer does without.
  * Main thread only; the database is read and written on another.
  */
 #import <Foundation/Foundation.h>
@@ -15,7 +16,8 @@
 
 @interface task_book : NSObject
 
-/* In progress first, then by due date; nil if there is no database. */
+/* In progress first, then by due date; nil if there is no database or the
+ * option is off. */
 @property (nonatomic, readonly, copy) NSArray<open_task *> *tasks;
 
 /* The task worked on, by its ident; 0 for none.  Remembered in the user
@@ -34,7 +36,8 @@
 - (void)refresh;
 
 /*
- * log_seconds: — log a pomodoro that ended now on the chosen task, if any.
+ * log_seconds: — log a pomodoro that ended now on the chosen task, if any,
+ * unless the option is off.
  *
  * Inputs:
  *   seconds — the work in it

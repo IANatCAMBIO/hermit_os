@@ -36,6 +36,7 @@ main(void)
     @autoreleasepool {
         check_sandbox();
 
+        app_prefs_set_tasks(YES);
         app_prefs_set_task(0);          /* the last run may have left one */
 
         task_book *book = [[task_book alloc] init];
@@ -84,6 +85,17 @@ main(void)
         int64_t seconds = 0;
 
         check(shared_pomodoro_total(db, 4, &seconds) == 1 && seconds == 1500, @"a pomodoro is logged on it");
+
+        changes = 0;
+        app_prefs_set_tasks(NO);
+        check(book.tasks == nil && changes == 1, @"turned off: no tasks, at once");
+        [book log_seconds:1500];
+        [book finish];
+        check(shared_pomodoro_total(db, 4, &seconds) == 1, @"and nothing is logged");
+        app_prefs_set_tasks(YES);
+        refresh(book);
+        check(book.tasks.count == 5 && book.chosen == 7, @"turned on again: the tasks, and the one chosen");
+        changes = 0;
 
         shared_db_run(db, "UPDATE tasks SET status = 2 WHERE id = 7;");
         refresh(book);

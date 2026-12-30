@@ -24,7 +24,7 @@ app's Makefile can set; this app's own Makefile holds the rest.
 | `src/sounds.[hm]` | The ticking and the bell |
 | `src/tomato_view.[hm]` | The tomato in the window |
 | `src/timer_window.[hm]` | The window and its toolbar |
-| `src/settings_window.[hm]`, `src/app_prefs.[hm]` | Settings; the two options and the task chosen |
+| `src/settings_window.[hm]`, `src/app_prefs.[hm]` | Settings; the options and the task chosen |
 | `src/app_delegate.[hm]`, `src/main.m` | Launch, the menu bar and the command table |
 | `resources/ticking.mp3` | The ticking, which loops |
 | `resources/app_icon.png` | The icon, 1024 px, drawn by `tools/draw_icon.c` |

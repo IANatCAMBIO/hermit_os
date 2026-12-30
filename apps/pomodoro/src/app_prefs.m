@@ -7,6 +7,7 @@ NSString *const app_prefs_changed = @"app_prefs_changed";
 
 static NSString *const pref_do_not_disturb = @"do_not_disturb";
 static NSString *const pref_ticking = @"ticking";
+static NSString *const pref_tasks = @"tasks";
 static NSString *const pref_task = @"task";
 
 /*
@@ -37,6 +38,15 @@ app_prefs_ticking(void)
     return [NSUserDefaults.standardUserDefaults boolForKey:pref_ticking];
 }
 
+/* app_prefs_tasks — see app_prefs.h. */
+BOOL
+app_prefs_tasks(void)
+{
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+
+    return [defaults objectForKey:pref_tasks] == nil || [defaults boolForKey:pref_tasks];
+}
+
 /* app_prefs_set_do_not_disturb — see app_prefs.h. */
 void
 app_prefs_set_do_not_disturb(BOOL on)
@@ -49,6 +59,13 @@ void
 app_prefs_set_ticking(BOOL on)
 {
     set(pref_ticking, on);
+}
+
+/* app_prefs_set_tasks — see app_prefs.h. */
+void
+app_prefs_set_tasks(BOOL on)
+{
+    set(pref_tasks, on);
 }
 
 /* app_prefs_task — see app_prefs.h. */

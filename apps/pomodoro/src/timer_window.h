@@ -29,7 +29,7 @@
 
 /*
  * refresh_tasks — show the tasks to choose from, and the one chosen; no menu
- * without a database.
+ * when there are none to be had (task_book.h).
  */
 - (void)refresh_tasks;
 

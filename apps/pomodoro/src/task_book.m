@@ -176,6 +176,8 @@ init
                                         dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,
                                                                                 QOS_CLASS_USER_INITIATED, 0));
         _chosen = app_prefs_task();
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:app_prefs_changed
+                                                 object:nil];
     }
     return self;
 }
@@ -194,6 +196,10 @@ setChosen:(int64_t)chosen
 - (void)
 refresh
 {
+    if (!app_prefs_tasks()) {
+        [self take:nil];
+        return;
+    }
     dispatch_async(_worker, ^{
         NSString *why = nil;
         NSArray<open_task *> *tasks = read_tasks(&why);
@@ -204,7 +210,7 @@ refresh
         /* Not while a menu is open: it may be the one these are for. */
         dispatch_async(dispatch_get_main_queue(), ^{
             [NSRunLoop.mainRunLoop performInModes:@[ NSDefaultRunLoopMode ] block:^{
-                [self take:tasks];
+                [self take:app_prefs_tasks() ? tasks : nil];       /* turned off meanwhile */
             }];
         });
     });
@@ -212,7 +218,7 @@ refresh
 
 /*
  * take: — the tasks have been read.  A chosen one that is no longer open is
- * let go; if they could not be read, nothing is known about it.
+ * let go; if they were not read, nothing is known about it.
  *
  * Inputs:
  *   tasks — the tasks, or nil
@@ -241,7 +247,7 @@ log_seconds:(int64_t)seconds
 {
     int64_t task = _chosen, now = time(NULL);
 
-    if (task == 0) {
+    if (task == 0 || !app_prefs_tasks()) {
         return;
     }
     dispatch_async(_worker, ^{

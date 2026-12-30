@@ -7,6 +7,7 @@
  */
 #import "app_delegate.h"
 #import "check.h"
+#import "app_prefs.h"
 #import "settings_window.h"
 #import "shared_commands.h"
 
@@ -135,6 +136,15 @@ main(int argc, char **argv)
         [start performClick:nil];
         check_str(start.title, @"Start", @"and back");
 
+        CGFloat height = NSHeight(window.frame), top = NSMaxY(window.frame);
+
+        app_prefs_set_tasks(NO);
+        check(tasks.hidden && NSHeight(window.frame) < height && NSMaxY(window.frame) == top,
+              @"turned off, the menu is gone and the window closes up");
+        snapshot(window, @(argv[1]), @"no_tasks");
+        app_prefs_set_tasks(YES);
+        check(check_wait(^bool { return !tasks.hidden; }, 5) && NSHeight(window.frame) == height,
+              @"turned on, it is back");
         shared_db_run(db, "DELETE FROM tasks;");
         [delegate applicationDidBecomeActive:[NSNotification notificationWithName:@"" object:nil]];
         check(check_wait(^bool { return [tasks.titleOfSelectedItem isEqualToString:@"No Task"]; }, 5),

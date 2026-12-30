@@ -50,6 +50,10 @@ time it comes to the front.
 The tasks are in the shared Hermit OS database, which the Database Manager
 makes. Without that database there is no menu, and the timer works the same.
 
+To do without tasks, turn off **Choose a task to work on** in Settings: the
+menu goes, and nothing is logged. The task chosen is still chosen when you
+turn it on again.
+
 ## Do Not Disturb
 
 With **Do Not Disturb During Pomodoros** on, the app turns Do Not Disturb on
@@ -81,14 +85,16 @@ ticking of a kitchen timer during pomodoros.
 
 ## Settings and where they are kept
 
-Settings has the two options, both off at first. They can be changed there, in
-the Timer menu or in the toolbar, and take effect at once. They are kept in the
-preferences domain `io.camb.hermit.pomodoro`:
+Settings has the options, which take effect at once. Do Not Disturb and the
+ticking are off at first, and are in the Timer menu and the toolbar too; the
+menu of tasks is on at first. They are kept in the preferences domain
+`io.camb.hermit.pomodoro`:
 
 | Key | Option |
 |---|---|
 | `do_not_disturb` | Do Not Disturb During Pomodoros |
 | `ticking` | Ticking Sound |
+| `tasks` | Choose a task to work on |
 | `task` | the task chosen, by its number in the database; 0 for none |
 
 The pomodoros logged are in the shared database, not here, and are in its
@@ -96,9 +102,9 @@ backups.
 
 ## When something goes wrong
 
-- **The menu of tasks is missing**: there is no Hermit OS database, or it
-  cannot be read. If other Hermit OS apps work, this one was probably built at
-  another time: install them all again from the same copy of the repository.
+- **The menu of tasks is missing**: it is turned off in Settings, or there is no
+  Hermit OS database, or it cannot be read. If it is on and other Hermit OS
+  apps work, this one was probably built at another time: install them all again from the same copy of the repository.
 - **"The pomodoro was not logged on its task"**: the message says why. The
   timer goes on.
 - **"Accessibility permission needed"**: turn Pomodoro on in System Settings ▸
