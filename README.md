@@ -230,8 +230,8 @@ a Mac that runs those versions:
 
 1. Quit every camb.io app, including camb.io Database Manager in the menu
    bar.
-2. Run `make cert` in `apps/sparrow`: without that certificate the
-   installation ends with an error, and the migration stops there.
+2. Run `make cert` in `apps/sparrow`: the migration does not start without
+   that certificate.
 3. Run `make migrate` from this folder. It moves
    `~/Library/Application Support/camb.io` to `.../Hermit OS`, copies each
    app's preferences, cookies and saved state from its old `com.cambio.*`

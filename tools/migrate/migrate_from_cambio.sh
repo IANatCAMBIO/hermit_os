@@ -8,7 +8,8 @@
 #   tools/migrate/migrate_from_cambio.sh <path to hermit_migrate>
 #
 # In order, it:
-#   1. refuses to start while any of the apps is running;
+#   1. refuses to start while any of the apps is running, or without the
+#      certificate Sparrow is signed with;
 #   2. moves ~/Library/Application Support/camb.io to .../Hermit OS (the
 #      shared database, its backups, Browser's data) and fixes a pointer
 #      file that named the old folder;
@@ -68,9 +69,13 @@ move_if_new() {
 }
 
 echo "1. Checking that no app is running"
-running=$(pgrep -fl "$HOME/Applications/(camb\.io_db_mgr|hermit_db|Notes|Tasks|Browser|Files|go_fish|Solitaire|Markdown Preview)\.app/Contents/MacOS/" || true)
+running=$(pgrep -fl "$HOME/Applications/(camb\.io_db_mgr|hermit_db|Notes|Tasks|Browser|Files|go_fish|Solitaire|Markdown ?Preview)\.app/Contents/MacOS/" || true)
 [ -z "$running" ] || die "quit these first:
 $running"
+# Installing Sparrow fails without its certificate, which would end this
+# halfway, in step 7.
+security find-identity -v -p codesigning | grep -q '"Sparrow Dev"' \
+    || die "Sparrow needs a certificate first: make -C apps/sparrow cert"
 
 echo "2. Moving the data folder"
 if [ -d "$OLD_DIR" ]; then
