@@ -8,6 +8,7 @@
  */
 
 #import "check.h"
+#import "MPTOTPViewController.h"
 
 /* RFC 6238's SHA-1 test secret, "12345678901234567890", in base 32. */
 #define RFC_SECRET "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
@@ -28,6 +29,25 @@ code_at(KPKEntry *entry, NSTimeInterval time)
     generator.time = time;
     return generator.string;
 }
+
+/* A window that counts as seen: macOS says that a test's own is not, and the row rests in one nobody sees. */
+@interface seen_window : NSWindow
+@end
+
+@implementation seen_window
+
+/*
+ * occlusionState — seen.
+ *
+ * Output: the state.
+ */
+- (NSWindowOcclusionState)
+occlusionState
+{
+    return NSWindowOcclusionStateVisible;
+}
+
+@end
 
 /*
  * main — run the checks.
@@ -62,6 +82,27 @@ main(int argc, const char *argv[])
         setup.numberOfDigits = 6;
         [setup saveToEntry:entry];
         check_str(code_at(entry, 1111111109), @"081804", @"totp: with 6 digits the code is the last six");
+
+        /* The entry's TOTP row, on screen: it counts down without making the code again, but must notice
+         * that the secret was changed, which no notification of the entry's tells it. */
+        MPTOTPViewController *row = [[MPTOTPViewController alloc] init];
+        row.representedObject = entry;
+        NSWindow *window = [seen_window windowWithContentViewController:row];
+        window.releasedWhenClosed = NO;
+        [window orderFrontRegardless];
+        check(check_wait(^bool { return [row.toptValueTextField.stringValue isEqualToString:entry.timeOTP]; }, 5),
+              @"totp: the row shows the current code");
+        NSString *remaining = row.remainingTimeButton.title;
+        check(check_wait(^bool { return ![row.remainingTimeButton.title isEqualToString:remaining]; }, 5),
+              @"totp: the row counts down");
+        NSString *old = entry.timeOTP;
+        KPKTimeOTPGenerator *other = [[KPKTimeOTPGenerator alloc]
+            initWithURL:@"otpauth://totp/Vault:test?secret=JBSWY3DPEHPK3PXP&digits=6&period=30&algorithm=SHA1"];
+        [other saveToEntry:entry];
+        check(![entry.timeOTP isEqualToString:old], @"totp: another secret gives another code");
+        check(check_wait(^bool { return [row.toptValueTextField.stringValue isEqualToString:entry.timeOTP]; }, 5),
+              @"totp: the row shows the new secret's code");
+        [window close];
         return check_result();
     }
 }

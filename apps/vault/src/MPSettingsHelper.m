@@ -156,7 +156,7 @@ NSString *const kMPDepricatedSettingsKeyAutotypeHideAccessibiltyWarning         
       kMPSettingsKeyRememberKeyFilesForDatabases: @NO,
       kMPSettingsKeySendCommandForControlKey: @YES, // translate Ctrl to Cmd by default
       kMPSettingsKeyEnableGlobalAutotype: @NO, // Keep global autotype disabled by default
-      kMPSettingsKeyGlobalAutotypeKeyDataKey: DDHotKey.defaultHotKeyData, // Cmd + Alt + M
+      kMPSettingsKeyGlobalAutotypeKeyDataKey: DDHotKey.defaultHotKeyData, // Control + Option + M
       kMPSettingsKeyDefaultGlobalAutotypeSequence: @"{USERNAME}{TAB}{PASSWORD}{ENTER}",
       kMPSettingsKeyAutotypeMatchTitle: @YES,
       kMPSettingsKeyAutotypeMatchURL: @NO,

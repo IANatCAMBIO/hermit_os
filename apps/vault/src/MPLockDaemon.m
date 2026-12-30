@@ -80,7 +80,7 @@ static MPLockDaemon *_sharedInstance;
       [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(_lockDocumentsForNotification:) name:NSWorkspaceSessionDidResignActiveNotification object:nil];
     }
     else {
-      [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self name:@"" object:nil];
+      [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self name:NSWorkspaceSessionDidResignActiveNotification object:nil];
     }
   }
 }
