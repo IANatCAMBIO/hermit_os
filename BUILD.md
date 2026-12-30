@@ -120,9 +120,8 @@ test targets (`test-unit`, `test-features`, `test-ui`).
 
 ## Platform notes
 
-- **macOS 26.** Notes, Tasks, Browser, Files, Vault, Shepherd, Drives, Sparrow
-  and the Database Manager set `UIDesignRequiresCompatibility` in their
-  `Info.plist`, so they keep the pre-26 appearance without a tweak.
+- **macOS 26.** Every app sets `UIDesignRequiresCompatibility` in its
+  `Info.plist`, so it keeps the pre-26 appearance without a tweak.
 - **The package manager's libraries and the deployment target.** Every app is
   compiled for macOS 14. The package manager's SQLite and GLib are built for
   the macOS they were installed on, so the apps that link them (Notes, Tasks,

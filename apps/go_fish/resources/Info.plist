@@ -28,5 +28,8 @@
     <true/>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <!-- The look of before macOS 26, as the other apps have. -->
+    <key>UIDesignRequiresCompatibility</key>
+    <true/>
 </dict>
 </plist>

@@ -34,5 +34,8 @@
             </array>
         </dict>
     </array>
+    <!-- The look of before macOS 26, as the other apps have. -->
+    <key>UIDesignRequiresCompatibility</key>
+    <true/>
 </dict>
 </plist>
