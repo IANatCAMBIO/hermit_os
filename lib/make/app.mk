@@ -232,6 +232,11 @@ endef
 # is what runs.  The old bundle is removed first because cp -R into it would
 # nest the new one inside.  Opening is tried again: Launch Services can
 # still be holding the copy that just quit.
+#
+# The new bundle is registered with Launch Services again: macOS keeps icons
+# by bundle identifier, and went on showing an app's old one in notifications
+# after the icon had changed.
+LSREGISTER = /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 INSTALL_DIR   ?= $(HOME)/Applications
 INSTALLED_BIN  = $(INSTALL_DIR)/$(APP_BIN)
 BEFORE_INSTALL ?= true
@@ -251,6 +256,7 @@ install: all
 	{ $(BEFORE_INSTALL); } && \
 	rm -rf "$(INSTALL_DIR)/$(BUNDLE)" && \
 	cp -R $(BUNDLE) "$(INSTALL_DIR)/$(BUNDLE)" && \
+	$(LSREGISTER) -f "$(INSTALL_DIR)/$(BUNDLE)" && \
 	{ $(AFTER_INSTALL); } && \
 	echo "Installed to $(INSTALL_DIR)/$(BUNDLE)" || exit 1; \
 	[ $$was_running = 1 ] || exit 0; \

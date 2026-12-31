@@ -25,7 +25,7 @@ PKGS           = sqlite3
 # Opening the passwords must never depend on MacPorts being there.
 STATIC_SQLITE  = 1
 OWN_TEST_BUILD = 1
-AFTER_INSTALL  = $(register_installed)
+AFTER_INSTALL  = $(forget_built)
 include $(HERMIT_ROOT)/lib/make/app.mk
 
 PKG_LIBS += -lxml2
@@ -168,13 +168,10 @@ run: all
 # Launch Services keeps every Vault bundle it has seen, all with the same
 # bundle identifier, and may take the document types and their icons from
 # any of them: an old copy in the build tree once kept MacPass's padlock on
-# .kdbx files. So install registers the installed bundle and forgets the
-# ones in the build tree, and test-build forgets its scratch bundle.
-LSREGISTER = /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-
-register_installed = \
-	$(LSREGISTER) -u "$(CURDIR)/$(BUNDLE)" "$(CURDIR)/$(SCRATCH_BUILD)/$(BUNDLE)" 2>/dev/null; \
-	$(LSREGISTER) -f "$(INSTALL_DIR)/$(BUNDLE)"
+# .kdbx files. So install, which registers the installed bundle (app.mk),
+# forgets the ones in the build tree, and test-build forgets its scratch bundle.
+forget_built = \
+	$(LSREGISTER) -u "$(CURDIR)/$(BUNDLE)" "$(CURDIR)/$(SCRATCH_BUILD)/$(BUNDLE)" 2>/dev/null; true
 
 # ── Release checks ───────────────────────────────────────────────────────
 # Not dependencies of all/run/install: they run only when asked for (a
