@@ -13,7 +13,8 @@
 
 /*
  * snapshot_take — look at everything.  The first call checks the signature
- * of every app, which takes seconds; later ones only of those that changed.
+ * of every app, which takes seconds; later ones only of those that changed
+ * or whose check failed.
  * Not for two threads at once.
  *
  * Inputs:

@@ -52,6 +52,7 @@ has_extension(const char *name, const char *extension)
 typedef struct {
     char *path;
     char *signer;
+    bool good;
     struct stat info;
 } checked_t;
 
@@ -112,7 +113,9 @@ describe_signer(CFDictionaryRef signing, char *out, size_t size)
 /*
  * remembered_signer — a program's signer, from the last check if the program
  * has not changed since: its change time moves with any write, and only root
- * can set the clock back.
+ * can set the clock back.  A check that failed is made again each time: an app
+ * looked at while it is being installed has its program before the rest of it,
+ * and the program does not change when the rest arrives.
  *
  * Inputs:
  *   code    — the app's code
@@ -135,7 +138,7 @@ remembered_signer(SecStaticCodeRef code, CFDictionaryRef signing, const char *pr
     for (size_t i = 0; i < count && entry == NULL; i++) {
         entry = strcmp(checked[i].path, program) == 0 ? &checked[i] : NULL;
     }
-    if (entry != NULL && entry->info.st_ino == info.st_ino && entry->info.st_dev == info.st_dev &&
+    if (entry != NULL && entry->good && entry->info.st_ino == info.st_ino && entry->info.st_dev == info.st_dev &&
         entry->info.st_size == info.st_size && entry->info.st_ctimespec.tv_sec == info.st_ctimespec.tv_sec &&
         entry->info.st_ctimespec.tv_nsec == info.st_ctimespec.tv_nsec) {
         return entry->signer;
@@ -159,6 +162,7 @@ remembered_signer(SecStaticCodeRef code, CFDictionaryRef signing, const char *pr
     }
     free(entry->signer);
     entry->signer = strdup(signer);
+    entry->good = status == errSecSuccess;
     entry->info = info;
     return entry->signer;
 }
